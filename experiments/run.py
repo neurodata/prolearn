@@ -104,7 +104,14 @@ MAIN = "main"
 URL = "git@github-prolearn-runs:neurodata/prolearn.git"
 EXTRAS = ("torch", "plot", "benchmarks")
 # The arms that need a GPU, each with its worker's folder in benchmarks/.
-GPU_ARMS = {"batch-qwen": "qwen", "batch-gemma": "gemma"}
+GPU_ARMS = {
+    "batch-qwen": "qwen",
+    "batch-gemma": "gemma",
+    "batch-qwen-constrained": "qwen",
+    "batch-gemma-constrained": "gemma",
+    "batch-qwen2b-constrained": "qwen",
+    "batch-gemma-e4b-constrained": "gemma",
+}
 # The kinds of model that run on a task's GPU: Transformers through torch, and
 # language models through their worker's server. --gpu refuses other arms,
 # which would leave a billed GPU idle.
