@@ -63,6 +63,7 @@ def build_prompt(
     history_t: np.ndarray,
     query_X: np.ndarray,
     query_t: np.ndarray,
+    hint: str | None = None,
 ) -> str:
     """Write the task: the history's rows, then the rows to label.
 
@@ -96,6 +97,8 @@ def build_prompt(
         "and its label y, which is 0 or 1.",
         "",
     ]
+    if hint:
+        lines += [hint, ""]
     if history_t.size:
         lines.append(",".join(["t", *names, "y"]))
         lines.extend(
@@ -594,13 +597,16 @@ class AstraModel:
                 for start in range(0, rows.size, size)
             ]
         # step: in_context.prompt
+        window = getattr(self, "history_window", None)
+        keep = slice(-window, None) if window else slice(None)
         prompts = [
             build_prompt(
-                self.history_X.reshape(-1, inputs.shape[1]),
-                self.history_y,
-                self.history_t,
+                self.history_X.reshape(-1, inputs.shape[1])[keep],
+                self.history_y[keep],
+                self.history_t[keep],
                 inputs[rows],
                 steps[rows],
+                hint=getattr(self, "prompt_hint", None),
             )
             for rows in runs
         ]
