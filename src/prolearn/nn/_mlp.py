@@ -17,6 +17,11 @@ from prolearn._validation import check_validation_loss, validation_losses
 from prolearn.nn._size import network_size
 
 
+import os
+def _dev() -> str:  # scratch-only GPU timing
+    return os.environ.get("PROLEARN_TORCH_DEVICE", "cpu")
+
+
 def _import_torch() -> Any:
     try:
         return importlib.import_module("torch")
@@ -228,7 +233,7 @@ class TorchMLPClassifier:
                 layers.append(torch.nn.Linear(fan_in, fan_out, dtype=torch.float64))
                 if i < len(sizes) - 2:
                     layers.append(torch.nn.ReLU())
-            self._network = torch.nn.Sequential(*layers)
+            self._network = torch.nn.Sequential(*layers).to(_dev())
         self._optimizer = self._make_optimizer(torch)
         self.classes_ = classes
         self.n_features_in_ = n_inputs
@@ -260,7 +265,7 @@ class TorchMLPClassifier:
         # A column with zero variance keeps a scale of 1, as in scikit-learn.
         scale[scale < 10 * np.finfo(np.float64).eps] = 1.0
         scaled = (X - self._mean) / scale
-        return torch.from_numpy(np.hstack([scaled, phi]))
+        return torch.from_numpy(np.hstack([scaled, phi])).to(_dev())
 
     def _check(
         self, X: ArrayLike, phi: ArrayLike | None
@@ -330,7 +335,7 @@ class TorchMLPClassifier:
         if n == 0:
             return self
         features = self._inputs(inputs, time)
-        targets = torch.from_numpy(index)
+        targets = torch.from_numpy(index).to(_dev())
         r = math.ceil(self.validation_fraction * n)
         if rule is None or n - r < 1:
             before = self.n_updates_
@@ -345,7 +350,7 @@ class TorchMLPClassifier:
         held = np.zeros(n, dtype=bool)
         held[rows] = True
         # step: online.choose_steps
-        chosen = self._choose_steps(features, targets, torch.from_numpy(held))
+        chosen = self._choose_steps(features, targets, torch.from_numpy(held).to(_dev()))
         # step: online.refit
         before = self.n_updates_
         for _ in range(chosen):
@@ -384,8 +389,8 @@ class TorchMLPClassifier:
         self._network.eval()
         with torch.no_grad():
             logits = self._network(features[held]).double()
-            log_proba = torch.log_softmax(logits, dim=1).numpy()
-        return validation_losses(log_proba, targets[held].numpy(), self.validation_loss)
+            log_proba = torch.log_softmax(logits, dim=1).cpu().numpy()
+        return validation_losses(log_proba, targets[held].cpu().numpy(), self.validation_loss)
 
     def _held_loss(self, features: Any, targets: Any, held: Any) -> float:
         """The mean ``validation_loss`` over the held-out samples."""
@@ -532,7 +537,7 @@ class TorchMLPClassifier:
         self._network.train()
         total = 0.0
         for start in range(0, order.size, self.batch_size):
-            batch = torch.from_numpy(order[start : start + self.batch_size])
+            batch = torch.from_numpy(order[start : start + self.batch_size]).to(_dev())
             for group in self._optimizer.param_groups:
                 group["lr"] = self._step_size()
             self._optimizer.zero_grad()
@@ -608,7 +613,7 @@ class TorchMLPClassifier:
         if rule is None or n == 0 or distinct.size - r < 1:
             self._update_scaler(inputs)
             if n:
-                self._fit_to_plateau(inputs, time, torch.from_numpy(index))
+                self._fit_to_plateau(inputs, time, torch.from_numpy(index).to(_dev()))
             return self
         # step: batch.hold_out
         if rule == "prospective":
@@ -627,7 +632,7 @@ class TorchMLPClassifier:
         self._initialize(inputs.shape[1], time.shape[1], self.classes_)
         self._update_scaler(inputs)
         features = self._inputs(inputs, time)
-        targets = torch.from_numpy(index)
+        targets = torch.from_numpy(index).to(_dev())
         for _ in range(chosen):
             self._epoch(features, targets)
         self.n_iter_ = chosen
@@ -667,15 +672,15 @@ class TorchMLPClassifier:
         train = ~held
         self._update_scaler(inputs[train])
         features = self._inputs(inputs, time)
-        targets = torch.from_numpy(index)
+        targets = torch.from_numpy(index).to(_dev())
         _, position = np.unique(order[held], return_inverse=True)
         best, stale, chosen, weights = np.inf, 0, 1, None
         while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
             self._epoch(
-                features[torch.from_numpy(train)], targets[torch.from_numpy(train)]
+                features[torch.from_numpy(train).to(_dev())], targets[torch.from_numpy(train).to(_dev())]
             )
             self.n_iter_ += 1
-            losses = self._held_losses(features, targets, torch.from_numpy(held))
+            losses = self._held_losses(features, targets, torch.from_numpy(held).to(_dev()))
             # Each held-out step's mean loss, then their mean: uniform weights.
             per_step = np.bincount(position, weights=losses) / np.bincount(position)
             loss = float(per_step.mean())
@@ -714,7 +719,7 @@ class TorchMLPClassifier:
         self._network.eval()
         with torch.no_grad():
             logits = self._network(self._inputs(inputs, time))
-            return torch.softmax(logits, dim=1).numpy()
+            return torch.softmax(logits, dim=1).cpu().numpy()
 
     def predict(self, X: ArrayLike, *, phi: ArrayLike | None = None) -> NDArray[Any]:
         """Return the most probable class of each sample.

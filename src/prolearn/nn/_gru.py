@@ -234,9 +234,9 @@ class TorchGRUClassifier(_ContextClassifier):
             raise ValueError("each query must come after the context's latest step")
         horizon = self._offset_weights().size
         return (
-            torch.from_numpy(context.astype(np.float32)),
-            torch.from_numpy(scaled[queries].astype(np.float32)),
-            torch.from_numpy(np.minimum(offsets, horizon).astype(np.int64) - 1),
+            torch.from_numpy(context.astype(np.float32)).to(self._device),
+            torch.from_numpy(scaled[queries].astype(np.float32)).to(self._device),
+            torch.from_numpy(np.minimum(offsets, horizon).astype(np.int64) - 1).to(self._device),
         )
 
     def _query_logits(self, sequences: tuple[Any, Any, Any]) -> Any:
@@ -249,7 +249,7 @@ class TorchGRUClassifier(_ContextClassifier):
             _, final = network["gru"](context)
             state = final[-1]
         else:
-            state = torch.zeros(n_contexts, self.hidden_size)
+            state = torch.zeros(n_contexts, self.hidden_size, device=self._device)
         joined = torch.cat(
             [
                 state[:, None].expand(n_contexts, n_queries, self.hidden_size),
@@ -259,3 +259,8 @@ class TorchGRUClassifier(_ContextClassifier):
             dim=-1,
         )
         return network["head"](joined)
+
+    def _resolve_device(self, torch: Any) -> str:  # scratch-only GPU timing
+        import os
+
+        return os.environ.get("PROLEARN_TORCH_DEVICE", "cpu")
