@@ -104,7 +104,40 @@ MAIN = "main"
 URL = "git@github-prolearn-runs:neurodata/prolearn.git"
 EXTRAS = ("torch", "plot", "benchmarks")
 # The arms that need a GPU, each with its worker's folder in benchmarks/.
-GPU_ARMS = {"batch-qwen": "qwen", "batch-gemma": "gemma"}
+GPU_ARMS = {
+    "batch-qwen": "qwen",
+    "batch-gemma": "gemma",
+    "batch-qwen-constrained": "qwen",
+    "batch-gemma-constrained": "gemma",
+    "batch-qwen2b-constrained": "qwen",
+    "batch-gemma-e4b-constrained": "gemma",
+    "batch-qwen2b-think-constrained": "qwen",
+    "batch-qwen4b-think-constrained": "qwen",
+    "batch-qwen9b-hint-constrained": "qwen",
+    "batch-qwen9b-oracle-constrained": "qwen",
+    "batch-qwen9b-think-constrained": "qwen",
+    "batch-qwen9b-think-oracle-constrained": "qwen",
+    "batch-qwen4b-constrained": "qwen",
+    "batch-qwen9b-constrained": "qwen",
+    "batch-gemma12b-constrained": "gemma",
+    "batch-gemma26b-constrained": "gemma",
+    "batch-qwen27b-constrained": "qwen",
+    "batch-gemma31b-constrained": "gemma",
+    "batch-gemma31b-oracle-constrained": "gemma",
+    "batch-gemma31b-think-constrained": "gemma",
+    "batch-gemma31b-longthink-constrained": "gemma",
+    "batch-qwen35b-constrained": "qwen",
+    "batch-qwen122b-constrained": "qwen",
+    "batch-qwen122b-think-oracle-constrained": "qwen",
+    "batch-qwen9b-longthink-oracle-constrained": "qwen",
+    "batch-qwen9b-xlthink-oracle-constrained": "qwen",
+    "batch-qwen9b-longthink-constrained": "qwen",
+    "batch-qwen122b-longthink-oracle-constrained": "qwen",
+    "batch-qwen122b-longthink-constrained": "qwen",
+    "batch-qwen122b-xlthink-constrained": "qwen",
+    "batch-qwen122b-xlthink-w50-constrained": "qwen",
+    "batch-qwen397b-constrained": "qwen",
+}
 # The kinds of model that run on a task's GPU: Transformers through torch, and
 # language models through their worker's server. --gpu refuses other arms,
 # which would leave a billed GPU idle.
@@ -403,7 +436,7 @@ def submit_skipjack(
         tasks=[(arm, seed) for arm in args.arms for seed in chosen],
         cpus=args.cpus,
         time=args.time,
-        gpus=1 if args.gpu else 0,
+        gpus=args.gpus if args.gpu else 0,
         partition=partition(args),
         sync=sorted(
             {f"benchmarks/{GPU_ARMS[arm]}" for arm in args.arms if arm in GPU_ARMS}
@@ -672,6 +705,9 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     )
     parser.add_argument(
         "--gpu", action="store_true", help="with --skipjack, one GPU per task"
+    )
+    parser.add_argument(
+        "--gpus", type=int, default=1, help="with --gpu, GPUs per task"
     )
     parser.add_argument(
         "--partition",
