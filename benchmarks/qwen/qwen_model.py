@@ -233,6 +233,7 @@ class QwenModel(AstraModel):
         start_timeout: float = 1800.0,
         server_args: Sequence[str] = (),
         api_base: str | None = None,
+        constrain_reply: bool = False,
     ) -> None:
         super().__init__(
             model=model,
@@ -257,6 +258,8 @@ class QwenModel(AstraModel):
         self.vllm = vllm
         self.start_timeout = start_timeout
         self.server_args = list(server_args)
+        # Force the reply to be exactly one i,y line per row, 1 to n.
+        self.constrain_reply = constrain_reply
         self.base = None if api_base is None else api_base.rstrip("/")
         self.server: subprocess.Popen[bytes] | None = None
         self._start_lock = threading.Lock()
@@ -381,6 +384,10 @@ class QwenModel(AstraModel):
         }
         if thinking:
             call["thinking_token_budget"] = self.thinking_budget
+        if self.constrain_reply:
+            call["structured_outputs"] = {
+                "regex": "".join(f"{i},[01]\\n" for i in range(1, rows + 1))
+            }
         return call
 
     def _call_once(self, prompt: str) -> Reply:

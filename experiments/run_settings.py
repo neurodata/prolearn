@@ -174,6 +174,14 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-arf-monomial-ahead",
             "batch-qwen",
             "batch-gemma",
+            "batch-qwen2b-constrained",
+            "batch-gemma-e4b-constrained",
+            "batch-qwen4b-constrained",
+            "batch-qwen9b-constrained",
+            "batch-gemma12b-constrained",
+            "batch-gemma26b-constrained",
+            "batch-qwen27b-constrained",
+            "batch-gemma31b-constrained",
             "batch-astra",
             "batch-transformer-small-harmonic",
             "batch-transformer-small-monomial-ahead",
@@ -252,6 +260,22 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-chronos2",
             "batch-deepar",
             "batch-deepar-small",
+        ],
+    },
+    # Scratch control: the periodic task with no switch in 700 steps, so the
+    # label is the sign of x throughout.
+    "periodic-static": {
+        "generator": make_periodic,
+        "params": {"period": 1000},
+        "n_steps": 500,
+        "samples_per_step": poisson(1),
+        "horizon": 200,
+        "arms": [
+            "batch-mlp",
+            "batch-qwen",
+            "batch-gemma",
+            "batch-qwen-constrained",
+            "batch-gemma-constrained",
         ],
     },
     "periodic-single": {
@@ -335,6 +359,16 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
     "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
     "batch-gemma": ("Gemma", "LLM", "batch", "steps"),
+    "batch-qwen-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-qwen2b-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma-e4b-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-qwen4b-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-qwen9b-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma12b-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-gemma26b-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-qwen27b-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma31b-constrained": ("Gemma", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
@@ -550,7 +584,35 @@ WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # labels each future in context. Astra calls OpenAI's Responses API and bills
 # by the token. Qwen serves Qwen3.5-0.8B with vLLM, which needs a Linux GPU,
 # and takes the run's seed. Each runs only when --arms names it.
-NAMED_ONLY = {"batch-astra", "batch-qwen", "batch-gemma"}
+NAMED_ONLY = {
+    "batch-astra",
+    "batch-qwen",
+    "batch-gemma",
+    "batch-qwen-constrained",
+    "batch-gemma-constrained",
+    "batch-qwen2b-constrained",
+    "batch-gemma-e4b-constrained",
+    "batch-qwen4b-constrained",
+    "batch-qwen9b-constrained",
+    "batch-gemma12b-constrained",
+    "batch-gemma26b-constrained",
+    "batch-qwen27b-constrained",
+    "batch-gemma31b-constrained",
+}
+# The next larger model of each family, for a scratch test.
+LARGER = {
+    "batch-qwen2b-constrained": "Qwen/Qwen3.5-2B",
+    "batch-gemma-e4b-constrained": "google/gemma-4-E4B-it",
+    "batch-qwen4b-constrained": "Qwen/Qwen3.5-4B",
+    "batch-qwen9b-constrained": "Qwen/Qwen3.5-9B",
+    "batch-gemma12b-constrained": "google/gemma-4-12B-it",
+    "batch-gemma26b-constrained": "google/gemma-4-26B-A4B-it",
+    "batch-qwen27b-constrained": "Qwen/Qwen3.5-27B",
+    "batch-gemma31b-constrained": "google/gemma-4-31B-it",
+}
+# A constrained arm decodes greedily, with no presence penalty, and vLLM
+# forces its reply to one i,y line per row.
+CONSTRAINED = {"temperature": 0.0, "presence_penalty": 0.0, "constrain_reply": True}
 # The license of each open-weight language model's weights, as its run
 # records it.
 # Qwen answers without thinking, with the model card's sampling for that mode.
@@ -1014,14 +1076,14 @@ def run(
                 seed=seed,
                 max_concurrency=ASTRA_CONCURRENCY,
                 max_rows_per_call=QWEN_ROWS_PER_CALL,
-                **QWEN_NO_THINKING,
+                **{**QWEN_NO_THINKING, **(CONSTRAINED if slug.endswith("-constrained") else {}), **({"model": LARGER[slug]} if slug in LARGER else {})},
             )
             if algorithm == "Qwen"
             else GemmaClassifier(
                 seed=seed,
                 max_concurrency=ASTRA_CONCURRENCY,
                 max_rows_per_call=QWEN_ROWS_PER_CALL,
-                **GEMMA_NO_THINKING,
+                **{**GEMMA_NO_THINKING, **(CONSTRAINED if slug.endswith("-constrained") else {}), **({"model": LARGER[slug]} if slug in LARGER else {})},
             )
             if algorithm == "Gemma"
             else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
