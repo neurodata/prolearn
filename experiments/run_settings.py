@@ -340,6 +340,11 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-gru-small-adamw-0.001",
             "batch-gru-small-adamw-0.003",
             "batch-gru-small-adamw-0.01",
+            "batch-gru-small-adagrad-1",
+            "batch-gru-small-adamw-0.03",
+            "batch-ydf-default",
+            "batch-ydf-better-default",
+            "batch-ydf-benchmark-rank1",
         ],
     },
 }
@@ -452,6 +457,9 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gbt-1-7leaves": ("Forest (1, 7 leaves)", "GBT", "batch", None),
     "batch-gbt-1-31leaves": ("Forest (1, 31 leaves)", "GBT", "batch", None),
     "batch-gbt-1-127leaves": ("Forest (1, 127 leaves)", "GBT", "batch", None),
+    "batch-ydf-default": ("Forest (YDF default)", "GBT", "batch", None),
+    "batch-ydf-better-default": ("Forest (YDF better default)", "GBT", "batch", None),
+    "batch-ydf-benchmark-rank1": ("Forest (YDF benchmark rank 1)", "GBT", "batch", None),
     # The small GRU's grid on XOR Trunk (#281 Q21): the MLP's solvers and rates.
     "batch-gru-small-sgd-0.01": ("GRU (small, SGD 0.01)", "GRU", "batch", None),
     "batch-gru-small-sgd-0.03": ("GRU (small, SGD 0.03)", "GRU", "batch", None),
@@ -473,6 +481,8 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gru-small-adamw-0.001": ("GRU (small, AdamW 0.001)", "GRU", "batch", None),
     "batch-gru-small-adamw-0.003": ("GRU (small, AdamW 0.003)", "GRU", "batch", None),
     "batch-gru-small-adamw-0.01": ("GRU (small, AdamW 0.01)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-1": ("GRU (small, AdaGrad 1)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.03": ("GRU (small, AdamW 0.03)", "GRU", "batch", None),
     # Both bases at once, each scaled by one over the root of its width (#234).
     "batch-mlp-fourier-monomial-ahead": (
         "Pro-MLP (Fourier + monomial)",
@@ -684,6 +694,18 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
         **SMALL_GRU,
         "solver": "adamw",
         "learning_rate": 0.01,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-1": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 1,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.03": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.03,
         "weight_decay": 1e-5,
     },
 }
@@ -1274,7 +1296,16 @@ def run(
         grid = grid[-1:]
     model: Any
     torch_device: Literal["cpu", "cuda", "mps"] = "cpu"
-    if kind == "GBT":
+    if slug.startswith("batch-ydf-"):
+        from ydf_scratch import YDFClassifier
+
+        template = slug.removeprefix("batch-ydf-").replace("-", "_")
+        model = YDFClassifier(template, random_state=seed, **patience)
+        params = {"template": template, "max_iter": model.max_iter,
+                  "n_iter_no_change": model.n_iter_no_change,
+                  "validation_fraction": model.validation_fraction,
+                  "validation_loss": "log_loss"}
+    elif kind == "GBT":
         model = HistGradientBoostingClassifier(
             early_stopping=EARLY_STOPPING[algorithm],
             random_state=seed,
