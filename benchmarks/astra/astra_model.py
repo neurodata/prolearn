@@ -63,6 +63,7 @@ def build_prompt(
     history_t: np.ndarray,
     query_X: np.ndarray,
     query_t: np.ndarray,
+    hint: str | None = None,
 ) -> str:
     """Write the task: the history's rows, then the rows to label.
 
@@ -96,6 +97,8 @@ def build_prompt(
         "and its label y, which is 0 or 1.",
         "",
     ]
+    if hint:
+        lines += [hint, ""]
     if history_t.size:
         lines.append(",".join(["t", *names, "y"]))
         lines.extend(
@@ -601,6 +604,7 @@ class AstraModel:
                 self.history_t,
                 inputs[rows],
                 steps[rows],
+                hint=getattr(self, "prompt_hint", None),
             )
             for rows in runs
         ]
