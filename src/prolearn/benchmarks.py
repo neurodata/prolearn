@@ -1454,6 +1454,7 @@ class QwenClassifier(WorkerClassifier):
         max_model_len: int | None = None,
         start_timeout: float = 1800.0,
         api_base: str | None = None,
+        constrain_reply: bool = False,
         *,
         benchmarks_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
@@ -1476,6 +1477,7 @@ class QwenClassifier(WorkerClassifier):
         self.max_model_len = max_model_len
         self.start_timeout = start_timeout
         self.api_base = api_base
+        self.constrain_reply = constrain_reply
         super().__init__(
             benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
         )
@@ -1577,6 +1579,7 @@ max_rows_per_call, dtype, max_model_len, start_timeout, api_base
         max_model_len: int | None = None,
         start_timeout: float = 1800.0,
         api_base: str | None = None,
+        constrain_reply: bool = False,
         *,
         benchmarks_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
@@ -1600,6 +1603,7 @@ max_rows_per_call, dtype, max_model_len, start_timeout, api_base
             max_model_len=max_model_len,
             start_timeout=start_timeout,
             api_base=api_base,
+            constrain_reply=constrain_reply,
             benchmarks_dir=benchmarks_dir,
             timeout=timeout,
             log_file=log_file,

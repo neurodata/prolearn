@@ -254,6 +254,22 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-deepar-small",
         ],
     },
+    # Scratch control: the periodic task with no switch in 700 steps, so the
+    # label is the sign of x throughout.
+    "periodic-static": {
+        "generator": make_periodic,
+        "params": {"period": 1000},
+        "n_steps": 500,
+        "samples_per_step": poisson(1),
+        "horizon": 200,
+        "arms": [
+            "batch-mlp",
+            "batch-qwen",
+            "batch-gemma",
+            "batch-qwen-constrained",
+            "batch-gemma-constrained",
+        ],
+    },
     "periodic-single": {
         "generator": make_periodic,
         "params": {"period": 10},
@@ -335,6 +351,8 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
     "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
     "batch-gemma": ("Gemma", "LLM", "batch", "steps"),
+    "batch-qwen-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma-constrained": ("Gemma", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
@@ -550,7 +568,16 @@ WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # labels each future in context. Astra calls OpenAI's Responses API and bills
 # by the token. Qwen serves Qwen3.5-0.8B with vLLM, which needs a Linux GPU,
 # and takes the run's seed. Each runs only when --arms names it.
-NAMED_ONLY = {"batch-astra", "batch-qwen", "batch-gemma"}
+NAMED_ONLY = {
+    "batch-astra",
+    "batch-qwen",
+    "batch-gemma",
+    "batch-qwen-constrained",
+    "batch-gemma-constrained",
+}
+# A constrained arm decodes greedily, with no presence penalty, and vLLM
+# forces its reply to one i,y line per row.
+CONSTRAINED = {"temperature": 0.0, "presence_penalty": 0.0, "constrain_reply": True}
 # The license of each open-weight language model's weights, as its run
 # records it.
 # Qwen answers without thinking, with the model card's sampling for that mode.
@@ -1014,14 +1041,14 @@ def run(
                 seed=seed,
                 max_concurrency=ASTRA_CONCURRENCY,
                 max_rows_per_call=QWEN_ROWS_PER_CALL,
-                **QWEN_NO_THINKING,
+                **{**QWEN_NO_THINKING, **(CONSTRAINED if slug.endswith("-constrained") else {})},
             )
             if algorithm == "Qwen"
             else GemmaClassifier(
                 seed=seed,
                 max_concurrency=ASTRA_CONCURRENCY,
                 max_rows_per_call=QWEN_ROWS_PER_CALL,
-                **GEMMA_NO_THINKING,
+                **{**GEMMA_NO_THINKING, **(CONSTRAINED if slug.endswith("-constrained") else {})},
             )
             if algorithm == "Gemma"
             else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
