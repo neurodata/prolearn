@@ -340,6 +340,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-gru-small-adamw-0.001",
             "batch-gru-small-adamw-0.003",
             "batch-gru-small-adamw-0.01",
+            "batch-gru-small-adagrad-1",
+            "batch-gru-small-adamw-0.03",
         ],
     },
 }
@@ -473,6 +475,8 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gru-small-adamw-0.001": ("GRU (small, AdamW 0.001)", "GRU", "batch", None),
     "batch-gru-small-adamw-0.003": ("GRU (small, AdamW 0.003)", "GRU", "batch", None),
     "batch-gru-small-adamw-0.01": ("GRU (small, AdamW 0.01)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-1": ("GRU (small, AdaGrad 1)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.03": ("GRU (small, AdamW 0.03)", "GRU", "batch", None),
     # Both bases at once, each scaled by one over the root of its width (#234).
     "batch-mlp-fourier-monomial-ahead": (
         "Pro-MLP (Fourier + monomial)",
@@ -684,6 +688,18 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
         **SMALL_GRU,
         "solver": "adamw",
         "learning_rate": 0.01,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-1": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 1,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.03": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.03,
         "weight_decay": 1e-5,
     },
 }
