@@ -108,7 +108,7 @@ GPU_ARMS = {"batch-qwen": "qwen", "batch-gemma": "gemma"}
 # The kinds of model that run on a task's GPU: Transformers through torch, and
 # language models through their worker's server. --gpu refuses other arms,
 # which would leave a billed GPU idle.
-GPU_KINDS = ("Transformer", "LLM")
+GPU_KINDS = ("Transformer", "LLM", "MLP", "GRU")  # MLP, GRU: scratch GPU timing
 REVIEWS = "reviews"
 SCRATCH_GROUP = "scratch"
 SCRATCH_REF = "refs/scratch"
