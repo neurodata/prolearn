@@ -76,6 +76,8 @@ api_base
         start_timeout: float = 1800.0,
         server_args: Sequence[str] = (),
         api_base: str | None = None,
+        constrain_reply: bool = False,
+        prompt_hint: str | None = None,
     ) -> None:
         super().__init__(
             model=model,
@@ -98,6 +100,8 @@ api_base
             start_timeout=start_timeout,
             server_args=server_args,
             api_base=api_base,
+            constrain_reply=constrain_reply,
+            prompt_hint=prompt_hint,
         )
         self.per_layer_embeddings = per_layer_embeddings
 

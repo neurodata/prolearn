@@ -174,6 +174,14 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-arf-monomial-ahead",
             "batch-qwen",
             "batch-gemma",
+            "batch-qwen2b-constrained",
+            "batch-gemma-e4b-constrained",
+            "batch-qwen4b-constrained",
+            "batch-qwen9b-constrained",
+            "batch-gemma12b-constrained",
+            "batch-gemma26b-constrained",
+            "batch-qwen27b-constrained",
+            "batch-gemma31b-constrained",
             "batch-astra",
             "batch-transformer-small-harmonic",
             "batch-transformer-small-monomial-ahead",
@@ -252,6 +260,50 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-chronos2",
             "batch-deepar",
             "batch-deepar-small",
+        ],
+    },
+    # Scratch control: the periodic task with no switch in 700 steps, so the
+    # label is the sign of x throughout.
+    # Scratch bench: periodic-poisson with 10 futures per checkpoint, so an
+    # LLM arm runs in minutes.
+    "periodic-probe": {
+        "generator": make_periodic,
+        "params": {"period": 10},
+        "n_steps": 500,
+        "samples_per_step": poisson(1),
+        "horizon": 200,
+        "n_futures": 10,
+        "arms": [
+            "batch-qwen2b-constrained",
+            "batch-qwen2b-think-constrained",
+            "batch-qwen4b-think-constrained",
+            "batch-qwen9b-hint-constrained",
+            "batch-qwen9b-oracle-constrained",
+            "batch-qwen9b-think-constrained",
+            "batch-qwen9b-think-oracle-constrained",
+            "batch-gemma-e4b-constrained",
+            "batch-qwen4b-constrained",
+            "batch-qwen9b-constrained",
+            "batch-gemma12b-constrained",
+            "batch-gemma26b-constrained",
+            "batch-qwen27b-constrained",
+            "batch-gemma31b-constrained",
+            "batch-gemma31b-oracle-constrained",
+            "batch-gemma31b-think-constrained",
+        ],
+    },
+    "periodic-static": {
+        "generator": make_periodic,
+        "params": {"period": 1000},
+        "n_steps": 500,
+        "samples_per_step": poisson(1),
+        "horizon": 200,
+        "arms": [
+            "batch-mlp",
+            "batch-qwen",
+            "batch-gemma",
+            "batch-qwen-constrained",
+            "batch-gemma-constrained",
         ],
     },
     "periodic-single": {
@@ -335,6 +387,24 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
     "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
     "batch-gemma": ("Gemma", "LLM", "batch", "steps"),
+    "batch-qwen-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-qwen2b-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-qwen2b-think-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-qwen4b-think-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-qwen9b-hint-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-qwen9b-oracle-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-qwen9b-think-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-qwen9b-think-oracle-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma-e4b-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-qwen4b-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-qwen9b-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma12b-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-gemma26b-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-qwen27b-constrained": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma31b-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-gemma31b-oracle-constrained": ("Gemma", "LLM", "batch", "steps"),
+    "batch-gemma31b-think-constrained": ("Gemma", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
@@ -550,7 +620,61 @@ WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # labels each future in context. Astra calls OpenAI's Responses API and bills
 # by the token. Qwen serves Qwen3.5-0.8B with vLLM, which needs a Linux GPU,
 # and takes the run's seed. Each runs only when --arms names it.
-NAMED_ONLY = {"batch-astra", "batch-qwen", "batch-gemma"}
+NAMED_ONLY = {
+    "batch-astra",
+    "batch-qwen",
+    "batch-gemma",
+    "batch-qwen-constrained",
+    "batch-gemma-constrained",
+    "batch-qwen2b-constrained",
+    "batch-qwen2b-think-constrained",
+    "batch-qwen4b-think-constrained",
+    "batch-qwen9b-hint-constrained",
+    "batch-qwen9b-oracle-constrained",
+    "batch-qwen9b-think-constrained",
+    "batch-qwen9b-think-oracle-constrained",
+    "batch-gemma-e4b-constrained",
+    "batch-qwen4b-constrained",
+    "batch-qwen9b-constrained",
+    "batch-gemma12b-constrained",
+    "batch-gemma26b-constrained",
+    "batch-qwen27b-constrained",
+    "batch-gemma31b-constrained",
+    "batch-gemma31b-oracle-constrained",
+    "batch-gemma31b-think-constrained",
+}
+# The next larger model of each family, for a scratch test.
+LARGER = {
+    "batch-qwen2b-constrained": "Qwen/Qwen3.5-2B",
+    "batch-qwen2b-think-constrained": "Qwen/Qwen3.5-2B",
+    "batch-qwen4b-think-constrained": "Qwen/Qwen3.5-4B",
+    "batch-qwen9b-hint-constrained": "Qwen/Qwen3.5-9B",
+    "batch-qwen9b-oracle-constrained": "Qwen/Qwen3.5-9B",
+    "batch-qwen9b-think-constrained": "Qwen/Qwen3.5-9B",
+    "batch-qwen9b-think-oracle-constrained": "Qwen/Qwen3.5-9B",
+}
+# A hint arm adds one line to the prompt, after its first.
+HINTS = {
+    "batch-qwen9b-hint-constrained": "The rule that maps x to y may change with t.",
+    "batch-qwen9b-oracle-constrained": "The rule that maps x to y switches back and forth every 10 steps of t.",
+    "batch-gemma31b-oracle-constrained": "The rule that maps x to y switches back and forth every 10 steps of t.",
+    "batch-qwen9b-think-oracle-constrained": "The rule that maps x to y switches back and forth every 10 steps of t.",
+    "batch-gemma-e4b-constrained": "google/gemma-4-E4B-it",
+    "batch-qwen4b-constrained": "Qwen/Qwen3.5-4B",
+    "batch-qwen9b-constrained": "Qwen/Qwen3.5-9B",
+    "batch-gemma12b-constrained": "google/gemma-4-12B-it",
+    "batch-gemma26b-constrained": "google/gemma-4-26B-A4B-it",
+    "batch-qwen27b-constrained": "Qwen/Qwen3.5-27B",
+    "batch-gemma31b-constrained": "google/gemma-4-31B-it",
+    "batch-gemma31b-oracle-constrained": "google/gemma-4-31B-it",
+    "batch-gemma31b-think-constrained": "google/gemma-4-31B-it",
+}
+# A constrained arm decodes greedily, with no presence penalty, and vLLM
+# forces its reply to one i,y line per row.
+CONSTRAINED = {"temperature": 0.0, "presence_penalty": 0.0, "constrain_reply": True}
+# A thinking arm reasons first, up to 2048 tokens, with the model card's
+# thinking sampling, and only its answer is forced.
+THINKING = {"thinking_budget": 2048, "temperature": 0.6, "top_p": 0.95}
 # The license of each open-weight language model's weights, as its run
 # records it.
 # Qwen answers without thinking, with the model card's sampling for that mode.
@@ -702,7 +826,7 @@ def split_stream(
         samples_per_step=setting["samples_per_step"],
         checkpoints=grid,
         horizon=horizon,
-        n_futures=N_FUTURES - 1,
+        n_futures=setting.get("n_futures", N_FUTURES) - 1,
         random_state=seed,
     )
     starts = np.searchsorted(t, np.asarray(grid), side="right")
@@ -1014,14 +1138,14 @@ def run(
                 seed=seed,
                 max_concurrency=ASTRA_CONCURRENCY,
                 max_rows_per_call=QWEN_ROWS_PER_CALL,
-                **QWEN_NO_THINKING,
+                **{**QWEN_NO_THINKING, **(CONSTRAINED if slug.endswith("-constrained") else {}), **(THINKING if "-think-" in slug else {}), **({"model": LARGER[slug]} if slug in LARGER else {}), **({"prompt_hint": HINTS[slug]} if slug in HINTS else {})},
             )
             if algorithm == "Qwen"
             else GemmaClassifier(
                 seed=seed,
                 max_concurrency=ASTRA_CONCURRENCY,
                 max_rows_per_call=QWEN_ROWS_PER_CALL,
-                **GEMMA_NO_THINKING,
+                **{**GEMMA_NO_THINKING, **(CONSTRAINED if slug.endswith("-constrained") else {}), **(THINKING if "-think-" in slug else {}), **({"model": LARGER[slug]} if slug in LARGER else {}), **({"prompt_hint": HINTS[slug]} if slug in HINTS else {})},
             )
             if algorithm == "Gemma"
             else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
@@ -1082,7 +1206,7 @@ def run(
         "checkpoint_spacing": "linear",
         "weights": "uniform",
         "horizon": horizon,
-        "n_futures": N_FUTURES,
+        "n_futures": setting.get("n_futures", N_FUTURES),
         **params,
         "git": git,
     }
