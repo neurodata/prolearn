@@ -27,6 +27,8 @@ from board import (
     parse_runner,
     plan_problems,
     pueue_jobs,
+    scratch_jobs,
+    scratch_rows,
 )
 
 PLAN = {
@@ -195,3 +197,53 @@ def test_main_writes_the_board(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     out = tmp_path / "boards" / "arms.json"
     assert arm_board.main(["--out", str(out)]) == 0
     assert json.loads(out.read_text())["rows"]
+
+
+def finished_run(folder: Path) -> None:
+    """Write a run in ``folder`` whose one checkpoint has its step file."""
+    folder.mkdir(parents=True)
+    (folder / "run.json").write_text(json.dumps({"run": {"checkpoints": [1]}}))
+    (folder / "step-00000001.json").write_text("{}")
+
+
+def test_scratch_labels_map_to_topic_setting_and_arm() -> None:
+    """Scratch jobs map to (topic, setting, arm), and never to a real arm."""
+    status = {
+        "tasks": {
+            "0": {"status": "Running", "label": "scratch · lr · s1 · a · seed0"},
+            "1": {"status": "Queued", "label": "scratch · lr · q9 · s1 · b · seed1"},
+            "2": {"status": "Queued", "label": "s1 · a · seed0"},
+        }
+    }
+    assert scratch_jobs(status) == {
+        ("lr", "s1", "a"): RUNNING,
+        ("lr", "s1", "b"): QUEUED,
+    }
+    assert pueue_jobs(status) == {("s1", "a"): QUEUED}
+
+
+def test_scratch_rows_sum_roots_and_name_no_arm(tmp_path: Path) -> None:
+    """Each topic and arm gets a row in the Scratch group, with no arm, that
+    counts the finished seeds of every root and shows jobs in flight."""
+    mac, mirror = tmp_path / "mac", tmp_path / "mirror"
+    finished_run(mac / "lr" / "runs" / "s1" / "a" / "seed0")
+    finished_run(mirror / "lr" / "runs" / "s1" / "a" / "seed1")
+    failed = mac / "lr" / "runs" / "s2" / "a" / "seed0"
+    failed.mkdir(parents=True)
+    (failed / "failed.json").write_text("{}")
+    rows = scratch_rows([mac, mirror], ["s1", "s2"], {("lr", "s1", "b"): RUNNING})
+    assert [row["label"] for row in rows] == ["lr · a", "lr · b"]
+    assert all(row["group"] == "Scratch" and "arm" not in row for row in rows)
+    a, b = rows
+    assert a["cells"]["s1"]["state"] == PARTIAL
+    assert a["cells"]["s1"]["text"].endswith(" 2")
+    assert a["cells"]["s2"]["state"] == FAILED
+    assert b["cells"] == {"s1": {"state": RUNNING, "text": "🟡 running", "links": []}}
+
+
+def test_scratch_rows_follow_the_arms(tmp_path: Path) -> None:
+    """The board puts the Scratch rows after the arms."""
+    plan = PLAN
+    row = {"label": "lr · a", "group": "Scratch", "cells": {}}
+    data = board(plan, Code(), tmp_path, {}, "now", [row])
+    assert data["rows"][-1] == row

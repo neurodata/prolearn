@@ -6,7 +6,16 @@ import shutil
 import subprocess
 
 import pytest
-from run_skipjack import WITH, Sweep, job_ids, options, script
+from run_skipjack import (
+    SCRATCH_EXPORT,
+    SCRATCH_TOPICS,
+    WITH,
+    Sweep,
+    job_ids,
+    options,
+    scratch_script,
+    script,
+)
 
 SHA = "b" * 40
 
@@ -153,3 +162,34 @@ def test_each_task_pushes_with_the_deploy_key() -> None:
     text = script(sweep())
     task = text[text.index("ARMS=(") : text.index("run_settings.py")]
     assert 'GIT_SSH_COMMAND="ssh -i $HOME/.ssh/prolearn_deploy' in task
+
+
+def test_a_scratch_sweep_runs_its_snapshot_and_pushes_nothing() -> None:
+    """A scratch sweep fetches its snapshot, runs from the topic's folder,
+    exports outside the results clone, and submits the array alone."""
+    text = scratch_script(sweep(scratch="lr"))
+    assert f"refs/scratch/{SHA}" in text
+    assert f"{SCRATCH_TOPICS}/lr/code/{SHA}" in text
+    assert f"--export {SCRATCH_EXPORT}/lr " in text
+    assert f"--runs {SCRATCH_TOPICS}/lr/checkpoints/{SHA} " in text
+    assert "--replace --track-as scratch/lr/linear-drift-steep" in text
+    assert "--push" not in text
+    assert "prolearn-results" not in text
+    assert "push_runs" not in text
+    assert text.count("sbatch --parsable") == 1
+    assert text.rstrip().endswith('echo "jobs: $array"')
+    assert sweep(scratch="lr").name == "s-lr-linear-drift-steep"
+
+
+def test_a_scratch_sweep_needs_a_topic() -> None:
+    """scratch_script refuses a sweep with no topic."""
+    with pytest.raises(ValueError, match="topic"):
+        scratch_script(sweep())
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_a_scratch_script_is_valid_bash() -> None:
+    """Bash parses a scratch script, on the CPU and on a GPU."""
+    for kwargs in ({}, {"gpus": 1, "sync": ["benchmarks/qwen"]}):
+        text = scratch_script(sweep(scratch="lr", last_only=True, **kwargs))
+        subprocess.run(["bash", "-n"], input=text, text=True, check=True)

@@ -9,6 +9,15 @@ The board reads:
 - ``pueue status --json``, when pueue is installed, for the jobs that
   ``experiments/run.py`` queued on this machine.
 
+Below the arms, a Scratch block holds one row per scratch topic and arm, from
+``run.py --scratch``. Its finished and failed seeds come from the topics'
+``runs/`` folders under ``$PROLEARN_SCRATCH``, and under
+``$PROLEARN_SCRATCH_MIRROR``, when set, a dashboard's copy of Skipjack's
+``$PROLEARN_SCRATCH_EXPORT``. Its jobs in flight come from pueue's
+``scratch · <topic> · …`` labels. Scratch rows name no ``arm``, so a
+dashboard never lists them as arms with no runs, and a scratch run never
+changes a cell of the arms above.
+
 Each cell is the furthest state its arm has reached on that setting. The
 board is JSON, with the schema ``dashboard.board/1``, for a dashboard that
 draws it. Plan entries the code does not have go to stderr.
@@ -24,6 +33,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -40,6 +50,7 @@ PLAN = ROOT / "experiments" / "plan.toml"
 RUNNER = ROOT / "experiments" / "run_settings.py"
 REPO = "https://github.com/neurodata/prolearn"
 SCHEMA = "dashboard.board/1"
+SCRATCH = "Scratch"
 
 # States, from the start of an arm's life to its end.
 PLANNED = "planned"
@@ -279,6 +290,115 @@ def pueue_jobs(status: Table) -> dict[tuple[str, str], str]:
     return out
 
 
+def scratch_jobs(status: Table) -> dict[tuple[str, str, str], str]:
+    """Map (topic, setting, arm) to running or queued, from scratch labels.
+
+    ``run.py --scratch`` labels each job ``scratch · topic · setting · arm ·
+    seedN``, with an optional ``qN · `` before the setting.
+
+    Parameters
+    ----------
+    status : dict
+        The output of ``pueue status --json``.
+
+    Returns
+    -------
+    dict
+        The state of each (topic, setting, arm) with a job in flight.
+    """
+    out: dict[tuple[str, str, str], str] = {}
+    for task in status.get("tasks", {}).values():
+        state = task.get("status")
+        state = next(iter(state), "") if isinstance(state, dict) else str(state or "")
+        state = state.lower()
+        parts = [p.strip() for p in (task.get("label") or "").split("·")]
+        if len(parts) < 2 or parts[0] != "scratch":
+            continue
+        topic, parts = parts[1], parts[2:]
+        if parts and parts[0].startswith("q") and parts[0][1:].isdigit():
+            parts = parts[1:]
+        if len(parts) != 3 or not parts[2].startswith("seed"):
+            continue
+        key = (topic, parts[0], parts[1])
+        if state in PUEUE_RUNNING:
+            out[key] = RUNNING
+        elif state in PUEUE_WAITING and out.get(key) != RUNNING:
+            out[key] = QUEUED
+    return out
+
+
+def scratch_roots() -> list[Path]:
+    """The folders that hold scratch topics: ``$PROLEARN_SCRATCH``, by default
+    ``$PROLEARN_CODE/scratch``, and ``$PROLEARN_SCRATCH_MIRROR`` when set.
+
+    Returns
+    -------
+    list of Path
+        The folders, each holding one folder per topic.
+    """
+    code = Path(os.environ.get("PROLEARN_CODE") or Path.home() / "prolearn-code")
+    local = Path(os.environ.get("PROLEARN_SCRATCH") or code / "scratch")
+    mirror = os.environ.get("PROLEARN_SCRATCH_MIRROR")
+    return [local.expanduser(), *([Path(mirror).expanduser()] if mirror else [])]
+
+
+def scratch_rows(
+    roots: list[Path], names: list[str], jobs: dict[tuple[str, str, str], str]
+) -> list[dict[str, Any]]:
+    """The Scratch block: one row per topic and arm, one cell per setting it ran.
+
+    A topic in more than one root, such as the Mac and Skipjack, counts the
+    seeds of both. A cell is running or queued while a job is in flight, then
+    some seeds with the finished count, then failed. A setting the topic never
+    ran on that arm has no cell.
+
+    Parameters
+    ----------
+    roots : list of Path
+        The folders that hold topics.
+    names : list of str
+        The board's settings, in column order.
+    jobs : dict
+        :func:`scratch_jobs`'s result.
+
+    Returns
+    -------
+    list of dict
+        The rows, sorted by topic, then arm.
+    """
+    seeds: dict[tuple[str, str], dict[str, Seeds]] = {}
+    for root in roots:
+        for runs in sorted(root.glob("*/runs")):
+            topic = runs.parent.name
+            for name in names:
+                for folder in sorted((runs / name).glob("*/")):
+                    count = count_seeds(runs, name, folder.name)
+                    if not (count.finished or count.failed):
+                        continue
+                    cell = seeds.setdefault((topic, folder.name), {})
+                    total = cell.setdefault(name, Seeds())
+                    total.finished += count.finished
+                    total.failed += count.failed
+    for topic, name, arm in jobs:
+        if name in names:
+            seeds.setdefault((topic, arm), {}).setdefault(name, Seeds())
+    rows = []
+    for topic, arm in sorted(seeds):
+        cells = {}
+        for name, count in seeds[topic, arm].items():
+            job = jobs.get((topic, name, arm))
+            if job:
+                state = job
+            elif count.finished:
+                state = PARTIAL
+            else:
+                state = FAILED
+            text = cell_text(state, count, None, None)
+            cells[name] = {"state": state, "text": text, "links": []}
+        rows.append({"label": f"{topic} · {arm}", "group": SCRATCH, "cells": cells})
+    return rows
+
+
 def arm_state(
     defined: bool,
     seeds: Seeds,
@@ -407,11 +527,13 @@ def board(
     root: Path,
     jobs: dict[tuple[str, str], str],
     now: str,
+    scratch: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The board: one row per arm, one column per setting.
 
     The rows are the arms the plan names, and any arm with runs on a planned
-    setting, so a run off the plan still shows.
+    setting, so a run off the plan still shows. The rows of ``scratch``
+    follow them.
 
     Parameters
     ----------
@@ -425,6 +547,8 @@ def board(
         :func:`pueue_jobs`'s result.
     now : str
         When the board was written.
+    scratch : list of dict, optional
+        :func:`scratch_rows`'s result.
 
     Returns
     -------
@@ -491,7 +615,7 @@ def board(
             {"id": s["name"], "label": s["label"], "group": f"{e['id']} {e['name']}"}
             for e, s in columns
         ],
-        "rows": rows,
+        "rows": rows + (scratch or []),
     }
 
 
@@ -597,7 +721,10 @@ def main(argv: list[str] | None = None) -> int:
     for line in plan_problems(plan, code, ROOT):
         print(f"board: {line}", file=sys.stderr)
     now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
-    data = board(plan, code, ROOT, pueue_jobs(fetch_pueue()), now)
+    status = fetch_pueue()
+    names = [s["name"] for _, s in settings(plan)]
+    scratch = scratch_rows(scratch_roots(), names, scratch_jobs(status))
+    data = board(plan, code, ROOT, pueue_jobs(status), now, scratch)
     if args.out:
         write(data, args.out)
     else:

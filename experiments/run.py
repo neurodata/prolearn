@@ -53,6 +53,22 @@ marks arms dropped, with the reason. Neither queues a job.
 
 ``$PROLEARN_WITH`` names packages to add to each job's environment, such as a
 progress tracker, separated by ``:``.
+
+``--scratch TOPIC`` prototypes: it runs the working tree as it is, with no
+commit on the branch, no review and nothing written to ``runs/``. It writes a
+snapshot commit of the working tree, tracked and untracked files alike,
+without touching the branch or the index, and pushes it to
+``refs/scratch/<sha>``, so each scratch run records a commit it can be rerun
+from. The same working tree always makes the same snapshot. Seeds default to
+``0``. On the Mac each job runs in the pueue group ``scratch`` and writes
+under ``$PROLEARN_SCRATCH/<topic>``, by default ``$PROLEARN_CODE/scratch``:
+its runs in ``runs/``, as ``--export`` writes them, its result file in
+``out/``, and its checkpoints in ``checkpoints/<sha>/``, so changed code never
+resumes from a run of the old. With ``--skipjack`` the array runs the snapshot
+on Skipjack, as ``run_skipjack.scratch_script`` describes, with no pusher.
+Each job replaces the earlier run of its arm and seed, and files its progress
+under ``scratch/<topic>/<setting>``. A result worth keeping is merged through
+a pull request and rerun without ``--scratch``.
 """
 
 from __future__ import annotations
@@ -60,16 +76,26 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from push_runs import push
 from run_files import DROPPED, SHOWN, finished, read_status, write_status
-from run_skipjack import GPU_PARTITIONS, HOST, PARTITION, Sweep, job_ids, script
+from run_skipjack import (
+    GPU_PARTITIONS,
+    HOST,
+    PARTITION,
+    Sweep,
+    job_ids,
+    scratch_script,
+    script,
+)
 
 REMOTE = "origin"
 MAIN = "main"
@@ -84,6 +110,19 @@ GPU_ARMS = {"batch-qwen": "qwen", "batch-gemma": "gemma"}
 # which would leave a billed GPU idle.
 GPU_KINDS = ("Transformer", "LLM")
 REVIEWS = "reviews"
+SCRATCH_GROUP = "scratch"
+SCRATCH_REF = "refs/scratch"
+# A snapshot's author and dates are fixed, so one working tree always makes
+# one commit, and a repeat run reuses its checkout and environments.
+SNAPSHOT_ENV = (
+    "GIT_AUTHOR_NAME=prolearn scratch",
+    "GIT_AUTHOR_EMAIL=scratch@prolearn.invalid",
+    "GIT_AUTHOR_DATE=@0 +0000",
+    "GIT_COMMITTER_NAME=prolearn scratch",
+    "GIT_COMMITTER_EMAIL=scratch@prolearn.invalid",
+    "GIT_COMMITTER_DATE=@0 +0000",
+)
+TOPIC = re.compile(r"[a-z0-9][a-z0-9-]*")
 REVIEW = "commit-review"
 PASS = "Verdict: PASS"
 FAIL = "Verdict: FAIL"
@@ -189,6 +228,42 @@ def publish(shell: Shell, repo: Path, sha: str) -> bool:
     if not shell.read(git("ls-remote", REMOTE, tag), repo):
         shell.change(git("push", "-q", REMOTE, f"{sha}:{tag}"), repo)
     return False
+
+
+def snapshot(shell: Shell, repo: Path) -> str:
+    """Write a commit of the working tree on top of ``HEAD``, and return it.
+
+    It reads the tree into an index of its own, so the branch and the index
+    stay as they are. Untracked files go in, and ignored ones stay out.
+    Writing objects changes nothing a dry run must keep, so it runs then too.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        index = f"GIT_INDEX_FILE={Path(tmp) / 'index'}"
+        shell.read(["env", index, *git("read-tree", "HEAD")], repo)
+        shell.read(["env", index, *git("add", "-A")], repo)
+        tree = shell.read(["env", index, *git("write-tree")], repo)
+    message = "scratch snapshot of the working tree"
+    return shell.read(
+        ["env", *SNAPSHOT_ENV, *git("commit-tree", tree, "-p", "HEAD", "-m", message)],
+        repo,
+    )
+
+
+def publish_snapshot(shell: Shell, repo: Path, sha: str) -> None:
+    """Push a snapshot to ``refs/scratch/<sha>``, unless it is there."""
+    ref = f"{SCRATCH_REF}/{sha}"
+    if not shell.read(git("ls-remote", REMOTE, ref), repo):
+        shell.change(git("push", "-q", REMOTE, f"{sha}:{ref}"), repo)
+
+
+def scratch_group(shell: Shell) -> None:
+    """Make the pueue group ``scratch``, if pueue lacks it."""
+    try:
+        groups = json.loads(shell.read(["pueue", "group", "--json"]))
+    except (subprocess.CalledProcessError, json.JSONDecodeError):
+        groups = None
+    if not isinstance(groups, dict) or SCRATCH_GROUP not in groups:
+        shell.change(["pueue", "group", "add", SCRATCH_GROUP])
 
 
 def checkout(shell: Shell, repo: Path, code: Path, sha: str) -> Path:
@@ -319,7 +394,8 @@ def submit_skipjack(
     Returns
     -------
     list of str
-        The Slurm ids of the array, the pusher and the marker job.
+        The Slurm ids of the array, the pusher and the marker job, or of the
+        array alone for a scratch sweep.
     """
     sweep = Sweep(
         setting=args.setting,
@@ -337,10 +413,12 @@ def submit_skipjack(
         hold=args.hold,
         last_only=args.last_only,
         issue=args.issue,
+        scratch=args.scratch,
     )
     cmd = ["ssh", "-o", "BatchMode=yes", HOST, "bash", "-l", "-s"]
+    bash = scratch_script(sweep) if args.scratch else script(sweep)
     try:
-        out = shell.change(cmd, stdin=script(sweep))
+        out = shell.change(cmd, stdin=bash)
     except subprocess.CalledProcessError as error:
         raise Refused(f"the submission to {HOST} failed:\n{error.stderr}") from None
     return [] if shell.dry else job_ids(out)
@@ -355,22 +433,36 @@ def job(
     group: str,
     after: Sequence[str],
     checkpoints: Path,
+    device: str | None = None,
 ) -> list[str]:
-    """The ``pueue add`` command for one arm and seed."""
-    device = "auto" if group == "metal" else "cpu"
-    # run_settings.py writes <setting>.json into this folder. It sits beside
-    # the checkout, so the checkout stays clean.
-    out = folder.with_name(f"{folder.name}-results")
+    """The ``pueue add`` command for one arm and seed.
+
+    With ``--scratch``, ``results`` is the topic's folder, and the job writes
+    nothing that is pushed.
+    """
+    device = device or ("auto" if group == "metal" else "cpu")
+    if args.scratch:
+        out = results / "out"
+        place = [
+            "--export", str(results), "--runs", str(checkpoints), "--replace",
+            "--track-as", f"scratch/{args.scratch}/{args.setting}",
+        ]  # fmt: skip
+    else:
+        # run_settings.py writes <setting>.json into this folder. It sits
+        # beside the checkout, so the checkout stays clean.
+        out = folder.with_name(f"{folder.name}-results")
+        place = ["--export", str(results), "--push", "--runs", str(checkpoints)]
     run = uv([
         "python", "experiments/run_settings.py", args.setting, str(out),
-        "--arms", arm, "--seeds", str(seed), "--device", device,
-        "--export", str(results), "--push", "--runs", str(checkpoints),
+        "--arms", arm, "--seeds", str(seed), "--device", device, *place,
         *(["--last-only"] if args.last_only else []),
     ])  # fmt: skip
     cmd = ["pueue", "add", "-p", "-g", group, "-w", str(folder)]
     label = f"{args.setting} · {arm} · seed{seed}"
     if args.issue:
         label = f"q{args.issue} · {label}"
+    if args.scratch:
+        label = f"scratch · {args.scratch} · {label}"
     cmd += ["-l", label]
     if after:
         cmd += ["--after", *after]
@@ -460,12 +552,97 @@ def decide(
     print(f"{setting}: {', '.join(arms)} marked {value}")
 
 
+def check_arms(
+    shell: Shell,
+    args: argparse.Namespace,
+    folder: Path,
+    repo: Path,
+    chosen: Sequence[int],
+) -> dict[str, str]:
+    """Each arm of the setting and its kind of model, after checking that the
+    setting has the arms, that a GPU sweep can use its GPUs, and that the
+    script runs the seeds.
+
+    Raises
+    ------
+    Refused
+        If a check fails.
+    """
+    # A dry run made no checkout, so it reads the arms from the repo.
+    known, allowed = kinds(shell, folder if folder.exists() else repo, args.setting)
+    unknown = [arm for arm in args.arms if arm not in known]
+    if unknown:
+        raise Refused(f"arms not in {args.setting}: {', '.join(unknown)}")
+    if args.gpu:
+        idle = [arm for arm in args.arms if known[arm] not in GPU_KINDS]
+        if idle:
+            raise Refused(f"{', '.join(idle)} cannot use a GPU. Run them without --gpu")
+    outside = [seed for seed in chosen if seed not in allowed]
+    if outside:
+        raise Refused(
+            f"seeds {outside} are outside the script's "
+            f"{allowed.start} to {allowed.stop - 1}"
+        )
+    return known
+
+
+def run_scratch(
+    shell: Shell,
+    args: argparse.Namespace,
+    repo: Path,
+    code: Path,
+    topic: Path,
+    chosen: Sequence[int],
+) -> int:
+    """Snapshot the working tree, push it, and run it on the Mac or Skipjack,
+    with no review and nothing written to ``runs/``.
+
+    Raises
+    ------
+    Refused
+        If the arms or seeds fail a check, or the submission fails.
+    """
+    sha = snapshot(shell, repo)
+    publish_snapshot(shell, repo, sha)
+    folder = checkout(shell, repo, code, sha)
+    known = check_arms(shell, args, folder, repo, chosen)
+    if args.skipjack:
+        if not shell.ok(["ssh", "-O", "check", HOST]):
+            raise Refused(f"no login to {HOST}. Run `ssh {HOST}` first")
+        ids = submit_skipjack(shell, args, sha, chosen)
+        if args.dry_run:
+            print(f"scratch {args.scratch} {sha[:7]}: dry run, nothing submitted")
+        else:
+            print(f"scratch {args.scratch} {sha[:7]}: {HOST} array {ids[0]}")
+        return 0
+    scratch_group(shell)
+    checkpoints = topic / "checkpoints" / sha
+    after = [*filter(None, args.after.split(","))]
+    ids = []
+    for arm in args.arms:
+        cpu = args.cpu or known[arm] != "Transformer"
+        device = "cpu" if cpu else "auto"
+        for seed in chosen:
+            command = job(
+                args, folder, topic, arm, seed, SCRATCH_GROUP, after, checkpoints,
+                device,
+            )  # fmt: skip
+            ids.append(shell.change(command).strip())
+    if args.dry_run:
+        print(f"scratch {args.scratch} {sha[:7]}: dry run, {len(ids)} jobs not queued")
+    else:
+        print(f"scratch {args.scratch} {sha[:7]}: pueue jobs {', '.join(ids)}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     """Check the commit, review it, and queue one job per arm and seed."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("setting")
     parser.add_argument("arms", nargs="+")
-    parser.add_argument("--seeds", default="0-4", help="such as 0-4 or 0,3")
+    parser.add_argument(
+        "--seeds", help="such as 0-4 or 0,3, by default 0-4, or 0 with --scratch"
+    )
     parser.add_argument("--at", help="hold the jobs until this time")
     parser.add_argument(
         "--issue", type=int, help="the experiment's issue, for the jobs' labels"
@@ -507,8 +684,20 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
         action="store_true",
         help="score each run at the last checkpoint alone, as a pilot",
     )
+    parser.add_argument(
+        "--scratch",
+        metavar="TOPIC",
+        help="prototype: run the working tree, with no review, outside runs/",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.scratch is not None:
+        if not TOPIC.fullmatch(args.scratch):
+            parser.error("--scratch takes a topic of a-z, 0-9 and -, such as drift-lr")
+        if args.show or args.drop is not None:
+            parser.error("--scratch runs arms, and cannot show or drop them")
+    if args.seeds is None:
+        args.seeds = "0" if args.scratch else "0-4"
     if args.show and args.drop is not None:
         parser.error("--show and --drop exclude each other")
     if (args.gpu or args.partition is not None) and not args.skipjack:
@@ -545,28 +734,20 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
             return 1
         return 0
     repo = Path(shell.read(git("rev-parse", "--show-toplevel")))
+    if args.scratch:
+        scratch = Path(os.environ.get("PROLEARN_SCRATCH") or code / "scratch")
+        topic = scratch.expanduser().resolve() / args.scratch
+        try:
+            return run_scratch(shell, args, repo, code, topic, chosen)
+        except Refused as error:
+            print(f"run.py: {error}", file=sys.stderr)
+            return 1
     try:
         check_clean(shell, repo)
         sha = shell.read(git("rev-parse", "HEAD"), repo)
         on_main = publish(shell, repo, sha)
         folder = checkout(shell, repo, code, sha)
-        # A dry run made no checkout, so it reads the arms from the repo.
-        known, allowed = kinds(shell, folder if folder.exists() else repo, args.setting)
-        unknown = [arm for arm in args.arms if arm not in known]
-        if unknown:
-            raise Refused(f"arms not in {args.setting}: {', '.join(unknown)}")
-        if args.gpu:
-            idle = [arm for arm in args.arms if known[arm] not in GPU_KINDS]
-            if idle:
-                raise Refused(
-                    f"{', '.join(idle)} cannot use a GPU. Run them without --gpu"
-                )
-        outside = [seed for seed in chosen if seed not in allowed]
-        if outside:
-            raise Refused(
-                f"seeds {outside} are outside the script's "
-                f"{allowed.start} to {allowed.stop - 1}"
-            )
+        known = check_arms(shell, args, folder, repo, chosen)
         results_clone(shell, results)
         if args.skipjack:
             if not shell.ok(["ssh", "-O", "check", HOST]):
