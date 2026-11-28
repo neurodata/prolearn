@@ -31,9 +31,8 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Every result file is JSON with a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
 - Draw figures from the result files, never from a live run.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
-- The prospective learner is always red. This overrides the rule that forest series are red.
-  - A forest baseline beside a non-forest prospective learner gets another color.
-  - When two prospective variants share a plot, the forest variant is red, and the other takes a second emphasis color.
+- Every prospective learner is red. Line style tells prospective variants apart: batch against online, MLP against trees, one time feature against another. Each prospective variant keeps its line style across figures.
+- Every baseline method has its own color, the same in every figure. Baselines are never red.
 
 ## Tooling
 
