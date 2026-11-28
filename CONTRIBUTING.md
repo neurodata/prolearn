@@ -34,4 +34,10 @@ Agents follow the rules in [AGENTS.md](AGENTS.md).
 
 ## Copyright
 
-Contributions are licensed under BSD-3-Clause, the license in [LICENSE](LICENSE). Copyright is held by the prolearn developers: the commit authors in the git history. The [contributors page](https://github.com/neurodata/prolearn/graphs/contributors) lists them, and `git shortlog -sne` lists them in a clone.
+Contributions are licensed under BSD-3-Clause, the license in [LICENSE](LICENSE). Copyright is held by the prolearn developers: the commit authors and co-authors in the git history, which governs. To list them, run in a clone:
+
+```bash
+git log --format='%aN <%aE>%n%(trailers:key=Co-authored-by,valueonly)' | sort -u
+```
+
+GitHub's [contributors page](https://github.com/neurodata/prolearn/graphs/contributors) is a convenience and may be incomplete.

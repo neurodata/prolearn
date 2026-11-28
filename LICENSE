@@ -1,9 +1,14 @@
 BSD 3-Clause License
 
 Copyright (c) 2026, The prolearn developers.
-The developers are the commit authors in the git history. See
-https://github.com/neurodata/prolearn/graphs/contributors, or run
-`git shortlog -sne` in a clone.
+The developers are the commit authors and co-authors in the git
+history, which governs. To list them, run in a clone:
+
+    git log --format='%aN <%aE>%n%(trailers:key=Co-authored-by,valueonly)' | sort -u
+
+GitHub's contributors page,
+https://github.com/neurodata/prolearn/graphs/contributors, is a
+convenience and may be incomplete.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:

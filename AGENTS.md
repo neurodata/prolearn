@@ -31,8 +31,9 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Every result file is JSON with a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
 - Draw figures from the result files, never from a live run.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
-- Every prospective learner is red. Line style tells prospective variants apart: batch against online, MLP against trees, one time feature against another. Each prospective variant keeps its line style across figures.
-- Every baseline method has its own color, the same in every figure. Baselines are never red.
+- Color marks the method family. Every arm of a family shares its color, which is the same in every figure.
+- Line style marks the variant within a family: solid with time features, dashed without. Further variants take further line styles.
+- On a plot with one family, that family is red. Across families, the palette in `prolearn.plotting` fixes each family's color.
 
 ## Tooling
 
