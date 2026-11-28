@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+docs/_build/
+docs/auto_examples/
+docs/generated/
+.coverage
+coverage.xml
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.DS_Store
+docs/sg_execution_times.rst

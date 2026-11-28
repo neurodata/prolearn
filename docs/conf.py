@@ -1,0 +1,49 @@
+"""Sphinx configuration for the prolearn documentation."""
+
+import prolearn
+
+project = "prolearn"
+author = "The prolearn developers"
+copyright = "2026, The prolearn developers"
+release = prolearn.__version__
+version = release
+
+extensions = [
+    "sphinx.ext.autodoc",
+    "sphinx.ext.autosummary",
+    "sphinx.ext.intersphinx",
+    "sphinx.ext.mathjax",
+    "numpydoc",
+    "myst_parser",
+    "sphinx_gallery.gen_gallery",
+]
+
+source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
+exclude_patterns = ["_build", "auto_examples/*.ipynb", "auto_examples/*.py"]
+
+myst_enable_extensions = ["dollarmath", "amsmath"]
+
+autosummary_generate = True
+numpydoc_show_class_members = False
+
+intersphinx_mapping = {
+    "python": ("https://docs.python.org/3", None),
+    "numpy": ("https://numpy.org/doc/stable", None),
+    "sklearn": ("https://scikit-learn.org/stable", None),
+}
+
+sphinx_gallery_conf: dict[str, object] = {
+    "examples_dirs": "../examples",
+    "gallery_dirs": "auto_examples",
+    "doc_module": ("prolearn",),
+    "backreferences_dir": "generated/backreferences",
+    "reference_url": {"prolearn": None},
+    "filename_pattern": r"/plot_",
+}
+
+html_theme = "pydata_sphinx_theme"
+html_title = "prolearn"
+html_theme_options = {
+    "github_url": "https://github.com/neurodata/prolearn",
+    "navigation_with_keys": False,
+}
