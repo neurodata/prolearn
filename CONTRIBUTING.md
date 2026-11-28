@@ -40,4 +40,4 @@ Contributions are licensed under BSD-3-Clause, the license in [LICENSE](LICENSE)
 git log --format='%aN <%aE>%n%(trailers:key=Co-authored-by,valueonly)' | sort -u
 ```
 
-GitHub's [contributors page](https://github.com/neurodata/prolearn/graphs/contributors) is a convenience and may be incomplete.
+GitHub's [contributors page](https://github.com/neurodata/prolearn/graphs/contributors) is a convenience and may be incomplete. AI co-authors, such as `noreply@anthropic.com`, are credited in commits but are not copyright holders.
