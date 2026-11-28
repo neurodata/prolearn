@@ -42,11 +42,15 @@ jobs:
     steps:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Install from TestPyPI in a clean environment
-        run: >-
-          uv run --isolated --no-project
-          --index https://test.pypi.org/simple/ --index-strategy unsafe-best-match
-          --with "prolearn==${GITHUB_REF_NAME#v}"
-          python -c "import prolearn; print(prolearn.__version__)"
+        # prolearn comes from TestPyPI alone, and its dependencies from PyPI alone.
+        run: |
+          venv="$RUNNER_TEMP/venv"
+          requirement="prolearn==${GITHUB_REF_NAME#v}"
+          uv venv "$venv"
+          uv pip install --python "$venv" --no-deps \
+            --default-index https://test.pypi.org/simple/ "$requirement"
+          uv pip install --python "$venv" "$requirement"
+          "$venv/bin/python" -c "import prolearn; print(prolearn.__version__)"
 
   pypi:
     needs: check-testpypi
