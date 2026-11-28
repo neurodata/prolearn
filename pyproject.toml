@@ -1,0 +1,90 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "prolearn"
+version = "0.1.0.dev0"
+description = "Prospective learning in Python"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Joshua T. Vogelstein" }]
+requires-python = ">=3.11"
+dependencies = []
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://github.com/neurodata/prolearn"
+Documentation = "https://neurodata.github.io/prolearn/"
+Source = "https://github.com/neurodata/prolearn"
+Issues = "https://github.com/neurodata/prolearn/issues"
+
+[dependency-groups]
+test = ["pytest>=8", "pytest-cov>=6", "hypothesis>=6"]
+lint = ["ruff>=0.11", "pyrefly>=1.5", "codespell>=2.4", "pre-commit>=4"]
+docs = [
+    "sphinx>=8",
+    "pydata-sphinx-theme>=0.16",
+    "numpydoc>=1.8",
+    "sphinx-gallery>=0.19",
+    "myst-parser>=4",
+    "matplotlib>=3.9",
+]
+dev = [
+    { include-group = "test" },
+    { include-group = "lint" },
+    { include-group = "docs" },
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "UP", "B", "NPY", "LOG", "PGH", "RUF", "SIM", "C4", "PT",
+    "D1",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.pyrefly]
+project-includes = ["src", "tests", "examples", "docs/conf.py"]
+
+[tool.pyrefly.errors]
+deprecated = "error"
+implicit-any = "error"
+unannotated-return = "error"
+unused-ignore = "error"
+pytorch-efficiency-lints = "error"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config", "-ra"]
+xfail_strict = true
+
+[tool.coverage.run]
+source = ["prolearn"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+
+[tool.codespell]
+skip = "uv.lock,.git,docs/_build,docs/auto_examples,docs/generated"

@@ -1,0 +1,131 @@
+cff-version: 1.2.0
+title: prolearn
+message: >-
+  If you use prolearn, please cite the software and the prospective
+  learning papers listed under references.
+type: software
+authors:
+  - given-names: Joshua T.
+    family-names: Vogelstein
+repository-code: https://github.com/neurodata/prolearn
+license: BSD-3-Clause
+version: 0.1.0.dev0
+references:
+  - type: article
+    title: Toward a science of prospective learning
+    authors:
+      - {family-names: Kording, given-names: Konrad P.}
+      - {family-names: Vogelstein, given-names: Joshua T.}
+      - {family-names: Chaudhari, given-names: Pratik}
+      - {family-names: Verstynen, given-names: Timothy}
+    journal: Neuron
+    volume: 113
+    issue: 24
+    start: 4103
+    end: 4106
+    year: 2025
+    doi: 10.1016/j.neuron.2025.11.010
+  - type: conference-paper
+    title: "Prospective Learning: Principled Extrapolation to the Future"
+    authors:
+      - {family-names: De Silva, given-names: Ashwin}
+      - {family-names: Ramesh, given-names: Rahul}
+      - {family-names: Ungar, given-names: Lyle}
+      - {family-names: Shuler, given-names: Marshall Hussain}
+      - {family-names: Cowan, given-names: Noah J.}
+      - {family-names: Platt, given-names: Michael}
+      - {family-names: Li, given-names: Chen}
+      - {family-names: Isik, given-names: Leyla}
+      - {family-names: Roh, given-names: Seung-Eon}
+      - {family-names: Charles, given-names: Adam}
+      - {family-names: Venkataraman, given-names: Archana}
+      - {family-names: Caffo, given-names: Brian}
+      - {family-names: How, given-names: Javier J.}
+      - {family-names: Kebschull, given-names: Justus M.}
+      - {family-names: Krakauer, given-names: John W.}
+      - {family-names: Bichuch, given-names: Maxim}
+      - {family-names: Kinfu, given-names: Kaleab Alemayehu}
+      - {family-names: Yezerets, given-names: Eva}
+      - {family-names: Jayaraman, given-names: Dinesh}
+      - {family-names: Shin, given-names: Jong M.}
+      - {family-names: Villar, given-names: Soledad}
+      - {family-names: Phillips, given-names: Ian}
+      - {family-names: Priebe, given-names: Carey E.}
+      - {family-names: Hartung, given-names: Thomas}
+      - {family-names: Miller, given-names: Michael I.}
+      - {family-names: Dey, given-names: Jayanta}
+      - {family-names: Huang, given-names: Ningyuan}
+      - {family-names: Eaton, given-names: Eric}
+      - {family-names: Etienne-Cummings, given-names: Ralph}
+      - {family-names: Ogburn, given-names: Elizabeth L.}
+      - {family-names: Burns, given-names: Randal}
+      - {family-names: Osuagwu, given-names: Onyema}
+      - {family-names: Mensh, given-names: Brett}
+      - {family-names: Muotri, given-names: Alysson R.}
+      - {family-names: Brown, given-names: Julia}
+      - {family-names: White, given-names: Chris}
+      - {family-names: Yang, given-names: Weiwei}
+      - {family-names: Rusu, given-names: Andrei A.}
+      - {family-names: Verstynen, given-names: Timothy}
+      - {family-names: Kording, given-names: Konrad P.}
+      - {family-names: Chaudhari, given-names: Pratik}
+      - {family-names: Vogelstein, given-names: Joshua T.}
+    collection-title: Proceedings of The 2nd Conference on Lifelong Learning Agents
+    publisher: {name: PMLR}
+    volume: 232
+    start: 347
+    end: 357
+    year: 2023
+    url: https://proceedings.mlr.press/v232/de-silva23a.html
+  - type: conference-paper
+    title: "Prospective learning: Learning for a dynamic future"
+    authors:
+      - {family-names: De Silva, given-names: Ashwin}
+      - {family-names: Ramesh, given-names: Rahul}
+      - {family-names: Yang, given-names: Rubing}
+      - {family-names: Yu, given-names: Siyu}
+      - {family-names: Vogelstein, given-names: Joshua T.}
+      - {family-names: Chaudhari, given-names: Pratik}
+    collection-title: Advances in Neural Information Processing Systems 37
+    volume: 37
+    start: 123055
+    end: 123090
+    year: 2024
+    doi: 10.52202/079017-3911
+  - type: conference-paper
+    title: Prospective learning in retrospect
+    authors:
+      - {family-names: Bai, given-names: Yuxin}
+      - {family-names: Shuai, given-names: Cecelia}
+      - {family-names: De Silva, given-names: Ashwin}
+      - {family-names: Yu, given-names: Siyu}
+      - {family-names: Chaudhari, given-names: Pratik}
+      - {family-names: Vogelstein, given-names: Joshua T.}
+    collection-title: Lecture Notes in Computer Science
+    publisher: {name: Springer Nature Switzerland}
+    start: 17
+    end: 29
+    year: 2026
+    doi: 10.1007/978-3-032-00686-8_3
+  - type: conference-paper
+    title: Optimal control of the future via prospective learning with control
+    authors:
+      - {family-names: Bai, given-names: Y.}
+      - {family-names: Acharyya, given-names: A.}
+      - {family-names: De Silva, given-names: A.}
+      - {family-names: Shen, given-names: Z.}
+      - {family-names: Hassett, given-names: J.}
+      - {family-names: Vogelstein, given-names: J. T.}
+    collection-title: Proceedings of the 8th Annual Learning for Dynamics and Control Conference
+    publisher: {name: PMLR}
+    volume: 331
+    start: 1157
+    end: 1180
+    year: 2026
+    url: https://proceedings.mlr.press/v331/bai26a.html
+  - {type: software, title: prolearn0, authors: [{name: neurodata}], repository-code: "https://github.com/neurodata/prolearn0"}
+  - {type: software, title: prolearn2, authors: [{name: neurodata}], repository-code: "https://github.com/neurodata/prolearn2"}
+  - {type: software, title: procontrol, authors: [{name: neurodata}], repository-code: "https://github.com/neurodata/procontrol"}
+  - {type: software, title: ProspectiveLearningwithControl, authors: [{name: neurodata}], repository-code: "https://github.com/neurodata/ProspectiveLearningwithControl"}
+  - {type: software, title: ProspectiveForaging, authors: [{name: neurodata}], repository-code: "https://github.com/neurodata/ProspectiveForaging"}
+  - {type: software, title: ProL, authors: [{name: Yuxin Bai}], repository-code: "https://github.com/YuxinB/ProL"}
