@@ -18,9 +18,16 @@ The rules each figure follows:
 - The chance level is a thin gray dotted line, and the Bayes-optimal level a
   thin black dashed line. A figure whose files lack a chance level is refused.
   A missing Bayes level is named in the caption note.
-- Ticks sit at each axis's minimum and maximum, and at zero when the axis
-  includes it. Time is on a log axis when the checkpoints are not every step.
-  FLOPs and joules are on log axes.
+- A linear axis is ticked at its minimum and maximum, and at zero when it
+  includes zero. An end tick within 5% of the axis length of zero is dropped.
+- A log axis has a long tick at each decade and short unlabeled ticks at 2
+  to 9 within it, with every decade, or every second or third, labeled in
+  plain numbers or words such as "1 million". FLOPs and joules are on log
+  axes. Time is on a log axis when ``run.checkpoint_spacing`` is ``"log"``
+  or, when the file does not say, when the last gap between checkpoints is
+  at least 4 times the first.
+- Tick labels are 12 pt on a 6.5-inch figure, scaled to the figure's width,
+  and other text is 10 pt. No text is smaller than 10 pt.
 
 Plotting needs matplotlib, installed with ``pip install prolearn[plot]``.
 """
