@@ -650,6 +650,30 @@ def test_size_fonts_and_spines(resources: dict[str, Any]) -> None:
             assert not any(g.get_visible() for g in ax.get_xgridlines())
 
 
+@pytest.mark.parametrize("against", ["t", "train_flops"])
+def test_legend_fits_the_figure(against: str, resources: dict[str, Any]) -> None:
+    """With four arms, the legend stays inside the figure's width."""
+    results = [
+        make(
+            resources,
+            algorithm=f"{mode} MLP {kind}",
+            family=f"{mode} MLP",
+            mode=mode,
+            time_features="harmonic" if kind == "with time" else None,
+            seed=s,
+        )
+        for mode in ("batch", "online")
+        for kind in ("with time", "without time")
+        for s in range(2)
+    ]
+    figure, _ = plot_risk(results, against=against)
+    figure.canvas.draw()
+    (legend,) = figure.legends
+    box = legend.get_window_extent()
+    assert box.x0 >= 0
+    assert box.x1 <= figure.bbox.width
+
+
 def test_settings_do_not_leak(resources: dict[str, Any]) -> None:
     """Settings do not leak."""
     before = dict(mpl.rcParams)

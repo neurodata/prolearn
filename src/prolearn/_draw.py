@@ -76,6 +76,7 @@ DIFFERENCE_LEVELS_NOTE = (
     "both fall on the zero line."
 )
 CHAR_WIDTH = 0.6
+LEGEND_SAMPLE_EMS = 4.0
 LABEL_GAP = 1.3
 BAYES_STYLE: Mapping[str, Any] = {
     "color": "black",
@@ -696,8 +697,19 @@ def as_axes(ax: Axes | Sequence[Axes], n: int) -> list[Axes]:
     return given
 
 
+def legend_columns(figure: Figure, names: Sequence[str]) -> int:
+    """At most 3 legend columns, and only as many as the figure's width fits.
+
+    Each entry is taken as wide as the longest name plus its line sample.
+    """
+    width = float(figure.get_figwidth()) * 72
+    longest = max((len(name) for name in names), default=1)
+    entry = (longest * CHAR_WIDTH + LEGEND_SAMPLE_EMS) * FONT_SIZE
+    return max(1, min(len(names), 3, int(width // entry)))
+
+
 def add_legend(figure: Figure, axes: Sequence[Axes]) -> None:
-    """Put one legend in a row below the panels."""
+    """Put one legend in rows below the panels, no wider than the figure."""
     entries: dict[str, Any] = {}
     for ax in axes:
         handles, names = ax.get_legend_handles_labels()
@@ -707,7 +719,7 @@ def add_legend(figure: Figure, axes: Sequence[Axes]) -> None:
         list(entries.values()),
         list(entries),
         loc="outside lower center",
-        ncol=min(len(entries), 3),
+        ncol=legend_columns(figure, list(entries)),
         frameon=False,
     )
 

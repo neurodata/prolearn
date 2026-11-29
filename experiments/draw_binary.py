@@ -18,11 +18,13 @@ SETTINGS = ("bernoulli", "alternating-bernoulli")
 
 
 def main() -> None:
-    """Draw risk over time and the paired differences for each setting."""
+    """Draw risk over time and over FLOPs, and the paired differences."""
     for setting in SETTINGS:
         result = read_result(DOCS / "results" / f"{setting}.json")
         figure, caption = plot_risk(result)
         print(save_svg(figure, DOCS / "figures" / f"{setting}-risk.svg"), caption)
+        figure, caption = plot_risk(result, against="train_flops")
+        print(save_svg(figure, DOCS / "figures" / f"{setting}-flops.svg"), caption)
         figure, caption = plot_paired_differences(result)
         print(save_svg(figure, DOCS / "figures" / f"{setting}-paired.svg"), caption)
 

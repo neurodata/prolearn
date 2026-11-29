@@ -10,6 +10,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 - `AGENTS.md` allows reusing code from earlier prospective-learning repos.
 - Result files may have a checkpoint at `t = 0`, which scores a learner before any data.
 - Plots draw the mean over seeds, with each seed as a thin line, when an arm has fewer than 10 seeds, and the median with an interquartile band from 10 seeds. A log axis draws 0 left of an axis break.
+- A plot's legend takes only as many columns as the figure's width fits.
 
 ### Added
 
