@@ -15,6 +15,8 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- `prolearn.datasets.make_periodic`, which draws a stream whose label is the sign of $x$, flipped in every second block of `period` steps, and the futures that continue it from chosen checkpoints. Its Experiments page runs the batch and online MLP, with and without time features, on it.
+- `instantaneous` on `prolearn.plotting.plot_risk`. With `False`, risk over time is drawn as one panel of prospective risk.
 - `prolearn.ensemble.HistGradientBoostingClassifier`, scikit-learn's histogram gradient-boosted trees with time features beside the inputs, for batch mode. With `early_stopping=True`, `fit` chooses the number of boosting iterations by prospective risk on the latest steps, then refits on every sample. It counts its own FLOPs: prediction from each tree's expected path length, or exactly with `flops="exact"`, and fitting estimated from the fitted trees.
 - `status` on `prolearn.resources.ResourceMeter.add_flops`, so an exact count can be labeled measured, and FLOPs added right after a call, which go to that call without adding to its time.
 - `scikit-learn` as a dependency.
