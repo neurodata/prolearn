@@ -24,7 +24,7 @@ from prolearn.results import write_result
 from prolearn.weights import UniformWeights
 
 RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
-N_STEPS = 20
+N_STEPS = 200
 P = 0.2
 HORIZON = 200
 N_FUTURES = 100
