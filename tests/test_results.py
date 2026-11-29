@@ -166,6 +166,25 @@ def test_not_a_number_is_refused() -> None:
         write_result("unused.json", result)
 
 
+def test_nothing_is_created_for_an_unwritable_result(tmp_path: Path) -> None:
+    """A result that fails to serialize leaves no new folder."""
+    result = make_result()
+    result["run"]["setting"]["params"]["p"] = float("nan")
+    with pytest.raises(ValueError, match="not JSON compliant"):
+        write_result(tmp_path / "new" / "bad.json", result)
+    assert not (tmp_path / "new").exists()
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+def test_reading_a_non_finite_number(tmp_path: Path, constant: str) -> None:
+    """The reader refuses NaN and Infinity, which JSON does not allow."""
+    text = json.dumps(make_result()).replace('"p": 0.2', f'"p": {constant}')
+    path = tmp_path / "nan.json"
+    path.write_text(text)
+    with pytest.raises(ValueError, match="not JSON compliant"):
+        read_result(path)
+
+
 @settings(max_examples=25, deadline=None)
 @given(
     checkpoints=st.lists(st.integers(1, 10_000), min_size=1, max_size=6, unique=True)

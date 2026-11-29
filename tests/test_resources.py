@@ -153,6 +153,14 @@ def test_declarations_cannot_be_negative(method: str) -> None:
         getattr(meter, method)(-1)
 
 
+@pytest.mark.parametrize("n", [float("nan"), float("inf")])
+def test_declared_flops_must_be_finite(n: float) -> None:
+    """NaN or infinite FLOPs are refused."""
+    meter = ResourceMeter()
+    with meter.measure("learn"), pytest.raises(ValueError, match="finite"):
+        meter.add_flops(n)
+
+
 def test_declared_flops_are_estimated() -> None:
     """FLOPs declared by the caller are labeled estimated."""
     meter = ResourceMeter()
@@ -539,6 +547,17 @@ def test_zeus_measurement_sums_every_rail() -> None:
     """GPU, CPU, DRAM and SoC rails add up, the SoC in millijoules."""
     assert resources._zeus_joules(_FakeMeasurement(soc=False)) == pytest.approx(4.5)
     assert resources._zeus_joules(_FakeMeasurement(soc=True)) == pytest.approx(5.8)
+
+
+def test_zeus_rails_this_chip_lacks_count_as_zero() -> None:
+    """A rail Zeus gives as None adds nothing."""
+    soc = types.SimpleNamespace(
+        cpu_total_mj=1000, gpu_mj=None, gpu_sram_mj=None, ane_mj=200, dram_mj=None
+    )
+    measurement = types.SimpleNamespace(
+        gpu_energy={}, cpu_energy=None, dram_energy=None, soc_energy=soc
+    )
+    assert resources._zeus_joules(measurement) == pytest.approx(1.2)
 
 
 @pytest.mark.parametrize(

@@ -56,6 +56,11 @@ def _validate(result: dict[str, Any]) -> None:
         raise ValueError("invalid result:\n" + "\n".join(errors))
 
 
+def _refuse_constant(name: str) -> None:
+    """Refuse NaN and Infinity, which JSON does not allow."""
+    raise ValueError(f"invalid result:\n(top): {name} is not JSON compliant")
+
+
 def write_result(path: str | Path, result: dict[str, Any]) -> Path:
     """Validate a result and save it as JSON.
 
@@ -78,9 +83,10 @@ def write_result(path: str | Path, result: dict[str, Any]) -> Path:
         If the result is invalid. Nothing is written.
     """
     _validate(result)
+    text = json.dumps(result, indent=2, allow_nan=False) + "\n"
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+    path.write_text(text)
     return path
 
 
@@ -102,7 +108,7 @@ def read_result(path: str | Path) -> dict[str, Any]:
     ValueError
         If the file holds an invalid result.
     """
-    result = json.loads(Path(path).read_text())
+    result = json.loads(Path(path).read_text(), parse_constant=_refuse_constant)
     if not isinstance(result, dict):
         raise ValueError("invalid result:\n(top): must be a JSON object")
     _validate(result)

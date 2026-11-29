@@ -26,6 +26,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import importlib.metadata
+import math
 import os
 import pickle
 import platform
@@ -148,10 +149,9 @@ def _zeus_joules(measurement: Any) -> float:
     total += sum((measurement.dram_energy or {}).values())
     soc = measurement.soc_energy
     if soc is not None:
-        millijoules = (
-            soc.cpu_total_mj + soc.gpu_mj + soc.gpu_sram_mj + soc.ane_mj + soc.dram_mj
-        )
-        total += millijoules / 1000
+        # Zeus gives None for a rail this chip does not report.
+        rails = (soc.cpu_total_mj, soc.gpu_mj, soc.gpu_sram_mj, soc.ane_mj, soc.dram_mj)
+        total += sum(rail or 0 for rail in rails) / 1000
     return float(total)
 
 
@@ -347,8 +347,8 @@ class ResourceMeter:
             The FLOPs that the caller's formula gives for this call.
         """
         call = self._require_call("add_flops")
-        if n < 0:
-            raise ValueError("FLOPs cannot be negative")
+        if not math.isfinite(n) or n < 0:
+            raise ValueError("FLOPs must be finite and not negative")
         call.flops = (call.flops or 0.0) + n
         call.flops_status = "estimated"
 
