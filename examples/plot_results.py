@@ -2,9 +2,9 @@
 Draw figures from result files
 ==============================
 
-Write synthetic result files for two arms of one family, one with time
-features and one without, then draw risk over time, prospective risk against
-cumulative training FLOPs, and the paired per-seed differences.
+Write a synthetic result file for one setting, with two arms of one family,
+one with time features and one without. Then draw risk over time, prospective
+risk against cumulative training FLOPs, and the paired per-seed differences.
 
 The risks here are made up, so the figures show only how plotting works.
 """
@@ -33,7 +33,7 @@ def absent() -> dict[str, Any]:
     return {"value": None, "status": "absent"}
 
 
-def make_result(
+def make_run(
     algorithm: str, time_features: str | None, seed: int, floor: float
 ) -> dict[str, Any]:
     """One seed of one arm, with risk falling from chance toward ``floor``."""
@@ -59,39 +59,38 @@ def make_result(
                 "state_bytes": reading(1e4),
             }
         )
-    with ResourceMeter() as meter:
-        resources = meter.resources()
     return {
-        "schema_version": 1,
-        "run": {
-            "setting": {"name": "synthetic", "params": {}},
-            "algorithm": algorithm,
-            "family": "batch MLP",
-            "time_features": time_features,
-            "mode": "batch",
-            "seed": seed,
-            "checkpoints": checkpoints,
-        },
+        "algorithm": algorithm,
+        "family": "batch MLP",
+        "time_features": time_features,
+        "mode": "batch",
+        "seed": seed,
+        "checkpoints": checkpoints,
         "series": series,
-        "reference": {
-            "bayes": {"value": 0.1},
-            "chance": {"value": 0.5},
-        },
-        "resources": resources,
     }
 
 
-folder = Path(tempfile.mkdtemp())
-for seed in range(5):
-    write_result(
-        folder / f"with-time-seed{seed}.json",
-        make_result("MLP with time", "harmonic", seed, 0.12),
-    )
-    write_result(
-        folder / f"without-time-seed{seed}.json",
-        make_result("MLP without time", None, seed, 0.3),
-    )
-results = [read_result(path) for path in sorted(folder.glob("*.json"))]
+with ResourceMeter() as meter:
+    resources = meter.resources()
+runs = [
+    make_run(name, features, seed, floor)
+    for name, features, floor in [
+        ("MLP with time", "harmonic", 0.12),
+        ("MLP without time", None, 0.3),
+    ]
+    for seed in range(5)
+]
+path = write_result(
+    Path(tempfile.mkdtemp()) / "synthetic.json",
+    {
+        "schema_version": 2,
+        "setting": {"name": "synthetic", "params": {}},
+        "reference": {"bayes": {"value": 0.1}, "chance": {"value": 0.5}},
+        "resources": resources,
+        "runs": runs,
+    },
+)
+result = read_result(path)
 
 # %%
 # Risk over time
@@ -99,14 +98,14 @@ results = [read_result(path) for path in sorted(folder.glob("*.json"))]
 # The arm with time features is solid and the arm without is dashed. With one
 # family, both are red.
 
-figure, caption = plot_risk(results)
+figure, caption = plot_risk(result)
 print(caption)
 
 # %%
 # Prospective risk against computation
 # ------------------------------------
 
-figure, caption = plot_risk(results, against="train_flops")
+figure, caption = plot_risk(result, against="train_flops")
 
 # %%
 # Paired differences
@@ -114,5 +113,5 @@ figure, caption = plot_risk(results, against="train_flops")
 # Each seed's difference is taken before the median, so the panel shows how
 # often time features help on the same data.
 
-figure, caption = plot_paired_differences(results)
+figure, caption = plot_paired_differences(result)
 print(caption)

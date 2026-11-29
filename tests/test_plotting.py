@@ -10,7 +10,7 @@ import builtins
 import itertools
 import math
 import xml.etree.ElementTree as ET
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -33,10 +33,10 @@ from prolearn.plotting import (
     FAMILY_COLORS,
     LINE_STYLES,
     SINGLE_FAMILY_COLOR,
-    plot_paired_differences,
-    plot_risk,
     save_svg,
 )
+from prolearn.plotting import plot_paired_differences as plot_paired_file
+from prolearn.plotting import plot_risk as plot_risk_file
 from prolearn.resources import ResourceMeter
 from prolearn.results import read_result, write_result
 
@@ -137,14 +137,44 @@ def make(
     }
 
 
-def through_files(
-    tmp_path: Path, results: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Write and read each result, as a real figure would get them."""
-    return [
-        read_result(write_result(tmp_path / f"{i}.json", result))
-        for i, result in enumerate(results)
-    ]
+def bundle(results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """One setting's file from single runs, with the first run's setting."""
+    if not results:
+        return {"schema_version": 2, "runs": []}
+    first = results[0]
+    return {
+        "schema_version": 2,
+        "setting": first["run"]["setting"],
+        "reference": first["reference"],
+        "resources": first["resources"],
+        "runs": [
+            {
+                **{k: v for k, v in r["run"].items() if k != "setting"},
+                "series": r["series"],
+            }
+            for r in results
+        ],
+    }
+
+
+def as_file(results: Any) -> Mapping[str, Any]:
+    """A setting's file as is, or one made from single runs."""
+    return results if isinstance(results, Mapping) else bundle(results)
+
+
+def plot_risk(results: Any, **kwargs: Any) -> tuple[Figure, str]:
+    """Draw risk from a setting's file or from single runs."""
+    return plot_risk_file(as_file(results), **kwargs)
+
+
+def plot_paired_differences(results: Any, **kwargs: Any) -> tuple[Figure, str]:
+    """Draw paired differences from a setting's file or from single runs."""
+    return plot_paired_file(as_file(results), **kwargs)
+
+
+def through_files(tmp_path: Path, results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Write and read the setting's file, as a real figure would get it."""
+    return read_result(write_result(tmp_path / "setting.json", bundle(results)))
 
 
 def two_arms(
@@ -312,21 +342,11 @@ def test_refuses_without_chance(resources: dict[str, Any]) -> None:
         plot_paired_differences(two_arms(resources, chance=None))
 
 
-def test_refuses_mixed_or_different_levels(resources: dict[str, Any]) -> None:
-    """Refuses mixed or different levels."""
-    with pytest.raises(ValueError, match="different chance levels"):
-        plot_risk([make(resources), make(resources, seed=1, chance=0.6)])
-    with pytest.raises(ValueError, match="some files give a bayes level"):
-        plot_risk([make(resources), make(resources, seed=1, bayes=None)])
-    plot_risk([make(resources), make(resources, seed=1, chance=0.5 + 1e-12)])
-
-
 @pytest.mark.parametrize(
     ("change", "message"),
     [
         ({"family": "forest"}, "no fixed color"),
         ({"time_features": "wavelet"}, "no fixed line style"),
-        ({"setting": "other"}, "one setting"),
     ],
 )
 def test_refusals(
@@ -350,17 +370,17 @@ def test_refuses_seeds_with_other_checkpoints(resources: dict[str, Any]) -> None
 
 def test_refuses_repeated_seed(resources: dict[str, Any]) -> None:
     """Refuses repeated seed."""
-    with pytest.raises(ValueError, match="more than once"):
+    with pytest.raises(ValueError, match="repeats the arm and seed"):
         plot_risk([make(resources), make(resources)])
 
 
 def test_refuses_invalid_file(resources: dict[str, Any]) -> None:
     """Refuses invalid file."""
-    result = make(resources)
+    result = bundle([make(resources)])
     del result["resources"]
     with pytest.raises(ValueError, match="invalid result"):
-        plot_risk([result])
-    with pytest.raises(ValueError, match="no result files"):
+        plot_risk(result)
+    with pytest.raises(ValueError, match="invalid result"):
         plot_risk([])
     with pytest.raises(ValueError, match="against must be one of"):
         plot_risk([make(resources)], against="seconds")
@@ -702,7 +722,7 @@ def test_missing_matplotlib(
 
     monkeypatch.setattr(builtins, "__import__", refuse)
     with pytest.raises(ImportError, match=r"prolearn\[plot\]"):
-        plotting.plot_risk([make(resources)])
+        plotting.plot_risk(bundle([make(resources)]))
 
 
 @settings(max_examples=25, deadline=None)
@@ -882,15 +902,3 @@ def test_axes_grid_is_flattened(resources: dict[str, Any]) -> None:
     figure, _ = plot_paired_differences(two_arms(resources), pairs=[pair] * 4, ax=axes)
     assert all(ax.get_title() == "with time minus without time" for ax in axes.ravel())
     assert figure is axes[0, 0].get_figure()
-
-
-def test_every_missing_bayes_reason_is_kept(resources: dict[str, Any]) -> None:
-    """Files that give different reasons for a missing Bayes level keep them all."""
-    first = make(resources, bayes=None)
-    second = make(resources, seed=1, bayes=None)
-    second["reference"]["bayes"]["reason"] = "not computed for this run"
-    _, caption = plot_risk([first, second])
-    assert caption.endswith(
-        "Bayes level not shown: no closed form on this setting. "
-        "Other files say: not computed for this run."
-    )

@@ -1,11 +1,14 @@
 """Save and load result files.
 
-A result file is JSON that records one run of one learner on one setting:
-``run`` describes it, ``series`` holds one record per checkpoint,
-``reference`` gives the Bayes and chance levels or why they are missing, and
-``resources`` holds the energy source, the hardware, library versions and git
-commit. The JSON Schema ``result.schema.json``, shipped with the package,
-fixes the fields.
+A result file is JSON that records every run on one setting, every arm and
+seed, from one runner call at one commit. ``setting`` names the setting and
+its parameters, ``reference`` gives the Bayes and chance levels or why they
+are missing, ``resources`` holds the energy source, the hardware, library
+versions and git commit, and ``runs`` lists the runs. Each run names its
+algorithm, family, time features, mode, seed and checkpoints, and its
+``series`` holds one record per checkpoint. The file stores no summaries
+over seeds: plotting computes them. The JSON Schema ``result.schema.json``,
+shipped with the package, fixes the fields.
 
 :func:`write_result` validates before it writes, so no invalid file is saved.
 :func:`read_result` validates what it reads.
@@ -47,11 +50,20 @@ def _validate(result: dict[str, Any]) -> None:
         for error in sorted(_validator().iter_errors(result), key=str)
     ]
     if not errors:
-        times = [record["t"] for record in result["series"]]
-        if times != result["run"]["checkpoints"]:
-            errors.append("series: the records' t must equal run/checkpoints")
-        if any(later <= earlier for earlier, later in itertools.pairwise(times)):
-            errors.append("run/checkpoints: must increase strictly")
+        seen: set[tuple[Any, ...]] = set()
+        for i, run in enumerate(result["runs"]):
+            times = [record["t"] for record in run["series"]]
+            if times != run["checkpoints"]:
+                errors.append(f"runs/{i}/series: the records' t must equal checkpoints")
+            if any(later <= earlier for earlier, later in itertools.pairwise(times)):
+                errors.append(f"runs/{i}/checkpoints: must increase strictly")
+            key = tuple(
+                run[field]
+                for field in ("algorithm", "family", "time_features", "mode", "seed")
+            )
+            if key in seen:
+                errors.append(f"runs/{i}: repeats the arm and seed of an earlier run")
+            seen.add(key)
     if errors:
         raise ValueError("invalid result:\n" + "\n".join(errors))
 
@@ -69,8 +81,8 @@ def write_result(path: str | Path, result: dict[str, Any]) -> Path:
     path : str or Path
         Where to save it. Missing parent folders are created.
     result : dict
-        The result, with ``schema_version``, ``run``, ``series``,
-        ``reference`` and ``resources``.
+        The result, with ``schema_version``, ``setting``, ``reference``,
+        ``resources`` and ``runs``.
 
     Returns
     -------

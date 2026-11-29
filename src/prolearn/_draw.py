@@ -7,7 +7,6 @@ imports it only when a function is called.
 from __future__ import annotations
 
 import itertools
-import json
 import math
 import warnings
 from collections.abc import Generator, Mapping, Sequence
@@ -144,15 +143,28 @@ def style() -> Generator[None]:
         yield
 
 
+def expand(result: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Validate a setting's file and view each run on its own.
+
+    Each view has ``run``, the run's fields with the setting, ``series`` and
+    ``reference``.
+    """
+    _validate(dict(result))
+    return [
+        {
+            "run": {
+                **{key: value for key, value in run.items() if key != "series"},
+                "setting": result["setting"],
+            },
+            "series": run["series"],
+            "reference": result["reference"],
+        }
+        for run in result["runs"]
+    ]
+
+
 def group(results: Sequence[Mapping[str, Any]]) -> list[Arm]:
-    """Validate the files and group them into arms, in order of appearance."""
-    if not results:
-        raise ValueError("no result files given")
-    for result in results:
-        _validate(dict(result))
-    settings = {json.dumps(r["run"]["setting"], sort_keys=True) for r in results}
-    if len(settings) > 1:
-        raise ValueError(f"one figure draws one setting, not {len(settings)}")
+    """Group the runs into arms, in order of appearance."""
     groups: dict[tuple[Any, ...], list[Mapping[str, Any]]] = {}
     for result in results:
         run = result["run"]
@@ -183,42 +195,26 @@ def group(results: Sequence[Mapping[str, Any]]) -> list[Arm]:
 
 
 def levels(results: Sequence[Mapping[str, Any]]) -> tuple[float, float | None, str]:
-    """Read the chance and Bayes levels, which every file must share.
+    """Read the chance and Bayes levels of the setting's file.
 
     Returns the chance level, the Bayes level or ``None``, and a caption note
     for a missing Bayes level.
     """
-    found: dict[str, float | None] = {}
-    note = ""
-    for name in ("chance", "bayes"):
-        values = [r["reference"][name]["value"] for r in results]
-        if all(value is None for value in values):
-            reasons = list(
-                dict.fromkeys(
-                    r["reference"][name]["reason"].rstrip(".") for r in results
-                )
-            )
-            reason = " Other files say: ".join(f"{r}." for r in reasons)
-            if name == "chance":
-                raise ValueError(
-                    "every results figure draws the chance level, and these "
-                    f"files have none: {reason}"
-                )
-            found[name] = None
-            note = f"Bayes level not shown: {reason}"
-            continue
-        if any(value is None for value in values):
-            raise ValueError(f"some files give a {name} level and some do not")
-        first = values[0]
-        if any(
-            not math.isclose(v, first, rel_tol=0, abs_tol=LEVEL_TOLERANCE)
-            for v in values
-        ):
-            raise ValueError(f"the files give different {name} levels")
-        found[name] = first
-    chance = found["chance"]
-    assert chance is not None
-    return chance, found["bayes"], note
+    reference = results[0]["reference"]
+    chance = reference["chance"]["value"]
+    if chance is None:
+        reason = reference["chance"]["reason"].rstrip(".")
+        raise ValueError(
+            "every results figure draws the chance level, and this file has "
+            f"none: {reason}."
+        )
+    bayes = reference["bayes"]["value"]
+    note = (
+        ""
+        if bayes is not None
+        else f"Bayes level not shown: {reference['bayes']['reason'].rstrip('.')}."
+    )
+    return chance, bayes, note
 
 
 def colors(arms: Sequence[Arm]) -> dict[Arm, tuple[str, str]]:
@@ -626,12 +622,13 @@ def add_legend(figure: Figure, axes: Sequence[Axes]) -> None:
 
 
 def plot_risk(
-    results: Sequence[Mapping[str, Any]],
+    result: Mapping[str, Any],
     *,
     against: str,
     ax: Axes | Sequence[Axes] | None,
 ) -> tuple[Figure, str]:
     """Draw risk; see :func:`prolearn.plotting.plot_risk`."""
+    results = expand(result)
     arms = group(results)
     chance, bayes, note = levels(results)
     styles = colors(arms)
@@ -735,12 +732,13 @@ def differences(first: Arm, second: Arm) -> Array:
 
 
 def plot_paired_differences(
-    results: Sequence[Mapping[str, Any]],
+    result: Mapping[str, Any],
     *,
     pairs: Sequence[tuple[str, str]] | None,
     ax: Sequence[Axes] | None,
 ) -> tuple[Figure, str]:
     """Draw paired differences; see the public function."""
+    results = expand(result)
     arms = group(results)
     levels(results)
     chosen = (

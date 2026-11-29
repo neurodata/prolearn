@@ -2,92 +2,35 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://neurodata.github.io/prolearn/result.schema.json",
   "title": "prolearn result file",
-  "description": "One run of one learner on one setting, scored over time.",
+  "description": "Every run of every learner on one setting, scored over time.",
   "type": "object",
   "required": [
     "schema_version",
-    "run",
-    "series",
+    "setting",
     "reference",
-    "resources"
+    "resources",
+    "runs"
   ],
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 2
     },
-    "run": {
+    "setting": {
       "type": "object",
       "required": [
-        "setting",
-        "algorithm",
-        "family",
-        "time_features",
-        "mode",
-        "seed",
-        "checkpoints"
+        "name",
+        "params"
       ],
+      "additionalProperties": false,
       "properties": {
-        "setting": {
-          "type": "object",
-          "required": [
-            "name",
-            "params"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "name": {
-              "type": "string",
-              "minLength": 1
-            },
-            "params": {
-              "type": "object"
-            }
-          }
-        },
-        "algorithm": {
+        "name": {
           "type": "string",
           "minLength": 1
         },
-        "family": {
-          "type": "string",
-          "minLength": 1
-        },
-        "time_features": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "mode": {
-          "enum": [
-            "batch",
-            "online",
-            "frozen"
-          ]
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "checkpoints": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "warm_up": {
-          "type": "integer",
-          "minimum": 0
+        "params": {
+          "type": "object"
         }
-      }
-    },
-    "series": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "$ref": "#/$defs/record"
       }
     },
     "reference": {
@@ -218,6 +161,67 @@
                 "boolean",
                 "null"
               ]
+            }
+          }
+        }
+      }
+    },
+    "runs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "algorithm",
+          "family",
+          "time_features",
+          "mode",
+          "seed",
+          "checkpoints",
+          "series"
+        ],
+        "properties": {
+          "algorithm": {
+            "type": "string",
+            "minLength": 1
+          },
+          "family": {
+            "type": "string",
+            "minLength": 1
+          },
+          "time_features": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "enum": [
+              "batch",
+              "online",
+              "frozen"
+            ]
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "checkpoints": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "warm_up": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "series": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/record"
             }
           }
         }

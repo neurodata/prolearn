@@ -1,23 +1,23 @@
 """Draw figures from result files.
 
-Every figure is drawn from result dicts, as :func:`prolearn.results.read_result`
-returns them, never from a live run, so restyling a figure needs no rerun.
-Each function returns the figure and a caption note. The note gives the seed
-count, says what the band or thin lines show, and explains a missing reference
-level.
+Every figure is drawn from one setting's result file, as
+:func:`prolearn.results.read_result` returns it, never from a live run, so
+restyling a figure needs no rerun. Each function returns the figure and a
+caption note. The note gives the seed count, says what the band or thin lines
+show, and explains a missing reference level.
 
 The rules each figure follows:
 
-- A file is one seed. Files that share ``setting``, ``algorithm``, ``family``,
-  ``time_features`` and ``mode`` form one arm, and every seed of an arm has
-  the same checkpoints.
+- A file holds one setting. Its runs that share ``algorithm``, ``family``,
+  ``time_features`` and ``mode`` form one arm, one run per seed, and every
+  seed of an arm has the same checkpoints.
 - Color marks the method family, from :data:`FAMILY_COLORS`. A figure with one
   family draws it in :data:`SINGLE_FAMILY_COLOR`. Line style marks the time
   features, from :data:`LINE_STYLES`.
 - Each curve is the median over seeds. Above 3 seeds an interquartile band
   surrounds it. With 3 or fewer, each seed is a thin line.
 - The chance level is a thin gray dotted line, and the Bayes-optimal level a
-  thin black dashed line. A figure whose files lack a chance level is refused.
+  thin black dashed line. A figure whose file lacks a chance level is refused.
   A missing Bayes level is named in the caption note.
 - A linear axis is ticked at its minimum and maximum, and at zero when it
   includes zero. An end tick closer to zero than 1.5 tick-label heights
@@ -25,8 +25,8 @@ The rules each figure follows:
 - A log axis has a long tick at each decade and short unlabeled ticks at 2
   to 9 within it, with every decade, or every second or third, labeled in
   plain numbers or words such as "1 million". FLOPs and joules are on log
-  axes. Time is on a log axis when ``run.checkpoint_spacing`` is ``"log"``
-  or, when the file does not say, when the last gap between checkpoints is
+  axes. Time is on a log axis when each run's ``checkpoint_spacing`` is
+  ``"log"`` or, when a run does not say, when the last gap between checkpoints is
   at least 4 times the first.
 - Tick labels are 12 pt on a 6.5-inch figure, scaled to the figure's width,
   and other text is 10 pt. No text is smaller than 10 pt.
@@ -98,7 +98,7 @@ def _draw() -> ModuleType:
 
 
 def plot_risk(
-    results: Sequence[Mapping[str, Any]],
+    result: Mapping[str, Any],
     *,
     against: str = "t",
     ax: Axes | Sequence[Axes] | None = None,
@@ -107,8 +107,8 @@ def plot_risk(
 
     Parameters
     ----------
-    results : sequence of dict
-        Result dicts, one per seed and arm, all on one setting.
+    result : dict
+        One setting's result file, with a run per arm and seed.
     against : {"t", "train_flops", "train_joules"}, default="t"
         The x axis. With ``"t"``, two panels share a y axis: prospective risk
         on the left and instantaneous risk on the right. Otherwise one panel
@@ -130,8 +130,7 @@ def plot_risk(
     Raises
     ------
     ValueError
-        If a file is invalid or lacks a chance level, the files span several
-        settings or disagree on a reference level, an arm's seeds differ in
+        If the file is invalid or lacks a chance level, an arm's seeds differ in
         checkpoints, a family or time feature has no fixed style, or a
         computation reading is absent.
     ImportError
@@ -139,11 +138,11 @@ def plot_risk(
     """
     if against not in AGAINST:
         raise ValueError(f"against must be one of {AGAINST}, not {against!r}")
-    return _draw().plot_risk(results, against=against, ax=ax)
+    return _draw().plot_risk(result, against=against, ax=ax)
 
 
 def plot_paired_differences(
-    results: Sequence[Mapping[str, Any]],
+    result: Mapping[str, Any],
     *,
     pairs: Sequence[tuple[str, str]] | None = None,
     ax: Sequence[Axes] | None = None,
@@ -152,12 +151,12 @@ def plot_paired_differences(
 
     Each panel shows one pair: at each checkpoint, the median over seeds of
     the first arm's prospective risk minus the second's, with seeds paired by
-    ``run.seed``, and a line at zero.
+    each run's ``seed``, and a line at zero.
 
     Parameters
     ----------
-    results : sequence of dict
-        Result dicts, one per seed and arm, all on one setting.
+    result : dict
+        One setting's result file, with a run per arm and seed.
     pairs : sequence of (str, str), optional
         Pairs of algorithm names, each naming one arm. By default each arm
         with time features is paired with its time-ablated twin: the arm of
@@ -177,13 +176,13 @@ def plot_paired_differences(
     Raises
     ------
     ValueError
-        If a file is invalid or lacks a chance level, no pair is found, a name
+        If the file is invalid or lacks a chance level, no pair is found, a name
         matches no arm or several, a seed is missing from one arm of a pair,
         or the two arms differ in checkpoints.
     ImportError
         If matplotlib is not installed.
     """
-    return _draw().plot_paired_differences(results, pairs=pairs, ax=ax)
+    return _draw().plot_paired_differences(result, pairs=pairs, ax=ax)
 
 
 def save_svg(figure: Figure, path: str | Path) -> Path:

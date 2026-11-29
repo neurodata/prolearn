@@ -4,6 +4,11 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ## Unreleased
 
+### Changed
+
+- A result file holds every run on one setting, all arms and seeds, from one runner call at one commit: `schema_version` 2, with `setting`, `reference`, `resources` and a `runs` list. `prolearn.plotting.plot_risk` and `plot_paired_differences` take that one file. Files store no summaries over seeds.
+- `AGENTS.md` allows reusing code from earlier prospective-learning repos.
+
 ### Added
 
 - `prolearn.plotting`, which draws risk over time, prospective risk against cumulative training FLOPs or joules, and paired per-seed differences from result files. It fixes one color per method family, marks time features by line style, draws chance and Bayes-optimal levels, and saves SVG. `prolearn[plot]` installs matplotlib for it.

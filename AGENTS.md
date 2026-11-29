@@ -11,7 +11,8 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 ## Code provenance and licenses
 
-- Write all code new. Do not copy, port or adapt code from other projects.
+- Code from earlier prospective-learning repos, such as `neurodata/prolearn0` and `YuxinB/ProL`, may be reused where it is good and improved where it is not. Reused code keeps its license and notices: Apache-2.0 for `YuxinB/ProL`.
+- Write all other code new. Do not copy, port or adapt code from other projects.
 - A dependency, imported by `src/prolearn/` or shipped in its wheel, needs a license compatible with BSD-3-Clause.
 - A subprocess baseline needs only a license that permits the use. It is installed separately and never vendored or shipped. A runner script that imports it lives outside the wheel and runs as its own process.
 
