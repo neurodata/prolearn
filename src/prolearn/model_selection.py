@@ -156,7 +156,8 @@ def evaluate_over_time(
     starts = np.searchsorted(steps, np.arange(1, n_steps + 2))
 
     def learn(rows: NDArray[np.int64], *, refit: bool) -> None:
-        before = _updates(estimator) or 0
+        # A fit starts its count of updates from zero.
+        before = 0 if refit else (_updates(estimator) or 0)
         call = estimator.fit if refit else estimator.partial_fit
         with meter.measure("learn"):
             call(inputs[rows], labels[rows], t=steps[rows], classes=classes)

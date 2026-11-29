@@ -179,6 +179,32 @@ def test_batch_learns_only_at_checkpoints() -> None:
     assert series[0]["epochs"] == 1
 
 
+def test_batch_counts_each_fits_updates() -> None:
+    """The updates reading sums the updates of every fit."""
+    pytest.importorskip("torch")
+    from prolearn.nn import TorchMLPClassifier
+    from prolearn.prospective import ProspectiveClassifier
+
+    X, y, t, futures = make_bernoulli(
+        6, checkpoints=[2, 4, 6], horizon=2, n_futures=1, random_state=0
+    )
+    model = TorchMLPClassifier(max_iter=3, tol=-1.0, random_state=0)
+    with ResourceMeter() as meter:
+        series = evaluate_over_time(
+            ProspectiveClassifier(model),
+            X,
+            y,
+            t,
+            futures,
+            UniformWeights(2),
+            mode="batch",
+            meter=meter,
+        )
+    # Each fit has fewer samples than a minibatch, so 3 epochs are 3 steps.
+    assert [r["updates"]["value"] for r in series] == [3, 6, 9]
+    assert [r["epochs"] for r in series] == [3, 3, 3]
+
+
 def test_batch_records_epochs_as_null_without_a_fit() -> None:
     """A batch checkpoint with no fit, as at t = 0, records null epochs."""
     X, y, t = stream_from([(1, 1)])

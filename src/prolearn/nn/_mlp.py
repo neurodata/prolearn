@@ -64,8 +64,8 @@ class TorchMLPClassifier:
     classes_ : ndarray of shape (n_classes,)
         The class labels.
     n_updates_ : int
-        The number of SGD steps taken since the model was set up, by
-        :meth:`fit` or :meth:`partial_fit`, summed over calls.
+        The number of SGD steps taken since the model was last set up: by
+        the last :meth:`fit`, plus any :meth:`partial_fit` calls after it.
     n_iter_ : int
         The number of epochs the last call to :meth:`fit` took.
     """
@@ -100,7 +100,6 @@ class TorchMLPClassifier:
         n_inputs: int,
         n_time: int,
         classes: NDArray[Any],
-        n_updates: int = 0,
     ) -> None:
         torch = _import_torch()
         self._rng = np.random.default_rng(self.random_state)
@@ -124,7 +123,7 @@ class TorchMLPClassifier:
         self.classes_ = classes
         self.n_features_in_ = n_inputs
         self.n_time_features_ = n_time
-        self.n_updates_ = n_updates
+        self.n_updates_ = 0
         self.n_iter_ = 0
         self._count = 0
         self._mean = np.zeros(n_inputs)
@@ -288,8 +287,7 @@ class TorchMLPClassifier:
             if labels.size == 0:
                 raise ValueError("classes must be given when y is empty")
             classes = labels
-        updates = getattr(self, "n_updates_", 0)
-        self._initialize(inputs.shape[1], time.shape[1], np.unique(classes), updates)
+        self._initialize(inputs.shape[1], time.shape[1], np.unique(classes))
         index = self._labels(labels)
         self._update_scaler(inputs)
         if inputs.shape[0] == 0:

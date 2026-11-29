@@ -124,7 +124,7 @@ def test_fit_starts_from_new_weights() -> None:
     once = TorchMLPClassifier(random_state=1).fit(X, y)
     twice = TorchMLPClassifier(random_state=1).fit(X[:10], y[:10]).fit(X, y)
     np.testing.assert_array_equal(once.predict_proba(X), twice.predict_proba(X))
-    assert twice.n_updates_ > once.n_updates_
+    assert twice.n_updates_ == once.n_updates_
 
 
 def test_fit_scales_with_its_own_samples() -> None:

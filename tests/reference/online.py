@@ -38,10 +38,9 @@ class ParityMemory:
     def fit(self, X: Any, y: Any, *, t: Any, classes: Any) -> ParityMemory:
         """Forget everything, then learn from the samples as one update."""
         self.memory = {}
-        updates = self.n_updates_
+        self.n_updates_ = 0
         self.partial_fit(X, y, t=t, classes=classes)
         self.n_iter_ = 1 if len(t) else 0
-        self.n_updates_ = updates + (1 if len(t) else 0)
         return self
 
     def predict(self, X: Any, *, t: Any) -> Any:
