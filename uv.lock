@@ -1953,6 +1953,9 @@ energy = [
     { name = "zeus" },
     { name = "zeus", extra = ["apple"], marker = "sys_platform == 'darwin'" },
 ]
+plot = [
+    { name = "matplotlib" },
+]
 torch = [
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
@@ -2003,12 +2006,13 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "jsonschema", specifier = ">=4.18" },
+    { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.9" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'torch'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'torch'", specifier = ">=2.6" },
     { name = "zeus", marker = "sys_platform != 'darwin' and extra == 'energy'", specifier = ">=0.17" },
     { name = "zeus", extras = ["apple"], marker = "sys_platform == 'darwin' and extra == 'energy'", specifier = ">=0.17" },
 ]
-provides-extras = ["torch", "energy"]
+provides-extras = ["plot", "torch", "energy"]
 
 [package.metadata.requires-dev]
 dev = [

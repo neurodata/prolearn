@@ -15,3 +15,9 @@ Results
 
 .. automodule:: prolearn.results
    :members:
+
+Plotting
+--------
+
+.. automodule:: prolearn.plotting
+   :members:

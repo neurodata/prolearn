@@ -25,6 +25,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+plot = ["matplotlib>=3.9"]
 torch = ["torch>=2.6"]
 energy = [
     "zeus>=0.17; sys_platform != 'darwin'",
