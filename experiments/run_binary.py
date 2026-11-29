@@ -1,4 +1,4 @@
-"""Run the online MLP, with and without time features, on two binary streams.
+"""Run the MLP, batch and online, with and without time, on two binary streams.
 
 Writes one result file per stream, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from prolearn.datasets import make_bernoulli
 from prolearn.model_selection import evaluate_over_time
@@ -33,15 +33,17 @@ LEARNING_RATE = 0.1
 SEEDS = range(5)
 CHECKPOINTS = list(range(N_STEPS + 1))
 SETTINGS = {"bernoulli": False, "alternating-bernoulli": True}
-ARMS = {
-    "online-mlp-harmonic": ("online MLP with time", "harmonic"),
-    "online-mlp": ("online MLP without time", None),
+ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
+    "batch-mlp-harmonic": ("batch MLP with time", "batch", "harmonic"),
+    "batch-mlp": ("batch MLP without time", "batch", None),
+    "online-mlp-harmonic": ("online MLP with time", "online", "harmonic"),
+    "online-mlp": ("online MLP without time", "online", None),
 }
 
 
 def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file."""
-    algorithm, time_features = ARMS[slug]
+    algorithm, mode, time_features = ARMS[slug]
     X, y, t, futures = make_bernoulli(
         N_STEPS,
         P,
@@ -62,21 +64,31 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
             t,
             futures,
             UniformWeights(HORIZON),
+            mode=mode,
             buffer_size=BUFFER_SIZE,
             meter=meter,
         )
     return {
         "algorithm": algorithm,
-        "family": "online MLP",
+        "family": f"{mode} MLP",
         "time_features": time_features,
-        "mode": "online",
+        "mode": mode,
         "seed": seed,
         "checkpoints": CHECKPOINTS,
         "checkpoint_spacing": "linear",
         "weights": "uniform",
         "horizon": HORIZON,
         "n_futures": N_FUTURES,
-        "buffer_size": BUFFER_SIZE,
+        **({"buffer_size": BUFFER_SIZE} if mode == "online" else {}),
+        **(
+            {
+                "max_iter": model.max_iter,
+                "tol": model.tol,
+                "n_iter_no_change": model.n_iter_no_change,
+            }
+            if mode == "batch"
+            else {}
+        ),
         "learning_rate": LEARNING_RATE,
         "hidden_layer_sizes": list(model.hidden_layer_sizes),
         "series": series,

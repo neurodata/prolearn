@@ -5,6 +5,7 @@ Each page gives one algorithm as pseudocode, with a link to the code that implem
 ```{toctree}
 :maxdepth: 1
 
+batch
 online
 evaluate
 ```
@@ -37,6 +38,7 @@ evaluate
 | $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ | predictive distribution of the label, written $f(\cdot \mid \phi(t), x; \theta)$ |
 | $\ell : \mathcal P(\mathcal Y) \times \mathcal Y \to [0, \infty)$ | training loss, such as cross-entropy |
 | $\mathrm{predict} : \Theta \times \Phi \times \mathcal X \to \mathcal Y$ | the predict ($f$) step: the most probable label |
+| $\mathrm{fit} : (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | training from scratch |
 | $\mathrm{partial\_fit} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | one online update |
 | $\mathcal M_t \in (\Phi \times \mathcal X \times \mathcal Y)^*$ | the online learner's buffer after step $t$ |
 | $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$ | checkpoints, the steps at which the learner is evaluated. Checkpoint 0 evaluates $\theta_0$, before any data |

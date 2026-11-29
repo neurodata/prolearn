@@ -84,15 +84,16 @@ def problems(draw: Any) -> dict[str, Any]:
 
 
 @settings(deadline=None, max_examples=200)
-@given(problems())
-def test_matches_reference(problem: dict[str, Any]) -> None:
-    """The loop gives the reference's risks on any small stream."""
+@given(problems(), st.sampled_from(["online", "batch"]))
+def test_matches_reference(problem: dict[str, Any], mode: str) -> None:
+    """The loop gives the reference's risks on any small stream, in each mode."""
     expected = reference_evaluate(
         ParityMemory(),
         problem["stream"],
         problem["futures"],
         problem["weights"],
         problem["buffer_size"],
+        mode,
     )
     learner = ParityMemory()
     series = evaluate_over_time(
@@ -100,6 +101,7 @@ def test_matches_reference(problem: dict[str, Any]) -> None:
         *stream_from(problem["stream"]),
         futures_from(problem["futures"]),
         ArrayWeights(problem["weights"]),
+        mode=mode,  # type: ignore[arg-type]
         buffer_size=problem["buffer_size"],
         classes=[0, 1],
     )
@@ -134,6 +136,71 @@ def test_perceive_keeps_latest_samples(problem: dict[str, Any]) -> None:
             expected.append(seen[-max(m, len(new)) :])
             seen = expected[-1]
     assert learner.received == expected
+
+
+@settings(deadline=None, max_examples=100)
+@given(problems())
+def test_batch_perceive_keeps_every_sample(problem: dict[str, Any]) -> None:
+    """batch.perceive and batch.learn: each fit gets every sample so far."""
+    learner = ParityMemory()
+    evaluate_over_time(
+        learner,
+        *stream_from(problem["stream"]),
+        futures_from(problem["futures"]),
+        ArrayWeights(problem["weights"]),
+        mode="batch",
+        classes=[0, 1],
+    )
+    steps = [s for s, _ in problem["stream"]]
+    checkpoints = sorted({c for c, _, _, _ in problem["futures"]})
+    expected = [[]] + [
+        [s for s in steps if s <= c]
+        for c in checkpoints
+        if c >= 1 and any(s <= c for s in steps)
+    ]
+    assert learner.received == expected
+
+
+def test_batch_learns_only_at_checkpoints() -> None:
+    """batch.learn: between checkpoints the parameters stay as they are."""
+    X, y, t = stream_from([(1, 1), (2, 0), (3, 1)])
+    series = evaluate_over_time(
+        ParityMemory(),
+        X,
+        y,
+        t,
+        futures_from([(3, 0, 4, 0)]),
+        UniformWeights(1),
+        mode="batch",
+    )
+    # No fit before step 3, so step 3 is predicted by the empty memory, 0,
+    # and errs. Online, step 1's label would have taught it 1 for odd steps.
+    assert series[0]["instantaneous_risk"] == 1.0
+    assert series[0]["epochs"] == 1
+
+
+def test_batch_records_epochs_as_null_without_a_fit() -> None:
+    """A batch checkpoint with no fit, as at t = 0, records null epochs."""
+    X, y, t = stream_from([(1, 1)])
+    series = evaluate_over_time(
+        ParityMemory(),
+        X,
+        y,
+        t,
+        futures_from([(0, 0, 1, 1), (1, 0, 2, 0)]),
+        UniformWeights(2),
+        mode="batch",
+    )
+    assert [r["epochs"] for r in series] == [None, 1]
+
+
+def test_online_records_have_no_epochs() -> None:
+    """Online records leave epochs out."""
+    X, y, t = stream_from([(1, 1)])
+    series = evaluate_over_time(
+        ParityMemory(), X, y, t, futures_from([(1, 0, 2, 0)]), UniformWeights(1)
+    )
+    assert "epochs" not in series[0]
 
 
 def test_learn_counts_one_update_per_step() -> None:
@@ -254,7 +321,7 @@ def test_record_writes_a_valid_result(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("kwargs", "match"),
     [
-        ({"mode": "batch"}, "mode"),
+        ({"mode": "frozen"}, "mode"),
         ({"buffer_size": 0}, "buffer_size"),
         ({"buffer_size": True}, "buffer_size"),
     ],
@@ -290,6 +357,32 @@ def test_steps_must_not_decrease() -> None:
         evaluate_over_time(
             ParityMemory(), X, y, t, futures_from([(1, 0, 2, 0)]), UniformWeights(1)
         )
+
+
+def test_batch_mlp_learns_alternating_labels_with_time() -> None:
+    """The batch MLP with harmonic time features learns parity-flipped labels."""
+    pytest.importorskip("torch")
+    from prolearn.nn import TorchMLPClassifier
+    from prolearn.preprocessing import SinusoidalTimeFeatures
+    from prolearn.prospective import ProspectiveClassifier
+
+    X, y, t, futures = make_bernoulli(
+        40,
+        0.0,
+        alternating=True,
+        checkpoints=[40],
+        horizon=20,
+        n_futures=2,
+        random_state=0,
+    )
+    learner = ProspectiveClassifier(
+        TorchMLPClassifier(random_state=0), SinusoidalTimeFeatures(n_features=2)
+    )
+    series = evaluate_over_time(
+        learner, X, y, t, futures, UniformWeights(20), mode="batch"
+    )
+    assert series[0]["prospective_risk"] == 0.0
+    assert 1 <= series[0]["epochs"] <= 100
 
 
 def test_online_mlp_reaches_bayes_on_iid_labels() -> None:

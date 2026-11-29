@@ -23,10 +23,13 @@ class TorchMLPClassifier:
     """A multilayer perceptron classifier, trained by SGD with momentum.
 
     The network has ReLU hidden layers and a linear output layer, trained
-    with cross-entropy. Inputs ``X`` are standardized inside the model with
-    running means and variances, updated by each call to :meth:`partial_fit`
-    from the samples it receives, as scikit-learn's ``StandardScaler`` does
-    in its ``partial_fit``. A column with zero variance is centered and
+    with cross-entropy. :meth:`fit` trains from new weights until the
+    training loss stops falling, and :meth:`partial_fit` takes one epoch
+    from the current weights. Inputs ``X`` are standardized inside the model.
+    :meth:`fit` uses the mean and variance of the samples it receives.
+    :meth:`partial_fit` keeps running means and variances, updated from the
+    samples each call receives, as scikit-learn's ``StandardScaler`` does in
+    its ``partial_fit``. A column with zero variance is centered and
     keeps a scale of 1. Time features passed as ``phi`` join the input
     unscaled.
 
@@ -44,15 +47,27 @@ class TorchMLPClassifier:
         The L2 penalty passed to SGD.
     batch_size : int, default=32
         The minibatch size.
+    max_iter : int, default=100
+        The most epochs :meth:`fit` takes.
+    tol : float, default=1e-4
+        The least fall in an epoch's mean training loss, below the best so
+        far, that counts as an improvement in :meth:`fit`.
+    n_iter_no_change : int, default=10
+        :meth:`fit` stops after this many epochs in a row without an
+        improvement.
     random_state : int or None, default=None
-        Seeds the initial weights and the minibatch order.
+        Seeds the initial weights and the minibatch order. Each call to
+        :meth:`fit` starts from the same initial weights.
 
     Attributes
     ----------
     classes_ : ndarray of shape (n_classes,)
         The class labels.
     n_updates_ : int
-        The number of SGD steps taken.
+        The number of SGD steps taken since the model was set up, by
+        :meth:`fit` or :meth:`partial_fit`, summed over calls.
+    n_iter_ : int
+        The number of epochs the last call to :meth:`fit` took.
     """
 
     def __init__(
@@ -64,6 +79,9 @@ class TorchMLPClassifier:
         nesterov: bool = True,
         weight_decay: float = 1e-5,
         batch_size: int = 32,
+        max_iter: int = 100,
+        tol: float = 1e-4,
+        n_iter_no_change: int = 10,
         random_state: int | None = None,
     ) -> None:
         self.hidden_layer_sizes = hidden_layer_sizes
@@ -72,9 +90,18 @@ class TorchMLPClassifier:
         self.nesterov = nesterov
         self.weight_decay = weight_decay
         self.batch_size = batch_size
+        self.max_iter = max_iter
+        self.tol = tol
+        self.n_iter_no_change = n_iter_no_change
         self.random_state = random_state
 
-    def _initialize(self, n_inputs: int, n_time: int, classes: NDArray[Any]) -> None:
+    def _initialize(
+        self,
+        n_inputs: int,
+        n_time: int,
+        classes: NDArray[Any],
+        n_updates: int = 0,
+    ) -> None:
         torch = _import_torch()
         self._rng = np.random.default_rng(self.random_state)
         seed = int(self._rng.integers(2**63 - 1))
@@ -97,7 +124,8 @@ class TorchMLPClassifier:
         self.classes_ = classes
         self.n_features_in_ = n_inputs
         self.n_time_features_ = n_time
-        self.n_updates_ = 0
+        self.n_updates_ = n_updates
+        self.n_iter_ = 0
         self._count = 0
         self._mean = np.zeros(n_inputs)
         self._m2 = np.zeros(n_inputs)
@@ -181,18 +209,31 @@ class TorchMLPClassifier:
             raise ValueError(f"X must have {self.n_features_in_} columns")
         if time.shape[1] != self.n_time_features_:
             raise ValueError(f"phi must have {self.n_time_features_} columns")
+        index = self._labels(labels)
+        self._update_scaler(inputs)
+        if inputs.shape[0] == 0:
+            return self
+        self._epoch(self._inputs(inputs, time), torch.from_numpy(index))
+        return self
+
+    def _labels(self, labels: NDArray[Any]) -> NDArray[np.int64]:
+        """Each label's index in ``classes_``, refusing unknown labels."""
         index = np.searchsorted(self.classes_, labels)
         if np.any(index >= self.classes_.size) or np.any(
             self.classes_[np.minimum(index, self.classes_.size - 1)] != labels
         ):
             raise ValueError("y has a label outside classes_")
-        self._update_scaler(inputs)
-        if inputs.shape[0] == 0:
-            return self
-        features = self._inputs(inputs, time)
-        targets = torch.from_numpy(index.astype(np.int64))
-        order = self._rng.permutation(inputs.shape[0])
+        return index.astype(np.int64)
+
+    def _epoch(self, features: Any, targets: Any) -> float:
+        """One pass over the samples in shuffled minibatches.
+
+        Returns the epoch's mean training loss over samples.
+        """
+        torch = _import_torch()
+        order = self._rng.permutation(int(targets.shape[0]))
         self._network.train()
+        total = 0.0
         for start in range(0, order.size, self.batch_size):
             batch = torch.from_numpy(order[start : start + self.batch_size])
             self._optimizer.zero_grad()
@@ -202,6 +243,68 @@ class TorchMLPClassifier:
             loss.backward()
             self._optimizer.step()
             self.n_updates_ += 1
+            total += float(loss.detach()) * int(batch.shape[0])
+        return total / order.size
+
+    def fit(
+        self,
+        X: ArrayLike,
+        y: ArrayLike,
+        *,
+        phi: ArrayLike | None = None,
+        classes: ArrayLike | None = None,
+    ) -> TorchMLPClassifier:
+        """Train from new weights until the training loss stops falling.
+
+        Each epoch is one pass over the samples in shuffled minibatches.
+        Training stops when the epoch's mean loss has not fallen at least
+        ``tol`` below the best so far for ``n_iter_no_change`` epochs in a
+        row, or after ``max_iter`` epochs, as scikit-learn's
+        ``MLPClassifier`` stops. With no samples, the call only sets up the
+        model.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        y : array-like of shape (n_samples,)
+            The labels.
+        phi : array-like of shape (n_samples, n_time_features), optional
+            The time features of each sample.
+        classes : array-like of shape (n_classes,), optional
+            Every label. By default, the labels in ``y``.
+
+        Returns
+        -------
+        TorchMLPClassifier
+            This model.
+        """
+        torch = _import_torch()
+        inputs, time = self._check(X, phi)
+        labels = np.asarray(y)
+        if labels.shape != (inputs.shape[0],):
+            raise ValueError("y must have one label per row of X")
+        if classes is None:
+            if labels.size == 0:
+                raise ValueError("classes must be given when y is empty")
+            classes = labels
+        updates = getattr(self, "n_updates_", 0)
+        self._initialize(inputs.shape[1], time.shape[1], np.unique(classes), updates)
+        index = self._labels(labels)
+        self._update_scaler(inputs)
+        if inputs.shape[0] == 0:
+            return self
+        features = self._inputs(inputs, time)
+        targets = torch.from_numpy(index)
+        best, stale = np.inf, 0
+        while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
+            loss = self._epoch(features, targets)
+            self.n_iter_ += 1
+            if loss < best - self.tol:
+                best, stale = loss, 0
+            else:
+                stale += 1
+            best = min(best, loss)
         return self
 
     def predict_proba(

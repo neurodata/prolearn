@@ -100,6 +100,61 @@ def test_learns_a_separable_task() -> None:
     assert np.mean(model.predict(X) == y) > 0.95
 
 
+def test_fit_stops_on_a_plateau() -> None:
+    """With no learning, fit stops after n_iter_no_change epochs past the first."""
+    X, y = np.ones((10, 1)), np.array([0, 1] * 5)
+    model = TorchMLPClassifier(learning_rate=0.0, random_state=0)
+    model.fit(X, y)
+    assert model.n_iter_ == 1 + model.n_iter_no_change
+
+
+def test_fit_stops_at_max_iter() -> None:
+    """fit never takes more than max_iter epochs."""
+    rng = np.random.default_rng(4)
+    X, y = rng.normal(size=(64, 2)), rng.integers(0, 2, 64)
+    model = TorchMLPClassifier(max_iter=3, tol=-1.0, random_state=0).fit(X, y)
+    assert model.n_iter_ == 3
+    assert model.n_updates_ == 3 * 2
+
+
+def test_fit_starts_from_new_weights() -> None:
+    """Two fits on the same data give the same model, whatever came before."""
+    rng = np.random.default_rng(5)
+    X, y = rng.normal(size=(40, 2)), rng.integers(0, 2, 40)
+    once = TorchMLPClassifier(random_state=1).fit(X, y)
+    twice = TorchMLPClassifier(random_state=1).fit(X[:10], y[:10]).fit(X, y)
+    np.testing.assert_array_equal(once.predict_proba(X), twice.predict_proba(X))
+    assert twice.n_updates_ > once.n_updates_
+
+
+def test_fit_scales_with_its_own_samples() -> None:
+    """fit standardizes with the mean and variance of its samples alone."""
+    model = TorchMLPClassifier(random_state=0)
+    model.partial_fit(np.full((5, 1), 100.0), np.zeros(5, dtype=int), classes=[0, 1])
+    X = np.array([[1.0], [3.0]])
+    model.fit(X, np.array([0, 1]))
+    np.testing.assert_allclose(model._mean, [2.0])
+    np.testing.assert_allclose(model._m2 / model._count, [1.0])
+
+
+def test_fit_with_no_samples() -> None:
+    """fit with no samples sets up the model, and needs the classes."""
+    model = TorchMLPClassifier(random_state=0).fit(*empty(), classes=[0, 1])
+    assert model.n_iter_ == 0
+    assert model.n_updates_ == 0
+    with pytest.raises(ValueError, match="classes must be given"):
+        TorchMLPClassifier().fit(*empty())
+
+
+def test_fit_learns_a_separable_task() -> None:
+    """fit learns the sign of a coordinate."""
+    rng = np.random.default_rng(6)
+    X = rng.uniform(-2, 2, size=(500, 1))
+    y = (X[:, 0] > 0).astype(int)
+    model = TorchMLPClassifier(random_state=0).fit(X, y)
+    assert np.mean(model.predict(X) == y) > 0.95
+
+
 def test_labels_map_to_classes() -> None:
     """Predictions use the given labels, not their indices."""
     model = TorchMLPClassifier(random_state=0)
