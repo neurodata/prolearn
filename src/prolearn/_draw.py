@@ -1,0 +1,559 @@
+"""The drawing code behind :mod:`prolearn.plotting`.
+
+It imports matplotlib and numpy at the top, so :mod:`prolearn.plotting`
+imports it only when a function is called.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import math
+import warnings
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+from matplotlib.layout_engine import ConstrainedLayoutEngine
+from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
+from numpy.typing import NDArray
+
+from prolearn.plotting import FAMILY_COLORS, LINE_STYLES, SINGLE_FAMILY_COLOR
+from prolearn.results import _validate
+
+MAX_WIDTH = 7.2
+FONT_SIZE = 10
+MEDIAN_WIDTH = 2.0
+SEED_WIDTH = 0.8
+REFERENCE_WIDTH = 1.0
+BAND_ALPHA = 0.2
+BAND_ABOVE = 3
+PANEL_GAP = 0.12
+LEVEL_TOLERANCE = 1e-9
+BAYES_STYLE: Mapping[str, Any] = {
+    "color": "black",
+    "linestyle": "--",
+    "linewidth": REFERENCE_WIDTH,
+}
+CHANCE_STYLE: Mapping[str, Any] = {
+    "color": "#808080",
+    "linestyle": ":",
+    "linewidth": REFERENCE_WIDTH,
+}
+ZERO_STYLE: Mapping[str, Any] = {
+    "color": "black",
+    "linestyle": "-",
+    "linewidth": REFERENCE_WIDTH,
+}
+RC: Mapping[str, Any] = {
+    "font.size": FONT_SIZE,
+    "axes.titlesize": FONT_SIZE,
+    "axes.labelsize": FONT_SIZE,
+    "xtick.labelsize": FONT_SIZE,
+    "ytick.labelsize": FONT_SIZE,
+    "legend.fontsize": FONT_SIZE,
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Arial", "DejaVu Sans"],
+    "svg.fonttype": "none",
+    "axes.grid": False,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+}
+X_LABELS: Mapping[str, str] = {
+    "t": "Time step",
+    "train_flops": "Cumulative training FLOPs",
+    "train_joules": "Cumulative training energy (joules)",
+}
+
+Array = NDArray[np.float64]
+
+
+@dataclass(frozen=True, eq=False)
+class Arm:
+    """The seeds of one arm, sorted by seed."""
+
+    algorithm: str
+    family: str
+    time_features: str | None
+    mode: str
+    checkpoints: tuple[int, ...]
+    results: tuple[Mapping[str, Any], ...]
+
+    @property
+    def seeds(self) -> tuple[int, ...]:
+        """The seeds, in order."""
+        return tuple(result["run"]["seed"] for result in self.results)
+
+    def name(self) -> str:
+        """Describe the arm in an error message."""
+        return (
+            f"arm {self.algorithm!r} (family {self.family!r}, "
+            f"mode {self.mode!r}, time features {self.time_features!r})"
+        )
+
+
+@contextmanager
+def style() -> Generator[None]:
+    """Draw with the package's settings, leaving the user's untouched."""
+    with mpl.rc_context(dict(RC)):
+        yield
+
+
+def group(results: Sequence[Mapping[str, Any]]) -> list[Arm]:
+    """Validate the files and group them into arms, in order of appearance."""
+    if not results:
+        raise ValueError("no result files given")
+    for result in results:
+        _validate(dict(result))
+    settings = {json.dumps(r["run"]["setting"], sort_keys=True) for r in results}
+    if len(settings) > 1:
+        raise ValueError(f"one figure draws one setting, not {len(settings)}")
+    groups: dict[tuple[Any, ...], list[Mapping[str, Any]]] = {}
+    for result in results:
+        run = result["run"]
+        key = (run["algorithm"], run["family"], run["time_features"], run["mode"])
+        groups.setdefault(key, []).append(result)
+    arms = []
+    for (algorithm, family, time_features, mode), files in groups.items():
+        files = sorted(files, key=lambda r: r["run"]["seed"])
+        arm = Arm(
+            algorithm,
+            family,
+            time_features,
+            mode,
+            tuple(files[0]["run"]["checkpoints"]),
+            tuple(files),
+        )
+        seeds = arm.seeds
+        if len(set(seeds)) < len(seeds):
+            raise ValueError(f"{arm.name()} has a seed more than once")
+        for result in files:
+            if tuple(result["run"]["checkpoints"]) != arm.checkpoints:
+                raise ValueError(
+                    f"{arm.name()}: seed {result['run']['seed']} has other "
+                    f"checkpoints than seed {seeds[0]}"
+                )
+        arms.append(arm)
+    return arms
+
+
+def levels(results: Sequence[Mapping[str, Any]]) -> tuple[float, float | None, str]:
+    """Read the chance and Bayes levels, which every file must share.
+
+    Returns the chance level, the Bayes level or ``None``, and a caption note
+    for a missing Bayes level.
+    """
+    found: dict[str, float | None] = {}
+    note = ""
+    for name in ("chance", "bayes"):
+        values = [r["reference"][name]["value"] for r in results]
+        if all(value is None for value in values):
+            reason = results[0]["reference"][name]["reason"].rstrip(".")
+            if name == "chance":
+                raise ValueError(
+                    "every results figure draws the chance level, and these "
+                    f"files have none: {reason}"
+                )
+            found[name] = None
+            note = f"Bayes level not shown: {reason}."
+            continue
+        if any(value is None for value in values):
+            raise ValueError(f"some files give a {name} level and some do not")
+        first = values[0]
+        if any(
+            not math.isclose(v, first, rel_tol=0, abs_tol=LEVEL_TOLERANCE)
+            for v in values
+        ):
+            raise ValueError(f"the files give different {name} levels")
+        found[name] = first
+    chance = found["chance"]
+    assert chance is not None
+    return chance, found["bayes"], note
+
+
+def colors(arms: Sequence[Arm]) -> dict[Arm, tuple[str, str]]:
+    """Pick each arm's color and line style."""
+    for arm in arms:
+        if arm.family not in FAMILY_COLORS:
+            raise ValueError(
+                f"{arm.name()}: family {arm.family!r} has no fixed color. "
+                f"Known families: {', '.join(FAMILY_COLORS)}"
+            )
+        if arm.time_features not in LINE_STYLES:
+            raise ValueError(
+                f"{arm.name()}: time features {arm.time_features!r} have no "
+                "fixed line style"
+            )
+    single = len({arm.family for arm in arms}) == 1
+    return {
+        arm: (
+            SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm.family],
+            LINE_STYLES[arm.time_features],
+        )
+        for arm in arms
+    }
+
+
+def labels(arms: Sequence[Arm]) -> dict[Arm, str]:
+    """Label each arm by its algorithm, adding mode and time features if needed."""
+    counts: dict[str, int] = {}
+    for arm in arms:
+        counts[arm.algorithm] = counts.get(arm.algorithm, 0) + 1
+    return {
+        arm: arm.algorithm
+        if counts[arm.algorithm] == 1
+        else f"{arm.algorithm}, {arm.mode}, {arm.time_features or 'no time'}"
+        for arm in arms
+    }
+
+
+def values(arm: Arm, key: str) -> Array:
+    """Read one value per seed and checkpoint, as a seeds by checkpoints array.
+
+    A null risk becomes NaN. An absent reading is an error.
+    """
+    if key == "t":
+        return np.array([arm.checkpoints] * len(arm.results), dtype=float)
+    rows = []
+    for result in arm.results:
+        row = []
+        for record in result["series"]:
+            value = record[key]
+            if isinstance(value, Mapping):
+                if value["value"] is None:
+                    raise ValueError(
+                        f"{arm.name()}: seed {result['run']['seed']} has no "
+                        f"{key} reading at t = {record['t']}"
+                    )
+                value = value["value"]
+            row.append(math.nan if value is None else value)
+        rows.append(row)
+    return np.array(rows, dtype=float)
+
+
+def summarize(data: Array) -> tuple[Array, Array, Array]:
+    """The median and quartiles over seeds, ignoring NaN."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        median = np.nanmedian(data, axis=0)
+        low, high = np.nanpercentile(data, [25, 75], axis=0)
+    return median, low, high
+
+
+def draw_curve(
+    ax: Axes,
+    x: Array,
+    y: Array,
+    *,
+    color: str,
+    linestyle: str,
+    label: str | None,
+) -> list[float]:
+    """Draw a median curve and its spread. Returns the y values drawn."""
+    x_median = summarize(x)[0]
+    median, low, high = summarize(y)
+    drawn = [median]
+    if len(y) > BAND_ABOVE:
+        ax.fill_between(x_median, low, high, color=color, alpha=BAND_ALPHA, linewidth=0)
+        drawn += [low, high]
+    else:
+        for x_seed, y_seed in zip(x, y, strict=True):
+            ax.plot(
+                x_seed,
+                y_seed,
+                color=color,
+                linestyle=linestyle,
+                linewidth=SEED_WIDTH,
+            )
+        drawn.append(y)
+    ax.plot(
+        x_median,
+        median,
+        color=color,
+        linestyle=linestyle,
+        linewidth=MEDIAN_WIDTH,
+        label=label,
+    )
+    return [
+        float(v)
+        for v in np.concatenate([np.ravel(d) for d in drawn])
+        if not math.isnan(v)
+    ]
+
+
+def number(value: float) -> str:
+    """Format a tick label."""
+    if value == 0:
+        return "0"
+    if float(value).is_integer() and abs(value) < 1e5:
+        return str(int(value))
+    text = f"{value:.3g}"
+    if "e" in text:
+        mantissa, exponent = text.split("e")
+        return f"{mantissa}e{int(exponent)}"
+    return text
+
+
+def tick_label(value: float, _position: int | None = None) -> str:
+    """Format a tick label, as matplotlib's formatter calls it."""
+    return number(value)
+
+
+def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
+    """Fix an axis to its data range, with ticks at the ends and at zero."""
+    if high <= low:
+        high = low * 10 if log else low + 1
+    axis = ax.xaxis if which == "x" else ax.yaxis
+    if which == "x":
+        ax.set_xscale("log" if log else "linear")
+        ax.set_xlim(low, high)
+    else:
+        ax.set_yscale("log" if log else "linear")
+        ax.set_ylim(low, high)
+    ticks = [low, high] + ([0.0] if low < 0 < high else [])
+    axis.set_major_locator(FixedLocator(sorted(ticks)))
+    axis.set_minor_locator(NullLocator())
+    axis.set_major_formatter(FuncFormatter(tick_label))
+
+
+def is_log_time(checkpoints: Sequence[int]) -> bool:
+    """Whether checkpoints skip steps, and so are drawn on a log axis."""
+    return any(b - a != 1 for a, b in itertools.pairwise(checkpoints))
+
+
+def x_label(against: str, *, log: bool) -> str:
+    """The x axis label, saying log on a log axis."""
+    return X_LABELS[against] + (", log scale" if log else "")
+
+
+def seeds_note(counts: Sequence[int], what: str, unit: str) -> str:
+    """Say how many seeds each curve summarizes and what the spread shows."""
+    low, high = min(counts), max(counts)
+    seeds = f"{low} seeds" if low == high else f"{low} to {high} seeds"
+    sentences = [f"{what} the median over {seeds} per {unit}."]
+    if high > BAND_ABOVE:
+        sentences.append("Bands show the interquartile range.")
+    if low <= BAND_ABOVE:
+        sentences.append("Thin lines show each seed.")
+    return " ".join(sentences)
+
+
+def new_axes(n: int, *, sharey: bool) -> list[Axes]:
+    """Make a figure 7.2 inches wide or less with ``n`` panels, two per row."""
+    columns = min(n, 2)
+    rows = math.ceil(n / columns)
+    width = MAX_WIDTH if columns == 2 else MAX_WIDTH * 2 / 3
+    figure, axes = plt.subplots(
+        rows,
+        columns,
+        figsize=(width, 2.8 * rows + 0.6),
+        sharey=sharey,
+        layout="constrained",
+        squeeze=False,
+    )
+    engine = figure.get_layout_engine()
+    if isinstance(engine, ConstrainedLayoutEngine):
+        engine.set(wspace=PANEL_GAP)
+    flat = list(axes.ravel())
+    for extra in flat[n:]:
+        figure.delaxes(extra)
+    return flat[:n]
+
+
+def as_axes(ax: Axes | Sequence[Axes], n: int) -> list[Axes]:
+    """Check that the caller gave ``n`` axes."""
+    given = [ax] if isinstance(ax, Axes) else list(ax)
+    if len(given) != n:
+        raise ValueError(f"this figure draws {n} panels, so ax needs {n} axes")
+    return given
+
+
+def add_legend(figure: Figure, axes: Sequence[Axes]) -> None:
+    """Put one legend in a row below the panels."""
+    entries: dict[str, Any] = {}
+    for ax in axes:
+        handles, names = ax.get_legend_handles_labels()
+        for handle, name in zip(handles, names, strict=True):
+            entries.setdefault(name, handle)
+    figure.legend(
+        list(entries.values()),
+        list(entries),
+        loc="outside lower center",
+        ncol=min(len(entries), 3),
+        frameon=False,
+    )
+
+
+def plot_risk(
+    results: Sequence[Mapping[str, Any]],
+    *,
+    against: str,
+    ax: Axes | Sequence[Axes] | None,
+) -> tuple[Figure, str]:
+    """Draw risk; see :func:`prolearn.plotting.plot_risk`."""
+    arms = group(results)
+    chance, bayes, note = levels(results)
+    styles = colors(arms)
+    names = labels(arms)
+    keys = (
+        ["prospective_risk", "instantaneous_risk"]
+        if against == "t"
+        else ["prospective_risk"]
+    )
+    xs = {arm: values(arm, against) for arm in arms}
+    if against != "t" and any((x <= 0).any() for x in xs.values()):
+        raise ValueError(f"{against} must be positive on a log axis")
+    with style():
+        axes = (
+            new_axes(len(keys), sharey=True) if ax is None else as_axes(ax, len(keys))
+        )
+        drawn = [chance] + ([bayes] if bayes is not None else [])
+        for panel, key in zip(axes, keys, strict=True):
+            for arm in arms:
+                color, linestyle = styles[arm]
+                drawn += draw_curve(
+                    panel,
+                    xs[arm],
+                    values(arm, key),
+                    color=color,
+                    linestyle=linestyle,
+                    label=names[arm],
+                )
+            panel.axhline(chance, label="Chance", **CHANCE_STYLE)
+            if bayes is not None:
+                panel.axhline(bayes, label="Bayes-optimal", **BAYES_STYLE)
+        x_all = np.concatenate([np.ravel(x) for x in xs.values()])
+        log = is_log_time(arms[0].checkpoints) if against == "t" else True
+        if against == "t" and any(is_log_time(arm.checkpoints) != log for arm in arms):
+            raise ValueError("the arms mix log-spaced and every-step checkpoints")
+        for i, (panel, key) in enumerate(zip(axes, keys, strict=True)):
+            bound(panel, "x", float(x_all.min()), float(x_all.max()), log=log)
+            bound(panel, "y", 0.0, max(drawn), log=False)
+            panel.set_xlabel(x_label(against, log=log))
+            title = (
+                "Prospective risk"
+                if key == "prospective_risk"
+                else ("Instantaneous risk")
+            )
+            if len(keys) == 1:
+                panel.set_ylabel(title)
+            else:
+                panel.set_title(title)
+                if i == 0:
+                    panel.set_ylabel("Risk")
+        figure = axes[0].get_figure()
+        assert isinstance(figure, Figure)
+        add_legend(figure, axes)
+    caption = seeds_note([len(arm.results) for arm in arms], "Curves show", "arm")
+    return figure, " ".join(filter(None, [caption, note]))
+
+
+def find_arm(arms: Sequence[Arm], algorithm: str) -> Arm:
+    """The one arm with this algorithm name."""
+    found = [arm for arm in arms if arm.algorithm == algorithm]
+    if len(found) != 1:
+        raise ValueError(
+            f"{algorithm!r} names {len(found)} arms, and a pair needs exactly one"
+        )
+    return found[0]
+
+
+def twins(arms: Sequence[Arm]) -> list[tuple[Arm, Arm]]:
+    """Pair each arm that has time features with its time-ablated twin."""
+    pairs = []
+    for arm in arms:
+        if arm.time_features is None:
+            continue
+        found = [
+            other
+            for other in arms
+            if other.time_features is None
+            and (other.family, other.mode) == (arm.family, arm.mode)
+        ]
+        if len(found) > 1:
+            raise ValueError(f"{arm.name()} has {len(found)} time-ablated twins")
+        if found:
+            pairs.append((arm, found[0]))
+    if not pairs:
+        raise ValueError(
+            "no arm with time features has a time-ablated twin, so name the pairs"
+        )
+    return pairs
+
+
+def differences(first: Arm, second: Arm) -> Array:
+    """Per-seed differences in prospective risk, paired by seed."""
+    if first.checkpoints != second.checkpoints:
+        raise ValueError(
+            f"{first.name()} and {second.name()} have different checkpoints"
+        )
+    if set(first.seeds) != set(second.seeds):
+        missing = sorted(set(first.seeds) ^ set(second.seeds))
+        raise ValueError(
+            f"{first.name()} and {second.name()} do not share seeds {missing}"
+        )
+    return values(first, "prospective_risk") - values(second, "prospective_risk")
+
+
+def plot_paired_differences(
+    results: Sequence[Mapping[str, Any]],
+    *,
+    pairs: Sequence[tuple[str, str]] | None,
+    ax: Sequence[Axes] | None,
+) -> tuple[Figure, str]:
+    """Draw paired differences; see the public function."""
+    arms = group(results)
+    levels(results)
+    chosen = (
+        twins(arms)
+        if pairs is None
+        else [(find_arm(arms, a), find_arm(arms, b)) for a, b in pairs]
+    )
+    if not chosen:
+        raise ValueError("pairs names no pair")
+    styles = colors([arm for pair in chosen for arm in pair])
+    data = [differences(first, second) for first, second in chosen]
+    with style():
+        axes = (
+            new_axes(len(chosen), sharey=True)
+            if ax is None
+            else as_axes(ax, len(chosen))
+        )
+        drawn = [0.0]
+        for panel, (first, second), diff in zip(axes, chosen, data, strict=True):
+            x = values(first, "t")
+            drawn += draw_curve(
+                panel, x, diff, color=styles[first][0], linestyle="-", label=None
+            )
+            panel.axhline(0.0, **ZERO_STYLE)
+            panel.set_title(f"{first.algorithm} minus {second.algorithm}")
+        low, high = min(drawn), max(drawn)
+        columns = min(len(axes), 2) if ax is None else len(axes)
+        for i, (panel, (first, _)) in enumerate(zip(axes, chosen, strict=True)):
+            log = is_log_time(first.checkpoints)
+            checkpoints = first.checkpoints
+            bound(panel, "x", checkpoints[0], checkpoints[-1], log=log)
+            bound(panel, "y", low, high, log=False)
+            panel.set_xlabel(x_label("t", log=log))
+            if i % columns == 0:
+                panel.set_ylabel("Difference in prospective risk")
+        figure = axes[0].get_figure()
+        assert isinstance(figure, Figure)
+    counts = [len(first.results) for first, _ in chosen]
+    return figure, seeds_note(counts, "Each panel shows", "pair")
+
+
+def save_svg(figure: Figure, path: str | Path) -> Path:
+    """Save as SVG; see :func:`prolearn.plotting.save_svg`."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with style():
+        figure.savefig(path, format="svg")
+    return path
