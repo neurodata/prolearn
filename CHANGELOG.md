@@ -11,6 +11,17 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- `prolearn.datasets.make_bernoulli`, which draws a stream of binary labels, IID or alternating with the step's parity, and the futures that continue it from chosen checkpoints.
+- `prolearn.preprocessing.SinusoidalTimeFeatures`, harmonic sines and cosines of the step, and `prolearn.weights.UniformWeights`.
+- `prolearn.prospective.ProspectiveClassifier`, which adds time features to a classifier's inputs, and `prolearn.nn.TorchMLPClassifier`, an MLP with online SGD updates.
+- `prolearn.model_selection.evaluate_over_time`, which runs a learner online through a stream and records its prospective and instantaneous risk and the meter's readings at each checkpoint.
+- Algorithms and Experiments sections in the docs, with result files and figures for the online MLP, with and without time features, on IID and alternating binary labels.
+- `numpy` as a dependency.
+
+### Changed
+
+- Result files may have a checkpoint at `t = 0`, which scores a learner before any data.
+- Plots draw the mean over seeds, with each seed as a thin line, when an arm has fewer than 10 seeds, and the median with an interquartile band from 10 seeds. A log axis draws 0 left of an axis break.
 - `prolearn.plotting`, which draws risk over time, prospective risk against cumulative training FLOPs or joules, and paired per-seed differences from result files. It fixes one color per method family, marks time features by line style, draws chance and Bayes-optimal levels, and saves SVG. `prolearn[plot]` installs matplotlib for it.
 
 ## 0.1.0.dev0 (2026-11-29)

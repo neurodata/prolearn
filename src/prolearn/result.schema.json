@@ -210,7 +210,7 @@
             "minItems": 1,
             "items": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 0
             }
           },
           "warm_up": {
@@ -346,7 +346,7 @@
       "properties": {
         "t": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
         },
         "prospective_risk": {
           "$ref": "#/$defs/risk"

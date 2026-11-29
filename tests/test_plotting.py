@@ -266,12 +266,12 @@ def test_polynomial_is_dash_dot(resources: dict[str, Any]) -> None:
     assert LINE_STYLES["polynomial"] == "-."
 
 
-def test_median_and_band_above_three_seeds(resources: dict[str, Any]) -> None:
-    """Above 3 seeds, each curve is the median with an interquartile band."""
+def test_median_and_band_from_ten_seeds(resources: dict[str, Any]) -> None:
+    """From 10 seeds, each curve is the median with an interquartile band."""
     rng = np.random.default_rng(0)
-    risks = rng.uniform(0.1, 0.5, size=(5, len(LOG_CHECKPOINTS)))
+    risks = rng.uniform(0.1, 0.5, size=(10, len(LOG_CHECKPOINTS)))
     results = [
-        make(resources, seed=s, risks=list(map(float, risks[s]))) for s in range(5)
+        make(resources, seed=s, risks=list(map(float, risks[s]))) for s in range(10)
     ]
     figure, caption = plot_risk(results)
     ax = figure.axes[0]
@@ -288,19 +288,26 @@ def test_median_and_band_above_three_seeds(resources: dict[str, Any]) -> None:
         assert np.isclose(at_t.max(), hi)
     assert band.get_alpha() == pytest.approx(0.2)
     assert not [ln for ln in unlabeled(ax) if ln.get_color() == line.get_color()]
-    assert "median over 5 seeds per arm" in caption
+    assert "median over 10 seeds per arm" in caption
     assert "interquartile" in caption
 
 
-@pytest.mark.parametrize("n_seeds", [1, 2, 3])
-def test_thin_seed_lines_at_three_or_fewer(
+@pytest.mark.parametrize("n_seeds", [1, 2, 5, 9])
+def test_mean_and_thin_seed_lines_below_ten(
     n_seeds: int, resources: dict[str, Any]
 ) -> None:
-    """With 3 seeds or fewer, the median comes with each seed as a thin line."""
-    results = [make(resources, seed=s) for s in range(n_seeds)]
+    """Below 10 seeds, the mean comes with each seed as a thin line."""
+    rng = np.random.default_rng(n_seeds)
+    risks = rng.choice([0.2, 0.8], size=(n_seeds, len(LOG_CHECKPOINTS)))
+    results = [
+        make(resources, seed=s, risks=list(map(float, risks[s])))
+        for s in range(n_seeds)
+    ]
     figure, caption = plot_risk(results)
     ax = figure.axes[0]
     median = curves(ax)["with time"]
+    np.testing.assert_allclose(data(median, "y"), risks.mean(axis=0))
+    assert f"the mean over {n_seeds} seeds" in caption
     seeds = [
         ln
         for ln in unlabeled(ax)
@@ -534,8 +541,63 @@ def test_refuses_absent_computation(resources: dict[str, Any]) -> None:
         plot_risk([make(resources)], against="train_joules")
     with pytest.raises(ValueError, match="no train_flops reading"):
         plot_risk([make(resources, flops=[None, 1, 2, 3, 4])], against="train_flops")
-    with pytest.raises(ValueError, match="positive"):
-        plot_risk([make(resources, flops=[0, 1, 2, 3, 4])], against="train_flops")
+
+
+def test_zero_on_a_log_axis(resources: dict[str, Any]) -> None:
+    """0 is drawn left of an axis break, ticked and labeled 0."""
+    flops = [0.0, 1e3, 1e4, 1e5, 1e6]
+    figure, _ = plot_risk([make(resources, flops=flops)], against="train_flops")
+    ax = figure.axes[0]
+    figure.canvas.draw()
+    line = curves(ax)["with time"]
+    stand_in = 1e3 / 10**0.75
+    np.testing.assert_allclose(data(line, "x"), [stand_in, *flops[1:]])
+    ticks = tick_values(ax, "x")
+    assert any(np.isclose(ticks, stand_in))
+    labels = {t.get_text() for t in ax.get_xticklabels()}
+    assert "0" in labels
+    cut = stand_in * 10**0.4
+    assert not [t for t in ticks if stand_in * 1.001 < t < cut]
+    assert [t for t in ax.texts if t.get_text() == "//"]
+
+
+def test_time_zero_on_a_log_axis(resources: dict[str, Any]) -> None:
+    """A checkpoint at t = 0 on a log time axis gets the same break."""
+    checkpoints = [0, *LOG_CHECKPOINTS]
+    results = [
+        make(resources, checkpoints=checkpoints, spacing="log", seed=s)
+        for s in range(2)
+    ] + [
+        make(
+            resources,
+            algorithm="without time",
+            time_features=None,
+            checkpoints=checkpoints,
+            spacing="log",
+            seed=s,
+        )
+        for s in range(2)
+    ]
+    for figure in (plot_risk(results)[0], plot_paired_differences(results)[0]):
+        ax = figure.axes[0]
+        figure.canvas.draw()
+        assert ax.get_xscale() == "log"
+        assert "0" in {t.get_text() for t in ax.get_xticklabels()}
+        assert [t for t in ax.texts if t.get_text() == "//"]
+        plt.close(figure)
+
+
+def test_time_zero_on_a_linear_axis(resources: dict[str, Any]) -> None:
+    """On a linear time axis, t = 0 is an ordinary point, with no break."""
+    results = [
+        make(resources, checkpoints=[0, 1, 2, 3, 4], spacing="linear", seed=s)
+        for s in range(2)
+    ]
+    figure, _ = plot_risk(results)
+    ax = figure.axes[0]
+    line = curves(ax)["with time"]
+    np.testing.assert_allclose(data(line, "x"), [0, 1, 2, 3, 4])
+    assert not ax.texts
 
 
 def test_draws_into_given_axes(resources: dict[str, Any]) -> None:
@@ -598,10 +660,10 @@ def test_settings_do_not_leak(resources: dict[str, Any]) -> None:
 def test_paired_differences_by_default(resources: dict[str, Any]) -> None:
     """Each arm with time features is paired with its time-ablated twin."""
     rng = np.random.default_rng(1)
-    a = rng.uniform(0.1, 0.5, size=(5, 5))
-    b = rng.uniform(0.1, 0.5, size=(5, 5))
+    a = rng.uniform(0.1, 0.5, size=(10, 5))
+    b = rng.uniform(0.1, 0.5, size=(10, 5))
     results = [
-        make(resources, seed=s, risks=list(map(float, a[s]))) for s in range(5)
+        make(resources, seed=s, risks=list(map(float, a[s]))) for s in range(10)
     ] + [
         make(
             resources,
@@ -610,7 +672,7 @@ def test_paired_differences_by_default(resources: dict[str, Any]) -> None:
             seed=s,
             risks=list(map(float, b[s])),
         )
-        for s in range(5)
+        for s in range(10)
     ]
     figure, caption = plot_paired_differences(results)
     (ax,) = figure.axes
@@ -727,18 +789,19 @@ def test_missing_matplotlib(
 
 @settings(max_examples=25, deadline=None)
 @given(
-    st.lists(st.lists(st.floats(0, 1), min_size=5, max_size=5), min_size=1, max_size=7)
+    st.lists(st.lists(st.floats(0, 1), min_size=5, max_size=5), min_size=1, max_size=12)
 )
-def test_median_matches_numpy(risks: list[list[float]]) -> None:
-    """For any risks, the drawn median is numpy's median over seeds."""
+def test_center_matches_numpy(risks: list[list[float]]) -> None:
+    """The drawn curve is numpy's median from 10 seeds, and its mean below."""
     with ResourceMeter() as meter:
         block = meter.resources()
     results = [make(block, seed=s, risks=r) for s, r in enumerate(risks)]
     figure, _ = plot_risk(results)
     line = curves(figure.axes[0])["with time"]
     array = np.array(risks)
-    np.testing.assert_allclose(data(line, "y"), np.median(array, axis=0))
-    top = np.percentile(array, 75, axis=0) if len(risks) > 3 else array
+    center = np.median if len(risks) >= 10 else np.mean
+    np.testing.assert_allclose(data(line, "y"), center(array, axis=0))
+    top = np.percentile(array, 75, axis=0) if len(risks) >= 10 else array
     low, high = figure.axes[0].get_ylim()
     assert low == 0.0
     assert high == pytest.approx(max(0.5, float(np.max(top))))

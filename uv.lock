@@ -1912,6 +1912,8 @@ version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema", marker = "python_full_version >= '3.11.5'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11.5' and python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
 
 [package.optional-dependencies]
@@ -1920,7 +1922,7 @@ energy = [
     { name = "zeus", extra = ["apple"], marker = "python_full_version >= '3.11.5' and sys_platform == 'darwin'" },
 ]
 plot = [
-    { name = "matplotlib" },
+    { name = "matplotlib", marker = "python_full_version >= '3.11.5'" },
 ]
 torch = [
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11.5' and sys_platform != 'linux'" },
@@ -1973,6 +1975,7 @@ test = [
 requires-dist = [
     { name = "jsonschema", specifier = ">=4.18" },
     { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.9" },
+    { name = "numpy", specifier = ">=1.26" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'torch'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'torch'", specifier = ">=2.6" },
     { name = "zeus", marker = "sys_platform != 'darwin' and extra == 'energy'", specifier = ">=0.17" },

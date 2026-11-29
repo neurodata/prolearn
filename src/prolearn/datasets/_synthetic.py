@@ -1,0 +1,155 @@
+"""Generators for simulated streams."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any, overload
+
+import numpy as np
+from numpy.typing import NDArray
+
+Futures = dict[str, NDArray[Any]]
+
+
+def _check_count(name: str, value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int | np.integer):
+        raise TypeError(f"{name} must be an integer, not {type(value).__name__}")
+    if value < 1:
+        raise ValueError(f"{name} must be at least 1, not {value}")
+    return int(value)
+
+
+def _check_checkpoints(checkpoints: Sequence[int], n_steps: int) -> NDArray[np.int64]:
+    steps = np.asarray(checkpoints)
+    if steps.ndim != 1 or steps.size == 0 or not np.issubdtype(steps.dtype, np.integer):
+        raise ValueError("checkpoints must be a nonempty sequence of integers")
+    if np.any(np.diff(steps) <= 0):
+        raise ValueError("checkpoints must increase strictly")
+    if steps[0] < 0 or steps[-1] > n_steps:
+        raise ValueError(f"checkpoints must lie in 0..{n_steps}")
+    return steps.astype(np.int64)
+
+
+Stream = tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]]
+
+
+@overload
+def make_bernoulli(
+    n_steps: int,
+    p: float = ...,
+    *,
+    alternating: bool = ...,
+    checkpoints: None = ...,
+    horizon: None = ...,
+    n_futures: None = ...,
+    random_state: int | np.random.Generator | None = ...,
+) -> Stream: ...
+
+
+@overload
+def make_bernoulli(
+    n_steps: int,
+    p: float = ...,
+    *,
+    alternating: bool = ...,
+    checkpoints: Sequence[int],
+    horizon: int,
+    n_futures: int,
+    random_state: int | np.random.Generator | None = ...,
+) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]: ...
+
+
+def make_bernoulli(
+    n_steps: int,
+    p: float = 0.2,
+    *,
+    alternating: bool = False,
+    checkpoints: Sequence[int] | None = None,
+    horizon: int | None = None,
+    n_futures: int | None = None,
+    random_state: int | np.random.Generator | None = None,
+) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
+    r"""Draw a stream of binary labels with a constant input.
+
+    Each step has one sample, with :math:`x_t = 1`. The label is
+    :math:`y_t \sim \mathrm{Bernoulli}(p)`. With ``alternating=True``, it is
+    :math:`\mathrm{Bernoulli}(p)` at odd :math:`t` and
+    :math:`\mathrm{Bernoulli}(1 - p)` at even :math:`t`. The Bayes risk is
+    :math:`\min(p, 1 - p)` in both cases, for any weights over the future.
+
+    Parameters
+    ----------
+    n_steps : int
+        The number of steps :math:`T`.
+    p : float, default=0.2
+        The probability of label 1 at odd steps, and at every step unless
+        ``alternating``.
+    alternating : bool, default=False
+        Use :math:`1 - p` at even steps.
+    checkpoints : sequence of int, optional
+        The steps from which to draw futures, increasing, in ``0..n_steps``.
+        Futures from step 0 start at step 1, before any data.
+    horizon : int, optional
+        The number of future steps :math:`H` in each future.
+    n_futures : int, optional
+        The number of futures :math:`K` drawn from each checkpoint.
+    random_state : int, numpy.random.Generator or None, default=None
+        The seed. The stream is drawn before the futures, so it does not
+        depend on whether futures are asked for.
+
+    Returns
+    -------
+    X : ndarray of shape (n_steps, 1)
+        The inputs, all ones.
+    y : ndarray of shape (n_steps,)
+        The labels, 0 or 1.
+    t : ndarray of shape (n_steps,)
+        The step of each sample, ``1..n_steps``.
+    futures : dict
+        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
+        given. Flat arrays with one row per future sample, ordered by
+        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
+        sample's step, which runs past ``n_steps`` near the end,
+        ``"checkpoint"``, the step it continues from, and ``"future"``, its
+        index in ``0..n_futures - 1``.
+    """
+    n_steps = _check_count("n_steps", n_steps)
+    if not 0 <= p <= 1:
+        raise ValueError(f"p must lie in [0, 1], not {p}")
+    future_args = (checkpoints, horizon, n_futures)
+    asked = [arg is not None for arg in future_args]
+    if any(asked) and not all(asked):
+        raise ValueError("give checkpoints, horizon and n_futures together, or none")
+    rng = np.random.default_rng(random_state)
+
+    def draw(steps: NDArray[np.int64]) -> NDArray[np.int64]:
+        prob = np.full(steps.shape, p, dtype=np.float64)
+        if alternating:
+            prob[steps % 2 == 0] = 1 - p
+        return (rng.random(steps.shape) < prob).astype(np.int64)
+
+    t = np.arange(1, n_steps + 1, dtype=np.int64)
+    X = np.ones((n_steps, 1))
+    y = draw(t)
+    if not all(asked):
+        return X, y, t
+
+    assert checkpoints is not None
+    starts = _check_checkpoints(checkpoints, n_steps)
+    n_ahead = _check_count("horizon", horizon)
+    n_draws = _check_count("n_futures", n_futures)
+    offsets = np.arange(1, n_ahead + 1, dtype=np.int64)
+    # Rows ordered by checkpoint, then future, then step.
+    checkpoint = np.repeat(starts, n_draws * n_ahead)
+    future = np.tile(
+        np.repeat(np.arange(n_draws, dtype=np.int64), n_ahead), starts.size
+    )
+    future_t = checkpoint + np.tile(offsets, starts.size * n_draws)
+    futures: Futures = {
+        "X": np.ones((future_t.size, 1)),
+        "y": draw(future_t),
+        "t": future_t,
+        "checkpoint": checkpoint,
+        "future": future,
+    }
+    return X, y, t, futures

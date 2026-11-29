@@ -1,0 +1,212 @@
+"""Evaluate a learner over the time of a stream.
+
+:func:`evaluate_over_time` runs a learner through a stream step by step. At
+each checkpoint it estimates the learner's prospective risk on futures
+drawn from that checkpoint, and its instantaneous risk on the current step,
+and records the meter's readings. Its records form the ``series`` of a
+result file. The docs' Algorithms section gives the loop as pseudocode,
+and the comments ``# step: ...`` mark where each of its steps runs.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from prolearn.resources import ResourceMeter
+
+__all__ = ["evaluate_over_time"]
+
+
+def _error_rate(predicted: NDArray[Any], truth: NDArray[Any]) -> float | None:
+    if truth.size == 0:
+        return None
+    return float(np.mean(predicted != truth))
+
+
+def _prospective_risk(
+    wrong: NDArray[np.bool_],
+    offset: NDArray[np.int64],
+    future: NDArray[np.int64],
+    weights: NDArray[np.float64],
+) -> float:
+    """Average over futures of the weighted error over future steps.
+
+    A step's error is the share of its samples predicted wrongly. Steps
+    with no samples are left out, and the weights renormalized over the rest.
+    A future index with no samples at all, such as a gap in the indices, is
+    left out of the average.
+    """
+    horizon = weights.size
+    n_futures = int(future.max()) + 1
+    cell = future * horizon + (offset - 1)
+    size = n_futures * horizon
+    count = np.bincount(cell, minlength=size).reshape(n_futures, horizon)
+    errors = np.bincount(cell, weights=wrong.astype(np.float64), minlength=size)
+    errors = errors.reshape(n_futures, horizon)
+    present = count > 0
+    rate = np.divide(errors, count, out=np.zeros_like(errors), where=present)
+    mass = (present * weights).sum(axis=1)
+    drawn = mass > 0
+    return float(np.mean((rate * weights).sum(axis=1)[drawn] / mass[drawn]))
+
+
+def evaluate_over_time(
+    estimator: Any,
+    X: ArrayLike,
+    y: ArrayLike,
+    t: ArrayLike,
+    futures: dict[str, NDArray[Any]],
+    weights: Any,
+    *,
+    mode: Literal["online"] = "online",
+    buffer_size: int = 8,
+    classes: ArrayLike | None = None,
+    meter: ResourceMeter | None = None,
+) -> list[dict[str, Any]]:
+    r"""Run a learner through a stream, and evaluate it at checkpoints.
+
+    A checkpoint at :math:`t = 0` scores the untrained learner, before any
+    data. In online mode, at each step :math:`t \ge 1` the learner keeps the latest
+    ``buffer_size`` samples, or all of the step's new samples if there are
+    more, and takes one ``partial_fit`` call on them. At each checkpoint,
+    before that update, it predicts the step's own samples with the
+    parameters from step :math:`t - 1`, which gives the instantaneous risk.
+    After the update, it predicts every future drawn from :math:`t`, which
+    gives the prospective risk
+
+    .. math::
+
+        \hat R_t = \frac{1}{K} \sum_{k=1}^{K} \sum_{\Delta=1}^{H} w_\Delta\,
+        \mathbf 1\{\hat y^{(k)}_{t+\Delta} \ne y^{(k)}_{t+\Delta}\}.
+
+    Parameters
+    ----------
+    estimator : object
+        A learner with ``partial_fit(X, y, *, t, classes)`` and
+        ``predict(X, *, t)``, such as
+        :class:`prolearn.prospective.ProspectiveClassifier`. It is trained in
+        place.
+    X : array-like of shape (n_samples, n_features)
+        The stream's inputs, ordered by step.
+    y : array-like of shape (n_samples,)
+        The stream's labels.
+    t : array-like of shape (n_samples,)
+        The step of each sample, from 1, nondecreasing.
+    futures : dict
+        The futures from a generator in :mod:`prolearn.datasets`, with
+        ``"X"``, ``"y"``, ``"t"``, ``"checkpoint"`` and ``"future"``. Their
+        checkpoints are the steps evaluated, and may include 0.
+    weights : object
+        The weights over offsets, such as
+        :class:`prolearn.weights.UniformWeights`. Their horizon must match
+        the futures'.
+    mode : {"online"}, default="online"
+        How the learner is trained.
+    buffer_size : int, default=8
+        The number of latest samples each update receives.
+    classes : array-like, optional
+        Every label. By default, the labels found in the stream and futures.
+    meter : ResourceMeter, optional
+        The meter for every call. By default, a new one with its default
+        switches.
+
+    Returns
+    -------
+    list of dict
+        One record per checkpoint, with ``t``, ``prospective_risk``,
+        ``instantaneous_risk`` and the meter's readings, as the ``series``
+        of a result file. Instantaneous risk is ``None`` at a step with no
+        samples.
+    """
+    if mode != "online":
+        raise ValueError(f"mode must be 'online', not {mode!r}")
+    if (
+        isinstance(buffer_size, bool)
+        or not isinstance(buffer_size, int)
+        or buffer_size < 1
+    ):
+        raise ValueError(f"buffer_size must be an integer >= 1, not {buffer_size!r}")
+    inputs = np.asarray(X, dtype=np.float64)
+    labels = np.asarray(y)
+    steps = np.asarray(t, dtype=np.int64)
+    if steps.size and (steps[0] < 1 or np.any(np.diff(steps) < 0)):
+        raise ValueError("t must start at 1 or later and never decrease")
+    w = np.asarray(weights.to_array(), dtype=np.float64)
+    checkpoint_of = np.asarray(futures["checkpoint"], dtype=np.int64)
+    offset_of = np.asarray(futures["t"], dtype=np.int64) - checkpoint_of
+    if np.any(offset_of < 1) or np.any(offset_of > w.size):
+        raise ValueError("the futures' horizon must match the weights'")
+    checkpoints = np.unique(checkpoint_of)
+    if classes is None:
+        classes = np.unique(np.concatenate([labels, np.asarray(futures["y"])]))
+    meter = meter if meter is not None else ResourceMeter()
+    n_steps = int(max(steps.max(initial=0), checkpoints.max(initial=0)))
+    # Each step's rows: [starts[s], starts[s + 1]).
+    starts = np.searchsorted(steps, np.arange(1, n_steps + 2))
+
+    def learn(rows: NDArray[np.int64]) -> None:
+        before = _updates(estimator) or 0
+        with meter.measure("learn"):
+            estimator.partial_fit(
+                inputs[rows], labels[rows], t=steps[rows], classes=classes
+            )
+            after = _updates(estimator)
+            if after is not None:
+                meter.add_updates(after - before)
+
+    learn(np.arange(0, dtype=np.int64))  # set up the parameters before step 1
+    buffer = np.arange(0, dtype=np.int64)
+    series: list[dict[str, Any]] = []
+    for s in range(n_steps + 1):
+        # Step 0 has no samples, and evaluates the untrained parameters.
+        new = np.arange(starts[s - 1] if s else 0, starts[s] if s else 0)
+        evaluated = bool(np.isin(s, checkpoints))
+        instantaneous = None
+        if evaluated and new.size:
+            # step: evaluate.instantaneous
+            with meter.measure("predict", n_samples=new.size):
+                guess = estimator.predict(inputs[new], t=steps[new])
+            instantaneous = _error_rate(guess, labels[new])
+        if s:
+            # step: evaluate.learn
+            with meter.measure("perceive"):
+                # step: online.perceive
+                buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
+            if buffer.size:
+                # step: online.learn
+                learn(buffer)
+        if not evaluated:
+            continue
+        # step: evaluate.prospective
+        rows = checkpoint_of == s
+        future_X = np.asarray(futures["X"], dtype=np.float64)[rows]
+        future_t = np.asarray(futures["t"], dtype=np.int64)[rows]
+        with meter.measure("predict", n_samples=int(rows.sum())):
+            # step: online.predict
+            predicted = estimator.predict(future_X, t=future_t)
+        wrong = predicted != np.asarray(futures["y"])[rows]
+        risk = _prospective_risk(
+            wrong,
+            offset_of[rows],
+            np.asarray(futures["future"], dtype=np.int64)[rows],
+            w,
+        )
+        # step: evaluate.record
+        series.append(
+            {
+                "t": s,
+                "prospective_risk": risk,
+                "instantaneous_risk": instantaneous,
+                **meter.snapshot(estimator),
+            }
+        )
+    return series
+
+
+def _updates(estimator: Any) -> int | None:
+    inner = getattr(estimator, "estimator_", estimator)
+    value = getattr(inner, "n_updates_", None)
+    return value if isinstance(value, int) else None
