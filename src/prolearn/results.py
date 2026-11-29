@@ -83,7 +83,10 @@ def write_result(path: str | Path, result: dict[str, Any]) -> Path:
         If the result is invalid. Nothing is written.
     """
     _validate(result)
-    text = json.dumps(result, indent=2, allow_nan=False) + "\n"
+    try:
+        text = json.dumps(result, indent=2, allow_nan=False) + "\n"
+    except TypeError as error:
+        raise ValueError(f"invalid result:\n(top): {error}") from error
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)

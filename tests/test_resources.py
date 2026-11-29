@@ -343,6 +343,54 @@ def test_device_syncs_at_each_call_edge(
     assert log == ["sync", "block", "sync"]
 
 
+def _failing_sync_torch(fail_on: int) -> Any:
+    """A fake torch whose ``fail_on``-th synchronize raises."""
+    torch = _fake_torch([1, 1, 1])
+    calls = iter(range(1, 100))
+
+    def synchronize() -> None:
+        if next(calls) == fail_on:
+            raise RuntimeError("device error")
+
+    torch.cuda.synchronize = synchronize
+    return torch
+
+
+def test_a_failing_end_sync_still_records_the_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The end time is taken even when the end sync raises."""
+    monkeypatch.setattr(resources, "_import_torch", lambda: _failing_sync_torch(2))
+    meter = ResourceMeter(device="cuda")
+
+    def run() -> None:
+        with meter.measure("learn"):
+            pass
+
+    with pytest.raises(RuntimeError, match="device error"):
+        run()
+    seconds = meter.snapshot()["train_seconds"]["value"]
+    assert 0 <= seconds < 1
+
+
+def test_a_failing_start_sync_leaves_the_meter_usable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A call that fails before its clock starts counts nothing and blocks nothing."""
+    monkeypatch.setattr(resources, "_import_torch", lambda: _failing_sync_torch(1))
+    meter = ResourceMeter(device="cuda")
+
+    def run() -> None:
+        with meter.measure("learn"):
+            pass
+
+    with pytest.raises(RuntimeError, match="device error"):
+        run()
+    with meter.measure("learn"):
+        meter.add_updates(1)
+    assert meter.snapshot()["updates"] == {"value": 1, "status": "measured"}
+
+
 def test_cuda_peak_resets_when_a_meter_starts(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each meter's CUDA peak is its own (decision 170)."""
     log: list[str] = []
@@ -720,6 +768,29 @@ def test_meter_reads_energy_through_zeus(monkeypatch: pytest.MonkeyPatch) -> Non
     assert energy["source"] == "zeus-gpu"
     assert energy["idle_watts"]["status"] == "measured"
     assert energy["idle_watts"]["value"] == pytest.approx(2.0 / 0.05, rel=0.5)
+
+
+def test_a_failing_zeus_begin_leaves_the_meter_usable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If the energy window cannot open, the meter takes new calls."""
+    monitor = _FakeMonitor([0], [], False)
+    monkeypatch.setattr(resources, "_start_zeus", _fake_zeus(monitor))
+    meter = ResourceMeter(energy=True)
+
+    def fail(_key: str, sync_execution: bool = True) -> None:
+        raise RuntimeError("counter error")
+
+    monkeypatch.setattr(monitor, "begin_window", fail)
+
+    def run() -> None:
+        with meter.measure("learn"):
+            pass
+
+    with pytest.raises(RuntimeError, match="counter error"):
+        run()
+    assert meter._current is None
+    assert monitor.open == []
 
 
 def test_a_zero_gpu_reading_is_estimated(monkeypatch: pytest.MonkeyPatch) -> None:

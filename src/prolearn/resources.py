@@ -396,26 +396,33 @@ class ResourceMeter:
             )
         call = _Call(step=step, start=0.0, n_samples=n_samples)
         counter = self._flop_counter() if self.torch_flops else None
-        self._current = call
         zeus_joules, zeus_status = 0.0, self._joules_status
-        # Queued GPU work belongs to the call that queued it (decision 168).
-        self._sync()
-        if self._zeus is not None:
-            self._zeus.begin()
+        window_open = started = False
+        self._current = call
         try:
+            # Queued GPU work belongs to the call that queued it (decision 168).
+            self._sync()
+            if self._zeus is not None:
+                self._zeus.begin()
+                window_open = True
             with counter if counter is not None else contextlib.nullcontext():
                 call.start = time.perf_counter()
+                started = True
                 try:
                     yield
                 finally:
-                    self._sync()
-                    call.end = time.perf_counter()
+                    try:
+                        self._sync()
+                    finally:
+                        call.end = time.perf_counter()
         finally:
             # A call that raises still spent its resources (decision 166).
+            # A call that failed before its clock started spent none.
             self._current = None
-            if self._zeus is not None:
+            if window_open and self._zeus is not None:
                 zeus_joules, zeus_status = self._zeus.end()
-            self._record(call, counter, zeus_joules, zeus_status)
+            if started:
+                self._record(call, counter, zeus_joules, zeus_status)
 
     def _sync(self) -> None:
         """Wait for the device's queued work."""

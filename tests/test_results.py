@@ -166,6 +166,14 @@ def test_not_a_number_is_refused() -> None:
         write_result("unused.json", result)
 
 
+def test_a_value_json_cannot_hold_is_refused() -> None:
+    """A run field that JSON cannot hold raises ValueError, as documented."""
+    result = make_result()
+    result["run"]["extra"] = {"not_json": {1, 2}}
+    with pytest.raises(ValueError, match="not JSON serializable"):
+        write_result("unused.json", result)
+
+
 def test_nothing_is_created_for_an_unwritable_result(tmp_path: Path) -> None:
     """A result that fails to serialize leaves no new folder."""
     result = make_result()
