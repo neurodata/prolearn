@@ -1,0 +1,396 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://neurodata.github.io/prolearn/result.schema.json",
+  "title": "prolearn result file",
+  "description": "One run of one learner on one setting, scored over time.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run",
+    "series",
+    "reference",
+    "resources"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "run": {
+      "type": "object",
+      "required": [
+        "setting",
+        "algorithm",
+        "family",
+        "time_features",
+        "mode",
+        "seed",
+        "checkpoints"
+      ],
+      "properties": {
+        "setting": {
+          "type": "object",
+          "required": [
+            "name",
+            "params"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "params": {
+              "type": "object"
+            }
+          }
+        },
+        "algorithm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "family": {
+          "type": "string",
+          "minLength": 1
+        },
+        "time_features": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "batch",
+            "online",
+            "frozen"
+          ]
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "checkpoints": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "warm_up": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "series": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/record"
+      }
+    },
+    "reference": {
+      "type": "object",
+      "required": [
+        "bayes",
+        "chance"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "bayes": {
+          "$ref": "#/$defs/level"
+        },
+        "chance": {
+          "$ref": "#/$defs/level"
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "required": [
+        "energy",
+        "hardware",
+        "versions",
+        "git"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "energy": {
+          "type": "object",
+          "required": [
+            "source",
+            "idle_watts",
+            "other_load"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "minLength": 1
+            },
+            "idle_watts": {
+              "$ref": "#/$defs/reading"
+            },
+            "other_load": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        "hardware": {
+          "type": "object",
+          "required": [
+            "chip",
+            "gpu",
+            "memory_bytes",
+            "os"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "chip": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "gpu": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "memory_bytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "os": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "versions": {
+          "type": "object",
+          "required": [
+            "python",
+            "prolearn",
+            "numpy",
+            "scikit-learn",
+            "torch",
+            "jsonschema",
+            "zeus"
+          ],
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "git": {
+          "type": "object",
+          "required": [
+            "sha",
+            "dirty"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "sha": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40,64}$"
+            },
+            "dirty": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "risk": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "reading": {
+      "type": "object",
+      "required": [
+        "value",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "status": {
+          "enum": [
+            "measured",
+            "estimated",
+            "absent"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "absent"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "value": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "readings": {
+      "type": "object",
+      "required": [
+        "train_flops",
+        "train_seconds",
+        "train_joules",
+        "updates",
+        "inference_flops",
+        "inference_seconds",
+        "inference_joules",
+        "peak_memory_bytes",
+        "device_peak_memory_bytes",
+        "python_peak_memory_bytes",
+        "state_bytes"
+      ],
+      "properties": {
+        "train_flops": {
+          "$ref": "#/$defs/reading"
+        },
+        "train_seconds": {
+          "$ref": "#/$defs/reading"
+        },
+        "train_joules": {
+          "$ref": "#/$defs/reading"
+        },
+        "updates": {
+          "$ref": "#/$defs/reading"
+        },
+        "inference_flops": {
+          "$ref": "#/$defs/reading"
+        },
+        "inference_seconds": {
+          "$ref": "#/$defs/reading"
+        },
+        "inference_joules": {
+          "$ref": "#/$defs/reading"
+        },
+        "peak_memory_bytes": {
+          "$ref": "#/$defs/reading"
+        },
+        "device_peak_memory_bytes": {
+          "$ref": "#/$defs/reading"
+        },
+        "python_peak_memory_bytes": {
+          "$ref": "#/$defs/reading"
+        },
+        "state_bytes": {
+          "$ref": "#/$defs/reading"
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "required": [
+        "t",
+        "prospective_risk",
+        "instantaneous_risk"
+      ],
+      "unevaluatedProperties": false,
+      "allOf": [
+        {
+          "$ref": "#/$defs/readings"
+        }
+      ],
+      "properties": {
+        "t": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "prospective_risk": {
+          "$ref": "#/$defs/risk"
+        },
+        "instantaneous_risk": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/risk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "level": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/risk"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "value",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "null"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    }
+  }
+}
