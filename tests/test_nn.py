@@ -122,7 +122,11 @@ def test_fit_patience_and_tolerance(
 ) -> None:
     """Stop after n_iter_no_change epochs that fall less than tol below the best."""
     sequence = iter(losses + [0.0] * 10)
-    monkeypatch.setattr(TorchMLPClassifier, "_epoch", lambda *_: next(sequence))
+
+    def epoch(*_args: object) -> float:
+        return next(sequence)
+
+    monkeypatch.setattr(TorchMLPClassifier, "_epoch", epoch)
     model = TorchMLPClassifier(tol=1e-4, n_iter_no_change=3, random_state=0)
     model.fit(np.ones((4, 1)), np.array([0, 1, 0, 1]))
     assert model.n_iter_ == epochs
