@@ -1,0 +1,369 @@
+"""Gradient-boosted trees that read time features.
+
+:class:`HistGradientBoostingClassifier` wraps scikit-learn's estimator of
+the same name. It takes time features beside the inputs, as the learners in
+:mod:`prolearn.nn` do, can choose its number of boosting iterations by
+prospective risk on the latest steps, and counts the FLOPs of each call.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from typing import Any, Literal
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+from prolearn import _tree_flops
+
+__all__ = ["HistGradientBoostingClassifier"]
+
+_EPS = 1e-15  # as scikit-learn's log_loss clips probabilities
+
+
+class HistGradientBoostingClassifier:
+    """Histogram gradient-boosted trees on inputs and time features.
+
+    Each tree is grown by :class:`sklearn.ensemble.HistGradientBoostingClassifier`,
+    with the arguments below passed through and scikit-learn's own early
+    stopping off. Trees read the inputs and the time features as they are,
+    with no standardizing.
+
+    Parameters
+    ----------
+    learning_rate : float, default=0.1
+        The shrinkage of each tree, as in scikit-learn.
+    max_iter : int, default=100
+        The most boosting iterations.
+    max_leaf_nodes : int or None, default=31
+        The most leaves per tree, as in scikit-learn.
+    max_depth : int or None, default=None
+        The deepest a tree may grow, as in scikit-learn.
+    min_samples_leaf : int, default=20
+        The fewest samples in a leaf, as in scikit-learn.
+    l2_regularization : float, default=0.0
+        The L2 penalty on leaf values, as in scikit-learn.
+    max_bins : int, default=255
+        The most bins per feature, as in scikit-learn.
+    early_stopping : bool, default=False
+        Choose the number of iterations by prospective risk on the latest
+        steps. :meth:`fit` holds out the latest ``validation_fraction`` of
+        steps, boosts ``max_iter`` trees on the rest, and scores the held-out
+        steps after each iteration: the mean over held-out steps of each
+        step's mean log loss. It then refits on every sample with the
+        iteration count that scored least, the fewest on a tie. With too few
+        steps to hold any out, it boosts ``max_iter`` trees on every sample.
+    validation_fraction : float, default=0.2
+        The share of steps held out when ``early_stopping`` is set.
+    flops : {"approximate", "exact"}, default="approximate"
+        How prediction FLOPs are counted. ``"exact"`` walks each sample's path
+        through each tree, labeled measured. ``"approximate"`` uses each
+        tree's expected path length under its training samples, labeled
+        estimated. Fitting is estimated either way from the fitted trees'
+        node counts, with the held-out scoring's paths following this
+        switch.
+    random_state : int or None, default=None
+        Passed to scikit-learn, which uses it only to subsample the data
+        for binning above 200,000 samples.
+
+    Attributes
+    ----------
+    classes_ : ndarray of shape (n_classes,)
+        The class labels.
+    n_iter_ : int
+        The boosting iterations of the last fit.
+    n_updates_ : int
+        The boosting iterations the last fit ran, including the search.
+    flops_ : float
+        The FLOPs of the last call to :meth:`fit`, :meth:`predict_proba` or
+        :meth:`predict`, counted when first read, so that counting adds no
+        time to the call.
+    flops_status_ : {"measured", "estimated"}
+        The label of ``flops_``.
+
+    Notes
+    -----
+    The FLOP counts cover the trees: binning, boosting and prediction. The
+    time features are computed by the caller, and not counted.
+    """
+
+    def __init__(
+        self,
+        *,
+        learning_rate: float = 0.1,
+        max_iter: int = 100,
+        max_leaf_nodes: int | None = 31,
+        max_depth: int | None = None,
+        min_samples_leaf: int = 20,
+        l2_regularization: float = 0.0,
+        max_bins: int = 255,
+        early_stopping: bool = False,
+        validation_fraction: float = 0.2,
+        flops: Literal["approximate", "exact"] = "approximate",
+        random_state: int | None = None,
+    ) -> None:
+        self.learning_rate = learning_rate
+        self.max_iter = max_iter
+        self.max_leaf_nodes = max_leaf_nodes
+        self.max_depth = max_depth
+        self.min_samples_leaf = min_samples_leaf
+        self.l2_regularization = l2_regularization
+        self.max_bins = max_bins
+        self.early_stopping = early_stopping
+        self.validation_fraction = validation_fraction
+        self.flops = flops
+        self.random_state = random_state
+
+    def _model(self, n_iter: int) -> Any:
+        from sklearn.ensemble import HistGradientBoostingClassifier as Boosted
+
+        return Boosted(
+            learning_rate=self.learning_rate,
+            max_iter=n_iter,
+            max_leaf_nodes=self.max_leaf_nodes,
+            max_depth=self.max_depth,
+            min_samples_leaf=self.min_samples_leaf,
+            l2_regularization=self.l2_regularization,
+            max_bins=self.max_bins,
+            early_stopping=False,
+            random_state=self.random_state,
+        )
+
+    @staticmethod
+    def _features(X: ArrayLike, phi: ArrayLike | None) -> NDArray[np.float64]:
+        inputs = np.asarray(X, dtype=np.float64)
+        if inputs.ndim != 2:
+            raise ValueError("X must be two-dimensional")
+        if phi is None:
+            return inputs
+        time = np.asarray(phi, dtype=np.float64)
+        if time.ndim != 2 or time.shape[0] != inputs.shape[0]:
+            raise ValueError("phi must have one row per row of X")
+        return np.hstack([inputs, time])
+
+    def _set_flops(self, count: Callable[[], float], exact: bool) -> None:
+        self._count = count
+        self._counted: float | None = None
+        self.flops_status_ = "measured" if exact else "estimated"
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Pickle the model without the pending FLOP count.
+
+        The count holds the call's inputs until it is read. Leaving it out
+        keeps them out of the pickle, so ``state_bytes`` measures the model.
+        """
+        state = self.__dict__.copy()
+        state.pop("_count", None)
+        return state
+
+    @property
+    def flops_(self) -> float:
+        """The FLOPs of the last call, counted on first read."""
+        if getattr(self, "_counted", None) is None and not hasattr(self, "_count"):
+            raise AttributeError("flops_ is set by the first call")
+        if self._counted is None:
+            self._counted = float(self._count())
+        return self._counted
+
+    def fit(
+        self,
+        X: ArrayLike,
+        y: ArrayLike,
+        *,
+        phi: ArrayLike | None = None,
+        classes: ArrayLike | None = None,
+        steps: ArrayLike | None = None,
+    ) -> HistGradientBoostingClassifier:
+        """Boost trees on the samples, from scratch.
+
+        With no samples, the call only sets up the classes, and the model
+        predicts each class with equal probability.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs, ordered by step.
+        y : array-like of shape (n_samples,)
+            The labels.
+        phi : array-like of shape (n_samples, n_time_features), optional
+            The time features of each sample.
+        classes : array-like of shape (n_classes,), optional
+            Every label. By default, the labels in ``y``.
+        steps : array-like of shape (n_samples,), optional
+            The step of each sample, nondecreasing, used by
+            ``early_stopping`` to hold out whole steps. By default each row
+            is its own step.
+
+        Returns
+        -------
+        HistGradientBoostingClassifier
+            This model.
+        """
+        if self.flops not in ("approximate", "exact"):
+            raise ValueError(
+                f"flops must be 'approximate' or 'exact', not {self.flops!r}"
+            )
+        features = self._features(X, phi)
+        labels = np.asarray(y)
+        n = features.shape[0]
+        if labels.shape != (n,):
+            raise ValueError("y must have one label per row of X")
+        if classes is None:
+            if labels.size == 0:
+                raise ValueError("classes must be given when y is empty")
+            classes = labels
+        self.classes_ = np.unique(classes)
+        if not np.isin(labels, self.classes_).all():
+            raise ValueError("y holds a label that is not in classes")
+        order = np.arange(n) if steps is None else np.asarray(steps)
+        if order.shape != (n,):
+            raise ValueError("steps must have one step per row of X")
+        if np.any(np.diff(order) < 0):
+            raise ValueError("steps must never decrease")
+        if self.early_stopping and not 0 < self.validation_fraction < 1:
+            raise ValueError("validation_fraction must lie strictly between 0 and 1")
+        exact = self.flops == "exact"
+        self._boosted: Any = None
+        self._only: Any = None
+        self.n_iter_ = 0
+        self.n_updates_ = 0
+        if n == 0:
+            self._set_flops(lambda: 0.0, exact=True)
+            return self
+        distinct = np.unique(order)
+        r = math.ceil(self.validation_fraction * distinct.size)
+        if not self.early_stopping or distinct.size - r < 1:
+            self._boosted, self._only = self._grow(features, labels, self.max_iter)
+            self.n_iter_ = self.n_updates_ = self._iterations(self._boosted)
+            fitted = self._boosted
+            self._set_flops(lambda: _tree_flops.fit_flops(fitted), exact=False)
+            return self
+        # step: batch.hold_out
+        held = order >= distinct[-r]
+        # step: batch.choose_iterations
+        search, _ = self._grow(features[~held], labels[~held], self.max_iter)
+        chosen = (
+            1
+            if search is None
+            else self._choose_iterations(
+                search, features[held], labels[held], order[held]
+            )
+        )
+        # step: batch.refit
+        self._boosted, self._only = self._grow(features, labels, chosen)
+        self.n_iter_ = self._iterations(self._boosted)
+        self.n_updates_ = self._iterations(search) + self.n_iter_
+        refit, held_X = self._boosted, features[held]
+
+        def count() -> float:
+            searched = _tree_flops.fit_flops(search) + _tree_flops.fit_flops(refit)
+            if search is None:
+                return searched
+            return searched + _tree_flops.staged_scoring_flops(
+                search, held_X, exact=exact
+            )
+
+        self._set_flops(count, exact=False)
+        return self
+
+    def _grow(
+        self, features: NDArray[np.float64], labels: NDArray[Any], n_iter: int
+    ) -> tuple[Any, Any]:
+        """Boost ``n_iter`` trees, or keep the label when there is only one.
+
+        scikit-learn mislabels a one-class fit's probabilities, so one label
+        grows no trees, and the model predicts it with probability 1.
+        """
+        seen = np.unique(labels)
+        if seen.size == 1:
+            return None, seen[0]
+        return self._model(n_iter).fit(features, labels), None
+
+    @staticmethod
+    def _iterations(model: Any) -> int:
+        return 0 if model is None else int(model.n_iter_)
+
+    @staticmethod
+    def _choose_iterations(
+        search: Any,
+        held_X: NDArray[np.float64],
+        held_y: NDArray[Any],
+        held_steps: NDArray[Any],
+    ) -> int:
+        """The iteration count with the least held-out loss.
+
+        Each held-out step's mean log loss, then their mean over steps: the
+        prospective risk of the search fit with uniform weights. A held-out
+        label the search never saw has probability 0, clipped as
+        scikit-learn's ``log_loss`` clips.
+        """
+        _, position = np.unique(held_steps, return_inverse=True)
+        column = np.searchsorted(search.classes_, held_y)
+        known = np.isin(held_y, search.classes_)
+        column = np.where(known, np.minimum(column, search.classes_.size - 1), 0)
+        losses = []
+        for proba in search.staged_predict_proba(held_X):
+            p = np.where(known, proba[np.arange(held_y.size), column], 0.0)
+            loss = -np.log(np.clip(p, _EPS, 1.0))
+            per_step = np.bincount(position, weights=loss) / np.bincount(position)
+            losses.append(float(per_step.mean()))
+        # Ties go to the fewest iterations: argmin returns the first.
+        return int(np.argmin(losses)) + 1
+
+    def predict_proba(
+        self, X: ArrayLike, *, phi: ArrayLike | None = None
+    ) -> NDArray[np.float64]:
+        """Return the predicted probability of each class.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        phi : array-like of shape (n_samples, n_time_features), optional
+            The time features of each sample.
+
+        Returns
+        -------
+        ndarray of shape (n_samples, n_classes)
+            The probabilities, in the order of ``classes_``.
+        """
+        if not hasattr(self, "classes_"):
+            raise RuntimeError("call fit before predicting")
+        features = self._features(X, phi)
+        n = features.shape[0]
+        proba = np.full((n, self.classes_.size), 1.0 / self.classes_.size)
+        if self._boosted is None:
+            self._set_flops(lambda: 0.0, exact=True)
+            if self._only is not None:
+                proba = (self.classes_ == self._only)[None, :].repeat(n, axis=0)
+                return proba.astype(np.float64)
+            return proba
+        exact = self.flops == "exact"
+        boosted = self._boosted
+        self._set_flops(
+            lambda: _tree_flops.predict_flops(boosted, features, exact=exact),
+            exact=exact,
+        )
+        known = boosted.predict_proba(features)
+        proba = np.zeros((n, self.classes_.size))
+        proba[:, np.searchsorted(self.classes_, boosted.classes_)] = known
+        return proba
+
+    def predict(self, X: ArrayLike, *, phi: ArrayLike | None = None) -> NDArray[Any]:
+        """Return the most probable class of each sample.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        phi : array-like of shape (n_samples, n_time_features), optional
+            The time features of each sample.
+
+        Returns
+        -------
+        ndarray of shape (n_samples,)
+            The predicted labels.
+        """
+        proba = self.predict_proba(X, phi=phi)
+        return self.classes_[np.argmax(proba, axis=1)]

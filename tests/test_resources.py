@@ -193,6 +193,50 @@ def test_declared_flops_are_estimated() -> None:
     assert record["inference_flops"] == {"value": 2.0, "status": "estimated"}
 
 
+def test_declared_flops_can_be_measured() -> None:
+    """An exact count is labeled measured, and mixing it with estimates is not."""
+    meter = ResourceMeter()
+    with meter.measure("learn"):
+        meter.add_flops(100, status="measured")
+    assert meter.snapshot()["train_flops"] == {"value": 100.0, "status": "measured"}
+    with meter.measure("learn"):
+        meter.add_flops(100, status="measured")
+        meter.add_flops(1)
+    assert meter.snapshot()["train_flops"] == {"value": 201.0, "status": "estimated"}
+
+
+def test_declared_flops_need_a_known_label() -> None:
+    """Only the labels estimated and measured can be declared."""
+    meter = ResourceMeter()
+    with meter.measure("learn"), pytest.raises(ValueError, match="status"):
+        meter.add_flops(1, status="absent")  # pyrefly: ignore[bad-argument-type]
+
+
+def test_flops_can_follow_the_call() -> None:
+    """FLOPs added after a call go to it, and add nothing to its time."""
+    meter = ResourceMeter()
+    with meter.measure("predict", n_samples=2):
+        pass
+    time.sleep(0.01)
+    meter.add_flops(6, status="measured")
+    record = meter.snapshot()
+    assert record["inference_flops"] == {"value": 3.0, "status": "measured"}
+    assert record["inference_seconds"]["value"] < 0.005
+
+
+def test_flops_after_the_call_end_at_the_next_call_or_snapshot() -> None:
+    """Once the next call starts, or a snapshot is taken, a call is closed."""
+    meter = ResourceMeter()
+    with meter.measure("learn"):
+        meter.add_flops(1)
+    with meter.measure("learn"):
+        pass
+    meter.add_flops(5)
+    assert meter.snapshot()["train_flops"] == {"value": 6.0, "status": "estimated"}
+    with pytest.raises(RuntimeError, match="right after"):
+        meter.add_flops(1)
+
+
 def test_a_call_without_flops_makes_the_total_absent() -> None:
     """A total with any call lacking FLOPs is absent, never a partial sum."""
     meter = ResourceMeter()

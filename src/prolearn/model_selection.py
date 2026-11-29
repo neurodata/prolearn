@@ -164,6 +164,7 @@ def evaluate_over_time(
             after = _updates(estimator)
             if after is not None:
                 meter.add_updates(after - before)
+        _declare_flops(meter, estimator)
 
     # Set up the parameters before step 1.
     learn(np.arange(0, dtype=np.int64), refit=batch)
@@ -178,6 +179,7 @@ def evaluate_over_time(
             # step: evaluate.instantaneous
             with meter.measure("predict", n_samples=new.size):
                 guess = estimator.predict(inputs[new], t=steps[new])
+            _declare_flops(meter, estimator)
             instantaneous = _error_rate(guess, labels[new])
         epochs = None
         if s and batch:
@@ -185,6 +187,8 @@ def evaluate_over_time(
             with meter.measure("perceive"):
                 # step: batch.perceive
                 buffer = np.concatenate([buffer, new])
+                # Appending samples does no arithmetic.
+                meter.add_flops(0, status="measured")
             if evaluated and buffer.size:
                 # step: batch.learn
                 learn(buffer, refit=True)
@@ -194,6 +198,7 @@ def evaluate_over_time(
             with meter.measure("perceive"):
                 # step: online.perceive
                 buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
+                meter.add_flops(0, status="measured")
             if buffer.size:
                 # step: online.learn
                 learn(buffer, refit=False)
@@ -207,6 +212,7 @@ def evaluate_over_time(
             # step: online.predict
             # step: batch.predict
             predicted = estimator.predict(future_X, t=future_t)
+        _declare_flops(meter, estimator)
         wrong = predicted != np.asarray(futures["y"])[rows]
         risk = _prospective_risk(
             wrong,
@@ -225,6 +231,20 @@ def evaluate_over_time(
             }
         )
     return series
+
+
+def _declare_flops(meter: ResourceMeter, estimator: Any) -> None:
+    """Give the meter the FLOPs a learner counted for its last call.
+
+    A learner that counts its own FLOPs, such as
+    :class:`prolearn.ensemble.HistGradientBoostingClassifier`, sets
+    ``flops_`` and ``flops_status_``. They are read after the call ends, so
+    the counting adds nothing to the call's time or energy.
+    """
+    inner = getattr(estimator, "estimator_", estimator)
+    status = getattr(inner, "flops_status_", None)
+    if status is not None:
+        meter.add_flops(inner.flops_, status=status)
 
 
 def _epochs(estimator: Any) -> int | None:

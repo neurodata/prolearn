@@ -1,11 +1,13 @@
-"""Run the MLP, batch and online, with and without time, on two binary streams.
+"""Run the MLP and the trees, with and without time, on two binary streams.
+
+The MLP runs batch and online. The gradient-boosted trees (GBT) run batch.
 
 Writes one result file per stream, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
 first argument. Each seed draws the same stream and futures for both arms, so
 their risks pair by seed. Run from the repo root:
 
-    uv run --extra torch python experiments/run_binary.py
+    uv run --all-extras python experiments/run_binary.py
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from prolearn.datasets import make_bernoulli
+from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import TorchMLPClassifier
 from prolearn.preprocessing import SinusoidalTimeFeatures
@@ -41,13 +44,14 @@ ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
     "batch-mlp": ("MLP", "batch", None),
     "online-mlp-harmonic": ("Pro-OMLP", "online", "harmonic"),
     "online-mlp": ("OMLP", "online", None),
+    "batch-gbt-harmonic": ("Pro-GBT", "batch", "harmonic"),
+    "batch-gbt": ("GBT", "batch", None),
 }
 
 
-def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
-    """Run one arm on one seed, and return its run for the setting's file."""
-    algorithm, mode, time_features = ARMS[slug]
-    X, y, t, futures = make_bernoulli(
+def stream(alternating: bool, seed: int) -> tuple[Any, Any, Any, Any]:
+    """The seed's stream and futures, the same for every arm."""
+    return make_bernoulli(
         N_STEPS,
         P,
         alternating=alternating,
@@ -56,6 +60,71 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
         n_futures=N_FUTURES,
         random_state=seed,
     )
+
+
+def evaluate(
+    learner: Any, mode: Any, alternating: bool, seed: int, **meter: Any
+) -> Any:
+    """Run a learner through the seed's stream, metered."""
+    X, y, t, futures = stream(alternating, seed)
+    with ResourceMeter(**meter) as resource_meter:
+        return evaluate_over_time(
+            learner,
+            X,
+            y,
+            t,
+            futures,
+            UniformWeights(HORIZON),
+            mode=mode,
+            buffer_size=BUFFER_SIZE,
+            meter=resource_meter,
+        )
+
+
+def shared(slug: str, seed: int) -> dict[str, Any]:
+    """The fields of a run that every arm records."""
+    algorithm, mode, time_features = ARMS[slug]
+    return {
+        "algorithm": algorithm,
+        "time_features": time_features,
+        "mode": mode,
+        "seed": seed,
+        "checkpoints": CHECKPOINTS,
+        "checkpoint_spacing": "log",
+        "weights": "uniform",
+        "horizon": HORIZON,
+        "n_futures": N_FUTURES,
+    }
+
+
+def run_gbt(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
+    """Run one tree arm on one seed, and return its run for the setting's file."""
+    _, mode, time_features = ARMS[slug]
+    model = HistGradientBoostingClassifier(
+        early_stopping=True, flops="exact", random_state=seed
+    )
+    features = SinusoidalTimeFeatures() if time_features else None
+    series = evaluate(ProspectiveClassifier(model, features), mode, alternating, seed)
+    return {
+        **shared(slug, seed),
+        "family": "batch GBT",
+        "max_iter": model.max_iter,
+        "learning_rate": model.learning_rate,
+        "max_leaf_nodes": model.max_leaf_nodes,
+        "min_samples_leaf": model.min_samples_leaf,
+        "max_bins": model.max_bins,
+        "early_stopping": "prospective",
+        "validation_fraction": model.validation_fraction,
+        "flops": model.flops,
+        "series": series,
+    }
+
+
+def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
+    """Run one arm on one seed, and return its run for the setting's file."""
+    if "gbt" in slug:
+        return run_gbt(alternating, slug, seed)
+    _, mode, time_features = ARMS[slug]
     model = TorchMLPClassifier(
         learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE_INIT,
         learning_rate="constant" if mode == "batch" else "invscaling",
@@ -65,29 +134,10 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
     )
     features = SinusoidalTimeFeatures() if time_features else None
     learner = ProspectiveClassifier(model, features)
-    with ResourceMeter(torch_flops=True) as meter:
-        series = evaluate_over_time(
-            learner,
-            X,
-            y,
-            t,
-            futures,
-            UniformWeights(HORIZON),
-            mode=mode,
-            buffer_size=BUFFER_SIZE,
-            meter=meter,
-        )
+    series = evaluate(learner, mode, alternating, seed, torch_flops=True)
     return {
-        "algorithm": algorithm,
+        **shared(slug, seed),
         "family": f"{mode} MLP",
-        "time_features": time_features,
-        "mode": mode,
-        "seed": seed,
-        "checkpoints": CHECKPOINTS,
-        "checkpoint_spacing": "log",
-        "weights": "uniform",
-        "horizon": HORIZON,
-        "n_futures": N_FUTURES,
         **({"buffer_size": BUFFER_SIZE} if mode == "online" else {}),
         **(
             {

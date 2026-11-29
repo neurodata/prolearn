@@ -1,0 +1,241 @@
+"""Tests for the gradient-boosted trees."""
+
+from __future__ import annotations
+
+import pickle
+from typing import Any
+
+import numpy as np
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from sklearn.ensemble import HistGradientBoostingClassifier as Boosted
+
+from prolearn import _tree_flops
+from prolearn.ensemble import HistGradientBoostingClassifier
+
+
+def task(n: int = 120, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """A noisy one-feature threshold task."""
+    rng = np.random.default_rng(seed)
+    X = rng.normal(size=(n, 1))
+    y = (X[:, 0] + 0.5 * rng.normal(size=n) > 0).astype(np.int64)
+    return X, y
+
+
+def held_out_risk(
+    model: Any, X: np.ndarray, y: np.ndarray, steps: np.ndarray
+) -> list[float]:
+    """Each stage's mean over steps of the step's mean log loss."""
+    _, position = np.unique(steps, return_inverse=True)
+    risks = []
+    for proba in model.staged_predict_proba(X):
+        p = proba[np.arange(y.size), np.searchsorted(model.classes_, y)]
+        loss = -np.log(np.clip(p, 1e-15, 1))
+        risks.append((np.bincount(position, loss) / np.bincount(position)).mean())
+    return risks
+
+
+def test_fit_with_no_samples() -> None:
+    """With no samples, the model predicts each class equally."""
+    model = HistGradientBoostingClassifier().fit(
+        np.empty((0, 1)), np.empty(0, dtype=int), classes=[0, 1]
+    )
+    np.testing.assert_allclose(model.predict_proba(np.ones((3, 1))), 0.5)
+    np.testing.assert_array_equal(model.predict(np.ones((3, 1))), [0, 0, 0])
+    assert (model.n_iter_, model.n_updates_, model.flops_) == (0, 0, 0.0)
+
+
+def test_fit_on_one_class_keeps_every_class() -> None:
+    """One label seen, two known: the unseen class gets probability 0."""
+    model = HistGradientBoostingClassifier().fit(np.ones((1, 1)), [1], classes=[0, 1])
+    np.testing.assert_array_equal(model.classes_, [0, 1])
+    np.testing.assert_allclose(model.predict_proba(np.ones((2, 1))), [[0, 1], [0, 1]])
+
+
+def test_matches_scikit_learn_without_early_stopping() -> None:
+    """Without early stopping, the trees are scikit-learn's."""
+    X, y = task()
+    phi = np.sin(np.arange(y.size))[:, None]
+    ours = HistGradientBoostingClassifier(max_iter=20).fit(X, y, phi=phi)
+    theirs = Boosted(max_iter=20, early_stopping=False).fit(np.hstack([X, phi]), y)
+    np.testing.assert_allclose(
+        ours.predict_proba(X, phi=phi), theirs.predict_proba(np.hstack([X, phi]))
+    )
+    assert ours.n_iter_ == ours.n_updates_ == 20
+
+
+@settings(deadline=None, max_examples=15)
+@given(n_steps=st.integers(2, 60), per_step=st.integers(1, 3))
+def test_hold_out_takes_the_latest_whole_steps(n_steps: int, per_step: int) -> None:
+    """The latest ceil(0.2 t) steps are held out, with all their samples."""
+    X, y = task(n_steps * per_step)
+    steps = np.repeat(np.arange(1, n_steps + 1), per_step)
+    model = HistGradientBoostingClassifier(max_iter=5, early_stopping=True)
+    model.fit(X, y, steps=steps, classes=[0, 1])
+    r = -(-n_steps // 5)
+    train = steps <= n_steps - r
+    search = Boosted(max_iter=5, early_stopping=False).fit(X[train], y[train])
+    risks = held_out_risk(search, X[~train], y[~train], steps[~train])
+    assert model.n_iter_ == int(np.argmin(risks)) + 1
+
+
+def test_refit_boosts_the_chosen_iterations_on_every_sample() -> None:
+    """The refit is a new fit of the chosen number of trees on all samples."""
+    X, y = task(200, seed=3)
+    model = HistGradientBoostingClassifier(max_iter=50, early_stopping=True).fit(X, y)
+    again = Boosted(max_iter=model.n_iter_, early_stopping=False).fit(X, y)
+    np.testing.assert_allclose(model.predict_proba(X), again.predict_proba(X))
+    assert model.n_updates_ == 50 + model.n_iter_
+
+
+def test_ties_go_to_the_fewest_iterations() -> None:
+    """Below 40 samples every tree is a leaf, so every stage ties after one."""
+    X, y = task(30)
+    model = HistGradientBoostingClassifier(early_stopping=True).fit(X, y)
+    # Each iteration moves the leaf value, so the losses still differ; the
+    # chosen count is the first least one.
+    search = Boosted(early_stopping=False).fit(X[:24], y[:24])
+    risks = held_out_risk(search, X[24:], y[24:], np.arange(24, 30))
+    assert model.n_iter_ == int(np.argmin(risks)) + 1
+    assert model.n_iter_ == min(i + 1 for i, v in enumerate(risks) if v == min(risks))
+
+
+def test_one_step_boosts_every_iteration_on_all_samples() -> None:
+    """With nothing left to train on, the fit boosts max_iter trees."""
+    model = HistGradientBoostingClassifier(max_iter=7, early_stopping=True)
+    model.fit(np.ones((3, 1)), [0, 1, 1], steps=[1, 1, 1])
+    assert model.n_iter_ == model.n_updates_ == 7
+
+
+def test_held_out_label_unseen_in_training() -> None:
+    """A held-out label the search never saw counts at the clipped loss."""
+    X = np.arange(10.0)[:, None]
+    y = np.array([0] * 8 + [1] * 2)
+    model = HistGradientBoostingClassifier(max_iter=3, early_stopping=True)
+    model.fit(X, y, classes=[0, 1])
+    assert 1 <= model.n_iter_ <= 3
+
+
+def test_pickles_without_the_pending_count() -> None:
+    """A pickle holds the model and its count, not the call's inputs."""
+    X, y = task()
+    model = HistGradientBoostingClassifier(max_iter=5).fit(X, y)
+    model.predict(np.ones((10_000, 1)))
+    count = model.flops_
+    copy = pickle.loads(pickle.dumps(model))
+    assert copy.flops_ == count
+    np.testing.assert_array_equal(copy.predict(X), model.predict(X))
+    assert len(pickle.dumps(model)) < 10_000 * 8
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"flops": "most"}, "flops"),
+        ({"early_stopping": True, "validation_fraction": 1.0}, "validation_fraction"),
+    ],
+)
+def test_invalid_arguments(kwargs: dict[str, Any], match: str) -> None:
+    """Unknown FLOP modes and held-out shares outside (0, 1) are refused."""
+    X, y = task()
+    with pytest.raises(ValueError, match=match):
+        HistGradientBoostingClassifier(**kwargs).fit(X, y)
+
+
+@pytest.mark.parametrize(
+    ("fit_kwargs", "match"),
+    [
+        ({"steps": [2, 1]}, "decrease"),
+        ({"steps": [1]}, "one step per row"),
+        ({"phi": np.ones((1, 1))}, "one row per row"),
+        ({"classes": [0]}, "not in classes"),
+    ],
+)
+def test_invalid_samples(fit_kwargs: dict[str, Any], match: str) -> None:
+    """Mismatched steps, time features or classes are refused."""
+    with pytest.raises(ValueError, match=match):
+        HistGradientBoostingClassifier().fit(np.ones((2, 1)), [0, 1], **fit_kwargs)
+
+
+def test_predict_before_fit() -> None:
+    """Predicting before any fit is refused."""
+    with pytest.raises(RuntimeError, match="fit"):
+        HistGradientBoostingClassifier().predict(np.ones((1, 1)))
+
+
+def slow_path_flops(model: Any, X: np.ndarray) -> int:
+    """Walk one sample at a time, two FLOPs per internal node passed."""
+    total = 0
+    for iteration in model._predictors:
+        for tree in iteration:
+            nodes = tree.nodes
+            for row in X:
+                v = 0
+                while not nodes["is_leaf"][v]:
+                    total += 2
+                    feature = nodes["feature_idx"][v]
+                    left = row[feature] <= nodes["num_threshold"][v]
+                    v = nodes["left"][v] if left else nodes["right"][v]
+    return total
+
+
+def test_private_trees_have_the_fields_counted() -> None:
+    """The FLOP counts read these private fields, so a change must fail here."""
+    X, y = task()
+    model: Any = Boosted(max_iter=3, early_stopping=False).fit(X, y)
+    fields = {"count", "depth", "is_leaf", "left", "right"}
+    fields |= {"feature_idx", "num_threshold"}
+    assert fields <= set(model._predictors[0][0].nodes.dtype.names)
+    assert len(model._bin_mapper.n_bins_non_missing_) == X.shape[1]
+
+
+@settings(deadline=None, max_examples=10)
+@given(seed=st.integers(0, 1000), n=st.integers(40, 150))
+def test_exact_paths_match_a_slow_walk(seed: int, n: int) -> None:
+    """The vectorized walk counts the same comparisons as a sample-by-sample one."""
+    X, y = task(n, seed)
+    model = Boosted(max_iter=5, early_stopping=False).fit(X, y)
+    new = np.random.default_rng(seed).normal(size=(30, 1))
+    assert _tree_flops._path_flops(model, new) == slow_path_flops(model, new)
+
+
+def test_expected_paths_are_exact_on_the_training_samples() -> None:
+    """On its own training samples, the expected path length is the exact one."""
+    X, y = task(300, seed=5)
+    model = Boosted(max_iter=10, early_stopping=False).fit(X, y)
+    exact = _tree_flops.predict_flops(model, X, exact=True)
+    assert _tree_flops.predict_flops(model, X, exact=False) == pytest.approx(exact)
+
+
+def test_predict_adds_trees_baseline_and_link() -> None:
+    """Below 40 samples the trees are leaves: no paths, only the adds and link."""
+    X, y = task(30)
+    model = Boosted(max_iter=4, early_stopping=False).fit(X, y)
+    assert _tree_flops.predict_flops(model, X[:7], exact=True) == 7 * (4 + 1 + 5)
+
+
+def test_fit_flops_grow_with_iterations_and_samples() -> None:
+    """More trees or more samples cost more to fit."""
+    X, y = task(400)
+    flops = [
+        _tree_flops.fit_flops(Boosted(max_iter=k, early_stopping=False).fit(X, y))
+        for k in (1, 5, 20)
+    ]
+    assert flops[0] < flops[1] < flops[2]
+    small = Boosted(max_iter=5, early_stopping=False).fit(X[:100], y[:100])
+    assert _tree_flops.fit_flops(small) < flops[1]
+
+
+@pytest.mark.parametrize("flops", ["approximate", "exact"])
+def test_labels_follow_the_switch(flops: Any) -> None:
+    """Fitting is estimated; prediction is measured only when walked exactly."""
+    X, y = task()
+    model = HistGradientBoostingClassifier(max_iter=5, early_stopping=True, flops=flops)
+    model.fit(X, y)
+    assert model.flops_status_ == "estimated"
+    assert model.flops_ > 0
+    model.predict(X)
+    assert model.flops_status_ == ("measured" if flops == "exact" else "estimated")
+    walked = _tree_flops.predict_flops(model._boosted, X, exact=flops == "exact")
+    assert model.flops_ == walked

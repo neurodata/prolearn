@@ -297,8 +297,11 @@ class ResourceMeter:
     and its error reaches the caller. On CUDA and MPS, the meter waits for
     the device's queued work at each call's start and end, so a call's time
     and energy include the GPU work it queued. FLOPs declared with
-    :meth:`add_flops` are labeled estimated. A sum that mixes measured and
-    estimated parts is estimated, and a sum with any absent part is absent.
+    :meth:`add_flops` are labeled estimated unless the caller labels them
+    measured. A sum that mixes measured and estimated parts is estimated,
+    and a sum with any absent part is absent. FLOPs can be added to a call
+    after it ends, until the next call starts or :meth:`snapshot` is taken,
+    so that counting them adds no time to the call.
     """
 
     idle_seconds = 3.0
@@ -328,6 +331,8 @@ class ResourceMeter:
                 custom_mapping=_flop_formulas(self._torch),
             )
         self._current: _Call | None = None
+        # A finished call stays open for FLOPs until the next call or snapshot.
+        self._finished: tuple[_Totals, _Call, float, Status] | None = None
         self._train = _Totals()
         self._infer = _Totals()
         self._device_peak: int | None = None
@@ -394,6 +399,7 @@ class ResourceMeter:
             raise ValueError(
                 "a 'predict' call needs an integer n_samples of at least 1"
             )
+        self._flush()
         call = _Call(step=step, start=0.0, n_samples=n_samples)
         counter = self._flop_counter() if self.torch_flops else None
         zeus_joules, zeus_status = 0.0, self._joules_status
@@ -445,33 +451,63 @@ class ResourceMeter:
         totals = self._train if call.step in TRAIN_STEPS else self._infer
         try:
             if counter is not None:
-                declared = call.flops_status == "estimated"
+                declared = call.flops is not None
+                status = call.flops_status
                 call.flops_status = "absent"  # until the count is read
                 measured = float(counter.get_total_flops())
-                if declared:
-                    call.flops = (call.flops or 0.0) + measured
-                    call.flops_status = "estimated"
-                else:
-                    call.flops, call.flops_status = measured, "measured"
+                call.flops = (call.flops or 0.0) + measured
+                call.flops_status = (
+                    _combine(status, "measured") if declared else "measured"
+                )
             self._read_device_peak()
         finally:
-            totals.add(call)
-            totals.joules += joules
-            totals.joules_status = _combine(totals.joules_status, joules_status)
+            self._finished = (totals, call, joules, joules_status)
 
-    def add_flops(self, n: float) -> None:
-        """Declare ``n`` FLOPs for the current call, labeled estimated.
+    def _flush(self) -> None:
+        """Add the finished call to its step's totals."""
+        if self._finished is None:
+            return
+        totals, call, joules, joules_status = self._finished
+        self._finished = None
+        totals.add(call)
+        totals.joules += joules
+        totals.joules_status = _combine(totals.joules_status, joules_status)
+
+    def add_flops(
+        self, n: float, *, status: Literal["estimated", "measured"] = "estimated"
+    ) -> None:
+        """Declare ``n`` FLOPs for the current call, or the call just finished.
+
+        Outside :meth:`measure`, the FLOPs go to the call that finished last,
+        until the next call starts or :meth:`snapshot` is taken. So a count
+        that takes time, such as walking each sample through a tree, can run
+        after the call and add nothing to its time or energy.
 
         Parameters
         ----------
         n : float
             The FLOPs that the caller's formula gives for this call.
+        status : {"estimated", "measured"}, default="estimated"
+            The label. ``"measured"`` is for an exact count of the operations
+            the call ran, as ``FlopCounterMode`` counts torch operations.
         """
-        call = self._require_call("add_flops")
+        if status not in ("estimated", "measured"):
+            raise ValueError(
+                f"status must be 'estimated' or 'measured', not {status!r}"
+            )
+        if self._current is not None:
+            call = self._current
+        elif self._finished is not None:
+            call = self._finished[1]
+        else:
+            raise RuntimeError(
+                "add_flops must be called inside meter.measure(...) or right after it"
+            )
         if not math.isfinite(n) or n < 0:
             raise ValueError("FLOPs must be finite and not negative")
+        declared = call.flops is not None
         call.flops = (call.flops or 0.0) + n
-        call.flops_status = "estimated"
+        call.flops_status = _combine(call.flops_status, status) if declared else status
 
     def add_updates(self, n: int = 1) -> None:
         """Count ``n`` parameter updates in the current call.
@@ -517,6 +553,7 @@ class ResourceMeter:
             ``peak_memory_bytes``, ``device_peak_memory_bytes``,
             ``python_peak_memory_bytes`` and ``state_bytes``.
         """
+        self._flush()
         train, infer = self._train, self._infer
         self._infer = _Totals()
         readings: dict[str, Reading] = {
