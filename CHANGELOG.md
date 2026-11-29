@@ -9,8 +9,8 @@ Each pull request adds its user-facing changes under "Unreleased".
 - A result file holds every run on one setting, all arms and seeds, from one runner call at one commit: `schema_version` 2, with `setting`, `reference`, `resources` and a `runs` list. `prolearn.plotting.plot_risk` and `plot_paired_differences` take that one file. Files store no summaries over seeds.
 - `AGENTS.md` allows reusing code from earlier prospective-learning repos.
 - Result files may have a checkpoint at `t = 0`, which scores a learner before any data.
-- Plots draw the mean over seeds, with each seed as a thin line, when an arm has fewer than 10 seeds, and the median with an interquartile band from 10 seeds. A log axis draws 0 left of an axis break.
-- A plot's legend takes only as many columns as the figure's width fits.
+- Plots draw the mean over seeds, with a band for the mean's 95% interval from 10 seeds and each seed as a thin line below 10. Time is on a linear axis. A log axis, for FLOPs or joules, draws 0 left of an axis break.
+- Every results figure is 7.2 inches wide, with a legend of up to 3 columns, and the risk axis is ticked at the chance and Bayes levels.
 
 ### Added
 

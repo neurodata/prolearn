@@ -628,6 +628,20 @@ def test_legend_fits_the_figure(against: str, resources: dict[str, Any]) -> None
     assert box.x1 <= figure.bbox.width
 
 
+def test_y_axis_ticks_chance_and_bayes(resources: dict[str, Any]) -> None:
+    """The risk axis is ticked and labeled at the chance and Bayes levels."""
+    for against in ("t", "train_flops"):
+        figure, _ = plot_risk([make(resources, bayes=0.1, chance=0.5)], against=against)
+        figure.canvas.draw()
+        for ax in figure.axes:
+            ticks = tick_values(ax, "y")
+            assert any(np.isclose(ticks, 0.5))
+            assert any(np.isclose(ticks, 0.1))
+        labels = {t.get_text() for t in figure.axes[0].get_yticklabels()}
+        assert {"0.1", "0.5"} <= labels
+        plt.close(figure)
+
+
 def test_settings_do_not_leak(resources: dict[str, Any]) -> None:
     """Settings do not leak."""
     before = dict(mpl.rcParams)
@@ -844,11 +858,14 @@ def test_near_zero_cutoff_in_label_heights() -> None:
 
 
 def test_end_ticks_follow_new_limits(resources: dict[str, Any]) -> None:
-    """After a caller changes the limits, the end ticks sit at the new ends."""
+    """After a caller changes the limits, the end ticks sit at the new ends.
+
+    The Bayes level, 0.1, is in view and keeps its tick. Chance, 0.5, is not.
+    """
     figure, _ = plot_risk([make(resources)])
     ax = figure.axes[0]
     ax.set_ylim(0.0, 0.3)
-    assert tick_values(ax, "y") == pytest.approx([0.0, 0.3])
+    assert tick_values(ax, "y") == pytest.approx([0.0, 0.1, 0.3])
 
 
 def test_labels_tell_families_apart(resources: dict[str, Any]) -> None:

@@ -513,6 +513,45 @@ class EndTicks(Locator):
         return sorted(ticks)
 
 
+class WithLevels(Locator):
+    """Another locator's ticks, plus ticks at the reference levels.
+
+    A tick of the other locator closer to a level than 1.5 tick-label
+    heights is dropped, so the level's label stays readable.
+    """
+
+    def __init__(self, inner: Locator, levels: Sequence[float], label_points: float):
+        self.inner = inner
+        self.levels = list(levels)
+        self.label_points = label_points
+
+    def set_axis(self, axis: Any) -> None:
+        """Share the axis with the inner locator."""
+        super().set_axis(axis)
+        self.inner.set_axis(axis)
+
+    def __call__(self) -> Sequence[float]:
+        """Return the ticks for the axis as it is drawn now."""
+        vmin, vmax = view(self.axis, min(self.levels), max(self.levels))
+        return self.tick_values(vmin, vmax)
+
+    def tick_values(self, vmin: float, vmax: float) -> Sequence[float]:
+        """The inner ticks away from the levels, and the levels in view."""
+        levels = [v for v in self.levels if vmin <= v <= vmax]
+        length = axis_points(self.axis)
+        near = (
+            NEAR_ZERO_LABELS * self.label_points / length * (vmax - vmin)
+            if length > 0
+            else 0.0
+        )
+        inner = [
+            v
+            for v in self.inner.tick_values(vmin, vmax)
+            if all(abs(v - level) >= near for level in levels)
+        ]
+        return sorted(set(inner) | set(levels))
+
+
 def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
     """Fix an axis to its data range and tick it.
 
@@ -724,6 +763,13 @@ def plot_risk(
             if zero is not None:
                 mark_zero(panel, zero)
             bound(panel, "y", 0.0, max(drawn), log=False)
+            panel.yaxis.set_major_locator(
+                WithLevels(
+                    panel.yaxis.get_major_locator(),
+                    [chance] + ([bayes] if bayes is not None else []),
+                    tick_size(panel),
+                )
+            )
             panel.set_xlabel(x_label(against, log=log))
             title = (
                 "Prospective risk"
