@@ -7,6 +7,6 @@ checkpoints, so that a learner's prospective risk can be estimated. The
 process's hidden state never leaves the generator.
 """
 
-from prolearn.datasets._synthetic import make_bernoulli
+from prolearn.datasets._synthetic import make_bernoulli, make_periodic
 
-__all__ = ["make_bernoulli"]
+__all__ = ["make_bernoulli", "make_periodic"]

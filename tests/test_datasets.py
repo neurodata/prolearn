@@ -9,7 +9,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from prolearn.datasets import make_bernoulli
+from prolearn.datasets import make_bernoulli, make_periodic
 
 
 def with_futures(**kwargs: Any) -> tuple[Any, ...]:
@@ -149,3 +149,118 @@ def test_invalid_arguments(kwargs: dict[str, Any], error: type[Exception]) -> No
     """Invalid arguments raise."""
     with pytest.raises(error):
         make_bernoulli(**kwargs)
+
+
+def periodic_with_futures(**kwargs: Any) -> tuple[Any, ...]:
+    """Draw a periodic stream with futures, so the result has four parts."""
+    out = make_periodic(**kwargs)
+    assert len(out) == 4
+    return out
+
+
+def flip_rule(X: np.ndarray, t: np.ndarray, period: int) -> np.ndarray:
+    """The label the periodic rule gives each sample."""
+    task = (t - 1) // period % 2
+    return (X[:, 0] > 0).astype(np.int64) ^ task
+
+
+def test_periodic_stream_arrays() -> None:
+    """One row per step, inputs in [-2, -1] or [1, 2], and binary labels."""
+    X, y, t = make_periodic(500, random_state=0)
+    assert X.shape == (500, 1)
+    assert X.dtype == np.float64
+    assert np.all((np.abs(X) >= 1) & (np.abs(X) <= 2))
+    assert y.dtype == np.int64
+    assert set(np.unique(y)) <= {0, 1}
+    assert t.dtype == np.int64
+    np.testing.assert_array_equal(t, np.arange(1, 501))
+
+
+def test_periodic_input_distribution() -> None:
+    """Each sign of x is drawn half the time, with |x| uniform on [1, 2]."""
+    X, _, _ = make_periodic(200_000, random_state=1)
+    x = X[:, 0]
+    assert (x > 0).mean() == pytest.approx(0.5, abs=0.005)
+    assert np.abs(x).mean() == pytest.approx(1.5, abs=0.005)
+
+
+@settings(deadline=None, max_examples=40)
+@given(
+    n_steps=st.integers(1, 120),
+    period=st.integers(1, 30),
+    seed=st.integers(0, 2**32 - 1),
+)
+def test_periodic_labels_follow_the_rule(n_steps: int, period: int, seed: int) -> None:
+    """Each label, in stream and futures, is the sign of x, flipped in odd blocks."""
+    X, y, t, futures = periodic_with_futures(
+        n_steps=n_steps,
+        period=period,
+        checkpoints=[0, n_steps],
+        horizon=2 * period + 3,
+        n_futures=2,
+        random_state=seed,
+    )
+    np.testing.assert_array_equal(y, flip_rule(X, t, period))
+    np.testing.assert_array_equal(
+        futures["y"], flip_rule(futures["X"], futures["t"], period)
+    )
+
+
+def test_periodic_first_block_unflipped() -> None:
+    """The first block applies the sign of x, and the second flips it."""
+    X, y, t = make_periodic(40, period=20, random_state=2)
+    first, second = t <= 20, t > 20
+    np.testing.assert_array_equal(y[first], (X[first, 0] > 0).astype(np.int64))
+    np.testing.assert_array_equal(y[second], (X[second, 0] < 0).astype(np.int64))
+
+
+def test_periodic_fixed_seed_and_futures() -> None:
+    """A fixed seed reproduces the stream, which does not depend on futures."""
+    first = periodic_with_futures(
+        n_steps=30, checkpoints=[5, 30], horizon=7, n_futures=3, random_state=3
+    )
+    second = periodic_with_futures(
+        n_steps=30, checkpoints=[5, 30], horizon=7, n_futures=3, random_state=3
+    )
+    for a, b in zip(first[:3], second[:3], strict=True):
+        np.testing.assert_array_equal(a, b)
+    for key in first[3]:
+        np.testing.assert_array_equal(first[3][key], second[3][key])
+    X, y, _ = make_periodic(30, random_state=3)
+    np.testing.assert_array_equal(X, first[0])
+    np.testing.assert_array_equal(y, first[1])
+
+
+def test_periodic_future_layout() -> None:
+    """Futures are ordered by checkpoint, future, then step, as for make_bernoulli."""
+    kwargs: dict[str, Any] = {
+        "n_steps": 12,
+        "checkpoints": [0, 4, 12],
+        "horizon": 5,
+        "n_futures": 3,
+        "random_state": 4,
+    }
+    periodic = periodic_with_futures(**kwargs)[3]
+    bernoulli = with_futures(**kwargs)[3]
+    for key in ("t", "checkpoint", "future"):
+        np.testing.assert_array_equal(periodic[key], bernoulli[key])
+    assert periodic["X"].shape == (3 * 3 * 5, 1)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error"),
+    [
+        ({"n_steps": 0}, ValueError),
+        ({"n_steps": 5, "period": 0}, ValueError),
+        ({"n_steps": 5, "period": 2.0}, TypeError),
+        ({"n_steps": 5, "period": True}, TypeError),
+        ({"n_steps": 5, "horizon": 3}, ValueError),
+        ({"n_steps": 5, "checkpoints": [6], "horizon": 3, "n_futures": 2}, ValueError),
+    ],
+)
+def test_periodic_invalid_arguments(
+    kwargs: dict[str, Any], error: type[Exception]
+) -> None:
+    """Invalid arguments raise."""
+    with pytest.raises(error):
+        make_periodic(**kwargs)
