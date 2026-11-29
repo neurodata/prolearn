@@ -2,8 +2,9 @@
 
 Every figure is drawn from result dicts, as :func:`prolearn.results.read_result`
 returns them, never from a live run, so restyling a figure needs no rerun.
-Each function returns the figure and a caption note: the seed count, what the
-band or thin lines show, and why a reference level is missing.
+Each function returns the figure and a caption note. The note gives the seed
+count, says what the band or thin lines show, and explains a missing reference
+level.
 
 The rules each figure follows:
 
@@ -111,8 +112,9 @@ def plot_risk(
     against : {"t", "train_flops", "train_joules"}, default="t"
         The x axis. With ``"t"``, two panels share a y axis: prospective risk
         on the left and instantaneous risk on the right. Otherwise one panel
-        shows prospective risk against cumulative training FLOPs or joules,
-        each seed at its own reading and the median at the median reading.
+        shows prospective risk against cumulative training FLOPs or joules.
+        Each seed is drawn at its own reading, and the median at the median
+        reading.
     ax : Axes or sequence of two Axes, optional
         Where to draw: two axes for ``"t"``, one otherwise. By default a new
         figure 7.2 inches wide or less is made.
