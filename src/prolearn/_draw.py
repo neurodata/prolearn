@@ -25,6 +25,7 @@ from matplotlib.figure import Figure
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 from matplotlib.ticker import (
     FixedLocator,
+    Formatter,
     FuncFormatter,
     Locator,
     LogLocator,
@@ -65,6 +66,15 @@ LEVEL_TOLERANCE = 1e-9
 NEAR_ZERO_LABELS = 1.5
 LOG_GAP_RATIO = 4
 SPACINGS = ("log", "linear")
+CHANCE_LABEL = "Chance"
+BAYES_LABEL = "Bayes-optimal"
+REFERENCE_LABELS = (CHANCE_LABEL, BAYES_LABEL)
+DIFFERENCE_LEVELS_NOTE = (
+    "Both arms share the chance and Bayes-optimal levels, so on a difference "
+    "both fall on the zero line."
+)
+CHAR_WIDTH = 0.6
+LABEL_GAP = 1.3
 BAYES_STYLE: Mapping[str, Any] = {
     "color": "black",
     "linestyle": "--",
@@ -183,14 +193,19 @@ def levels(results: Sequence[Mapping[str, Any]]) -> tuple[float, float | None, s
     for name in ("chance", "bayes"):
         values = [r["reference"][name]["value"] for r in results]
         if all(value is None for value in values):
-            reason = results[0]["reference"][name]["reason"].rstrip(".")
+            reasons = list(
+                dict.fromkeys(
+                    r["reference"][name]["reason"].rstrip(".") for r in results
+                )
+            )
+            reason = " Other files say: ".join(f"{r}." for r in reasons)
             if name == "chance":
                 raise ValueError(
                     "every results figure draws the chance level, and these "
                     f"files have none: {reason}"
                 )
             found[name] = None
-            note = f"Bayes level not shown: {reason}."
+            note = f"Bayes level not shown: {reason}"
             continue
         if any(value is None for value in values):
             raise ValueError(f"some files give a {name} level and some do not")
@@ -230,16 +245,35 @@ def colors(arms: Sequence[Arm]) -> dict[Arm, tuple[str, str]]:
 
 
 def labels(arms: Sequence[Arm]) -> dict[Arm, str]:
-    """Label each arm by its algorithm, adding mode and time features if needed."""
-    counts: dict[str, int] = {}
+    """Label each arm by its algorithm, unique within the figure.
+
+    Arms that share an algorithm name add the fields that tell them apart:
+    family, mode or time features. An algorithm named like a reference line
+    is refused, since the legend could not tell them apart.
+    """
     for arm in arms:
-        counts[arm.algorithm] = counts.get(arm.algorithm, 0) + 1
-    return {
-        arm: arm.algorithm
-        if counts[arm.algorithm] == 1
-        else f"{arm.algorithm}, {arm.mode}, {arm.time_features or 'no time'}"
-        for arm in arms
-    }
+        if arm.algorithm in REFERENCE_LABELS:
+            raise ValueError(
+                f"{arm.name()}: {arm.algorithm!r} is a reference line's label"
+            )
+    shared: dict[str, list[Arm]] = {}
+    for arm in arms:
+        shared.setdefault(arm.algorithm, []).append(arm)
+    names = {}
+    for algorithm, group_arms in shared.items():
+        fields = [
+            field
+            for field in ("family", "mode", "time_features")
+            if len({getattr(arm, field) for arm in group_arms}) > 1
+        ]
+        for arm in group_arms:
+            parts = [
+                getattr(arm, field)
+                or ("no time" if field == "time_features" else "none")
+                for field in fields
+            ]
+            names[arm] = ", ".join([algorithm, *parts])
+    return names
 
 
 def values(arm: Arm, key: str) -> Array:
@@ -367,39 +401,89 @@ def label_step(n_decades: int) -> int:
     return 2 if n_decades <= 10 else 3
 
 
-def log_ticks(axis: Any, low: float, high: float) -> None:
+def log_ticks(axis: Any, low: float, high: float, label_points: float) -> None:
     """A long tick at each decade and short ones at 2 to 9 within it.
 
-    A regular subset of decades is labeled. With no decade in range, the
-    ends are ticked and labeled instead.
+    A regular subset of decades is labeled, by :class:`DecadeLabels`. With no
+    decade in range, the ends are ticked and labeled instead.
     """
     exponents = decades(low, high)
     if not exponents:
         axis.set_major_locator(FixedLocator([low, high]))
         axis.set_major_formatter(FuncFormatter(tick_label))
     else:
-        step = label_step(len(exponents))
-        labeled = {e for i, e in enumerate(exponents) if i % step == 0}
-        names = {10.0**e: decade_label(e) for e in labeled}
-
-        def label(value: float, _position: int | None = None) -> str:
-            return next(
-                (name for at, name in names.items() if math.isclose(value, at)),
-                "",
-            )
-
         axis.set_major_locator(FixedLocator([10.0**e for e in exponents]))
-        axis.set_major_formatter(FuncFormatter(label))
+        axis.set_major_formatter(DecadeLabels(exponents, label_points))
     axis.set_minor_locator(LogLocator(base=10, subs=tuple(range(2, 10))))
     axis.set_minor_formatter(NullFormatter())
+
+
+def axis_points(axis: object) -> float:
+    """An axis's drawn length in points, or 0 before it has one."""
+    if not isinstance(axis, MplAxis):
+        return 0.0
+    ax = axis.axes
+    figure = ax.get_figure()
+    if not isinstance(figure, Figure):
+        return 0.0
+    box = ax.get_window_extent()
+    pixels = box.height if axis is ax.yaxis else box.width
+    return float(pixels) * 72 / float(figure.dpi)
+
+
+def view(axis: object, low: float, high: float) -> tuple[float, float]:
+    """An axis's current view limits, or ``low`` and ``high`` without one."""
+    if not isinstance(axis, MplAxis):
+        return low, high
+    vmin, vmax = axis.get_view_interval()
+    return float(min(vmin, vmax)), float(max(vmin, vmax))
+
+
+class DecadeLabels(Formatter):
+    """Label a regular subset of decades, spaced so the labels do not touch.
+
+    Every decade is labeled when there is room, otherwise every second,
+    third or more. The step is read from the axis's drawn length and an
+    estimate of the widest label each time the axis is drawn.
+    """
+
+    def __init__(self, exponents: Sequence[int], label_points: float) -> None:
+        self.exponents = list(exponents)
+        self.label_points = label_points
+
+    def step(self) -> int:
+        """How many decades apart the labels sit."""
+        least = label_step(len(self.exponents))
+        length = axis_points(self.axis)
+        low, high = view(
+            self.axis, 10.0 ** self.exponents[0], 10.0 ** self.exponents[-1]
+        )
+        span = math.log10(high / low) if low > 0 and high > low else 0.0
+        if length <= 0 or span <= 0:
+            return least
+        widest = max(len(decade_label(e)) for e in self.exponents)
+        needed = LABEL_GAP * widest * CHAR_WIDTH * self.label_points
+        return max(least, math.ceil(needed / (length / span)))
+
+    def __call__(self, x: float, pos: int | None = None) -> str:
+        """The label of the decade at ``x``, or nothing between labels."""
+        if x <= 0:
+            return ""
+        exponent = round(math.log10(x))
+        if exponent not in self.exponents or not math.isclose(x, 10.0**exponent):
+            return ""
+        if (exponent - self.exponents[0]) % self.step():
+            return ""
+        return decade_label(exponent)
 
 
 class EndTicks(Locator):
     """Ticks at a linear axis's ends, and at zero when the axis includes it.
 
-    An end tick closer to zero than 1.5 tick-label heights is dropped, so its
-    label does not touch the zero label. The distance is read from the
-    axis's drawn length each time the axis is drawn.
+    The ends are the axis's view limits, so the ticks follow a later
+    ``set_ylim``. An end tick closer to zero than 1.5 tick-label heights is
+    dropped, so its label does not touch the zero label. The distance is
+    read from the axis's drawn length each time the axis is drawn.
     """
 
     def __init__(self, low: float, high: float, label_points: float) -> None:
@@ -409,33 +493,15 @@ class EndTicks(Locator):
 
     def __call__(self) -> Sequence[float]:
         """Return the ticks for the axis as it is drawn now."""
-        return self.tick_values(self.low, self.high)
-
-    def axis_points(self) -> float:
-        """The axis's drawn length in points, or 0 before it has one."""
-        axis = self.axis
-        if not isinstance(axis, MplAxis):
-            return 0.0
-        ax = axis.axes
-        figure = ax.get_figure()
-        if not isinstance(figure, Figure):
-            return 0.0
-        box = ax.get_window_extent()
-        pixels = box.height if axis is ax.yaxis else box.width
-        return float(pixels) * 72 / float(figure.dpi)
+        return self.tick_values(*view(self.axis, self.low, self.high))
 
     def tick_values(self, vmin: float, vmax: float) -> Sequence[float]:
         """The ends, and zero, without an end that crowds zero."""
-        ticks = [self.low, self.high]
-        if self.low < 0 < self.high:
-            length = self.axis_points()
+        ticks = [vmin, vmax]
+        if vmin < 0 < vmax:
+            length = axis_points(self.axis)
             if length > 0:
-                near = (
-                    NEAR_ZERO_LABELS
-                    * self.label_points
-                    / length
-                    * (self.high - self.low)
-                )
+                near = NEAR_ZERO_LABELS * self.label_points / length * (vmax - vmin)
                 ticks = [tick for tick in ticks if abs(tick) >= near]
             ticks.append(0.0)
         return sorted(ticks)
@@ -457,7 +523,7 @@ def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
         ax.set_yscale("log" if log else "linear")
         ax.set_ylim(low, high)
     if log:
-        log_ticks(axis, low, high)
+        log_ticks(axis, low, high, tick_size(ax))
     else:
         axis.set_major_locator(EndTicks(low, high, tick_size(ax)))
         axis.set_minor_locator(NullLocator())
@@ -535,7 +601,9 @@ def new_axes(n: int, *, sharey: bool) -> list[Axes]:
 
 def as_axes(ax: Axes | Sequence[Axes], n: int) -> list[Axes]:
     """Check that the caller gave ``n`` axes."""
-    given = [ax] if isinstance(ax, Axes) else list(ax)
+    given = (
+        [ax] if isinstance(ax, Axes) else list(np.ravel(np.asarray(ax, dtype=object)))
+    )
     if len(given) != n:
         raise ValueError(f"this figure draws {n} panels, so ax needs {n} axes")
     return given
@@ -592,9 +660,9 @@ def plot_risk(
                     linestyle=linestyle,
                     label=names[arm],
                 )
-            panel.axhline(chance, label="Chance", **CHANCE_STYLE)
+            panel.axhline(chance, label=CHANCE_LABEL, **CHANCE_STYLE)
             if bayes is not None:
-                panel.axhline(bayes, label="Bayes-optimal", **BAYES_STYLE)
+                panel.axhline(bayes, label=BAYES_LABEL, **BAYES_STYLE)
         x_all = np.concatenate([np.ravel(x) for x in xs.values()])
         log = time_is_log(arms) if against == "t" else True
         for i, (panel, key) in enumerate(zip(axes, keys, strict=True)):
@@ -682,7 +750,9 @@ def plot_paired_differences(
     )
     if not chosen:
         raise ValueError("pairs names no pair")
-    styles = colors([arm for pair in chosen for arm in pair])
+    paired = list(dict.fromkeys(arm for pair in chosen for arm in pair))
+    styles = colors(paired)
+    names = labels(paired)
     data = [differences(first, second) for first, second in chosen]
     with style():
         axes = (
@@ -697,7 +767,7 @@ def plot_paired_differences(
                 panel, x, diff, color=styles[first][0], linestyle="-", label=None
             )
             panel.axhline(0.0, **ZERO_STYLE)
-            panel.set_title(f"{first.algorithm} minus {second.algorithm}")
+            panel.set_title(f"{names[first]} minus {names[second]}")
         low, high = min(drawn), max(drawn)
         columns = min(len(axes), 2) if ax is None else len(axes)
         for i, (panel, (first, second)) in enumerate(zip(axes, chosen, strict=True)):
@@ -711,7 +781,9 @@ def plot_paired_differences(
         figure = axes[0].get_figure()
         assert isinstance(figure, Figure)
     counts = [len(first.results) for first, _ in chosen]
-    return figure, seeds_note(counts, "Each panel shows", "pair")
+    return figure, " ".join(
+        [seeds_note(counts, "Each panel shows", "pair"), DIFFERENCE_LEVELS_NOTE]
+    )
 
 
 def save_svg(figure: Figure, path: str | Path) -> Path:

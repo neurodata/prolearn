@@ -7,6 +7,7 @@ the tests read the drawn artists, not pixels.
 from __future__ import annotations
 
 import builtins
+import itertools
 import math
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator, Sequence
@@ -461,23 +462,40 @@ def test_decade_names(exponent: int, label: str) -> None:
 
 
 def test_many_decades_label_a_subset(resources: dict[str, Any]) -> None:
-    """Across many decades, every second decade is labeled, and all are ticked."""
+    """Across many decades, all are ticked and a regular subset is labeled."""
     flops = [10.0**k for k in (3, 5, 7, 9, 11)]
     figure, _ = plot_risk([make(resources, flops=flops)], against="train_flops")
     ax = figure.axes[0]
     assert tick_values(ax, "x") == [10.0**k for k in range(3, 12)]
     labels = [t.get_text() for t in ax.get_xticklabels()]
-    assert labels == [
-        "1000",
-        "",
-        "100 thousand",
-        "",
-        "10 million",
-        "",
-        "1 billion",
-        "",
-        "100 billion",
+    shown = [i for i, text in enumerate(labels) if text]
+    assert shown[0] == 0
+    assert labels[0] == "1000"
+    gaps = {b - a for a, b in itertools.pairwise(shown)}
+    assert len(gaps) == 1
+    assert gaps.pop() >= 2
+
+
+def label_boxes(figure: Figure, ax: Axes) -> list[Any]:
+    """The drawn boxes of an axes's non-empty x tick labels."""
+    figure.canvas.draw()
+    return [
+        t.get_window_extent()
+        for t in ax.get_xticklabels()
+        if t.get_text() and t.get_visible()
     ]
+
+
+@pytest.mark.parametrize("width", [3.0, 4.8, 7.2])
+def test_decade_labels_do_not_touch(width: float, resources: dict[str, Any]) -> None:
+    """Word labels on a narrow log axis skip decades rather than overlap."""
+    flops = [1e4, 1e5, 1e6, 1e7, 1e8]
+    figure, ax = plt.subplots(figsize=(width, 3.0), layout="constrained")
+    plot_risk([make(resources, flops=flops)], against="train_flops", ax=ax)
+    boxes = label_boxes(figure, ax)
+    assert len(boxes) >= 2
+    for left, right in itertools.pairwise(boxes):
+        assert left.x1 < right.x0
 
 
 def test_log_axis_without_a_decade(resources: dict[str, Any]) -> None:
@@ -785,7 +803,94 @@ def test_near_zero_cutoff_in_label_heights() -> None:
     k = 1.5 * locator.label_points / length
     threshold = k / (1 - k)
     for factor, kept in ((0.99, False), (1.01, True)):
-        locator.high = threshold * factor
-        expected = [-1.0, 0.0] + ([locator.high] if kept else [])
+        ax.set_ylim(-1.0, threshold * factor)
+        expected = [-1.0, 0.0] + ([threshold * factor] if kept else [])
         assert tick_values(ax, "y") == pytest.approx(expected)
-    assert EndTicks(-1.0, 0.001, 10).tick_values(0, 0) == [-1.0, 0.0, 0.001]
+    assert EndTicks(-1.0, 0.001, 10).tick_values(-1.0, 0.001) == [-1.0, 0.0, 0.001]
+
+
+def test_end_ticks_follow_new_limits(resources: dict[str, Any]) -> None:
+    """After a caller changes the limits, the end ticks sit at the new ends."""
+    figure, _ = plot_risk([make(resources)])
+    ax = figure.axes[0]
+    ax.set_ylim(0.0, 0.3)
+    assert tick_values(ax, "y") == pytest.approx([0.0, 0.3])
+
+
+def test_labels_tell_families_apart(resources: dict[str, Any]) -> None:
+    """Arms that share an algorithm name get labels that say how they differ."""
+    results = [
+        make(resources, algorithm="prospective", family="batch MLP"),
+        make(resources, algorithm="prospective", family="batch GBT"),
+    ]
+    figure, _ = plot_risk(results)
+    (legend,) = figure.legends
+    texts = [t.get_text() for t in legend.get_texts()]
+    assert texts[:2] == ["prospective, batch MLP", "prospective, batch GBT"]
+
+
+def test_labels_name_every_differing_field(resources: dict[str, Any]) -> None:
+    """Mode and time features join the label only where they differ."""
+    results = [
+        make(resources, algorithm="a", family="batch MLP", mode="batch"),
+        make(
+            resources,
+            algorithm="a",
+            family="batch MLP",
+            mode="online",
+            time_features=None,
+        ),
+    ]
+    figure, _ = plot_risk(results)
+    texts = [t.get_text() for t in figure.legends[0].get_texts()]
+    assert texts[:2] == ["a, batch, harmonic", "a, online, no time"]
+
+
+@pytest.mark.parametrize("name", ["Chance", "Bayes-optimal"])
+def test_refuses_reference_label_as_algorithm(
+    name: str, resources: dict[str, Any]
+) -> None:
+    """An algorithm named like a reference line is refused."""
+    with pytest.raises(ValueError, match="reference line's label"):
+        plot_risk([make(resources, algorithm=name)])
+
+
+def test_paired_titles_and_caption(resources: dict[str, Any]) -> None:
+    """Panel titles use the unique labels, and the caption places the levels."""
+    results = [
+        make(resources, algorithm="p", family=family, seed=s)
+        for family in ("batch MLP", "batch GBT")
+        for s in range(2)
+    ] + [
+        make(resources, algorithm="q", family=family, time_features=None, seed=s)
+        for family in ("batch MLP", "batch GBT")
+        for s in range(2)
+    ]
+    figure, caption = plot_paired_differences(results)
+    assert [ax.get_title() for ax in figure.axes] == [
+        "p, batch MLP minus q, batch MLP",
+        "p, batch GBT minus q, batch GBT",
+    ]
+    assert "chance and Bayes-optimal levels" in caption
+    assert "zero line" in caption
+
+
+def test_axes_grid_is_flattened(resources: dict[str, Any]) -> None:
+    """A 2 by 2 grid of axes from plt.subplots serves four pairs."""
+    _, axes = plt.subplots(2, 2)
+    pair = ("with time", "without time")
+    figure, _ = plot_paired_differences(two_arms(resources), pairs=[pair] * 4, ax=axes)
+    assert all(ax.get_title() == "with time minus without time" for ax in axes.ravel())
+    assert figure is axes[0, 0].get_figure()
+
+
+def test_every_missing_bayes_reason_is_kept(resources: dict[str, Any]) -> None:
+    """Files that give different reasons for a missing Bayes level keep them all."""
+    first = make(resources, bayes=None)
+    second = make(resources, seed=1, bayes=None)
+    second["reference"]["bayes"]["reason"] = "not computed for this run"
+    _, caption = plot_risk([first, second])
+    assert caption.endswith(
+        "Bayes level not shown: no closed form on this setting. "
+        "Other files say: not computed for this run."
+    )
