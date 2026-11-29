@@ -35,10 +35,10 @@ SEEDS = range(100)
 CHECKPOINTS = [0, *sorted({round(N_STEPS ** (i / 9)) for i in range(10)})]
 SETTINGS = {"bernoulli": False, "alternating-bernoulli": True}
 ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
-    "batch-mlp-harmonic": ("MLP + time", "batch", "harmonic"),
-    "batch-mlp": ("MLP - time", "batch", None),
-    "online-mlp-harmonic": ("O-MLP + time", "online", "harmonic"),
-    "online-mlp": ("O-MLP - time", "online", None),
+    "batch-mlp-harmonic": ("Pro-MLP", "batch", "harmonic"),
+    "batch-mlp": ("MLP", "batch", None),
+    "online-mlp-harmonic": ("Pro-OMLP", "online", "harmonic"),
+    "online-mlp": ("OMLP", "online", None),
 }
 
 

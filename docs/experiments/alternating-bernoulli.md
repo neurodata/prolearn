@@ -4,12 +4,12 @@ The input is constant, $x_t = 1$. The label is $y_t \sim \mathrm{Bernoulli}(0.2)
 
 ![Prospective and instantaneous risk over time](figures/alternating-bernoulli-risk.svg)
 
-At $t = 0$ every learner is at chance, 0.50. Without time, both stay there. With time, MLP + time falls first: 0.31 at step 5, 0.29 at step 10 and 0.27 at step 20. O-MLP + time starts later and falls faster: 0.49 at step 5, 0.45 at step 10 and 0.28 at step 20. Neither reaches the Bayes risk of 0.2 in 20 steps.
+At $t = 0$ every learner is at chance, 0.50. MLP and OMLP stay there. Pro-MLP falls first: 0.31 at step 5, 0.29 at step 10 and 0.27 at step 20. Pro-OMLP starts later and falls faster: 0.49 at step 5, 0.45 at step 10 and 0.28 at step 20. Neither reaches the Bayes risk of 0.2 in 20 steps.
 
 ![Prospective risk against cumulative training FLOPs](figures/alternating-bernoulli-flops.svg)
 
-Against computation the order reverses. By step 20, O-MLP + time has spent 1.7 million training FLOPs and MLP + time 33 million, about 20 times more, for 0.28 against 0.27.
+Against computation the order reverses. By step 20, Pro-OMLP has spent 1.7 million training FLOPs and Pro-MLP 33 million, about 20 times more, for 0.28 against 0.27.
 
-![Per-seed difference in prospective risk, + time minus - time](figures/alternating-bernoulli-paired.svg)
+![Per-seed difference in prospective risk, each prospective learner minus its learner without time](figures/alternating-bernoulli-paired.svg)
 
-At step 20, time features lower prospective risk by 0.23 on average for the MLP, in all 100 seeds, and by 0.22 for the O-MLP, in 98 of them.
+At step 20, Pro-MLP's prospective risk is below MLP's by 0.23 on average, in all 100 seeds, and Pro-OMLP's is below OMLP's by 0.22, in 98 of them.

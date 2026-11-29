@@ -4,14 +4,14 @@ The input is constant, $x_t = 1$, and the label is $y_t \sim \mathrm{Bernoulli}(
 
 ![Prospective and instantaneous risk over time](figures/bernoulli-risk.svg)
 
-Before any data, at $t = 0$, each untrained learner predicts mostly one label, so each seed's risk is near 0.2 or 0.8. The mean over 100 seeds is 0.51 with time features and 0.54 without, at chance within its 95% interval of about $\pm 0.05$. After one sample, most seeds drew label 0 and learned to predict it, and the mean falls to 0.27.
+Before any data, at $t = 0$, each untrained learner predicts mostly one label, so each seed's risk is near 0.2 or 0.8. The mean over 100 seeds is 0.51 for the prospective learners and 0.54 for the others, at chance within its 95% interval of about $\pm 0.05$. After one sample, most seeds drew label 0 and learned to predict it, and the mean falls to 0.27.
 
-Three learners then sit near the Bayes risk: MLP - time at 0.20 by step 20, and O-MLP $\pm$ time at 0.21 to 0.22. MLP + time does not. Its mean is 0.35 at step 5, 0.38 at step 10 and 0.36 at step 20. Each refit trains to a plateau on few samples, with 50 time features, so it can fit noise in the labels to the steps where they fell, and the steps ahead inherit that noise. The curves fit that account, but this experiment does not separate it from effects of optimization or initialization.
+Three learners then sit near the Bayes risk: MLP at 0.20 by step 20, and OMLP and Pro-OMLP at 0.21 to 0.22. Pro-MLP does not. Its mean is 0.35 at step 5, 0.38 at step 10 and 0.36 at step 20. Each refit trains to a plateau on few samples, with 50 time features, so it can fit noise in the labels to the steps where they fell, and the steps ahead inherit that noise. The curves fit that account, but this experiment does not separate it from effects of optimization or initialization.
 
 ![Prospective risk against cumulative training FLOPs](figures/bernoulli-flops.svg)
 
-By step 20 the MLPs, refitting at 9 steps, have spent 9 to 39 million training FLOPs. The O-MLPs, updating at every step, have spent 0.9 to 1.7 million.
+By step 20, MLP and Pro-MLP, refitting at 9 steps, have spent 9 to 39 million training FLOPs. OMLP and Pro-OMLP, updating at every step, have spent 0.9 to 1.7 million.
 
-![Per-seed difference in prospective risk, + time minus - time](figures/bernoulli-paired.svg)
+![Per-seed difference in prospective risk, each prospective learner minus its learner without time](figures/bernoulli-paired.svg)
 
-For the MLP, time features raise prospective risk at step 20 in all 100 seeds, by 0.16 on average. For the O-MLP they raise it by 0.01 on average: in 32 seeds it is higher, in 2 lower, and in the rest equal. Time carries no information here, so neither learner gains from it.
+At step 20, Pro-MLP's prospective risk is above MLP's in all 100 seeds, by 0.16 on average. Pro-OMLP's is above OMLP's by 0.01 on average: higher in 32 seeds, lower in 2, and equal in the rest. Time carries no information here, so neither learner gains from it.

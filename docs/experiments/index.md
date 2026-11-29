@@ -13,13 +13,13 @@ bernoulli
 alternating-bernoulli
 ```
 
-**Learners.** Each is an MLP, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD with step size 0.1. The figures name them as follows:
+**Learners.** Each is a multilayer perceptron, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD with step size 0.1. The figures name them as follows:
 
 | Name | Learner |
 | --- | --- |
-| MLP | Batch ([the batch learner](../algorithms/batch.md)). At each checkpoint it trains from new weights on every sample so far, until the training loss stops falling or 100 epochs, and keeps those weights until the next checkpoint |
-| O-MLP | Online ([the online learner](../algorithms/online.md)). At each step it takes one SGD step on its latest 8 samples |
-| + time | The learner also reads 50 harmonic time features, $(\sin \omega_j t, \cos \omega_j t)$ with $\omega_j = \pi / j$ for $j = 1, \ldots, 25$ |
-| - time | The learner reads $x$ alone |
+| MLP | Batch ([the batch learner](../algorithms/batch.md)). At each checkpoint it trains from new weights on every sample so far, until the training loss stops falling or 100 epochs, and keeps those weights until the next checkpoint. It reads $x$ alone |
+| Pro-MLP | Prospective MLP: the MLP, also reading 50 harmonic time features, $(\sin \omega_j t, \cos \omega_j t)$ with $\omega_j = \pi / j$ for $j = 1, \ldots, 25$ |
+| OMLP | Online ([the online learner](../algorithms/online.md)). At each step it takes one SGD step on its latest 8 samples. It reads $x$ alone |
+| Pro-OMLP | Prospective OMLP: the OMLP, also reading the same time features |
 
 **Evaluation** ([evaluating a learner](../algorithms/evaluate.md)). Each run lasts 20 steps. It is evaluated at $t = 0$, before any data, and at steps 1, 2, 3, 4, 5, 7, 10, 14 and 20, spaced on a log scale. The batch learners refit at those steps only. Prospective risk uses uniform weights over $H = 200$ future steps and $K = 100$ futures per checkpoint. Each setting runs 100 seeds, and each seed draws the same stream and futures for every learner. Curves show the mean over seeds, and bands show the mean's 95% interval. Instantaneous risk scores the one sample at each step, so each seed's value is 0 or 1.
