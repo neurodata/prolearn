@@ -302,6 +302,87 @@ def test_torch_and_declared_flops_are_estimated() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("product", "flops"),
+    [
+        ("mv", 2 * 8 * 16),
+        ("dot", 2 * 16),
+        ("addmv", 2 * 8 * 16),
+        ("addmm_activation", 2 * 8 * 16 * 4),
+    ],
+)
+def test_torch_flops_of_vector_products(product: str, flops: int) -> None:
+    """The meter's own formulas count products torch has none for (decision 167)."""
+    torch = pytest.importorskip("torch")
+    a, b, v, w = torch.ones(8, 16), torch.ones(16, 4), torch.ones(16), torch.ones(8)
+    run = {
+        "mv": lambda: a @ v,
+        "dot": lambda: torch.dot(v, v),
+        "addmv": lambda: torch.addmv(w, a, v),
+        "addmm_activation": lambda: torch.ops.aten._addmm_activation(
+            torch.ones(8, 4), a, b
+        ),
+    }[product]
+    meter = ResourceMeter(torch_flops=True)
+    with meter.measure("learn"):
+        run()
+    assert meter.snapshot()["train_flops"] == {"value": flops, "status": "measured"}
+
+
+@pytest.mark.parametrize("device", ["cuda", "mps"])
+def test_device_syncs_at_each_call_edge(
+    monkeypatch: pytest.MonkeyPatch, device: str
+) -> None:
+    """The meter waits for the GPU before the start and end times (decision 168)."""
+    log: list[str] = []
+    monkeypatch.setattr(resources, "_import_torch", lambda: _fake_torch([1, 1], log))
+    meter = ResourceMeter(device=device)  # pyrefly: ignore[bad-argument-type]
+    log.clear()
+    with meter.measure("learn"):
+        log.append("block")
+    assert log == ["sync", "block", "sync"]
+
+
+def test_cuda_peak_resets_when_a_meter_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each meter's CUDA peak is its own (decision 170)."""
+    log: list[str] = []
+    monkeypatch.setattr(resources, "_import_torch", lambda: _fake_torch([], log))
+    ResourceMeter(device="cuda")
+    assert log == ["reset"]
+
+
+def test_python_peak_resets_when_a_meter_starts() -> None:
+    """A second meter does not inherit the first one's Python peak."""
+    import tracemalloc
+
+    first = ResourceMeter(trace_python_memory=True)
+    with first.measure("learn"):
+        big = bytearray(8_000_000)
+        del big
+    assert first.snapshot()["python_peak_memory_bytes"]["value"] > 8_000_000
+    second = ResourceMeter(trace_python_memory=True)
+    assert second.snapshot()["python_peak_memory_bytes"]["value"] < 8_000_000
+    second.close()
+    assert tracemalloc.is_tracing()
+    first.close()
+    assert not tracemalloc.is_tracing()
+
+
+def test_closing_stops_tracing_even_when_the_run_raises() -> None:
+    """The context manager stops the tracing it started (decision 172)."""
+    import tracemalloc
+
+    def run() -> None:
+        with ResourceMeter(trace_python_memory=True) as meter:
+            assert tracemalloc.is_tracing()
+            with meter.measure("learn"):
+                raise KeyError
+
+    with pytest.raises(KeyError):
+        run()
+    assert not tracemalloc.is_tracing()
+
+
 def test_torch_is_needed_for_torch_flops(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without torch, asking for torch FLOPs says how to install it."""
     monkeypatch.setitem(sys.modules, "torch", None)
@@ -309,13 +390,20 @@ def test_torch_is_needed_for_torch_flops(monkeypatch: pytest.MonkeyPatch) -> Non
         ResourceMeter(torch_flops=True)
 
 
-def _fake_torch(memory: list[int]) -> types.SimpleNamespace:
+def _fake_torch(memory: list[int], log: list[str] | None = None) -> Any:
     reads = iter(memory)
+    log = [] if log is None else log
     return types.SimpleNamespace(
-        mps=types.SimpleNamespace(driver_allocated_memory=lambda: next(reads)),
+        mps=types.SimpleNamespace(
+            driver_allocated_memory=lambda: next(reads),
+            synchronize=lambda: log.append("sync"),
+        ),
         cuda=types.SimpleNamespace(
             max_memory_allocated=lambda: next(reads),
             get_device_name=lambda: "Fake GPU",
+            synchronize=lambda: log.append("sync"),
+            reset_peak_memory_stats=lambda: log.append("reset"),
+            current_device=lambda: 0,
         ),
     )
 
@@ -537,6 +625,10 @@ class _FakeMeasurement:
         self.soc_energy = _FakeSoC() if soc else None
 
 
+def _fifty_watts(_gpu: int) -> int:
+    return 50_000
+
+
 class _FakeMonitor:
     """Stands in for ``zeus.monitor.ZeusMonitor``: 2 J per window."""
 
@@ -548,6 +640,8 @@ class _FakeMonitor:
         self.soc_is_present = soc
         self.joules = joules
         self.open: list[str] = []
+        # Zeus's power reader, in mW: 50 W.
+        self.gpus = types.SimpleNamespace(get_instant_power_usage=_fifty_watts)
 
     def begin_window(self, key: str, sync_execution: bool = True) -> None:
         self.open.append(key)
@@ -555,6 +649,7 @@ class _FakeMonitor:
     def end_window(self, key: str, sync_execution: bool = True) -> Any:
         assert self.open.pop() == key
         return types.SimpleNamespace(
+            time=0.01,
             gpu_energy={0: self.joules},
             cpu_energy=None,
             dram_energy=None,
@@ -591,14 +686,14 @@ def test_zeus_source_names_and_labels(
     gpus: list[int], cpus: list[int], soc: bool, name: str, status: str
 ) -> None:
     """The source names the counters Zeus found, and Apple readings are estimated."""
-    source = resources._ZeusEnergy(_FakeMonitor(gpus, cpus, soc), sync=False)
+    source = resources._ZeusEnergy(_FakeMonitor(gpus, cpus, soc))
     assert source.name == name
     assert source.window_status == status
 
 
-def _fake_zeus(monitor: _FakeMonitor) -> Callable[[str], Any]:
-    def start(_device: str) -> Any:
-        return resources._ZeusEnergy(monitor, sync=False)
+def _fake_zeus(monitor: _FakeMonitor) -> Callable[..., Any]:
+    def start(_gpu: int | None = None) -> Any:
+        return resources._ZeusEnergy(monitor)
 
     return start
 
@@ -627,6 +722,24 @@ def test_meter_reads_energy_through_zeus(monkeypatch: pytest.MonkeyPatch) -> Non
     assert energy["idle_watts"]["value"] == pytest.approx(2.0 / 0.05, rel=0.5)
 
 
+def test_a_zero_gpu_reading_is_estimated(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A window shorter than the counter's update gets power times time (171)."""
+    monitor = _FakeMonitor([0], [], False, joules=0.0)
+    monkeypatch.setattr(resources, "_start_zeus", _fake_zeus(monitor))
+    meter = ResourceMeter(energy=True)
+    with meter.measure("learn"):
+        pass
+    monitor.joules = 2.0
+    with meter.measure("predict", n_samples=1):
+        pass
+    record = meter.snapshot()
+    assert record["train_joules"] == {
+        "value": pytest.approx(50 * 0.01),
+        "status": "estimated",
+    }
+    assert record["inference_joules"] == {"value": 2.0, "status": "measured"}
+
+
 def test_zeus_window_closes_when_a_call_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     """A call that raises still ends its Zeus window."""
     monitor = _FakeMonitor([0], [], False)
@@ -640,7 +753,7 @@ def test_zeus_window_closes_when_a_call_fails(monkeypatch: pytest.MonkeyPatch) -
 def test_start_zeus_without_zeus(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without Zeus installed, there is no Zeus source."""
     monkeypatch.setitem(sys.modules, "zeus.monitor", None)
-    assert resources._start_zeus("cpu") is None
+    assert resources._start_zeus() is None
 
 
 def _monitor_module(monitor: Callable[..., Any]) -> types.ModuleType:
@@ -658,8 +771,8 @@ def _empty_monitor(**_kwargs: object) -> Any:
 
 
 def _gpu_monitor(**kwargs: object) -> Any:
-    assert kwargs == {"gpu_indices": None}
-    return _FakeMonitor([0], [], False)
+    assert kwargs == {"gpu_indices": [2]}
+    return _FakeMonitor([2], [], False)
 
 
 def test_start_zeus_when_zeus_fails_or_finds_nothing(
@@ -667,23 +780,22 @@ def test_start_zeus_when_zeus_fails_or_finds_nothing(
 ) -> None:
     """A Zeus that raises or finds no counter gives no source."""
     monkeypatch.setitem(sys.modules, "zeus.monitor", _monitor_module(_failing_monitor))
-    assert resources._start_zeus("cpu") is None
+    assert resources._start_zeus() is None
     monkeypatch.setitem(sys.modules, "zeus.monitor", _monitor_module(_empty_monitor))
-    assert resources._start_zeus("cpu") is None
+    assert resources._start_zeus() is None
 
 
-def test_start_zeus_on_cuda_reads_every_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
-    """On CUDA, Zeus reads every visible GPU and syncs with torch."""
+def test_start_zeus_reads_one_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Zeus reads only the GPU it is given (decision 169)."""
     monkeypatch.setitem(sys.modules, "zeus.monitor", _monitor_module(_gpu_monitor))
-    source = resources._start_zeus("cuda")
+    source = resources._start_zeus(2)
     assert source is not None
-    assert source.sync
     assert source.name == "zeus-gpu"
 
 
 def _zeus_works() -> bool:
     try:
-        return resources._start_zeus("cpu") is not None
+        return resources._start_zeus() is not None
     except Exception:
         return False
 

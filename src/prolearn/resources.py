@@ -24,6 +24,7 @@ calls since the previous snapshot, as means per predicted sample.
 from __future__ import annotations
 
 import contextlib
+import functools
 import importlib
 import importlib.metadata
 import math
@@ -35,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import time
+import warnings
 from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
@@ -89,6 +91,7 @@ class _Totals:
     flops: float = 0.0
     flops_status: Status = "measured"
     joules: float = 0.0
+    joules_status: Status = "measured"
     n_samples: int = 0
     n_calls: int = 0
     updates: int = 0
@@ -125,9 +128,8 @@ class _ZeusEnergy:
 
     key = "prolearn"
 
-    def __init__(self, monitor: Any, sync: bool) -> None:
+    def __init__(self, monitor: Any) -> None:
         self.monitor = monitor
-        self.sync = sync
         parts = []
         if monitor.gpu_indices:
             parts.append("zeus-gpu")
@@ -140,11 +142,28 @@ class _ZeusEnergy:
             "estimated" if monitor.soc_is_present else "measured"
         )
 
+    # The meter synchronizes the device itself (decision 168).
     def begin(self) -> None:
-        self.monitor.begin_window(self.key, sync_execution=self.sync)
+        self.monitor.begin_window(self.key, sync_execution=False)
 
-    def end(self) -> float:
-        return _zeus_joules(self.monitor.end_window(self.key, sync_execution=self.sync))
+    def end(self) -> tuple[float, Status]:
+        """Close the window, and return its joules and their label.
+
+        A GPU reading of 0 J means the window was shorter than the counter's
+        update. It is replaced by instant power times the window's length,
+        the rule of Zeus's ``approx_instant_energy``, and labeled estimated
+        (decision 171).
+        """
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message=".*measured as zero.*")
+            measurement = self.monitor.end_window(self.key, sync_execution=False)
+        status = self.window_status
+        for gpu, joules in measurement.gpu_energy.items():
+            if joules == 0.0:
+                watts = self.monitor.gpus.get_instant_power_usage(gpu) / 1000
+                measurement.gpu_energy[gpu] = watts * measurement.time
+                status = "estimated"
+        return _zeus_joules(measurement), status
 
 
 def _zeus_joules(measurement: Any) -> float:
@@ -160,21 +179,23 @@ def _zeus_joules(measurement: Any) -> float:
     return float(total)
 
 
-def _start_zeus(device: str) -> _ZeusEnergy | None:
-    """Start a Zeus monitor, or return None if Zeus is missing or finds nothing."""
+def _start_zeus(gpu: int | None = None) -> _ZeusEnergy | None:
+    """Start a Zeus monitor, or return None if Zeus is missing or finds nothing.
+
+    ``gpu`` is the one CUDA device to read (decision 169). Without it, Zeus
+    reads no GPU.
+    """
     try:
         monitor_module = importlib.import_module("zeus.monitor")
     except ImportError:
         return None
     try:
-        monitor = monitor_module.ZeusMonitor(
-            gpu_indices=None if device == "cuda" else []
-        )
+        monitor = monitor_module.ZeusMonitor(gpu_indices=[] if gpu is None else [gpu])
     except Exception:  # Zeus raises its own errors for missing hardware.
         return None
     if not (monitor.gpu_indices or monitor.cpu_indices or monitor.soc_is_present):
         return None
-    return _ZeusEnergy(monitor, sync=device == "cuda")
+    return _ZeusEnergy(monitor)
 
 
 def _other_load(device: str, torch: Any) -> bool | None:
@@ -193,6 +214,43 @@ def _other_load(device: str, torch: Any) -> bool | None:
     return any(checks) if checks else None
 
 
+def _mv_flops(a_shape: Any, b_shape: Any, *_args: Any, **_kwargs: Any) -> int:
+    """A matrix-vector product: 2 FLOPs per multiply-add, as torch counts mm."""
+    m, k = a_shape
+    return 2 * m * k
+
+
+def _dot_flops(a_shape: Any, b_shape: Any, *_args: Any, **_kwargs: Any) -> int:
+    """A dot product of two length-k vectors."""
+    return 2 * a_shape[0]
+
+
+def _addmv_flops(
+    self_shape: Any, a_shape: Any, b_shape: Any, *_args: Any, **_kwargs: Any
+) -> int:
+    """``self + A @ v``: the product's FLOPs, as torch counts addmm."""
+    return _mv_flops(a_shape, b_shape)
+
+
+def _addmm_activation_flops(
+    self_shape: Any, a_shape: Any, b_shape: Any, *_args: Any, **_kwargs: Any
+) -> int:
+    """``act(self + A @ B)``: the product's FLOPs, as torch counts addmm."""
+    m, k = a_shape
+    return 2 * m * k * b_shape[1]
+
+
+def _flop_formulas(torch: Any) -> dict[Any, Any]:
+    """Formulas for products torch's FLOP counter has none for (decision 167)."""
+    aten = torch.ops.aten
+    return {
+        aten.mv: _mv_flops,
+        aten.dot: _dot_flops,
+        aten.addmv: _addmv_flops,
+        aten._addmm_activation: _addmm_activation_flops,
+    }
+
+
 def _peak_rss_bytes() -> int:
     """The process's peak resident set size since it started."""
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -209,7 +267,8 @@ class ResourceMeter:
         Count the FLOPs of torch operations inside each call with
         ``torch.utils.flop_counter.FlopCounterMode``, labeled measured. That
         counter covers the operators it has formulas for, such as matrix
-        products and convolutions. Ops without a formula, such as elementwise
+        products and convolutions, plus the meter's own formulas for
+        matrix-vector and dot products. Ops without a formula, such as elementwise
         ops, add nothing. Code outside torch, such as an optimizer's update
         written in Python, is not seen. Needs ``prolearn[torch]``.
     energy : bool, default=False
@@ -222,20 +281,24 @@ class ResourceMeter:
     device : {"cpu", "cuda", "mps"}, default="cpu"
         The device whose allocator peak is recorded as
         ``device_peak_memory_bytes``. For CUDA this is
-        ``torch.cuda.max_memory_allocated``. For MPS it is the largest
+        ``torch.cuda.max_memory_allocated`` on the current device, reset when
+        the meter starts. For MPS it is the largest
         ``torch.mps.driver_allocated_memory`` read at the end of each call,
         which is a lower bound on the true peak. On CPU it is absent.
     trace_python_memory : bool, default=False
         Trace Python allocations with :mod:`tracemalloc` and record their peak
-        as ``python_peak_memory_bytes``. Tracing slows every allocation, so it
-        is off by default, and the reading is then absent.
+        as ``python_peak_memory_bytes``, reset when the meter starts. Tracing
+        slows every allocation, so it is off by default, and the reading is
+        then absent. A meter that starts tracing stops it on :meth:`close`.
 
     Notes
     -----
     Calls cannot nest. A call that raises still counts toward the totals,
-    and its error reaches the caller. FLOPs declared with :meth:`add_flops` are labeled
-    estimated. A sum that mixes measured and estimated parts is estimated,
-    and a sum with any absent part is absent.
+    and its error reaches the caller. On CUDA and MPS, the meter waits for
+    the device's queued work at each call's start and end, so a call's time
+    and energy include the GPU work it queued. FLOPs declared with
+    :meth:`add_flops` are labeled estimated. A sum that mixes measured and
+    estimated parts is estimated, and a sum with any absent part is absent.
     """
 
     idle_seconds = 3.0
@@ -259,7 +322,11 @@ class ResourceMeter:
             self._torch = _import_torch()
         if torch_flops:
             module = importlib.import_module("torch.utils.flop_counter")
-            self._flop_counter = module.FlopCounterMode
+            self._flop_counter = functools.partial(
+                module.FlopCounterMode,
+                display=False,
+                custom_mapping=_flop_formulas(self._torch),
+            )
         self._current: _Call | None = None
         self._train = _Totals()
         self._infer = _Totals()
@@ -269,14 +336,22 @@ class ResourceMeter:
         self._idle_watts = _reading(None, "absent")
         if energy:
             self._start_energy()
+        # Each meter's peaks are its own, except RSS (decision 170).
+        if device == "cuda" and self._torch is not None:
+            self._torch.cuda.reset_peak_memory_stats()
+        self._started_tracing = False
         if trace_python_memory:
             import tracemalloc
 
-            if not tracemalloc.is_tracing():
+            if tracemalloc.is_tracing():
+                tracemalloc.reset_peak()
+            else:
                 tracemalloc.start()
+                self._started_tracing = True
 
     def _start_energy(self) -> None:
-        self._zeus = _start_zeus(self.device)
+        gpu = self._torch.cuda.current_device() if self.device == "cuda" else None
+        self._zeus = _start_zeus(gpu)
         self._idle_watts = self._measure_idle()
 
     def _measure_idle(self) -> Reading:
@@ -286,7 +361,8 @@ class ResourceMeter:
         start = time.perf_counter()
         time.sleep(self.idle_seconds)
         seconds = time.perf_counter() - start
-        return _reading(self._zeus.end() / seconds, self._zeus.window_status)
+        joules, status = self._zeus.end()
+        return _reading(joules / seconds, status)
 
     @property
     def _joules_status(self) -> Status:
@@ -319,9 +395,11 @@ class ResourceMeter:
                 "a 'predict' call needs an integer n_samples of at least 1"
             )
         call = _Call(step=step, start=0.0, n_samples=n_samples)
-        counter = self._flop_counter(display=False) if self.torch_flops else None
+        counter = self._flop_counter() if self.torch_flops else None
         self._current = call
-        zeus_joules = 0.0
+        zeus_joules, zeus_status = 0.0, self._joules_status
+        # Queued GPU work belongs to the call that queued it (decision 168).
+        self._sync()
         if self._zeus is not None:
             self._zeus.begin()
         try:
@@ -330,15 +408,25 @@ class ResourceMeter:
                 try:
                     yield
                 finally:
+                    self._sync()
                     call.end = time.perf_counter()
         finally:
             # A call that raises still spent its resources (decision 166).
             self._current = None
             if self._zeus is not None:
-                zeus_joules = self._zeus.end()
-            self._record(call, counter, zeus_joules)
+                zeus_joules, zeus_status = self._zeus.end()
+            self._record(call, counter, zeus_joules, zeus_status)
 
-    def _record(self, call: _Call, counter: Any, joules: float) -> None:
+    def _sync(self) -> None:
+        """Wait for the device's queued work."""
+        if self.device == "cuda":
+            self._torch.cuda.synchronize()
+        elif self.device == "mps":
+            self._torch.mps.synchronize()
+
+    def _record(
+        self, call: _Call, counter: Any, joules: float, joules_status: Status
+    ) -> None:
         """Add a finished call to its step's totals."""
         if counter is not None:
             measured = float(counter.get_total_flops())
@@ -350,6 +438,7 @@ class ResourceMeter:
         totals = self._train if call.step in TRAIN_STEPS else self._infer
         totals.add(call)
         totals.joules += joules
+        totals.joules_status = _combine(totals.joules_status, joules_status)
 
     def add_flops(self, n: float) -> None:
         """Declare ``n`` FLOPs for the current call, labeled estimated.
@@ -414,7 +503,9 @@ class ResourceMeter:
         readings: dict[str, Reading] = {
             "train_flops": _reading(train.flops, _empty_ok(train.flops_status, train)),
             "train_seconds": _reading(train.seconds, "measured"),
-            "train_joules": _reading(train.joules, self._joules_status),
+            "train_joules": _reading(
+                train.joules, _combine(self._joules_status, train.joules_status)
+            ),
             "updates": _reading(
                 train.updates, "measured" if train.counted_updates else "absent"
             ),
@@ -461,6 +552,22 @@ class ResourceMeter:
             "git": _git_state(),
         }
 
+    def close(self) -> None:
+        """Stop :mod:`tracemalloc` if this meter started it (decision 172)."""
+        if self._started_tracing:
+            import tracemalloc
+
+            tracemalloc.stop()
+            self._started_tracing = False
+
+    def __enter__(self) -> ResourceMeter:
+        """Return the meter, to be closed on exit."""
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        """Close the meter, even when the block raised."""
+        self.close()
+
 
 def _empty_ok(status: Status, totals: _Totals) -> Status:
     """FLOPs over no calls are zero, measured."""
@@ -479,7 +586,9 @@ def _per_sample(totals: _Totals, joules_status: Status) -> dict[str, Reading]:
     return {
         "inference_flops": _reading(totals.flops / n, totals.flops_status),
         "inference_seconds": _reading(totals.seconds / n, "measured"),
-        "inference_joules": _reading(totals.joules / n, joules_status),
+        "inference_joules": _reading(
+            totals.joules / n, _combine(joules_status, totals.joules_status)
+        ),
     }
 
 
