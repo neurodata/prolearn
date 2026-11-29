@@ -237,6 +237,15 @@ def test_risk_has_two_panels_with_shared_y(
     assert left.get_shared_y_axes().joined(left, right)
 
 
+def test_risk_without_instantaneous_has_one_panel(resources: dict[str, Any]) -> None:
+    """With instantaneous=False, one panel shows prospective risk over time."""
+    figure, _ = plot_risk(two_arms(resources), instantaneous=False)
+    (ax,) = figure.axes
+    assert ax.get_ylabel() == "Prospective risk"
+    assert ax.get_xscale() == "linear"
+    assert set(curves(ax)) >= {"with time", "without time"}
+
+
 def test_single_family_is_red_and_time_sets_style(resources: dict[str, Any]) -> None:
     """With one family, both arms are red, solid with time and dashed without."""
     figure, _ = plot_risk(two_arms(resources))

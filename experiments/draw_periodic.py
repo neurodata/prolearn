@@ -18,10 +18,10 @@ SETTING = "periodic"
 
 
 def main() -> None:
-    """Draw the setting's figures."""
+    """Draw the setting's figures, without the instantaneous panel at 3 seeds."""
     result = read_result(DOCS / "results" / f"{SETTING}.json")
     drawn = {
-        "risk": plot_risk(result),
+        "risk": plot_risk(result, instantaneous=False),
         "flops": plot_risk(result, against="train_flops"),
         "paired": plot_paired_differences(result),
     }
