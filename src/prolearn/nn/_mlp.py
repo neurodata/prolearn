@@ -318,6 +318,8 @@ class TorchMLPClassifier:
             raise ValueError("steps must have one step per row of X")
         if np.any(np.diff(order) < 0):
             raise ValueError("steps must never decrease")
+        if self.early_stopping and not 0 < self.validation_fraction < 1:
+            raise ValueError("validation_fraction must lie strictly between 0 and 1")
         distinct = np.unique(order)
         r = math.ceil(self.validation_fraction * distinct.size)
         if not self.early_stopping or n == 0 or distinct.size - r < 1:
@@ -390,10 +392,11 @@ class TorchMLPClassifier:
             # Each held-out step's mean loss, then their mean: uniform weights.
             per_step = np.bincount(position, weights=losses) / np.bincount(position)
             loss = float(per_step.mean())
-            if loss <= best - self.tol:
-                best, stale, chosen = loss, 0, self.n_iter_
-            else:
-                stale += 1
+            # Patience counts epochs that fall less than tol below the best.
+            stale = 0 if loss <= best - self.tol else stale + 1
+            # e* is the epoch with the least held-out loss, whatever tol.
+            if loss < best:
+                best, chosen = loss, self.n_iter_
         return chosen, self.n_updates_
 
     def predict_proba(

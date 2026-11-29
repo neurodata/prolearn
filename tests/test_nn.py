@@ -308,3 +308,76 @@ def test_steps_must_match_and_not_decrease() -> None:
         model.fit(np.ones((3, 1)), [0, 1, 0], steps=[1, 2])
     with pytest.raises(ValueError, match="never decrease"):
         model.fit(np.ones((3, 1)), [0, 1, 0], steps=[2, 1, 3])
+
+
+def scripted_losses(monkeypatch: pytest.MonkeyPatch, losses: list[list[float]]) -> None:
+    """Make each held-out evaluation return the next scripted per-sample losses."""
+    torch = pytest.importorskip("torch")
+    queue = iter(losses)
+    real = torch.nn.functional.cross_entropy
+
+    def fake(
+        input: Any, target: Any, *args: Any, reduction: str = "mean", **kw: Any
+    ) -> Any:
+        if reduction != "none":
+            return real(input, target, *args, reduction=reduction, **kw)
+        return torch.tensor(next(queue), dtype=torch.float64)
+
+    monkeypatch.setattr(torch.nn.functional, "cross_entropy", fake)
+
+
+def test_choose_epochs_keeps_the_least_loss_below_tol(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.choose_epochs: e* is the least L_e, even when it beats the best by less than tol."""
+    scripted_losses(monkeypatch, [[1.0], [0.5], [0.5 - 5e-5], [0.6], [0.6], [0.6]])
+    model = TorchMLPClassifier(early_stopping=True, n_iter_no_change=3, random_state=0)
+    model.fit(np.ones((5, 1)), np.array([0, 1, 0, 1, 0]), classes=[0, 1])
+    assert model.n_iter_ == 3
+
+
+def test_choose_epochs_weights_held_out_steps_equally(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.choose_epochs: L_e is the mean of step means, not of samples."""
+    # Held-out steps 4 and 5, with 1 and 2 samples. Step means pick epoch 2:
+    # (1 + 0) / 2 = 0.5, then (0 + 0.6) / 2 = 0.3. Sample means pick epoch 1.
+    scripted_losses(
+        monkeypatch, [[1.0, 0.0, 0.0], [0.0, 0.6, 0.6], [1.0] * 3, [1.0] * 3]
+    )
+    model = TorchMLPClassifier(
+        early_stopping=True, validation_fraction=0.4, n_iter_no_change=2, random_state=0
+    )
+    steps = np.array([1, 2, 3, 4, 5, 5])
+    model.fit(
+        np.ones((6, 1)), np.array([0, 1, 0, 1, 0, 1]), classes=[0, 1], steps=steps
+    )
+    assert model.n_iter_ == 2
+
+
+def test_choose_epochs_scales_by_the_training_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.choose_epochs: the search standardizes with the training steps alone."""
+    model = TorchMLPClassifier(early_stopping=True, max_iter=1, random_state=0)
+    means: list[np.ndarray] = []
+    original = model._choose_epochs
+
+    def spy(*args: Any) -> Any:
+        result = original(*args)
+        means.append(model._mean.copy())
+        return result
+
+    model._choose_epochs = spy  # type: ignore[method-assign]
+    X = np.arange(10, dtype=float).reshape(-1, 1)
+    model.fit(X, np.arange(10) % 2, classes=[0, 1])
+    np.testing.assert_allclose(means[0], [3.5])
+    np.testing.assert_allclose(model._mean, [4.5])
+
+
+@pytest.mark.parametrize("fraction", [0.0, 1.0, -0.1, 1.5])
+def test_validation_fraction_must_be_inside_zero_one(fraction: float) -> None:
+    """A held-out share of 0 or 1 leaves nothing to hold out or to train on."""
+    model = TorchMLPClassifier(early_stopping=True, validation_fraction=fraction)
+    with pytest.raises(ValueError, match="validation_fraction"):
+        model.fit(np.ones((5, 1)), [0, 1, 0, 1, 0])

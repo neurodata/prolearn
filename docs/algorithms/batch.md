@@ -39,7 +39,7 @@ $\mathrm{fit}$ trains from scratch on $\mathcal D_{1:t}$, with prospective early
 >     Then $e^{\ast}$ is the epoch with the least $L_{e}$.
 > 3. **refit:** $\theta \leftarrow$ new weights, trained for $e^{\ast}$ epochs on the mean over $s \le t$ of $\ell(f(\cdot \mid \phi(s), x_{s}; \theta), y_{s})$ `# SL: early stopping holds out a random share and keeps that fit`
 
-When $t - r < 1$, as at $t = 1$, nothing is left to train on, so $\mathrm{fit}$ trains on all of $\mathcal D_{1:t}$ until the training loss has not fallen at least $\delta$ below its least for $Q$ epochs in a row, or for $E$ epochs. A held-out step's loss is the mean over its samples. With uniform weights over a horizon of at least $r$, $L_{e}$ is the mean loss over the held-out steps. Each result file records $e^{\ast}$ as the fit's epochs.
+When $t - r < 1$, as at $t = 1$, nothing is left to train on, so $\mathrm{fit}$ trains on all of $\mathcal D_{1:t}$ until the training loss has not fallen at least $\delta$ below its least for $Q$ epochs in a row, or for $E$ epochs. Only steps that have samples count: with several samples at a step, or none, $r$ is a share of the steps that have samples, and a held-out step's loss is the mean over its samples. With uniform weights over a horizon of at least $r$, $L_{e}$ is the mean loss over the held-out steps. Each result file records $e^{\ast}$ as the fit's epochs.
 
 Before the first sample, $\mathcal D_{1:t}$ is empty, so no fit is made and $\theta_{t}$ stays $\theta_{0}$.
 
