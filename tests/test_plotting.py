@@ -238,12 +238,19 @@ def test_risk_has_two_panels_with_shared_y(
 
 
 def test_risk_without_instantaneous_has_one_panel(resources: dict[str, Any]) -> None:
-    """With instantaneous=False, one panel shows prospective risk over time."""
-    figure, _ = plot_risk(two_arms(resources), instantaneous=False)
+    """With instantaneous=False, one panel draws prospective risk over time."""
+    risks = [0.5, 0.4, 0.3, 0.2, 0.1]
+    run = make(resources, risks=risks, instantaneous=[0.9] * 5)
+    figure, _ = plot_risk([run], instantaneous=False)
     (ax,) = figure.axes
     assert ax.get_ylabel() == "Prospective risk"
     assert ax.get_xscale() == "linear"
-    assert set(curves(ax)) >= {"with time", "without time"}
+    np.testing.assert_allclose(data(curves(ax)["with time"], "y"), risks)
+    _, given = plt.subplots()
+    figure, _ = plot_risk([run], instantaneous=False, ax=given)
+    assert figure.axes == [given]
+    with pytest.raises(ValueError, match="1 axes"):
+        plot_risk([run], instantaneous=False, ax=plt.subplots(1, 2)[1])
 
 
 def test_single_family_is_red_and_time_sets_style(resources: dict[str, Any]) -> None:

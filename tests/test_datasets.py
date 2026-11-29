@@ -182,6 +182,10 @@ def test_periodic_input_distribution() -> None:
     x = X[:, 0]
     assert (x > 0).mean() == pytest.approx(0.5, abs=0.005)
     assert np.abs(x).mean() == pytest.approx(1.5, abs=0.005)
+    assert np.abs(x).var() == pytest.approx(1 / 12, abs=0.002)
+    for side in (x[x > 0], -x[x < 0]):
+        quartiles = np.quantile(side, [0.25, 0.5, 0.75])
+        np.testing.assert_allclose(quartiles, [1.25, 1.5, 1.75], atol=0.01)
 
 
 @settings(deadline=None, max_examples=40)
@@ -206,12 +210,14 @@ def test_periodic_labels_follow_the_rule(n_steps: int, period: int, seed: int) -
     )
 
 
-def test_periodic_first_block_unflipped() -> None:
-    """The first block applies the sign of x, and the second flips it."""
-    X, y, t = make_periodic(40, period=20, random_state=2)
-    first, second = t <= 20, t > 20
-    np.testing.assert_array_equal(y[first], (X[first, 0] > 0).astype(np.int64))
-    np.testing.assert_array_equal(y[second], (X[second, 0] < 0).astype(np.int64))
+def test_periodic_blocks_alternate() -> None:
+    """Blocks of 20 steps alternate the rule, starting with the sign of x."""
+    X, y, _ = make_periodic(100, period=20, random_state=2)
+    for block in range(5):
+        rows = slice(20 * block, 20 * (block + 1))
+        positive = (X[rows, 0] > 0).astype(np.int64)
+        expected = positive if block % 2 == 0 else 1 - positive
+        np.testing.assert_array_equal(y[rows], expected)
 
 
 def test_periodic_fixed_seed_and_futures() -> None:
@@ -245,6 +251,12 @@ def test_periodic_future_layout() -> None:
     for key in ("t", "checkpoint", "future"):
         np.testing.assert_array_equal(periodic[key], bernoulli[key])
     assert periodic["X"].shape == (3 * 3 * 5, 1)
+    assert np.all((np.abs(periodic["X"]) >= 1) & (np.abs(periodic["X"]) <= 2))
+    draws = periodic["X"][:, 0].reshape(3, 3, 5)
+    for c in range(3):
+        for a in range(3):
+            for b in range(a + 1, 3):
+                assert not np.array_equal(draws[c, a], draws[c, b])
 
 
 @pytest.mark.parametrize(
@@ -264,3 +276,25 @@ def test_periodic_invalid_arguments(
     """Invalid arguments raise."""
     with pytest.raises(error):
         make_periodic(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "checkpoints",
+    [np.array([1, 20, 2], dtype=np.uint64), np.array([4, 2], dtype=np.uint64)],
+)
+def test_unsigned_checkpoints_are_checked(checkpoints: Any) -> None:
+    """Unsigned checkpoints out of range or out of order raise, not wrap."""
+    with pytest.raises(ValueError, match="checkpoints"):
+        make_periodic(10, checkpoints=checkpoints, horizon=3, n_futures=2)
+
+
+def test_bad_futures_leave_the_generator_untouched() -> None:
+    """Invalid future arguments raise before any draw from a given generator."""
+    rng = np.random.default_rng(0)
+    with pytest.raises(ValueError, match="checkpoints"):
+        make_periodic(100, checkpoints=[200], horizon=10, n_futures=5, random_state=rng)
+    with pytest.raises(ValueError, match="checkpoints"):
+        make_bernoulli(
+            100, checkpoints=[200], horizon=10, n_futures=5, random_state=rng
+        )
+    assert rng.random() == np.random.default_rng(0).random()

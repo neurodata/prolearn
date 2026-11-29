@@ -23,32 +23,33 @@ def _check_checkpoints(checkpoints: Sequence[int], n_steps: int) -> NDArray[np.i
     steps = np.asarray(checkpoints)
     if steps.ndim != 1 or steps.size == 0 or not np.issubdtype(steps.dtype, np.integer):
         raise ValueError("checkpoints must be a nonempty sequence of integers")
+    if np.any(steps < 0) or np.any(steps > n_steps):
+        raise ValueError(f"checkpoints must lie in 0..{n_steps}")
+    steps = steps.astype(np.int64)
     if np.any(np.diff(steps) <= 0):
         raise ValueError("checkpoints must increase strictly")
-    if steps[0] < 0 or steps[-1] > n_steps:
-        raise ValueError(f"checkpoints must lie in 0..{n_steps}")
-    return steps.astype(np.int64)
+    return steps
 
 
 Stream = tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]]
 
 
-def _wants_futures(
-    checkpoints: Sequence[int] | None, horizon: int | None, n_futures: int | None
-) -> bool:
-    asked = [arg is not None for arg in (checkpoints, horizon, n_futures)]
-    if any(asked) and not all(asked):
-        raise ValueError("give checkpoints, horizon and n_futures together, or none")
-    return all(asked)
-
-
 def _future_index(
-    checkpoints: Sequence[int], horizon: int, n_futures: int, n_steps: int
-) -> tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.int64]]:
+    checkpoints: Sequence[int] | None,
+    horizon: int | None,
+    n_futures: int | None,
+    n_steps: int,
+) -> tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.int64]] | None:
     """Each future sample's checkpoint, future and step, in the futures' order.
 
-    Rows are ordered by checkpoint, then future, then step.
+    Rows are ordered by checkpoint, then future, then step. Returns ``None``
+    when no futures are asked for. Validates the arguments before any draw,
+    so a bad call leaves a given generator untouched.
     """
+    if checkpoints is None and horizon is None and n_futures is None:
+        return None
+    if checkpoints is None or horizon is None or n_futures is None:
+        raise ValueError("give checkpoints, horizon and n_futures together, or none")
     starts = _check_checkpoints(checkpoints, n_steps)
     n_ahead = _check_count("horizon", horizon)
     n_draws = _check_count("n_futures", n_futures)
@@ -144,7 +145,7 @@ def make_bernoulli(
     n_steps = _check_count("n_steps", n_steps)
     if not 0 <= p <= 1:
         raise ValueError(f"p must lie in [0, 1], not {p}")
-    wants_futures = _wants_futures(checkpoints, horizon, n_futures)
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
     rng = np.random.default_rng(random_state)
 
     def draw(steps: NDArray[np.int64]) -> NDArray[np.int64]:
@@ -156,15 +157,10 @@ def make_bernoulli(
     t = np.arange(1, n_steps + 1, dtype=np.int64)
     X = np.ones((n_steps, 1))
     y = draw(t)
-    if not wants_futures:
+    if index is None:
         return X, y, t
 
-    assert checkpoints is not None
-    assert horizon is not None
-    assert n_futures is not None
-    checkpoint, future, future_t = _future_index(
-        checkpoints, horizon, n_futures, n_steps
-    )
+    checkpoint, future, future_t = index
     futures: Futures = {
         "X": np.ones((future_t.size, 1)),
         "y": draw(future_t),
@@ -254,7 +250,7 @@ def make_periodic(
     """
     n_steps = _check_count("n_steps", n_steps)
     period = _check_count("period", period)
-    wants_futures = _wants_futures(checkpoints, horizon, n_futures)
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
     rng = np.random.default_rng(random_state)
 
     def draw(
@@ -267,15 +263,10 @@ def make_periodic(
 
     t = np.arange(1, n_steps + 1, dtype=np.int64)
     X, y = draw(t)
-    if not wants_futures:
+    if index is None:
         return X, y, t
 
-    assert checkpoints is not None
-    assert horizon is not None
-    assert n_futures is not None
-    checkpoint, future, future_t = _future_index(
-        checkpoints, horizon, n_futures, n_steps
-    )
+    checkpoint, future, future_t = index
     future_X, future_y = draw(future_t)
     futures: Futures = {
         "X": future_X,
