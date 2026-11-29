@@ -35,8 +35,8 @@ LEARNING_RATE = 0.1
 ONLINE_RATE_INIT = 0.3
 ONLINE_RATE_MIN = 0.01
 SEEDS = range(3)
-# t = 0, then 10 points spaced on a log scale from 1 to T, without repeats.
-CHECKPOINTS = [0, *sorted({round(N_STEPS ** (i / 9)) for i in range(10)})]
+# Every 50 steps from 0 to T, since the time axis is linear.
+CHECKPOINTS = list(range(0, N_STEPS + 1, 50))
 SETTING = "periodic"
 ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
     "batch-mlp-harmonic": ("Pro-MLP", "batch", "harmonic"),
@@ -85,7 +85,7 @@ def run(slug: str, seed: int) -> dict[str, Any]:
         "mode": mode,
         "seed": seed,
         "checkpoints": CHECKPOINTS,
-        "checkpoint_spacing": "log",
+        "checkpoint_spacing": "linear",
         "weights": "uniform",
         "horizon": HORIZON,
         "n_futures": N_FUTURES,
