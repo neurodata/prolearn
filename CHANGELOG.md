@@ -4,6 +4,8 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ## Unreleased
 
+## 0.1.0.dev0 (2026-11-29)
+
 ### Added
 
 - `prolearn.resources.ResourceMeter`, which records the time, FLOPs, energy, memory and updates of each call a learner makes, as readings labeled measured, estimated or absent. Its `resources()` block also records the energy source, idle power and any other load on the machine.
