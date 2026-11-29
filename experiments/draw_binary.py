@@ -5,9 +5,9 @@ Writes SVGs under ``docs/experiments/figures/``. Run from the repo root after
 
     uv run --extra plot python experiments/draw_binary.py
 
-The runs at the chosen learning rate get risk over time, risk against
-training FLOPs and the paired differences. The runs at the other rate get
-risk over time, to compare.
+The result files also hold runs at a learning rate of 0.01, which ran once
+to choose the rate. The figures draw the runs at the chosen rate, 0.1, and
+name each arm without its rate.
 """
 
 from __future__ import annotations
@@ -21,12 +21,16 @@ from prolearn.results import read_result
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "experiments"
 SETTINGS = ("bernoulli", "alternating-bernoulli")
 CHOSEN_RATE = 0.1
-OTHER_RATE = 0.01
 
 
 def at_rate(result: dict[str, Any], rate: float) -> dict[str, Any]:
-    """The setting's file with only the runs at one learning rate."""
-    runs = [run for run in result["runs"] if run["learning_rate"] == rate]
+    """The setting's file with only the runs at one rate, named without it."""
+    suffix = f", rate {rate}"
+    runs = [
+        {**run, "algorithm": run["algorithm"].removesuffix(suffix)}
+        for run in result["runs"]
+        if run["learning_rate"] == rate
+    ]
     return {**result, "runs": runs}
 
 
@@ -40,7 +44,6 @@ def main() -> None:
             "risk": plot_risk(chosen),
             "flops": plot_risk(chosen, against="train_flops"),
             "paired": plot_paired_differences(chosen),
-            f"risk-rate{OTHER_RATE}": plot_risk(at_rate(result, OTHER_RATE)),
         }
         for name, (figure, caption) in drawn.items():
             print(save_svg(figure, figures / f"{setting}-{name}.svg"), caption)

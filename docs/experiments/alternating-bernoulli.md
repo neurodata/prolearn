@@ -7,7 +7,7 @@ The input is constant, $x_t = 1$. The label is $y_t \sim \mathrm{Bernoulli}(0.2)
 - **Batch** ([the batch learner](../algorithms/batch.md)): at each checkpoint it trains from new weights on every sample so far, until the training loss stops falling or 100 epochs. Without time features this is Follow-the-Leader.
 - **Online** ([the online learner](../algorithms/online.md)): at each step it takes one SGD step on its latest 8 samples. Without time features this is online SGD.
 
-Both learning rates, 0.1 and 0.01, ran once on this setting and on [IID labels](bernoulli.md), to choose one for later settings. The figures below use 0.1, and the last figure shows 0.01. The first harmonic frequency, $\omega_1 = \pi$, gives $\cos \pi t = (-1)^t$, the step's parity.
+The first harmonic frequency, $\omega_1 = \pi$, gives $\cos \pi t = (-1)^t$, the step's parity.
 
 **Evaluation.** 20 steps, evaluated at $t = 0$, before any data, and at steps 1, 2, 3, 4, 5, 7, 10, 14 and 20, spaced on a log scale. The batch arms refit at those steps only. Prospective risk uses uniform weights over $H = 200$ future steps and $K = 100$ futures per checkpoint, over 5 seeds. Each seed draws the same stream and futures for every arm. With 5 seeds, curves show the mean, and thin lines show each seed. See [evaluating a learner](../algorithms/evaluate.md).
 
@@ -22,7 +22,3 @@ Against computation the order reverses. By step 20 the online arm with time has 
 ![Per-seed difference in prospective risk, with time minus without](figures/alternating-bernoulli-paired.svg)
 
 In all 5 seeds, for both batch and online, the arm with time features has the lower prospective risk at step 20.
-
-![Prospective and instantaneous risk over time, learning rate 0.01](figures/alternating-bernoulli-risk-rate0.01.svg)
-
-Both rates ran on the same seeds, streams and futures. At learning rate 0.01 the batch arms match their curves at 0.1, but the online arm with time barely learns in 20 steps: 0.48 at step 20, against 0.25 at 0.1. That gap chose 0.1 for later settings.
