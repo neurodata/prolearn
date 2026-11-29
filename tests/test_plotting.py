@@ -77,6 +77,7 @@ def make(
     chance: float | None = 0.5,
     bayes: float | None = 0.1,
     setting: str = "synthetic",
+    spacing: str | None = None,
 ) -> dict[str, Any]:
     """One synthetic result file."""
     n = len(checkpoints)
@@ -127,6 +128,7 @@ def make(
             "mode": mode,
             "seed": seed,
             "checkpoints": list(checkpoints),
+            **({"checkpoint_spacing": spacing} if spacing is not None else {}),
         },
         "series": series,
         "reference": {"bayes": level(bayes), "chance": level(chance)},
@@ -364,17 +366,39 @@ def test_refuses_invalid_file(resources: dict[str, Any]) -> None:
 
 
 def test_log_time_axis_and_ticks(resources: dict[str, Any]) -> None:
-    """Log-spaced checkpoints give a log x axis, ticked at its ends."""
+    """A log x axis gets a long tick at each decade and short ones between."""
     figure, _ = plot_risk([make(resources)])
     ax = figure.axes[0]
     assert ax.get_xscale() == "log"
-    assert tick_values(ax, "x") == [20.0, 1000.0]
-    assert not ax.xaxis.get_minorticklocs().size
+    assert ax.get_xlim() == (20.0, 1000.0)
+    assert tick_values(ax, "x") == [100.0, 1000.0]
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["100", "1000"]
+    minor = [float(v) for v in ax.xaxis.get_minorticklocs() if 20 <= v <= 1000]
+    assert minor == [
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        200,
+        300,
+        400,
+        500,
+        600,
+        700,
+        800,
+        900,
+    ]
+    assert all(not t.get_text() for t in ax.xaxis.get_minorticklabels())
+    major = ax.xaxis.get_major_ticks()[0].tick1line.get_markersize()
+    small = ax.xaxis.get_minor_ticks()[0].tick1line.get_markersize()
+    assert major > small
     assert ax.get_xlabel() == "Time step, log scale"
     assert tick_values(ax, "y") == [0.0, 0.5]
     assert ax.get_ylim() == (0.0, 0.5)
-    labels = [t.get_text() for t in ax.get_xticklabels()]
-    assert labels == ["20", "1000"]
 
 
 def test_every_step_axis_is_linear(resources: dict[str, Any]) -> None:
@@ -412,8 +436,58 @@ def test_against_flops(resources: dict[str, Any]) -> None:
     assert ax.get_xlabel() == "Cumulative training FLOPs, log scale"
     line = curves(ax)["with time"]
     np.testing.assert_allclose(data(line, "x"), 3e6 * np.arange(1, 6))
-    assert tick_values(ax, "x") == [1e6, 25e6]
-    assert [t.get_text() for t in ax.get_xticklabels()] == ["1e6", "2.5e7"]
+    assert tick_values(ax, "x") == [1e6, 1e7]
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["1 million", "10 million"]
+
+
+@pytest.mark.parametrize(
+    ("exponent", "label"),
+    [
+        (0, "1"),
+        (3, "1000"),
+        (4, "10 thousand"),
+        (6, "1 million"),
+        (9, "1 billion"),
+        (12, "1 trillion"),
+        (15, "1e15"),
+        (-2, "1e-2"),
+    ],
+)
+def test_decade_names(exponent: int, label: str) -> None:
+    """Decades are named in plain numbers or words."""
+    from prolearn._draw import decade_label
+
+    assert decade_label(exponent) == label
+
+
+def test_many_decades_label_a_subset(resources: dict[str, Any]) -> None:
+    """Across many decades, every second decade is labeled, and all are ticked."""
+    flops = [10.0**k for k in (3, 5, 7, 9, 11)]
+    figure, _ = plot_risk([make(resources, flops=flops)], against="train_flops")
+    ax = figure.axes[0]
+    assert tick_values(ax, "x") == [10.0**k for k in range(3, 12)]
+    labels = [t.get_text() for t in ax.get_xticklabels()]
+    assert labels == [
+        "1000",
+        "",
+        "100 thousand",
+        "",
+        "10 million",
+        "",
+        "1 billion",
+        "",
+        "100 billion",
+    ]
+
+
+def test_log_axis_without_a_decade(resources: dict[str, Any]) -> None:
+    """With no decade in range, a log axis is ticked and labeled at its ends."""
+    figure, _ = plot_risk(
+        [make(resources, flops=[2e6, 3e6, 4e6, 5e6, 8e6])], against="train_flops"
+    )
+    ax = figure.axes[0]
+    assert tick_values(ax, "x") == [2e6, 8e6]
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["2e6", "8e6"]
 
 
 def test_refuses_absent_computation(resources: dict[str, Any]) -> None:
@@ -466,6 +540,10 @@ def test_size_fonts_and_spines(resources: dict[str, Any]) -> None:
         texts = [t for t in figure.findobj(Text) if t.get_text()]
         assert texts
         assert all(float(t.get_fontsize()) >= 10 for t in texts)
+        scaled = max(10.0, 12 * figure.get_figwidth() / 6.5)
+        for ax in figure.axes:
+            for label in ax.get_xticklabels() + ax.get_yticklabels():
+                assert float(label.get_fontsize()) == pytest.approx(scaled)
         for ax in figure.axes:
             assert not ax.spines["top"].get_visible()
             assert not ax.spines["right"].get_visible()
@@ -634,3 +712,54 @@ def test_figure_type(resources: dict[str, Any]) -> None:
     figure, caption = plot_risk([make(resources)])
     assert isinstance(figure, Figure)
     assert isinstance(caption, str)
+
+
+@pytest.mark.parametrize(
+    ("checkpoints", "spacing", "scale"),
+    [
+        ((10, 20, 30, 40, 50), None, "linear"),
+        (STEP_CHECKPOINTS, None, "linear"),
+        ((20, 25, 31, 39, 49, 61, 77, 96, 120, 150), None, "log"),
+        (LOG_CHECKPOINTS, "linear", "linear"),
+        (STEP_CHECKPOINTS, "log", "log"),
+    ],
+)
+def test_time_scale_from_spacing(
+    checkpoints: tuple[int, ...],
+    spacing: str | None,
+    scale: str,
+    resources: dict[str, Any],
+) -> None:
+    """The file's declared spacing sets the time axis, else the gaps decide."""
+    figure, _ = plot_risk([make(resources, checkpoints=checkpoints, spacing=spacing)])
+    assert figure.axes[0].get_xscale() == scale
+
+
+def test_refuses_bad_or_mixed_spacing(resources: dict[str, Any]) -> None:
+    """A spacing outside log and linear, or files that disagree, are refused."""
+    with pytest.raises(ValueError, match="checkpoint_spacing must be one of"):
+        plot_risk([make(resources, spacing="geometric")])
+    mixed = [make(resources), make(resources, seed=1, spacing="linear")]
+    with pytest.raises(ValueError, match="mix log and linear"):
+        plot_risk(mixed)
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "ticks"),
+    [
+        (-0.19, 0.008, [-0.19, 0.0]),
+        (-0.19, 0.0149, [-0.19, 0.0, 0.0149]),
+        (-0.005, 0.2, [0.0, 0.2]),
+        (-0.2, 0.2, [-0.2, 0.0, 0.2]),
+        (0.0, 0.5, [0.0, 0.5]),
+    ],
+)
+def test_end_ticks_near_zero_are_dropped(
+    low: float, high: float, ticks: list[float]
+) -> None:
+    """An end tick within 5% of the axis length of zero gives way to zero."""
+    from prolearn._draw import bound
+
+    _, ax = plt.subplots()
+    bound(ax, "y", low, high, log=False)
+    assert tick_values(ax, "y") == pytest.approx(ticks)

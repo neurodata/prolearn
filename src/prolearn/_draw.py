@@ -22,7 +22,13 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.layout_engine import ConstrainedLayoutEngine
-from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
+from matplotlib.ticker import (
+    FixedLocator,
+    FuncFormatter,
+    LogLocator,
+    NullFormatter,
+    NullLocator,
+)
 from numpy.typing import NDArray
 
 from prolearn.plotting import FAMILY_COLORS, LINE_STYLES, SINGLE_FAMILY_COLOR
@@ -30,6 +36,23 @@ from prolearn.results import _validate
 
 MAX_WIDTH = 7.2
 FONT_SIZE = 10
+TICK_SIZE = 12
+TICK_WIDTH = 6.5
+MAJOR_TICK = 6.0
+MINOR_TICK = 3.0
+DECADE_WORDS: Mapping[int, str] = {
+    4: "10 thousand",
+    5: "100 thousand",
+    6: "1 million",
+    7: "10 million",
+    8: "100 million",
+    9: "1 billion",
+    10: "10 billion",
+    11: "100 billion",
+    12: "1 trillion",
+    13: "10 trillion",
+    14: "100 trillion",
+}
 MEDIAN_WIDTH = 2.0
 SEED_WIDTH = 0.8
 REFERENCE_WIDTH = 1.0
@@ -37,6 +60,9 @@ BAND_ALPHA = 0.2
 BAND_ABOVE = 3
 PANEL_GAP = 0.12
 LEVEL_TOLERANCE = 1e-9
+NEAR_ZERO = 0.05
+LOG_GAP_RATIO = 4
+SPACINGS = ("log", "linear")
 BAYES_STYLE: Mapping[str, Any] = {
     "color": "black",
     "linestyle": "--",
@@ -306,8 +332,72 @@ def tick_label(value: float, _position: int | None = None) -> str:
     return number(value)
 
 
+def tick_size(ax: Axes) -> float:
+    """Tick label size: 12 pt on a 6.5-inch figure, scaled to this one's width.
+
+    It never drops below the 10 pt every figure keeps.
+    """
+    figure = ax.get_figure()
+    width = figure.get_figwidth() if isinstance(figure, Figure) else TICK_WIDTH
+    return max(FONT_SIZE, TICK_SIZE * width / TICK_WIDTH)
+
+
+def decade_label(exponent: int) -> str:
+    """Name a power of ten in plain numbers or words, such as "1 million"."""
+    if 0 <= exponent <= 3:
+        return str(10**exponent)
+    if exponent in DECADE_WORDS:
+        return DECADE_WORDS[exponent]
+    return f"1e{exponent}"
+
+
+def decades(low: float, high: float) -> list[int]:
+    """The exponents of the powers of ten from ``low`` to ``high``."""
+    first = math.ceil(math.log10(low) - 1e-9)
+    last = math.floor(math.log10(high) + 1e-9)
+    return list(range(first, last + 1))
+
+
+def label_step(n_decades: int) -> int:
+    """Label every decade, or every second or third when there are many."""
+    if n_decades <= 5:
+        return 1
+    return 2 if n_decades <= 10 else 3
+
+
+def log_ticks(axis: Any, low: float, high: float) -> None:
+    """A long tick at each decade and short ones at 2 to 9 within it.
+
+    A regular subset of decades is labeled. With no decade in range, the
+    ends are ticked and labeled instead.
+    """
+    exponents = decades(low, high)
+    if not exponents:
+        axis.set_major_locator(FixedLocator([low, high]))
+        axis.set_major_formatter(FuncFormatter(tick_label))
+    else:
+        step = label_step(len(exponents))
+        labeled = {e for i, e in enumerate(exponents) if i % step == 0}
+        names = {10.0**e: decade_label(e) for e in labeled}
+
+        def label(value: float, _position: int | None = None) -> str:
+            return next(
+                (name for at, name in names.items() if math.isclose(value, at)),
+                "",
+            )
+
+        axis.set_major_locator(FixedLocator([10.0**e for e in exponents]))
+        axis.set_major_formatter(FuncFormatter(label))
+    axis.set_minor_locator(LogLocator(base=10, subs=tuple(range(2, 10))))
+    axis.set_minor_formatter(NullFormatter())
+
+
 def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
-    """Fix an axis to its data range, with ticks at the ends and at zero."""
+    """Fix an axis to its data range and tick it.
+
+    A linear axis is ticked at its ends and at zero. A log axis is ticked at
+    each decade, with minor ticks between.
+    """
     if high <= low:
         high = low * 10 if log else low + 1
     axis = ax.xaxis if which == "x" else ax.yaxis
@@ -317,15 +407,46 @@ def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
     else:
         ax.set_yscale("log" if log else "linear")
         ax.set_ylim(low, high)
-    ticks = [low, high] + ([0.0] if low < 0 < high else [])
-    axis.set_major_locator(FixedLocator(sorted(ticks)))
-    axis.set_minor_locator(NullLocator())
-    axis.set_major_formatter(FuncFormatter(tick_label))
+    if log:
+        log_ticks(axis, low, high)
+    else:
+        ticks = [low, high]
+        if low < 0 < high:
+            near = NEAR_ZERO * (high - low)
+            ticks = [tick for tick in ticks if abs(tick) >= near] + [0.0]
+        axis.set_major_locator(FixedLocator(sorted(ticks)))
+        axis.set_minor_locator(NullLocator())
+        axis.set_major_formatter(FuncFormatter(tick_label))
+    axis.set_tick_params(which="major", length=MAJOR_TICK)
+    axis.set_tick_params(which="minor", length=MINOR_TICK)
+    axis.set_tick_params(which="both", labelsize=tick_size(ax))
 
 
-def is_log_time(checkpoints: Sequence[int]) -> bool:
-    """Whether checkpoints skip steps, and so are drawn on a log axis."""
-    return any(b - a != 1 for a, b in itertools.pairwise(checkpoints))
+def is_log_time(result: Mapping[str, Any]) -> bool:
+    """Whether a file's checkpoints are drawn on a log time axis.
+
+    ``run.checkpoint_spacing`` says so when the file records it. Otherwise
+    the checkpoints are log-spaced when the last gap between them is at
+    least 4 times the first.
+    """
+    run = result["run"]
+    declared = run.get("checkpoint_spacing")
+    if declared is not None:
+        if declared not in SPACINGS:
+            raise ValueError(
+                f"run/checkpoint_spacing must be one of {SPACINGS}, not {declared!r}"
+            )
+        return declared == "log"
+    gaps = [b - a for a, b in itertools.pairwise(run["checkpoints"])]
+    return bool(gaps) and gaps[-1] >= LOG_GAP_RATIO * gaps[0]
+
+
+def time_is_log(arms: Sequence[Arm]) -> bool:
+    """Whether the arms' time axis is log. All their files must agree."""
+    found = {is_log_time(result) for arm in arms for result in arm.results}
+    if len(found) > 1:
+        raise ValueError("the files mix log and linear checkpoint spacing")
+    return found.pop()
 
 
 def x_label(against: str, *, log: bool) -> str:
@@ -430,9 +551,7 @@ def plot_risk(
             if bayes is not None:
                 panel.axhline(bayes, label="Bayes-optimal", **BAYES_STYLE)
         x_all = np.concatenate([np.ravel(x) for x in xs.values()])
-        log = is_log_time(arms[0].checkpoints) if against == "t" else True
-        if against == "t" and any(is_log_time(arm.checkpoints) != log for arm in arms):
-            raise ValueError("the arms mix log-spaced and every-step checkpoints")
+        log = time_is_log(arms) if against == "t" else True
         for i, (panel, key) in enumerate(zip(axes, keys, strict=True)):
             bound(panel, "x", float(x_all.min()), float(x_all.max()), log=log)
             bound(panel, "y", 0.0, max(drawn), log=False)
@@ -536,8 +655,8 @@ def plot_paired_differences(
             panel.set_title(f"{first.algorithm} minus {second.algorithm}")
         low, high = min(drawn), max(drawn)
         columns = min(len(axes), 2) if ax is None else len(axes)
-        for i, (panel, (first, _)) in enumerate(zip(axes, chosen, strict=True)):
-            log = is_log_time(first.checkpoints)
+        for i, (panel, (first, second)) in enumerate(zip(axes, chosen, strict=True)):
+            log = time_is_log([first, second])
             checkpoints = first.checkpoints
             bound(panel, "x", checkpoints[0], checkpoints[-1], log=log)
             bound(panel, "y", low, high, log=False)
