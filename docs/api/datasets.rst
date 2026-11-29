@@ -1,0 +1,13 @@
+Datasets
+========
+
+.. automodule:: prolearn.datasets
+   :no-members:
+
+.. currentmodule:: prolearn.datasets
+
+.. autosummary::
+   :toctree: ../generated
+   :nosignatures:
+
+   make_bernoulli
