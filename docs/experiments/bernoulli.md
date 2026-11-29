@@ -6,11 +6,11 @@ The input is constant, $x_{t} = 1$, and the label is $y_{t} \sim \mathrm{Bernoul
 
 Before any data, at $t = 0$, each untrained learner predicts mostly one label, so each seed's risk is near 0.2 or 0.8. The mean over 100 seeds is 0.51 for the prospective learners and 0.54 for the others, at chance within its 95% interval of about 0.05. After one sample the mean is 0.27 for every learner.
 
-MLP reaches the Bayes risk by step 20, at 0.20, and OMLP and Pro-OMLP sit at 0.21 to 0.22. Pro-MLP lags them: 0.28 at step 5, 0.26 at step 10 and 0.23 at step 20. Its early stopping holds out the latest fifth of the steps, which is 1 to 4 steps here, so it chooses its epochs on very few samples.
+MLP reaches the Bayes risk by step 20, at 0.20, and OMLP and Pro-OMLP sit at 0.21 to 0.22. Pro-MLP lags them: 0.30 at step 5, 0.26 at step 10 and 0.23 at step 20. Its early stopping holds out the latest fifth of the steps, which is 1 to 4 steps here, so it chooses its epochs on very few samples.
 
 ![Prospective risk against cumulative training FLOPs](figures/bernoulli-flops.svg)
 
-By step 20, training has cost 30 million FLOPs for Pro-MLP, 8 million for MLP, 1.7 million for Pro-OMLP and 0.9 million for OMLP. The batch learners refit at 9 steps, and each refit also searches for its epoch count.
+By step 20, training has cost 30 million FLOPs for Pro-MLP, 9 million for MLP, 1.7 million for Pro-OMLP and 0.9 million for OMLP. The batch learners refit at 9 steps, and each refit also searches for its epoch count.
 
 ![Per-seed difference in prospective risk, each prospective learner minus its learner without time](figures/bernoulli-paired.svg)
 

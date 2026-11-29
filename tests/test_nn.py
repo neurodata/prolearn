@@ -329,7 +329,7 @@ def scripted_losses(monkeypatch: pytest.MonkeyPatch, losses: list[list[float]]) 
 def test_choose_epochs_keeps_the_least_loss_below_tol(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """batch.choose_epochs: e* is the least L_e, even when it beats the best by less than tol."""
+    """batch.choose_epochs: e* is the least L_e, even below tol of the best."""
     scripted_losses(monkeypatch, [[1.0], [0.5], [0.5 - 5e-5], [0.6], [0.6], [0.6]])
     model = TorchMLPClassifier(early_stopping=True, n_iter_no_change=3, random_state=0)
     model.fit(np.ones((5, 1)), np.array([0, 1, 0, 1, 0]), classes=[0, 1])
