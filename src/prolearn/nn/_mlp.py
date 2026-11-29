@@ -38,8 +38,19 @@ class TorchMLPClassifier:
     ----------
     hidden_layer_sizes : tuple of int, default=(32, 32)
         The width of each hidden layer.
-    learning_rate : float, default=0.1
-        The SGD step size.
+    learning_rate : {"constant", "invscaling"}, default="constant"
+        The step-size schedule, named as in scikit-learn's ``MLPClassifier``.
+        ``"constant"`` keeps ``learning_rate_init``. ``"invscaling"`` steps
+        by ``learning_rate_init / (n + 1) ** power_t``, where ``n`` counts the
+        samples seen by earlier SGD steps since the model was set up, and
+        never by less than ``learning_rate_min``.
+    learning_rate_init : float, default=0.1
+        The starting SGD step size.
+    power_t : float, default=0.5
+        The exponent of the ``"invscaling"`` schedule.
+    learning_rate_min : float, default=0.0
+        The least step size of the ``"invscaling"`` schedule, so that the
+        learner keeps adapting to a target that changes.
     momentum : float, default=0.9
         The SGD momentum.
     nesterov : bool, default=True
@@ -87,7 +98,10 @@ class TorchMLPClassifier:
         self,
         hidden_layer_sizes: tuple[int, ...] = (32, 32),
         *,
-        learning_rate: float = 0.1,
+        learning_rate: str = "constant",
+        learning_rate_init: float = 0.1,
+        power_t: float = 0.5,
+        learning_rate_min: float = 0.0,
         momentum: float = 0.9,
         nesterov: bool = True,
         weight_decay: float = 1e-5,
@@ -101,6 +115,9 @@ class TorchMLPClassifier:
     ) -> None:
         self.hidden_layer_sizes = hidden_layer_sizes
         self.learning_rate = learning_rate
+        self.learning_rate_init = learning_rate_init
+        self.power_t = power_t
+        self.learning_rate_min = learning_rate_min
         self.momentum = momentum
         self.nesterov = nesterov
         self.weight_decay = weight_decay
@@ -132,7 +149,7 @@ class TorchMLPClassifier:
             self._network = torch.nn.Sequential(*layers)
         self._optimizer = torch.optim.SGD(
             self._network.parameters(),
-            lr=self.learning_rate,
+            lr=self.learning_rate_init,
             momentum=self.momentum,
             nesterov=self.nesterov,
             weight_decay=self.weight_decay,
@@ -141,6 +158,7 @@ class TorchMLPClassifier:
         self.n_features_in_ = n_inputs
         self.n_time_features_ = n_time
         self.n_updates_ = 0
+        self.samples_seen_ = 0
         self.n_iter_ = 0
         self._count = 0
         self._mean = np.zeros(n_inputs)
@@ -241,6 +259,18 @@ class TorchMLPClassifier:
             raise ValueError("y has a label outside classes_")
         return index.astype(np.int64)
 
+    def _step_size(self) -> float:
+        """The step size of the next SGD step, from the schedule."""
+        if self.learning_rate == "constant":
+            return self.learning_rate_init
+        if self.learning_rate == "invscaling":
+            rate = self.learning_rate_init / (self.samples_seen_ + 1) ** self.power_t
+            return max(self.learning_rate_min, rate)
+        raise ValueError(
+            "learning_rate must be 'constant' or 'invscaling', "
+            f"not {self.learning_rate!r}"
+        )
+
     def _epoch(self, features: Any, targets: Any) -> float:
         """One pass over the samples in shuffled minibatches.
 
@@ -252,6 +282,8 @@ class TorchMLPClassifier:
         total = 0.0
         for start in range(0, order.size, self.batch_size):
             batch = torch.from_numpy(order[start : start + self.batch_size])
+            for group in self._optimizer.param_groups:
+                group["lr"] = self._step_size()
             self._optimizer.zero_grad()
             loss = torch.nn.functional.cross_entropy(
                 self._network(features[batch]), targets[batch]
@@ -259,6 +291,7 @@ class TorchMLPClassifier:
             loss.backward()
             self._optimizer.step()
             self.n_updates_ += 1
+            self.samples_seen_ += int(batch.shape[0])
             total += float(loss.detach()) * int(batch.shape[0])
         return total / order.size
 

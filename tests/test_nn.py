@@ -104,7 +104,7 @@ def test_learns_a_separable_task() -> None:
 def test_fit_stops_on_a_plateau() -> None:
     """With no learning, fit stops after n_iter_no_change epochs past the first."""
     X, y = np.ones((10, 1)), np.array([0, 1] * 5)
-    model = TorchMLPClassifier(learning_rate=0.0, random_state=0)
+    model = TorchMLPClassifier(learning_rate_init=0.0, random_state=0)
     model.fit(X, y)
     assert model.n_iter_ == 1 + model.n_iter_no_change
 
@@ -270,7 +270,7 @@ def test_hold_out_takes_the_latest_whole_steps(
 def test_choose_epochs_keeps_the_best_held_out_epoch() -> None:
     """batch.choose_epochs: with no learning, the first epoch is best."""
     model = TorchMLPClassifier(
-        learning_rate=0.0, early_stopping=True, n_iter_no_change=4, random_state=0
+        learning_rate_init=0.0, early_stopping=True, n_iter_no_change=4, random_state=0
     )
     model.fit(np.ones((10, 1)), np.array([0, 1] * 5), classes=[0, 1])
     assert model.n_iter_ == 1
@@ -381,3 +381,39 @@ def test_validation_fraction_must_be_inside_zero_one(fraction: float) -> None:
     model = TorchMLPClassifier(early_stopping=True, validation_fraction=fraction)
     with pytest.raises(ValueError, match="validation_fraction"):
         model.fit(np.ones((5, 1)), [0, 1, 0, 1, 0])
+
+
+def test_invscaling_follows_samples_seen_and_floor() -> None:
+    """online.learn: the step is init / sqrt(n + 1), never below the floor."""
+    model = TorchMLPClassifier(
+        learning_rate="invscaling", learning_rate_init=0.3, learning_rate_min=0.01
+    )
+    model.samples_seen_ = 0
+    assert model._step_size() == pytest.approx(0.3)
+    model.samples_seen_ = 8
+    assert model._step_size() == pytest.approx(0.1)
+    model.samples_seen_ = 10**6
+    assert model._step_size() == pytest.approx(0.01)
+
+
+def test_invscaling_counts_samples_over_updates() -> None:
+    """Each SGD step adds its minibatch's samples, repeats included."""
+    model = TorchMLPClassifier(learning_rate="invscaling", random_state=0)
+    X, y = np.ones((8, 1)), np.array([0, 1] * 4)
+    model.partial_fit(X, y, classes=[0, 1])
+    model.partial_fit(X, y)
+    assert model.samples_seen_ == 16
+
+
+def test_constant_rate_ignores_the_count() -> None:
+    """The constant schedule keeps learning_rate_init."""
+    model = TorchMLPClassifier(learning_rate_init=0.05)
+    model.samples_seen_ = 1000
+    assert model._step_size() == 0.05
+
+
+def test_unknown_schedule() -> None:
+    """Only constant and invscaling exist."""
+    model = TorchMLPClassifier(learning_rate="adaptive")
+    with pytest.raises(ValueError, match="learning_rate"):
+        model.partial_fit(np.ones((2, 1)), [0, 1], classes=[0, 1])

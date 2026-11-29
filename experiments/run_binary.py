@@ -30,6 +30,8 @@ HORIZON = 200
 N_FUTURES = 100
 BUFFER_SIZE = 8
 LEARNING_RATE = 0.1
+ONLINE_RATE_INIT = 0.3
+ONLINE_RATE_MIN = 0.01
 SEEDS = range(100)
 # t = 0, then 10 points spaced on a log scale from 1 to T, without repeats.
 CHECKPOINTS = [0, *sorted({round(N_STEPS ** (i / 9)) for i in range(10)})]
@@ -55,7 +57,9 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
         random_state=seed,
     )
     model = TorchMLPClassifier(
-        learning_rate=LEARNING_RATE,
+        learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE_INIT,
+        learning_rate="constant" if mode == "batch" else "invscaling",
+        learning_rate_min=0.0 if mode == "batch" else ONLINE_RATE_MIN,
         early_stopping=mode == "batch",
         random_state=seed,
     )
@@ -96,7 +100,16 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
             if mode == "batch"
             else {}
         ),
-        "learning_rate": LEARNING_RATE,
+        **(
+            {"learning_rate": "constant", "learning_rate_init": LEARNING_RATE}
+            if mode == "batch"
+            else {
+                "learning_rate": "invscaling",
+                "learning_rate_init": ONLINE_RATE_INIT,
+                "power_t": 0.5,
+                "learning_rate_min": ONLINE_RATE_MIN,
+            }
+        ),
         "hidden_layer_sizes": list(model.hidden_layer_sizes),
         "series": series,
     }

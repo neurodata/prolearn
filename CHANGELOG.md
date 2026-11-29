@@ -14,6 +14,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- scikit-learn's `learning_rate` schedules on `prolearn.nn.TorchMLPClassifier`, `"constant"` and `"invscaling"`, with `learning_rate_init`, `power_t` and a floor, `learning_rate_min`. The online binary-stream learners use `invscaling` from 0.3, floored at 0.01.
 - `fit` on `prolearn.nn.TorchMLPClassifier` and `prolearn.prospective.ProspectiveClassifier`, which trains from new weights until the training loss stops falling, with scikit-learn's `max_iter`, `tol` and `n_iter_no_change`.
 - Batch mode in `prolearn.model_selection.evaluate_over_time`, which refits from scratch on every sample at each checkpoint and records the epochs of each fit, and its Algorithms page.
 - `prolearn.datasets.make_bernoulli`, which draws a stream of binary labels, IID or alternating with the step's parity, and the futures that continue it from chosen checkpoints.
