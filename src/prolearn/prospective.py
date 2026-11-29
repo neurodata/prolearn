@@ -27,10 +27,11 @@ class ProspectiveClassifier:
     Parameters
     ----------
     estimator : object
-        A classifier with ``partial_fit(X, y, *, phi, classes)`` and
-        ``predict(X, *, phi)``, such as
-        :class:`prolearn.nn.TorchMLPClassifier`. It is copied on the first
-        call to :meth:`partial_fit`, and the copy is ``estimator_``.
+        A classifier with ``fit(X, y, *, phi, classes, steps)``,
+        ``partial_fit(X, y, *, phi, classes)`` and ``predict(X, *, phi)``,
+        such as :class:`prolearn.nn.TorchMLPClassifier`. :meth:`fit` trains
+        a new copy of it, and the first call to :meth:`partial_fit` makes the
+        copy that later calls update. The copy is ``estimator_``.
     time_features : object, optional
         A transformer whose ``transform(t)`` returns the features of each
         step, such as :class:`prolearn.preprocessing.SinusoidalTimeFeatures`.
@@ -57,6 +58,39 @@ class ProspectiveClassifier:
         if self.time_features is None:
             return None
         return self.time_features.transform(steps)
+
+    def fit(
+        self,
+        X: ArrayLike,
+        y: ArrayLike,
+        *,
+        t: ArrayLike,
+        classes: ArrayLike | None = None,
+    ) -> ProspectiveClassifier:
+        """Train a new copy of the estimator on samples and their steps.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        y : array-like of shape (n_samples,)
+            The labels.
+        t : array-like of shape (n_samples,)
+            The step of each sample.
+        classes : array-like of shape (n_classes,), optional
+            Every label. By default, the labels in ``y``.
+
+        Returns
+        -------
+        ProspectiveClassifier
+            This learner.
+        """
+        inputs = np.asarray(X, dtype=np.float64)
+        phi = self._phi(t, inputs.shape[0])
+        self.estimator_ = copy.deepcopy(self.estimator)
+        self.estimator_.fit(inputs, y, phi=phi, classes=classes, steps=np.asarray(t))
+        self.classes_ = self.estimator_.classes_
+        return self
 
     def partial_fit(
         self,

@@ -63,7 +63,7 @@ def evaluate_over_time(
     futures: dict[str, NDArray[Any]],
     weights: Any,
     *,
-    mode: Literal["online"] = "online",
+    mode: Literal["online", "batch"] = "online",
     buffer_size: int = 8,
     classes: ArrayLike | None = None,
     meter: ResourceMeter | None = None,
@@ -71,13 +71,15 @@ def evaluate_over_time(
     r"""Run a learner through a stream, and evaluate it at checkpoints.
 
     A checkpoint at :math:`t = 0` scores the untrained learner, before any
-    data. In online mode, at each step :math:`t \ge 1` the learner keeps the latest
-    ``buffer_size`` samples, or all of the step's new samples if there are
-    more, and takes one ``partial_fit`` call on them. At each checkpoint,
-    before that update, it predicts the step's own samples with the
-    parameters from step :math:`t - 1`, which gives the instantaneous risk.
-    After the update, it predicts every future drawn from :math:`t`, which
-    gives the prospective risk
+    data. In online mode, at each step :math:`t \ge 1` the learner keeps the
+    latest ``buffer_size`` samples, or all of the step's new samples if there
+    are more, and takes one ``partial_fit`` call on them. In batch mode, it
+    keeps every sample, and at each checkpoint it calls ``fit`` on all of
+    them, which trains from new weights. Between checkpoints its parameters
+    stay as they are. At each checkpoint, before that update, it predicts the
+    step's own samples with the parameters from step :math:`t - 1`, which
+    gives the instantaneous risk. After the update, it predicts every future
+    drawn from :math:`t`, which gives the prospective risk
 
     .. math::
 
@@ -87,8 +89,9 @@ def evaluate_over_time(
     Parameters
     ----------
     estimator : object
-        A learner with ``partial_fit(X, y, *, t, classes)`` and
-        ``predict(X, *, t)``, such as
+        A learner with ``predict(X, *, t)``, and ``partial_fit(X, y, *, t,
+        classes)`` for online mode or ``fit(X, y, *, t, classes)`` for batch
+        mode, such as
         :class:`prolearn.prospective.ProspectiveClassifier`. It is trained in
         place.
     X : array-like of shape (n_samples, n_features)
@@ -105,10 +108,11 @@ def evaluate_over_time(
         The weights over offsets, such as
         :class:`prolearn.weights.UniformWeights`. Their horizon must match
         the futures'.
-    mode : {"online"}, default="online"
+    mode : {"online", "batch"}, default="online"
         How the learner is trained.
     buffer_size : int, default=8
-        The number of latest samples each update receives.
+        The number of latest samples each online update receives. Batch
+        mode ignores it.
     classes : array-like, optional
         Every label. By default, the labels found in the stream and futures.
     meter : ResourceMeter, optional
@@ -121,10 +125,12 @@ def evaluate_over_time(
         One record per checkpoint, with ``t``, ``prospective_risk``,
         ``instantaneous_risk`` and the meter's readings, as the ``series``
         of a result file. Instantaneous risk is ``None`` at a step with no
-        samples.
+        samples. In batch mode each record also has ``epochs``, the epochs
+        of that checkpoint's fit, or ``None`` when none was made.
     """
-    if mode != "online":
-        raise ValueError(f"mode must be 'online', not {mode!r}")
+    if mode not in ("online", "batch"):
+        raise ValueError(f"mode must be 'online' or 'batch', not {mode!r}")
+    batch = mode == "batch"
     if (
         isinstance(buffer_size, bool)
         or not isinstance(buffer_size, int)
@@ -149,17 +155,18 @@ def evaluate_over_time(
     # Each step's rows: [starts[s], starts[s + 1]).
     starts = np.searchsorted(steps, np.arange(1, n_steps + 2))
 
-    def learn(rows: NDArray[np.int64]) -> None:
-        before = _updates(estimator) or 0
+    def learn(rows: NDArray[np.int64], *, refit: bool) -> None:
+        # A fit starts its count of updates from zero.
+        before = 0 if refit else (_updates(estimator) or 0)
+        call = estimator.fit if refit else estimator.partial_fit
         with meter.measure("learn"):
-            estimator.partial_fit(
-                inputs[rows], labels[rows], t=steps[rows], classes=classes
-            )
+            call(inputs[rows], labels[rows], t=steps[rows], classes=classes)
             after = _updates(estimator)
             if after is not None:
                 meter.add_updates(after - before)
 
-    learn(np.arange(0, dtype=np.int64))  # set up the parameters before step 1
+    # Set up the parameters before step 1.
+    learn(np.arange(0, dtype=np.int64), refit=batch)
     buffer = np.arange(0, dtype=np.int64)
     series: list[dict[str, Any]] = []
     for s in range(n_steps + 1):
@@ -172,14 +179,24 @@ def evaluate_over_time(
             with meter.measure("predict", n_samples=new.size):
                 guess = estimator.predict(inputs[new], t=steps[new])
             instantaneous = _error_rate(guess, labels[new])
-        if s:
+        epochs = None
+        if s and batch:
+            # step: evaluate.learn
+            with meter.measure("perceive"):
+                # step: batch.perceive
+                buffer = np.concatenate([buffer, new])
+            if evaluated and buffer.size:
+                # step: batch.learn
+                learn(buffer, refit=True)
+                epochs = _epochs(estimator)
+        elif s:
             # step: evaluate.learn
             with meter.measure("perceive"):
                 # step: online.perceive
                 buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
             if buffer.size:
                 # step: online.learn
-                learn(buffer)
+                learn(buffer, refit=False)
         if not evaluated:
             continue
         # step: evaluate.prospective
@@ -188,6 +205,7 @@ def evaluate_over_time(
         future_t = np.asarray(futures["t"], dtype=np.int64)[rows]
         with meter.measure("predict", n_samples=int(rows.sum())):
             # step: online.predict
+            # step: batch.predict
             predicted = estimator.predict(future_X, t=future_t)
         wrong = predicted != np.asarray(futures["y"])[rows]
         risk = _prospective_risk(
@@ -203,9 +221,16 @@ def evaluate_over_time(
                 "prospective_risk": risk,
                 "instantaneous_risk": instantaneous,
                 **meter.snapshot(estimator),
+                **({"epochs": epochs} if batch else {}),
             }
         )
     return series
+
+
+def _epochs(estimator: Any) -> int | None:
+    inner = getattr(estimator, "estimator_", estimator)
+    value = getattr(inner, "n_iter_", None)
+    return value if isinstance(value, int) else None
 
 
 def _updates(estimator: Any) -> int | None:

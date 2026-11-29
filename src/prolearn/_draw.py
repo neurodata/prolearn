@@ -6,7 +6,6 @@ imports it only when a function is called.
 
 from __future__ import annotations
 
-import itertools
 import math
 import warnings
 from collections.abc import Generator, Mapping, Sequence
@@ -59,15 +58,14 @@ MEDIAN_WIDTH = 2.0
 SEED_WIDTH = 0.8
 REFERENCE_WIDTH = 1.0
 BAND_ALPHA = 0.2
-MEDIAN_FROM = 10
+BAND_FROM = 10
+INTERVAL_Z = 1.96
 ZERO_DECADES = 0.75
 BREAK_DECADES = 0.4
 BREAK_MARK = "//"
 PANEL_GAP = 0.12
 LEVEL_TOLERANCE = 1e-9
 NEAR_ZERO_LABELS = 1.5
-LOG_GAP_RATIO = 4
-SPACINGS = ("log", "linear")
 CHANCE_LABEL = "Chance"
 BAYES_LABEL = "Bayes-optimal"
 REFERENCE_LABELS = (CHANCE_LABEL, BAYES_LABEL)
@@ -300,20 +298,17 @@ def values(arm: Arm, key: str) -> Array:
 
 
 def summarize(data: Array) -> tuple[Array, Array, Array]:
-    """The center and quartiles over seeds, ignoring NaN.
+    """The mean over seeds and its 95% interval, ignoring NaN.
 
-    The center is the median from ``MEDIAN_FROM`` seeds, and the mean below,
-    where a median of a few seeds jumps between their values.
+    The interval is the mean plus or minus ``INTERVAL_Z`` standard errors.
     """
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        center = (
-            np.nanmedian(data, axis=0)
-            if len(data) >= MEDIAN_FROM
-            else np.nanmean(data, axis=0)
-        )
-        low, high = np.nanpercentile(data, [25, 75], axis=0)
-    return center, low, high
+        mean = np.nanmean(data, axis=0)
+        count = np.sum(~np.isnan(data), axis=0)
+        spread = np.nanstd(data, axis=0, ddof=1) if len(data) > 1 else 0 * mean
+        half = INTERVAL_Z * np.nan_to_num(spread) / np.sqrt(np.maximum(count, 1))
+    return mean, mean - half, mean + half
 
 
 def draw_curve(
@@ -327,14 +322,14 @@ def draw_curve(
 ) -> list[float]:
     """Draw a center curve and its spread. Returns the y values drawn.
 
-    From ``MEDIAN_FROM`` seeds the curve is the median with an interquartile
-    band. Below, it is the mean, with each seed as a thin line.
+    The curve is the mean over seeds. From ``BAND_FROM`` seeds a band shows
+    its 95% interval. Below, each seed is a thin line.
     """
-    x_median = summarize(x)[0]
-    median, low, high = summarize(y)
-    drawn = [median]
-    if len(y) >= MEDIAN_FROM:
-        ax.fill_between(x_median, low, high, color=color, alpha=BAND_ALPHA, linewidth=0)
+    x_center = summarize(x)[0]
+    center, low, high = summarize(y)
+    drawn = [center]
+    if len(y) >= BAND_FROM:
+        ax.fill_between(x_center, low, high, color=color, alpha=BAND_ALPHA, linewidth=0)
         drawn += [low, high]
     else:
         for x_seed, y_seed in zip(x, y, strict=True):
@@ -347,8 +342,8 @@ def draw_curve(
             )
         drawn.append(y)
     ax.plot(
-        x_median,
-        median,
+        x_center,
+        center,
         color=color,
         linestyle=linestyle,
         linewidth=MEDIAN_WIDTH,
@@ -518,6 +513,45 @@ class EndTicks(Locator):
         return sorted(ticks)
 
 
+class WithLevels(Locator):
+    """Another locator's ticks, plus ticks at the reference levels.
+
+    A tick of the other locator closer to a level than 1.5 tick-label
+    heights is dropped, so the level's label stays readable.
+    """
+
+    def __init__(self, inner: Locator, levels: Sequence[float], label_points: float):
+        self.inner = inner
+        self.levels = list(levels)
+        self.label_points = label_points
+
+    def set_axis(self, axis: Any) -> None:
+        """Share the axis with the inner locator."""
+        super().set_axis(axis)
+        self.inner.set_axis(axis)
+
+    def __call__(self) -> Sequence[float]:
+        """Return the ticks for the axis as it is drawn now."""
+        vmin, vmax = view(self.axis, min(self.levels), max(self.levels))
+        return self.tick_values(vmin, vmax)
+
+    def tick_values(self, vmin: float, vmax: float) -> Sequence[float]:
+        """The inner ticks away from the levels, and the levels in view."""
+        levels = [v for v in self.levels if vmin <= v <= vmax]
+        length = axis_points(self.axis)
+        near = (
+            NEAR_ZERO_LABELS * self.label_points / length * (vmax - vmin)
+            if length > 0
+            else 0.0
+        )
+        inner = [
+            v
+            for v in self.inner.tick_values(vmin, vmax)
+            if all(abs(v - level) >= near for level in levels)
+        ]
+        return sorted(set(inner) | set(levels))
+
+
 def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
     """Fix an axis to its data range and tick it.
 
@@ -614,61 +648,28 @@ def mark_zero(ax: Axes, zero: float) -> None:
     )
 
 
-def is_log_time(result: Mapping[str, Any]) -> bool:
-    """Whether a file's checkpoints are drawn on a log time axis.
-
-    ``run.checkpoint_spacing`` says so when the file records it. Otherwise
-    the checkpoints are log-spaced when the last gap between them is at
-    least 4 times the first.
-    """
-    run = result["run"]
-    declared = run.get("checkpoint_spacing")
-    if declared is not None:
-        if declared not in SPACINGS:
-            raise ValueError(
-                f"run/checkpoint_spacing must be one of {SPACINGS}, not {declared!r}"
-            )
-        return declared == "log"
-    gaps = [b - a for a, b in itertools.pairwise(run["checkpoints"])]
-    return bool(gaps) and gaps[-1] >= LOG_GAP_RATIO * gaps[0]
-
-
-def time_is_log(arms: Sequence[Arm]) -> bool:
-    """Whether the arms' time axis is log. All their files must agree."""
-    found = {is_log_time(result) for arm in arms for result in arm.results}
-    if len(found) > 1:
-        raise ValueError("the files mix log and linear checkpoint spacing")
-    return found.pop()
-
-
 def x_label(against: str, *, log: bool) -> str:
     """The x axis label, saying log on a log axis."""
     return X_LABELS[against] + (", log scale" if log else "")
 
 
 def seeds_note(counts: Sequence[int], what: str, unit: str) -> str:
-    """Say how many seeds each curve summarizes and what the spread shows."""
+    """Say how many seeds each curve averages and what the spread shows."""
     low, high = min(counts), max(counts)
     seeds = f"{low} seeds" if low == high else f"{low} to {high} seeds"
-    if low >= MEDIAN_FROM:
-        center = "the median"
-    elif high < MEDIAN_FROM:
-        center = "the mean"
-    else:
-        center = f"the median, or the mean below {MEDIAN_FROM} seeds,"
-    sentences = [f"{what} {center} over {seeds} per {unit}."]
-    if high >= MEDIAN_FROM:
-        sentences.append("Bands show the interquartile range.")
-    if low < MEDIAN_FROM:
+    sentences = [f"{what} the mean over {seeds} per {unit}."]
+    if high >= BAND_FROM:
+        sentences.append("Bands show the mean's 95% interval.")
+    if low < BAND_FROM:
         sentences.append("Thin lines show each seed.")
     return " ".join(sentences)
 
 
 def new_axes(n: int, *, sharey: bool) -> list[Axes]:
-    """Make a figure 7.2 inches wide or less with ``n`` panels, two per row."""
+    """Make a figure 7.2 inches wide with ``n`` panels, two per row."""
     columns = min(n, 2)
     rows = math.ceil(n / columns)
-    width = MAX_WIDTH if columns == 2 else MAX_WIDTH * 2 / 3
+    width = MAX_WIDTH
     figure, axes = plt.subplots(
         rows,
         columns,
@@ -697,7 +698,7 @@ def as_axes(ax: Axes | Sequence[Axes], n: int) -> list[Axes]:
 
 
 def add_legend(figure: Figure, axes: Sequence[Axes]) -> None:
-    """Put one legend in a row below the panels."""
+    """Put one legend in rows below the panels, no wider than the figure."""
     entries: dict[str, Any] = {}
     for ax in axes:
         handles, names = ax.get_legend_handles_labels()
@@ -730,7 +731,7 @@ def plot_risk(
         else ["prospective_risk"]
     )
     xs = {arm: values(arm, against) for arm in arms}
-    log = time_is_log(arms) if against == "t" else True
+    log = against != "t"
     zero = (
         zero_stand_in(np.concatenate([np.ravel(x) for x in xs.values()]))
         if log
@@ -762,6 +763,13 @@ def plot_risk(
             if zero is not None:
                 mark_zero(panel, zero)
             bound(panel, "y", 0.0, max(drawn), log=False)
+            panel.yaxis.set_major_locator(
+                WithLevels(
+                    panel.yaxis.get_major_locator(),
+                    [chance] + ([bayes] if bayes is not None else []),
+                    tick_size(panel),
+                )
+            )
             panel.set_xlabel(x_label(against, log=log))
             title = (
                 "Prospective risk"
@@ -858,8 +866,6 @@ def plot_paired_differences(
         drawn = [0.0]
         for panel, (first, second), diff in zip(axes, chosen, data, strict=True):
             x = values(first, "t")
-            if time_is_log([first, second]):
-                x = with_stand_in(x, zero_stand_in(x))
             drawn += draw_curve(
                 panel, x, diff, color=styles[first][0], linestyle="-", label=None
             )
@@ -867,16 +873,11 @@ def plot_paired_differences(
             panel.set_title(f"{names[first]} minus {names[second]}")
         low, high = min(drawn), max(drawn)
         columns = min(len(axes), 2) if ax is None else len(axes)
-        for i, (panel, (first, second)) in enumerate(zip(axes, chosen, strict=True)):
-            log = time_is_log([first, second])
-            checkpoints = np.array(first.checkpoints, dtype=float)
-            zero = zero_stand_in(checkpoints) if log else None
-            ends = with_stand_in(checkpoints, zero)
-            bound(panel, "x", float(ends[0]), float(ends[-1]), log=log)
-            if zero is not None:
-                mark_zero(panel, zero)
+        for i, (panel, (first, _)) in enumerate(zip(axes, chosen, strict=True)):
+            checkpoints = first.checkpoints
+            bound(panel, "x", checkpoints[0], checkpoints[-1], log=False)
             bound(panel, "y", low, high, log=False)
-            panel.set_xlabel(x_label("t", log=log))
+            panel.set_xlabel(x_label("t", log=False))
             if i % columns == 0:
                 panel.set_ylabel("Difference in prospective risk")
         figure = axes[0].get_figure()

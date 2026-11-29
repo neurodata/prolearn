@@ -20,6 +20,7 @@ class ParityMemory:
     def __init__(self) -> None:
         self.memory: dict[int, int] = {}
         self.received: list[list[int]] = []
+        self.n_iter_ = 0
         self.n_updates_ = 0
         self.classes_: Any = None
 
@@ -32,6 +33,14 @@ class ParityMemory:
             self.memory[step % 2] = int(label)
         if steps:
             self.n_updates_ += 1
+        return self
+
+    def fit(self, X: Any, y: Any, *, t: Any, classes: Any) -> ParityMemory:
+        """Forget everything, then learn from the samples as one update."""
+        self.memory = {}
+        self.n_updates_ = 0
+        self.partial_fit(X, y, t=t, classes=classes)
+        self.n_iter_ = 1 if len(t) else 0
         return self
 
     def predict(self, X: Any, *, t: Any) -> Any:
@@ -47,8 +56,9 @@ def reference_evaluate(
     futures: list[tuple[int, int, int, int]],
     weights: list[float],
     buffer_size: int,
+    mode: str = "online",
 ) -> list[dict[str, Any]]:
-    """Run the online learner and evaluate it, as the pages state.
+    """Run the online or batch learner and evaluate it, as the pages state.
 
     Parameters
     ----------
@@ -61,7 +71,9 @@ def reference_evaluate(
     weights : list of float
         :math:`w_1, \\ldots, w_H`.
     buffer_size : int
-        :math:`m`.
+        :math:`m`, for the online learner.
+    mode : {"online", "batch"}
+        Which learner.
 
     Returns
     -------
@@ -70,7 +82,11 @@ def reference_evaluate(
     """
     checkpoints = sorted({c for c, _, _, _ in futures})
     last = max([s for s, _ in stream] + checkpoints)
-    learner.partial_fit([], [], t=[], classes=[0, 1])  # initialize theta_0
+    # initialize theta_0
+    if mode == "batch":
+        learner.fit([], [], t=[], classes=[0, 1])
+    else:
+        learner.partial_fit([], [], t=[], classes=[0, 1])
     buffer: list[tuple[int, int]] = []
     records = []
     for t in range(last + 1):
@@ -82,16 +98,28 @@ def reference_evaluate(
             instantaneous = sum(
                 int(g != label) for g, (_, label) in zip(guesses, new, strict=True)
             ) / len(new)
-        # perceive (h): keep the latest max(m, N_t) samples
-        buffer = (buffer + new)[-max(buffer_size, len(new)) :]
-        # learn (g): one partial_fit on the buffer, none if it is empty
-        if buffer:
-            learner.partial_fit(
-                None,
-                [label for _, label in buffer],
-                t=[s for s, _ in buffer],
-                classes=[0, 1],
-            )
+        if mode == "batch":
+            # perceive (h): keep every sample
+            buffer = buffer + new
+            # learn (g): fit from scratch at a checkpoint, else keep theta
+            if t >= 1 and t in checkpoints and buffer:
+                learner.fit(
+                    None,
+                    [label for _, label in buffer],
+                    t=[s for s, _ in buffer],
+                    classes=[0, 1],
+                )
+        else:
+            # perceive (h): keep the latest max(m, N_t) samples
+            buffer = (buffer + new)[-max(buffer_size, len(new)) :]
+            # learn (g): one partial_fit on the buffer, none if it is empty
+            if buffer:
+                learner.partial_fit(
+                    None,
+                    [label for _, label in buffer],
+                    t=[s for s, _ in buffer],
+                    classes=[0, 1],
+                )
         if t not in checkpoints:
             continue
         # prospective risk: the mean over futures of the weighted step errors,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import pickle
 from typing import Any
 
@@ -100,6 +101,87 @@ def test_learns_a_separable_task() -> None:
     assert np.mean(model.predict(X) == y) > 0.95
 
 
+def test_fit_stops_on_a_plateau() -> None:
+    """With no learning, fit stops after n_iter_no_change epochs past the first."""
+    X, y = np.ones((10, 1)), np.array([0, 1] * 5)
+    model = TorchMLPClassifier(learning_rate_init=0.0, random_state=0)
+    model.fit(X, y)
+    assert model.n_iter_ == 1 + model.n_iter_no_change
+
+
+@pytest.mark.parametrize(
+    ("losses", "epochs"),
+    [
+        # Falls smaller than tol do not count, so patience runs out at once.
+        ([1.0, 1.0 - 5e-5, 1.0 - 9e-5, 1.0 - 1.2e-4], 4),
+        # A fall of exactly tol counts, as in scikit-learn.
+        ([1.0, 0.5, 0.5 - 1e-4, 0.5 - 1e-4, 0.5 - 1e-4, 0.5 - 1e-4], 6),
+        # A fall of more than tol resets patience.
+        ([1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5], 7),
+    ],
+)
+def test_fit_patience_and_tolerance(
+    losses: list[float], epochs: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stop after n_iter_no_change epochs that fall less than tol below the best."""
+    sequence = iter(losses + [0.0] * 10)
+
+    def epoch(*_args: object) -> float:
+        return next(sequence)
+
+    monkeypatch.setattr(TorchMLPClassifier, "_epoch", epoch)
+    model = TorchMLPClassifier(tol=1e-4, n_iter_no_change=3, random_state=0)
+    model.fit(np.ones((4, 1)), np.array([0, 1, 0, 1]))
+    assert model.n_iter_ == epochs
+
+
+def test_fit_stops_at_max_iter() -> None:
+    """fit never takes more than max_iter epochs."""
+    rng = np.random.default_rng(4)
+    X, y = rng.normal(size=(64, 2)), rng.integers(0, 2, 64)
+    model = TorchMLPClassifier(max_iter=3, tol=-1.0, random_state=0).fit(X, y)
+    assert model.n_iter_ == 3
+    assert model.n_updates_ == 3 * 2
+
+
+def test_fit_starts_from_new_weights() -> None:
+    """Two fits on the same data give the same model, whatever came before."""
+    rng = np.random.default_rng(5)
+    X, y = rng.normal(size=(40, 2)), rng.integers(0, 2, 40)
+    once = TorchMLPClassifier(random_state=1).fit(X, y)
+    twice = TorchMLPClassifier(random_state=1).fit(X[:10], y[:10]).fit(X, y)
+    np.testing.assert_array_equal(once.predict_proba(X), twice.predict_proba(X))
+    assert twice.n_updates_ == once.n_updates_
+
+
+def test_fit_scales_with_its_own_samples() -> None:
+    """fit standardizes with the mean and variance of its samples alone."""
+    model = TorchMLPClassifier(random_state=0)
+    model.partial_fit(np.full((5, 1), 100.0), np.zeros(5, dtype=int), classes=[0, 1])
+    X = np.array([[1.0], [3.0]])
+    model.fit(X, np.array([0, 1]))
+    np.testing.assert_allclose(model._mean, [2.0])
+    np.testing.assert_allclose(model._m2 / model._count, [1.0])
+
+
+def test_fit_with_no_samples() -> None:
+    """fit with no samples sets up the model, and needs the classes."""
+    model = TorchMLPClassifier(random_state=0).fit(*empty(), classes=[0, 1])
+    assert model.n_iter_ == 0
+    assert model.n_updates_ == 0
+    with pytest.raises(ValueError, match="classes must be given"):
+        TorchMLPClassifier().fit(*empty())
+
+
+def test_fit_learns_a_separable_task() -> None:
+    """fit learns the sign of a coordinate."""
+    rng = np.random.default_rng(6)
+    X = rng.uniform(-2, 2, size=(500, 1))
+    y = (X[:, 0] > 0).astype(int)
+    model = TorchMLPClassifier(random_state=0).fit(X, y)
+    assert np.mean(model.predict(X) == y) > 0.95
+
+
 def test_labels_map_to_classes() -> None:
     """Predictions use the given labels, not their indices."""
     model = TorchMLPClassifier(random_state=0)
@@ -152,3 +234,186 @@ def test_shapes_must_match_the_first_call() -> None:
         model.partial_fit(np.ones((1, 1)), [0], phi=np.ones((1, 3)))
     with pytest.raises(ValueError, match="phi must have 3"):
         model.partial_fit(np.ones((1, 2)), [0], phi=np.ones((1, 2)))
+
+
+@settings(deadline=None, max_examples=30)
+@given(
+    counts=st.lists(st.integers(1, 3), min_size=2, max_size=12),
+    fraction=st.sampled_from([0.1, 0.2, 0.5]),
+)
+def test_hold_out_takes_the_latest_whole_steps(
+    counts: list[int], fraction: float
+) -> None:
+    """batch.hold_out: the held-out rows are the latest ceil(v T) steps, whole."""
+    steps = np.repeat(np.arange(1, len(counts) + 1), counts)
+    held_steps = math.ceil(fraction * len(counts))
+    model = TorchMLPClassifier(
+        early_stopping=True, validation_fraction=fraction, max_iter=1, random_state=0
+    )
+    seen: list[np.ndarray] = []
+    original = model._choose_epochs
+
+    def spy(inputs: Any, time: Any, index: Any, order: Any, held: Any) -> Any:
+        seen.append(held.copy())
+        return original(inputs, time, index, order, held)
+
+    model._choose_epochs = spy  # type: ignore[method-assign]
+    y = np.arange(steps.size) % 2
+    model.fit(np.ones((steps.size, 1)), y, classes=[0, 1], steps=steps)
+    if len(counts) - held_steps < 1:
+        assert seen == []
+    else:
+        (held,) = seen
+        np.testing.assert_array_equal(held, steps > len(counts) - held_steps)
+
+
+def test_choose_epochs_keeps_the_best_held_out_epoch() -> None:
+    """batch.choose_epochs: with no learning, the first epoch is best."""
+    model = TorchMLPClassifier(
+        learning_rate_init=0.0, early_stopping=True, n_iter_no_change=4, random_state=0
+    )
+    model.fit(np.ones((10, 1)), np.array([0, 1] * 5), classes=[0, 1])
+    assert model.n_iter_ == 1
+    # The search took 1 + 4 epochs of one step each, and the refit 1 epoch.
+    assert model.n_updates_ == 5 + 1
+
+
+def test_refit_trains_the_chosen_epochs_on_every_sample() -> None:
+    """batch.refit: the final model is a fresh fit of e* epochs on all samples."""
+    rng = np.random.default_rng(7)
+    X, y = rng.normal(size=(30, 2)), rng.integers(0, 2, 30)
+    stopped = TorchMLPClassifier(early_stopping=True, random_state=3).fit(X, y)
+    plain = TorchMLPClassifier(
+        max_iter=stopped.n_iter_, tol=-np.inf, random_state=3
+    ).fit(X, y)
+    assert plain.n_iter_ == stopped.n_iter_
+    np.testing.assert_allclose(stopped.predict_proba(X), plain.predict_proba(X))
+
+
+def test_too_few_steps_fall_back_to_the_loss_rule() -> None:
+    """With one step nothing is left to train on, so fit uses the training loss."""
+    early = TorchMLPClassifier(early_stopping=True, random_state=0)
+    plain = TorchMLPClassifier(random_state=0)
+    X, y = np.ones((1, 1)), np.array([1])
+    early.fit(X, y, classes=[0, 1])
+    plain.fit(X, y, classes=[0, 1])
+    assert early.n_iter_ == plain.n_iter_
+    np.testing.assert_allclose(early.predict_proba(X), plain.predict_proba(X))
+
+
+def test_steps_must_match_and_not_decrease() -> None:
+    """steps needs one step per row, in order."""
+    model = TorchMLPClassifier(early_stopping=True)
+    with pytest.raises(ValueError, match="one step per row"):
+        model.fit(np.ones((3, 1)), [0, 1, 0], steps=[1, 2])
+    with pytest.raises(ValueError, match="never decrease"):
+        model.fit(np.ones((3, 1)), [0, 1, 0], steps=[2, 1, 3])
+
+
+def scripted_losses(monkeypatch: pytest.MonkeyPatch, losses: list[list[float]]) -> None:
+    """Make each held-out evaluation return the next scripted per-sample losses."""
+    torch = pytest.importorskip("torch")
+    queue = iter(losses)
+    real = torch.nn.functional.cross_entropy
+
+    def fake(
+        input: Any, target: Any, *args: Any, reduction: str = "mean", **kw: Any
+    ) -> Any:
+        if reduction != "none":
+            return real(input, target, *args, reduction=reduction, **kw)
+        return torch.tensor(next(queue), dtype=torch.float64)
+
+    monkeypatch.setattr(torch.nn.functional, "cross_entropy", fake)
+
+
+def test_choose_epochs_keeps_the_least_loss_below_tol(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.choose_epochs: e* is the least L_e, even below tol of the best."""
+    scripted_losses(monkeypatch, [[1.0], [0.5], [0.5 - 5e-5], [0.6], [0.6], [0.6]])
+    model = TorchMLPClassifier(early_stopping=True, n_iter_no_change=3, random_state=0)
+    model.fit(np.ones((5, 1)), np.array([0, 1, 0, 1, 0]), classes=[0, 1])
+    assert model.n_iter_ == 3
+
+
+def test_choose_epochs_weights_held_out_steps_equally(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.choose_epochs: L_e is the mean of step means, not of samples."""
+    # Held-out steps 4 and 5, with 1 and 2 samples. Step means pick epoch 2:
+    # (1 + 0) / 2 = 0.5, then (0 + 0.6) / 2 = 0.3. Sample means pick epoch 1.
+    scripted_losses(
+        monkeypatch, [[1.0, 0.0, 0.0], [0.0, 0.6, 0.6], [1.0] * 3, [1.0] * 3]
+    )
+    model = TorchMLPClassifier(
+        early_stopping=True, validation_fraction=0.4, n_iter_no_change=2, random_state=0
+    )
+    steps = np.array([1, 2, 3, 4, 5, 5])
+    model.fit(
+        np.ones((6, 1)), np.array([0, 1, 0, 1, 0, 1]), classes=[0, 1], steps=steps
+    )
+    assert model.n_iter_ == 2
+
+
+def test_choose_epochs_scales_by_the_training_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.choose_epochs: the search standardizes with the training steps alone."""
+    model = TorchMLPClassifier(early_stopping=True, max_iter=1, random_state=0)
+    means: list[np.ndarray] = []
+    original = model._choose_epochs
+
+    def spy(*args: Any) -> Any:
+        result = original(*args)
+        means.append(model._mean.copy())
+        return result
+
+    model._choose_epochs = spy  # type: ignore[method-assign]
+    X = np.arange(10, dtype=float).reshape(-1, 1)
+    model.fit(X, np.arange(10) % 2, classes=[0, 1])
+    np.testing.assert_allclose(means[0], [3.5])
+    np.testing.assert_allclose(model._mean, [4.5])
+
+
+@pytest.mark.parametrize("fraction", [0.0, 1.0, -0.1, 1.5])
+def test_validation_fraction_must_be_inside_zero_one(fraction: float) -> None:
+    """A held-out share of 0 or 1 leaves nothing to hold out or to train on."""
+    model = TorchMLPClassifier(early_stopping=True, validation_fraction=fraction)
+    with pytest.raises(ValueError, match="validation_fraction"):
+        model.fit(np.ones((5, 1)), [0, 1, 0, 1, 0])
+
+
+def test_invscaling_follows_samples_seen_and_floor() -> None:
+    """online.learn: the step is init / sqrt(n + 1), never below the floor."""
+    model = TorchMLPClassifier(
+        learning_rate="invscaling", learning_rate_init=0.3, learning_rate_min=0.01
+    )
+    model.samples_seen_ = 0
+    assert model._step_size() == pytest.approx(0.3)
+    model.samples_seen_ = 8
+    assert model._step_size() == pytest.approx(0.1)
+    model.samples_seen_ = 10**6
+    assert model._step_size() == pytest.approx(0.01)
+
+
+def test_invscaling_counts_samples_over_updates() -> None:
+    """Each SGD step adds its minibatch's samples, repeats included."""
+    model = TorchMLPClassifier(learning_rate="invscaling", random_state=0)
+    X, y = np.ones((8, 1)), np.array([0, 1] * 4)
+    model.partial_fit(X, y, classes=[0, 1])
+    model.partial_fit(X, y)
+    assert model.samples_seen_ == 16
+
+
+def test_constant_rate_ignores_the_count() -> None:
+    """The constant schedule keeps learning_rate_init."""
+    model = TorchMLPClassifier(learning_rate_init=0.05)
+    model.samples_seen_ = 1000
+    assert model._step_size() == 0.05
+
+
+def test_unknown_schedule() -> None:
+    """Only constant and invscaling exist."""
+    model = TorchMLPClassifier(learning_rate="adaptive")
+    with pytest.raises(ValueError, match="learning_rate"):
+        model.partial_fit(np.ones((2, 1)), [0, 1], classes=[0, 1])

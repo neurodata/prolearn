@@ -360,6 +360,14 @@
               "type": "null"
             }
           ]
+        },
+        "epochs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The epochs of the batch fit made at this checkpoint, or null when none was made."
         }
       }
     },

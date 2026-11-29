@@ -23,6 +23,12 @@ class Recorder:
         self.classes_ = np.array([0, 1])
         return self
 
+    def fit(self, X: Any, y: Any, *, phi: Any, classes: Any, steps: Any) -> Recorder:
+        """Record a fit."""
+        self.calls.append({"fit": True, "X": X, "y": y, "phi": phi, "steps": steps})
+        self.classes_ = np.array([0, 1])
+        return self
+
     def predict(self, X: Any, *, phi: Any) -> Any:
         """Record a prediction."""
         self.calls.append({"X": X, "phi": phi})
@@ -64,6 +70,19 @@ def test_estimator_is_copied() -> None:
     learner.partial_fit(np.ones((1, 1)), [0], t=[1], classes=[0, 1])
     assert original.calls == []
     assert learner.estimator_ is not original
+
+
+def test_fit_trains_a_new_copy() -> None:
+    """Each fit trains a new copy, with the time features of each step."""
+    features = SinusoidalTimeFeatures(n_features=4)
+    learner = ProspectiveClassifier(Recorder(), features)
+    learner.fit(np.ones((2, 1)), [0, 1], t=[1, 2])
+    first = learner.estimator_
+    learner.fit(np.ones((3, 1)), [0, 1, 0], t=[1, 2, 3])
+    assert learner.estimator_ is not first
+    (call,) = learner.estimator_.calls
+    np.testing.assert_array_equal(call["phi"], features.transform(np.array([1, 2, 3])))
+    np.testing.assert_array_equal(call["steps"], [1, 2, 3])
 
 
 def test_predict_before_fit() -> None:
