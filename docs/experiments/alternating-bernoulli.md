@@ -12,4 +12,4 @@ At $t = 0$ both arms are at chance, 0.49 with time features and 0.50 without. Wi
 
 ![Per-seed difference in prospective risk, with time minus without](figures/alternating-bernoulli-paired.svg)
 
-Time features lower prospective risk on every seed by step 20.
+In all 5 seeds, the arm with time features has the lower prospective risk at step 20.

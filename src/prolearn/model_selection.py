@@ -36,8 +36,8 @@ def _prospective_risk(
 
     A step's error is the share of its samples predicted wrongly. Steps
     with no samples are left out, and the weights renormalized over the rest.
-    A future index with no samples at all, such as a gap in the indices, is
-    left out of the average.
+    A future index with no samples at all, such as a gap in the indices, or
+    with samples only at offsets of zero weight, is left out of the average.
     """
     horizon = weights.size
     n_futures = int(future.max()) + 1
@@ -50,6 +50,8 @@ def _prospective_risk(
     rate = np.divide(errors, count, out=np.zeros_like(errors), where=present)
     mass = (present * weights).sum(axis=1)
     drawn = mass > 0
+    if not np.any(drawn):
+        raise ValueError("the futures have no sample at an offset with weight")
     return float(np.mean((rate * weights).sum(axis=1)[drawn] / mass[drawn]))
 
 

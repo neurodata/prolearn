@@ -206,6 +206,20 @@ def test_future_indices_may_have_gaps() -> None:
     assert series[0]["prospective_risk"] == pytest.approx(0.5)
 
 
+def test_futures_without_weighted_samples_raise() -> None:
+    """Futures whose samples all sit at offsets of zero weight raise."""
+    X, y, t = stream_from([(1, 1)])
+    with pytest.raises(ValueError, match="no sample at an offset with weight"):
+        evaluate_over_time(
+            ParityMemory(),
+            X,
+            y,
+            t,
+            futures_from([(1, 0, 3, 0)]),
+            ArrayWeights([1.0, 0.0]),
+        )
+
+
 def test_record_writes_a_valid_result(tmp_path: Path) -> None:
     """evaluate.record: one record per checkpoint, valid in a result file."""
     X, y, t, futures = make_bernoulli(
