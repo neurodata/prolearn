@@ -28,7 +28,9 @@ def test_page_lists_the_modules_public_names(page: Path) -> None:
 
 def test_every_public_module_has_a_page() -> None:
     """Each public submodule of prolearn has its own API page."""
-    package = Path(importlib.import_module("prolearn").__file__).parent
+    init = importlib.import_module("prolearn").__file__
+    assert init is not None
+    package = Path(init).parent
     modules = {
         p.stem if p.is_file() else p.name
         for p in package.iterdir()
