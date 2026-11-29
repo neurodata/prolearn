@@ -84,8 +84,9 @@ class HistGradientBoostingClassifier:
 
     Notes
     -----
-    The FLOP counts cover the trees: binning, boosting and prediction. The
-    time features are computed by the caller, and not counted.
+    The FLOP counts cover the trees: binning, boosting, the held-out
+    scoring, and prediction with its leaf sums and link. The time features
+    are computed by the caller, and not counted.
     """
 
     def __init__(

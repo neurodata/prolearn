@@ -239,3 +239,26 @@ def test_labels_follow_the_switch(flops: Any) -> None:
     assert model.flops_status_ == ("measured" if flops == "exact" else "estimated")
     walked = _tree_flops.predict_flops(model._boosted, X, exact=flops == "exact")
     assert model.flops_ == walked
+
+
+def test_exact_predict_adds_paths_leaf_sums_and_link() -> None:
+    """Exact prediction: the walked paths, one add per tree and baseline, the link."""
+    X, y = task(200, seed=2)
+    model = Boosted(max_iter=6, early_stopping=False).fit(X, y)
+    new = np.random.default_rng(9).normal(size=(25, 1))
+    expected = slow_path_flops(model, new) + 25 * (6 + 1 + 5)
+    assert _tree_flops.predict_flops(model, new, exact=True) == expected
+
+
+def test_staged_scoring_walks_each_tree_once() -> None:
+    """Staged scoring: one prediction's work, a link per later stage, losses per stage.
+
+    ``staged_predict_proba`` adds each tree to a running sum, so no tree is
+    walked twice.
+    """
+    X, y = task(200, seed=4)
+    model = Boosted(max_iter=6, early_stopping=False).fit(X, y)
+    held = X[:30]
+    predicted = _tree_flops.predict_flops(model, held, exact=True)
+    expected = predicted + 5 * 5 * 30 + 6 * 5 * 30
+    assert _tree_flops.staged_scoring_flops(model, held, exact=True) == expected
