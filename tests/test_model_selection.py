@@ -423,3 +423,39 @@ def test_online_mlp_reaches_bayes_on_iid_labels() -> None:
     learner = ProspectiveClassifier(TorchMLPClassifier(random_state=0))
     series = evaluate_over_time(learner, X, y, t, futures, UniformWeights(50))
     assert series[0]["prospective_risk"] == pytest.approx(0.2, abs=0.05)
+
+
+@pytest.mark.parametrize(
+    ("flops", "inference"), [("approximate", "estimated"), ("exact", "measured")]
+)
+def test_batch_trees_report_their_flops(flops: Any, inference: str) -> None:
+    """The trees' own counts reach the readings, with their labels."""
+    from prolearn.ensemble import HistGradientBoostingClassifier
+    from prolearn.preprocessing import SinusoidalTimeFeatures
+    from prolearn.prospective import ProspectiveClassifier
+
+    X, y, t, futures = make_bernoulli(
+        80,
+        0.0,
+        alternating=True,
+        checkpoints=[0, 50, 80],
+        horizon=10,
+        n_futures=2,
+        random_state=0,
+    )
+    learner = ProspectiveClassifier(
+        HistGradientBoostingClassifier(early_stopping=True, flops=flops),
+        SinusoidalTimeFeatures(n_features=2),
+    )
+    series = evaluate_over_time(
+        learner, X, y, t, futures, UniformWeights(10), mode="batch"
+    )
+    first, *later = series
+    # Before any data the fit and predictions cost nothing, counted exactly.
+    assert first["train_flops"] == {"value": 0.0, "status": "measured"}
+    assert [r["train_flops"]["status"] for r in later] == ["estimated"] * 2
+    assert later[0]["train_flops"]["value"] < later[1]["train_flops"]["value"]
+    assert [r["inference_flops"]["status"] for r in later] == [inference] * 2
+    # With 50 samples, the trees can split on time and learn the parity.
+    assert later[1]["prospective_risk"] == 0.0
+    assert 1 <= later[1]["epochs"] <= 100

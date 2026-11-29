@@ -2,7 +2,7 @@
 
 The learner trains from scratch on every sample so far, at each checkpoint, and keeps those parameters until the next one.
 
-**Input:** a stream $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$; a predictive distribution $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP; time features $\phi$; checkpoints $\mathcal C$
+**Input:** a stream $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$; a predictive distribution $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP or gradient-boosted trees; time features $\phi$; checkpoints $\mathcal C$
 
 **Output:** parameters $\theta_{t}$ at each checkpoint, and predictions $\hat y_{t+\Delta}$
 
@@ -22,9 +22,9 @@ initialize $\mathcal D_{1:0} \leftarrow \emptyset$
 
 $\mathrm{predict}(\theta, \phi(s), x)$ returns $\arg\max_{y} f(y \mid \phi(s), x; \theta)$.
 
-$\mathrm{fit}$ trains from scratch on $\mathcal D_{1:t}$, with prospective early stopping: it chooses how long to train by the prospective risk on the latest steps, then trains that long on every sample.
+$\mathrm{fit}$ trains from scratch on $\mathcal D_{1:t}$, with prospective early stopping: it chooses how long to train by the prospective risk on the latest steps, then trains that long on every sample. The MLP and the trees differ only in what they count: epochs or trees.
 
-**The fit.** **Input:** samples $\mathcal D_{1:t}$; the held-out share $v$, 0.2; weights $w_{\Delta}$; the most epochs $E$, 100; patience $Q$, 10; tolerance $\delta = 10^{-4}$. **Output:** parameters $\theta$.
+**The fit for an MLP.** **Input:** samples $\mathcal D_{1:t}$; the held-out share $v$, 0.2; weights $w_{\Delta}$; the most epochs $E$, 100; patience $Q$, 10; tolerance $\delta = 10^{-4}$. **Output:** parameters $\theta$.
 
 <!-- step: batch.hold_out -->
 <!-- step: batch.choose_epochs -->
@@ -41,8 +41,18 @@ $\mathrm{fit}$ trains from scratch on $\mathcal D_{1:t}$, with prospective early
 
 When $t - r < 1$, as at $t = 1$, nothing is left to train on, so $\mathrm{fit}$ trains on all of $\mathcal D_{1:t}$ until the training loss has not fallen at least $\delta$ below its least for $Q$ epochs in a row, or for $E$ epochs. Only steps that have samples count: with several samples at a step, or none, $r$ is a share of the steps that have samples, and a held-out step's loss is the mean over its samples. With uniform weights over a horizon of at least $r$, $L_{e}$ is the mean loss over the held-out steps. Each result file records $e^{\ast}$ as the fit's epochs.
 
+**The fit for gradient-boosted trees.** **Input:** samples $\mathcal D_{1:t}$; the held-out share $v$, 0.2; weights $w_{\Delta}$; the most boosting iterations $I$, 100. **Output:** parameters $\theta$, where $\theta^{(i)}$ denotes the first $i$ boosted trees of a fit.
+
+<!-- step: batch.choose_iterations -->
+
+> 1. **hold out:** $r \leftarrow \lceil v t \rceil$. Train on $\mathcal D_{1:t-r}$, and hold out $\mathcal D_{t-r+1:t}$, the latest $r$ steps
+> 2. **choose the iterations:** boost $I$ trees on $\mathcal D_{1:t-r}$, giving $\theta^{(1)}, \ldots, \theta^{(I)}$. For each $i = 1, \ldots, I$, evaluate $L_{i}$, the sum over $\Delta = 1, \ldots, r$ of $\tilde w_{\Delta}$ times $\ell(f(\cdot \mid \phi(s), x_{s}; \theta^{(i)}), y_{s})$, with $s = t - r + \Delta$ and $\tilde w_{\Delta}$ as above. Then $i^{\ast} = \arg\min_{i} L_{i}$ `# one fit scores every iteration, so no patience is needed`
+> 3. **refit:** $\theta \leftarrow$ a new fit of $i^{\ast}$ trees on $\mathcal D_{1:t}$ `# SL: early stopping holds out a random share and keeps that fit`
+
+Here $\ell$ is the log loss. Ties in $L_{i}$ go to the smallest $i$. When $t - r < 1$, $\mathrm{fit}$ boosts $I$ trees on all of $\mathcal D_{1:t}$. Samples with a single label grow no trees, and $f$ gives that label probability 1. Each tree is grown by scikit-learn's histogram gradient boosting at its defaults, including at least 20 samples per leaf, so below 40 samples every tree is a single leaf and $f$ predicts the training label frequencies. The trees read $\phi(s)$ and $x_{s}$ as they are, with no standardizing. Each result file records $i^{\ast}$ as the fit's epochs.
+
 Before the first sample, $\mathcal D_{1:t}$ is empty, so no fit is made and $\theta_{t}$ stays $\theta_{0}$.
 
 **Several samples, or none, at a step.** Step $t$ then has $N_{t}$ samples, indexed $n = 1, \ldots, N_{t}$. $\mathcal D_{t:t}$ holds all of them, and each later sample gets its own prediction.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"`, with {class}`prolearn.prospective.ProspectiveClassifier` around {class}`prolearn.nn.TorchMLPClassifier`, whose `fit` takes `early_stopping=True`, `validation_fraction`, `tol`, `n_iter_no_change` and `max_iter`. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs` and `# step: batch.refit` mark the steps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"`, with {class}`prolearn.prospective.ProspectiveClassifier` around {class}`prolearn.nn.TorchMLPClassifier`, whose `fit` takes `early_stopping=True`, `validation_fraction`, `tol`, `n_iter_no_change` and `max_iter`, or around {class}`prolearn.ensemble.HistGradientBoostingClassifier`, whose `fit` takes `early_stopping=True`, `validation_fraction` and `max_iter`. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations` and `# step: batch.refit` mark the steps.

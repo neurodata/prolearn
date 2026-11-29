@@ -15,6 +15,9 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- `prolearn.ensemble.HistGradientBoostingClassifier`, scikit-learn's histogram gradient-boosted trees with time features beside the inputs, for batch mode. With `early_stopping=True`, `fit` chooses the number of boosting iterations by prospective risk on the latest steps, then refits on every sample. It counts its own FLOPs: prediction from each tree's expected path length, or exactly with `flops="exact"`, and fitting estimated from the fitted trees.
+- `status` on `prolearn.resources.ResourceMeter.add_flops`, so an exact count can be labeled measured, and FLOPs added right after a call, which go to that call without adding to its time.
+- `scikit-learn` as a dependency.
 - scikit-learn's `learning_rate` schedules on `prolearn.nn.TorchMLPClassifier`, `"constant"` and `"invscaling"`, with `learning_rate_init`, `power_t` and a floor, `learning_rate_min`. The online binary-stream learners use `invscaling` from 0.3, floored at 0.01.
 - `fit` on `prolearn.nn.TorchMLPClassifier` and `prolearn.prospective.ProspectiveClassifier`, which trains from new weights until the training loss stops falling, with scikit-learn's `max_iter`, `tol` and `n_iter_no_change`.
 - Batch mode in `prolearn.model_selection.evaluate_over_time`, which refits from scratch on every sample at each checkpoint and records the epochs of each fit, and its Algorithms page.

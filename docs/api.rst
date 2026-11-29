@@ -15,6 +15,7 @@ class and constant.
    api/weights
    api/prospective
    api/nn
+   api/ensemble
    api/model_selection
    api/resources
    api/results
