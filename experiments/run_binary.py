@@ -29,7 +29,8 @@ P = 0.2
 HORIZON = 200
 N_FUTURES = 100
 BUFFER_SIZE = 8
-LEARNING_RATE = 0.1
+# Both rates run once on these two settings, to choose one for the rest.
+LEARNING_RATES = (0.1, 0.01)
 SEEDS = range(5)
 CHECKPOINTS = list(range(N_STEPS + 1))
 SETTINGS = {"bernoulli": False, "alternating-bernoulli": True}
@@ -41,7 +42,7 @@ ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
 }
 
 
-def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
+def run(alternating: bool, slug: str, rate: float, seed: int) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file."""
     algorithm, mode, time_features = ARMS[slug]
     X, y, t, futures = make_bernoulli(
@@ -53,7 +54,7 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
         n_futures=N_FUTURES,
         random_state=seed,
     )
-    model = TorchMLPClassifier(learning_rate=LEARNING_RATE, random_state=seed)
+    model = TorchMLPClassifier(learning_rate=rate, random_state=seed)
     features = SinusoidalTimeFeatures() if time_features else None
     learner = ProspectiveClassifier(model, features)
     with ResourceMeter(torch_flops=True) as meter:
@@ -69,7 +70,7 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
             meter=meter,
         )
     return {
-        "algorithm": algorithm,
+        "algorithm": f"{algorithm}, rate {rate}",
         "family": f"{mode} MLP",
         "time_features": time_features,
         "mode": mode,
@@ -89,7 +90,7 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
             if mode == "batch"
             else {}
         ),
-        "learning_rate": LEARNING_RATE,
+        "learning_rate": rate,
         "hidden_layer_sizes": list(model.hidden_layer_sizes),
         "series": series,
     }
@@ -116,7 +117,12 @@ def main() -> None:
                 "chance": {"value": 0.5},
             },
             "resources": resources,
-            "runs": [run(alternating, slug, seed) for slug in ARMS for seed in SEEDS],
+            "runs": [
+                run(alternating, slug, rate, seed)
+                for rate in LEARNING_RATES
+                for slug in ARMS
+                for seed in SEEDS
+            ],
         }
         for setting, alternating in SETTINGS.items()
     }
