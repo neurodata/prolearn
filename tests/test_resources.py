@@ -350,20 +350,14 @@ def _next_of(replies: Iterator[str | None]) -> Callable[..., str | None]:
     return run
 
 
-def test_resources_needs_a_snapshot() -> None:
-    """The resources block repeats a snapshot, so one must come first."""
-    with pytest.raises(RuntimeError, match="snapshot"):
-        ResourceMeter().resources()
-
-
 def test_resources_block() -> None:
     """The block repeats the last snapshot and describes the machine."""
     meter = ResourceMeter()
     with meter.measure("learn"):
         pass
-    last = meter.snapshot()
+    meter.snapshot()
     block = meter.resources()
-    assert block["totals"] == last
+    assert "totals" not in block
     assert set(block["hardware"]) == {"chip", "gpu", "memory_bytes", "os"}
     assert block["hardware"]["memory_bytes"] > 0
     assert set(block["versions"]) == {

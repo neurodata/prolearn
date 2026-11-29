@@ -3,7 +3,7 @@
 A result file is JSON that records one run of one learner on one setting:
 ``run`` describes it, ``series`` holds one record per checkpoint,
 ``reference`` gives the Bayes and chance levels or why they are missing, and
-``resources`` holds the meter's totals, the hardware, library versions and git
+``resources`` holds the energy source, the hardware, library versions and git
 commit. The JSON Schema ``result.schema.json``, shipped with the package,
 fixes the fields.
 
@@ -52,28 +52,8 @@ def _validate(result: dict[str, Any]) -> None:
             errors.append("series: the records' t must equal run/checkpoints")
         if any(later <= earlier for earlier, later in itertools.pairwise(times)):
             errors.append("run/checkpoints: must increase strictly")
-        last = {k: v for k, v in result["series"][-1].items() if k in _READINGS}
-        if result["resources"]["totals"] != last:
-            errors.append("resources/totals: must repeat the last record's readings")
     if errors:
         raise ValueError("invalid result:\n" + "\n".join(errors))
-
-
-_READINGS = frozenset(
-    {
-        "train_flops",
-        "train_seconds",
-        "train_joules",
-        "updates",
-        "inference_flops",
-        "inference_seconds",
-        "inference_joules",
-        "peak_memory_bytes",
-        "device_peak_memory_bytes",
-        "python_peak_memory_bytes",
-        "state_bytes",
-    }
-)
 
 
 def write_result(path: str | Path, result: dict[str, Any]) -> Path:

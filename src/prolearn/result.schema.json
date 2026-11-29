@@ -109,7 +109,6 @@
     "resources": {
       "type": "object",
       "required": [
-        "totals",
         "energy",
         "hardware",
         "versions",
@@ -117,14 +116,6 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "totals": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/readings"
-            }
-          ],
-          "unevaluatedProperties": false
-        },
         "energy": {
           "type": "object",
           "required": [

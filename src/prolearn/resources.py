@@ -83,7 +83,6 @@ class _Totals:
     flops: float = 0.0
     flops_status: Status = "measured"
     joules: float = 0.0
-    joules_status: Status = "measured"
     n_samples: int = 0
     n_calls: int = 0
     updates: int = 0
@@ -99,10 +98,6 @@ class _Totals:
         if call.updates is not None:
             self.updates += call.updates
             self.counted_updates = True
-
-    def add_joules(self, joules: float, status: Status) -> None:
-        self.joules += joules
-        self.joules_status = _combine(self.joules_status, status)
 
 
 def _combine(total: Status, part: Status) -> Status:
@@ -250,7 +245,6 @@ class ResourceMeter:
         if device not in ("cpu", "cuda", "mps"):
             raise ValueError(f"device must be 'cpu', 'cuda' or 'mps', not {device!r}")
         self.torch_flops = torch_flops
-        self.energy = energy
         self.device = device
         self.trace_python_memory = trace_python_memory
         self._torch: Any = None
@@ -265,7 +259,6 @@ class ResourceMeter:
         self._infer = _Totals()
         self._device_peak: int | None = None
         self._zeus: _ZeusEnergy | None = None
-        self._last: dict[str, Reading] | None = None
         self._other_load = _other_load(device, self._torch)
         self._idle_watts = _reading(None, "absent")
         if energy:
@@ -290,8 +283,9 @@ class ResourceMeter:
         return _reading(self._zeus.end() / seconds, self._zeus.window_status)
 
     @property
-    def _energy_on(self) -> bool:
-        return self._zeus is not None
+    def _joules_status(self) -> Status:
+        """Every call's energy comes from one source, so it carries one label."""
+        return self._zeus.window_status if self._zeus is not None else "absent"
 
     @contextlib.contextmanager
     def measure(self, step: str, *, n_samples: int | None = None) -> Generator[None]:
@@ -319,7 +313,7 @@ class ResourceMeter:
         call = _Call(step=step, start=0.0, n_samples=n_samples)
         counter = self._flop_counter(display=False) if self.torch_flops else None
         self._current = call
-        zeus_joules: float | None = None
+        zeus_joules = 0.0
         if self._zeus is not None:
             self._zeus.begin()
         try:
@@ -342,8 +336,7 @@ class ResourceMeter:
         self._read_device_peak()
         totals = self._train if step in TRAIN_STEPS else self._infer
         totals.add(call)
-        if self._zeus is not None and zeus_joules is not None:
-            totals.add_joules(zeus_joules, self._zeus.window_status)
+        totals.joules += zeus_joules
 
     def add_flops(self, n: float) -> None:
         """Declare ``n`` FLOPs for the current call, labeled estimated.
@@ -408,14 +401,12 @@ class ResourceMeter:
         readings: dict[str, Reading] = {
             "train_flops": _reading(train.flops, _empty_ok(train.flops_status, train)),
             "train_seconds": _reading(train.seconds, "measured"),
-            "train_joules": _reading(
-                train.joules, train.joules_status if self._energy_on else "absent"
-            ),
+            "train_joules": _reading(train.joules, self._joules_status),
             "updates": _reading(
                 train.updates, "measured" if train.counted_updates else "absent"
             ),
         }
-        readings.update(_per_sample(infer, self._energy_on))
+        readings.update(_per_sample(infer, self._joules_status))
         readings["peak_memory_bytes"] = _reading(_peak_rss_bytes(), "measured")
         readings["device_peak_memory_bytes"] = _reading(
             self._device_peak, "absent" if self._device_peak is None else "measured"
@@ -426,7 +417,6 @@ class ResourceMeter:
             if learner is not None
             else _reading(None, "absent")
         )
-        self._last = readings
         return readings
 
     def _python_peak(self) -> Reading:
@@ -442,20 +432,12 @@ class ResourceMeter:
         Returns
         -------
         dict
-            ``totals``, which repeats the readings of the last snapshot, then
             ``energy``, ``hardware``, ``versions`` and ``git``.
             ``energy`` gives the energy source, the idle power and whether
             other work loaded the machine when the meter started.
 
-        Raises
-        ------
-        RuntimeError
-            If no snapshot has been taken.
         """
-        if self._last is None:
-            raise RuntimeError("take a snapshot at the last checkpoint first")
         return {
-            "totals": dict(self._last),
             "energy": {
                 "source": self._zeus.name if self._zeus is not None else None,
                 "idle_watts": dict(self._idle_watts),
@@ -472,7 +454,7 @@ def _empty_ok(status: Status, totals: _Totals) -> Status:
     return "measured" if totals.n_calls == 0 else status
 
 
-def _per_sample(totals: _Totals, energy_on: bool) -> dict[str, Reading]:
+def _per_sample(totals: _Totals, joules_status: Status) -> dict[str, Reading]:
     if totals.n_samples == 0:
         absent = _reading(None, "absent")
         return {
@@ -484,9 +466,7 @@ def _per_sample(totals: _Totals, energy_on: bool) -> dict[str, Reading]:
     return {
         "inference_flops": _reading(totals.flops / n, totals.flops_status),
         "inference_seconds": _reading(totals.seconds / n, "measured"),
-        "inference_joules": _reading(
-            totals.joules / n, totals.joules_status if energy_on else "absent"
-        ),
+        "inference_joules": _reading(totals.joules / n, joules_status),
     }
 
 

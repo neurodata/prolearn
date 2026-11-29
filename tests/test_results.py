@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 from pathlib import Path
 from typing import Any
@@ -114,7 +113,6 @@ INVALID_DROPS = [
     ["series", 0, "instantaneous_risk"],
     ["resources", "versions", "torch"],
     ["resources", "energy", "idle_watts"],
-    ["resources", "totals", "updates"],
 ]
 
 
@@ -139,22 +137,6 @@ def test_checkpoints_must_increase() -> None:
     """Checkpoints increase strictly."""
     result = make_result((1, 3, 3))
     with pytest.raises(ValueError, match="increase strictly"):
-        write_result("unused.json", result)
-
-
-def test_totals_must_repeat_the_last_record() -> None:
-    """The totals are the last record's readings."""
-    result = make_result()
-    result["resources"]["totals"] = copy.deepcopy(result["series"][0])
-    for key in ("t", "prospective_risk", "instantaneous_risk"):
-        del result["resources"]["totals"][key]
-    if result["resources"]["totals"] == {
-        k: v
-        for k, v in result["series"][-1].items()
-        if k not in ("t", "prospective_risk", "instantaneous_risk")
-    }:
-        pytest.skip("the first and last records happen to agree")
-    with pytest.raises(ValueError, match="totals"):
         write_result("unused.json", result)
 
 
