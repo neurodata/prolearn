@@ -9,7 +9,7 @@ import pytest
 from prolearn.results import read_result
 
 RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
-FILES = sorted(RESULTS.glob("*/*.json"))
+FILES = sorted(RESULTS.glob("*.json"))
 
 
 @pytest.mark.parametrize(
@@ -20,9 +20,11 @@ def test_committed_result_file(path: Path) -> None:
     read_result(path)
 
 
-def test_result_files_live_in_setting_folders() -> None:
-    """Result files sit one folder deep, named for their setting."""
+def test_one_file_per_setting() -> None:
+    """Each setting has one file, named for it, directly in the folder."""
     if not RESULTS.exists():
         return
-    stray = [p for p in RESULTS.rglob("*.json") if p.parent.parent != RESULTS]
+    stray = [p for p in RESULTS.rglob("*.json") if p.parent != RESULTS]
     assert stray == []
+    for path in FILES:
+        assert read_result(path)["setting"]["name"] == path.stem

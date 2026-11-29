@@ -32,17 +32,19 @@ def make_result(checkpoints: tuple[int, ...] = (1, 2, 3)) -> dict[str, Any]:
             }
         )
     return {
-        "schema_version": 1,
-        "run": {
-            "setting": {"name": "iid-binary", "params": {"p": 0.2}},
-            "algorithm": "test",
-            "family": "test",
-            "time_features": None,
-            "mode": "online",
-            "seed": 0,
-            "checkpoints": list(checkpoints),
-        },
-        "series": series,
+        "schema_version": 2,
+        "setting": {"name": "iid-binary", "params": {"p": 0.2}},
+        "runs": [
+            {
+                "algorithm": "test",
+                "family": "test",
+                "time_features": None,
+                "mode": "online",
+                "seed": 0,
+                "checkpoints": list(checkpoints),
+                "series": series,
+            }
+        ],
         "reference": {
             "bayes": {"value": 0.2},
             "chance": {"value": None, "reason": "not computed in this test"},
@@ -73,17 +75,18 @@ def _drop(result: dict[str, Any], keys: list[Any]) -> None:
 
 
 INVALID_SETS: list[tuple[list[Any], Any]] = [
-    (["schema_version"], 2),
-    (["run", "mode"], "streaming"),
-    (["run", "seed"], 1.5),
-    (["run", "checkpoints"], []),
-    (["series", 0, "prospective_risk"], 1.5),
-    (["series", 0, "instantaneous_risk"], -0.1),
-    (["series", 0, "train_seconds"], {"value": 1.0, "status": "absent"}),
-    (["series", 0, "train_seconds"], {"value": None, "status": "measured"}),
-    (["series", 0, "train_seconds"], {"value": -1.0, "status": "measured"}),
-    (["series", 0, "train_seconds"], {"value": 1.0, "status": "guessed"}),
-    (["series", 0, "extra"], 1),
+    (["schema_version"], 1),
+    (["runs"], []),
+    (["runs", 0, "mode"], "streaming"),
+    (["runs", 0, "seed"], 1.5),
+    (["runs", 0, "checkpoints"], []),
+    (["runs", 0, "series", 0, "prospective_risk"], 1.5),
+    (["runs", 0, "series", 0, "instantaneous_risk"], -0.1),
+    (["runs", 0, "series", 0, "train_seconds"], {"value": 1.0, "status": "absent"}),
+    (["runs", 0, "series", 0, "train_seconds"], {"value": None, "status": "measured"}),
+    (["runs", 0, "series", 0, "train_seconds"], {"value": -1.0, "status": "measured"}),
+    (["runs", 0, "series", 0, "train_seconds"], {"value": 1.0, "status": "guessed"}),
+    (["runs", 0, "series", 0, "extra"], 1),
     (["reference", "bayes"], {"value": None}),
     (["reference", "chance"], {"value": 0.5, "reason": "both"}),
     (["resources", "git", "sha"], "not-a-sha"),
@@ -107,10 +110,11 @@ def test_invalid_values_are_refused(
 
 
 INVALID_DROPS = [
-    ["run"],
-    ["run", "setting", "params"],
-    ["series", 0, "state_bytes"],
-    ["series", 0, "instantaneous_risk"],
+    ["runs"],
+    ["setting", "params"],
+    ["runs", 0, "series"],
+    ["runs", 0, "series", 0, "state_bytes"],
+    ["runs", 0, "series", 0, "instantaneous_risk"],
     ["resources", "versions", "torch"],
     ["resources", "energy", "idle_watts"],
 ]
@@ -128,8 +132,8 @@ def test_missing_fields_are_refused(keys: list[Any]) -> None:
 def test_times_must_match_checkpoints() -> None:
     """The series' times must be the run's checkpoints."""
     result = make_result()
-    result["run"]["checkpoints"] = [1, 2, 4]
-    with pytest.raises(ValueError, match="run/checkpoints"):
+    result["runs"][0]["checkpoints"] = [1, 2, 4]
+    with pytest.raises(ValueError, match="must equal checkpoints"):
         write_result("unused.json", result)
 
 
@@ -138,6 +142,23 @@ def test_checkpoints_must_increase() -> None:
     result = make_result((1, 3, 3))
     with pytest.raises(ValueError, match="increase strictly"):
         write_result("unused.json", result)
+
+
+def test_a_run_may_not_repeat_an_arm_and_seed() -> None:
+    """Each arm has one run per seed."""
+    result = make_result()
+    result["runs"].append(result["runs"][0])
+    with pytest.raises(ValueError, match="repeats the arm and seed"):
+        write_result("unused.json", result)
+
+
+def test_several_runs_round_trip(tmp_path: Path) -> None:
+    """A file holds several arms and seeds."""
+    result = make_result()
+    second = {**result["runs"][0], "seed": 1}
+    third = {**result["runs"][0], "algorithm": "other"}
+    result["runs"] += [second, third]
+    assert read_result(write_result(tmp_path / "s.json", result)) == result
 
 
 def test_reading_a_non_object(tmp_path: Path) -> None:
@@ -161,7 +182,7 @@ def test_reading_an_invalid_file(tmp_path: Path) -> None:
 def test_not_a_number_is_refused() -> None:
     """NaN is not valid JSON, so it cannot be written."""
     result = make_result()
-    result["run"]["setting"]["params"]["p"] = float("nan")
+    result["setting"]["params"]["p"] = float("nan")
     with pytest.raises(ValueError, match="not JSON compliant"):
         write_result("unused.json", result)
 
@@ -169,7 +190,7 @@ def test_not_a_number_is_refused() -> None:
 def test_a_value_json_cannot_hold_is_refused() -> None:
     """A run field that JSON cannot hold raises ValueError, as documented."""
     result = make_result()
-    result["run"]["extra"] = {"not_json": {1, 2}}
+    result["runs"][0]["extra"] = {"not_json": {1, 2}}
     with pytest.raises(ValueError, match="not JSON serializable"):
         write_result("unused.json", result)
 
@@ -177,7 +198,7 @@ def test_a_value_json_cannot_hold_is_refused() -> None:
 def test_nothing_is_created_for_an_unwritable_result(tmp_path: Path) -> None:
     """A result that fails to serialize leaves no new folder."""
     result = make_result()
-    result["run"]["setting"]["params"]["p"] = float("nan")
+    result["setting"]["params"]["p"] = float("nan")
     with pytest.raises(ValueError, match="not JSON compliant"):
         write_result(tmp_path / "new" / "bad.json", result)
     assert not (tmp_path / "new").exists()
