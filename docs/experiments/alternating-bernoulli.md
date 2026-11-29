@@ -4,12 +4,12 @@ The input is constant, $x_{t} = 1$. The label is $y_{t} \sim \mathrm{Bernoulli}(
 
 ![Prospective and instantaneous risk over time](figures/alternating-bernoulli-risk.svg)
 
-At $t = 0$ every learner is at chance, 0.50. MLP and OMLP stay there. Pro-MLP falls steadily: 0.40 at step 6, 0.39 at step 19, 0.30 at step 62 and 0.23 at step 200, where its 95% interval is 0.004. Pro-OMLP falls sooner, to 0.29 at step 19, and then stays near 0.31 to 0.32. Each step trains it on only the latest 8 samples, so it does not keep improving.
+At $t = 0$ every learner is at chance, 0.50. MLP and OMLP stay there. Pro-MLP falls steadily: 0.40 at step 6, 0.39 at step 19, 0.30 at step 62 and 0.23 at step 200, where its 95% interval is 0.004. Pro-OMLP reaches 0.41 at step 19, 0.26 at step 62 and 0.28 at step 200, with an interval of 0.010. Its step size never falls below 0.01, so it keeps adapting, and with 8 samples per step it settles above Pro-MLP.
 
 ![Prospective risk against cumulative training FLOPs](figures/alternating-bernoulli-flops.svg)
 
-By step 200, Pro-MLP has spent 138 million training FLOPs and Pro-OMLP 21 million, about 7 times fewer, for 0.23 against 0.32.
+By step 200, Pro-MLP has spent 138 million training FLOPs and Pro-OMLP 21 million, about 7 times fewer, for 0.23 against 0.28.
 
 ![Per-seed difference in prospective risk, each prospective learner minus its learner without time](figures/alternating-bernoulli-paired.svg)
 
-At step 200, Pro-MLP's prospective risk is below MLP's by 0.27 on average, in all 100 seeds. Pro-OMLP's is below OMLP's by 0.18, in 99 seeds.
+At step 200, Pro-MLP's prospective risk is below MLP's by 0.27 on average, in all 100 seeds. Pro-OMLP's is below OMLP's by 0.22, in all 100 seeds.

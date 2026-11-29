@@ -13,13 +13,13 @@ bernoulli
 alternating-bernoulli
 ```
 
-**Learners.** Each is a multilayer perceptron, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD with step size 0.1. The figures name them as follows:
+**Learners.** Each is a multilayer perceptron, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD. The figures name them as follows:
 
 | Name | Learner |
 | --- | --- |
 | MLP | Batch ([the batch learner](../algorithms/batch.md)). At each checkpoint it trains from new weights on every sample so far, and keeps those weights until the next checkpoint. Prospective early stopping chooses how long it trains: the epoch count that gives the least prospective risk on the latest 20% of steps. It reads $x$ alone |
 | Pro-MLP | Prospective MLP: the MLP, also reading 50 harmonic time features, $\left(\sin \omega_{j} t, \cos \omega_{j} t\right)$ with $\omega_{j} = \pi / j$ for $j = 1, \ldots, 25$ |
-| OMLP | Online ([the online learner](../algorithms/online.md)). At each step it takes one SGD step on its latest 8 samples. It reads $x$ alone |
+| OMLP | Online ([the online learner](../algorithms/online.md)). At each step it takes one SGD step on its latest 8 samples. The step size starts at 0.3 and shrinks with the samples seen, but never below 0.01. It reads $x$ alone |
 | Pro-OMLP | Prospective OMLP: the OMLP, also reading the same time features |
 
 **Evaluation** ([evaluating a learner](../algorithms/evaluate.md)). Each run lasts 200 steps. It is evaluated at $t = 0$, before any data, and at steps 1, 2, 3, 6, 11, 19, 34, 62, 111 and 200, spaced on a log scale. The batch learners refit at those steps only. Prospective risk uses uniform weights over $H = 200$ future steps and $K = 100$ futures per checkpoint. Each setting runs 100 seeds, and each seed draws the same stream and futures for every learner. Curves show the mean over seeds, and bands show the mean's 95% interval. Instantaneous risk scores the one sample at each step, so each seed's value is 0 or 1.
