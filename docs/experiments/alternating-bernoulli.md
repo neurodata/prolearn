@@ -9,7 +9,7 @@ The input is constant, $x_t = 1$. The label is $y_t \sim \mathrm{Bernoulli}(0.2)
 
 Both learning rates, 0.1 and 0.01, ran once on this setting and on [IID labels](bernoulli.md), to choose one for later settings. The figures below use 0.1, and the last figure shows 0.01. The first harmonic frequency, $\omega_1 = \pi$, gives $\cos \pi t = (-1)^t$, the step's parity.
 
-**Evaluation.** 20 steps, evaluated at every step and at $t = 0$, before any data, with uniform weights over $H = 200$ future steps and $K = 100$ futures per checkpoint, over 5 seeds. Each seed draws the same stream and futures for every arm. With 5 seeds, curves show the mean, and thin lines show each seed. See [evaluating a learner](../algorithms/evaluate.md).
+**Evaluation.** 20 steps, evaluated at $t = 0$, before any data, and at steps 1, 2, 3, 4, 5, 7, 10, 14 and 20, spaced on a log scale. The batch arms refit at those steps only. Prospective risk uses uniform weights over $H = 200$ future steps and $K = 100$ futures per checkpoint, over 5 seeds. Each seed draws the same stream and futures for every arm. With 5 seeds, curves show the mean, and thin lines show each seed. See [evaluating a learner](../algorithms/evaluate.md).
 
 ![Prospective and instantaneous risk over time](figures/alternating-bernoulli-risk.svg)
 

@@ -32,7 +32,8 @@ BUFFER_SIZE = 8
 # Both rates run once on these two settings, to choose one for the rest.
 LEARNING_RATES = (0.1, 0.01)
 SEEDS = range(5)
-CHECKPOINTS = list(range(N_STEPS + 1))
+# t = 0, then 10 points spaced on a log scale from 1 to T, without repeats.
+CHECKPOINTS = [0, *sorted({round(N_STEPS ** (i / 9)) for i in range(10)})]
 SETTINGS = {"bernoulli": False, "alternating-bernoulli": True}
 ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
     "batch-mlp-harmonic": ("batch MLP with time", "batch", "harmonic"),
@@ -76,7 +77,7 @@ def run(alternating: bool, slug: str, rate: float, seed: int) -> dict[str, Any]:
         "mode": mode,
         "seed": seed,
         "checkpoints": CHECKPOINTS,
-        "checkpoint_spacing": "linear",
+        "checkpoint_spacing": "log",
         "weights": "uniform",
         "horizon": HORIZON,
         "n_futures": N_FUTURES,
