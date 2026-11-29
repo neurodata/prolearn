@@ -745,21 +745,47 @@ def test_refuses_bad_or_mixed_spacing(resources: dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("low", "high", "ticks"),
+    ("height", "low", "high", "ticks"),
     [
-        (-0.19, 0.008, [-0.19, 0.0]),
-        (-0.19, 0.0149, [-0.19, 0.0, 0.0149]),
-        (-0.005, 0.2, [0.0, 0.2]),
-        (-0.2, 0.2, [-0.2, 0.0, 0.2]),
-        (0.0, 0.5, [0.0, 0.5]),
+        (2.8, -0.19, 0.0149, [-0.19, 0.0]),
+        (10.0, -0.19, 0.0149, [-0.19, 0.0, 0.0149]),
+        (2.8, -0.005, 0.2, [0.0, 0.2]),
+        (2.8, -0.2, 0.2, [-0.2, 0.0, 0.2]),
+        (2.8, 0.0, 0.5, [0.0, 0.5]),
     ],
 )
 def test_end_ticks_near_zero_are_dropped(
-    low: float, high: float, ticks: list[float]
+    height: float, low: float, high: float, ticks: list[float]
 ) -> None:
-    """An end tick within 5% of the axis length of zero gives way to zero."""
+    """An end tick within 1.5 label heights of zero gives way to zero.
+
+    The same values keep the tick on a tall axis, where it has room.
+    """
     from prolearn._draw import bound
 
-    _, ax = plt.subplots()
+    _, ax = plt.subplots(figsize=(4.8, height))
     bound(ax, "y", low, high, log=False)
     assert tick_values(ax, "y") == pytest.approx(ticks)
+
+
+def test_near_zero_cutoff_in_label_heights() -> None:
+    """The cutoff is 1.5 tick-label heights, measured on the drawn axis.
+
+    With ends at -1 and h, the top tick stays when h is at least
+    k (1 + h), where k is 1.5 label heights over the axis length, so the
+    threshold is h = k / (1 - k).
+    """
+    from prolearn._draw import EndTicks, bound
+
+    figure, ax = plt.subplots(figsize=(4.8, 4.0))
+    bound(ax, "y", -1.0, 0.1, log=False)
+    locator = ax.yaxis.get_major_locator()
+    assert isinstance(locator, EndTicks)
+    length = ax.get_window_extent().height * 72 / figure.dpi
+    k = 1.5 * locator.label_points / length
+    threshold = k / (1 - k)
+    for factor, kept in ((0.99, False), (1.01, True)):
+        locator.high = threshold * factor
+        expected = [-1.0, 0.0] + ([locator.high] if kept else [])
+        assert tick_values(ax, "y") == pytest.approx(expected)
+    assert EndTicks(-1.0, 0.001, 10).tick_values(0, 0) == [-1.0, 0.0, 0.001]
