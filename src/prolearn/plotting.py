@@ -14,9 +14,9 @@ The rules each figure follows:
 - Color marks the method family, from :data:`FAMILY_COLORS`. A figure with one
   family draws it in :data:`SINGLE_FAMILY_COLOR`. Line style marks the time
   features, from :data:`LINE_STYLES`.
-- From 10 seeds, each curve is the median over seeds, with an interquartile
-  band. Below 10, where a median jumps between a few values, each curve is
-  the mean, with each seed as a thin line.
+- Each curve is the mean over seeds. From 10 seeds a band shows the mean's
+  95% interval, 1.96 standard errors either side. Below 10, each seed is a
+  thin line.
 - The chance level is a thin gray dotted line, and the Bayes-optimal level a
   thin black dashed line. A figure whose file lacks a chance level is refused.
   A missing Bayes level is named in the caption note.
@@ -26,10 +26,10 @@ The rules each figure follows:
 - A log axis has a long tick at each decade and short unlabeled ticks at 2
   to 9 within it, with every decade, or every second or third, labeled in
   plain numbers or words such as "1 million". FLOPs and joules are on log
-  axes. Time is on a log axis when each run's ``checkpoint_spacing`` is
-  ``"log"`` or, when a run does not say, when the last gap between checkpoints
-  is at least 4 times the first. A log axis draws 0, such as ``t = 0``, left
-  of an axis break marked ``//``, ticked and labeled 0.
+  axes, and time on a linear axis, whatever the checkpoints' spacing. A log
+  axis draws 0, such as the FLOPs at ``t = 0``, left of an axis break marked
+  ``//``, ticked and labeled 0.
+- Every figure is 7.2 inches wide, and its legend has up to 3 columns.
 - Tick labels are 12 pt on a 6.5-inch figure, scaled to the figure's width,
   and other text is 10 pt. No text is smaller than 10 pt.
 
@@ -120,7 +120,7 @@ def plot_risk(
         such as at ``t = 0``, is drawn left of an axis break and labeled 0.
     ax : Axes or sequence of two Axes, optional
         Where to draw: two axes for ``"t"``, one otherwise. By default a new
-        figure 7.2 inches wide or less is made.
+        figure 7.2 inches wide is made.
 
     Returns
     -------
@@ -152,8 +152,7 @@ def plot_paired_differences(
 ) -> tuple[Figure, str]:
     """Draw per-seed differences in prospective risk between pairs of arms.
 
-    Each panel shows one pair: at each checkpoint, the median over 10 or more
-    seeds, or the mean over fewer, of
+    Each panel shows one pair: at each checkpoint, the mean over seeds of
     the first arm's prospective risk minus the second's, with seeds paired by
     each run's ``seed``, and a line at zero.
 

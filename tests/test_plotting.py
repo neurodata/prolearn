@@ -266,8 +266,8 @@ def test_polynomial_is_dash_dot(resources: dict[str, Any]) -> None:
     assert LINE_STYLES["polynomial"] == "-."
 
 
-def test_median_and_band_from_ten_seeds(resources: dict[str, Any]) -> None:
-    """From 10 seeds, each curve is the median with an interquartile band."""
+def test_mean_and_interval_from_ten_seeds(resources: dict[str, Any]) -> None:
+    """From 10 seeds, each curve is the mean with its 95% interval as a band."""
     rng = np.random.default_rng(0)
     risks = rng.uniform(0.1, 0.5, size=(10, len(LOG_CHECKPOINTS)))
     results = [
@@ -276,20 +276,21 @@ def test_median_and_band_from_ten_seeds(resources: dict[str, Any]) -> None:
     figure, caption = plot_risk(results)
     ax = figure.axes[0]
     line = curves(ax)["with time"]
-    np.testing.assert_allclose(data(line, "y"), np.median(risks, axis=0))
+    np.testing.assert_allclose(data(line, "y"), risks.mean(axis=0))
     np.testing.assert_allclose(data(line, "x"), LOG_CHECKPOINTS)
     assert line.get_linewidth() > mpl.rcParamsDefault["lines.linewidth"]
     (band,) = bands(ax)
     vertices = np.asarray(band.get_paths()[0].vertices, dtype=float)
-    low, high = np.percentile(risks, [25, 75], axis=0)
+    half = 1.96 * risks.std(axis=0, ddof=1) / np.sqrt(len(risks))
+    low, high = risks.mean(axis=0) - half, risks.mean(axis=0) + half
     for t, lo, hi in zip(LOG_CHECKPOINTS, low, high, strict=True):
         at_t = vertices[np.isclose(vertices[:, 0], t), 1]
         assert np.isclose(at_t.min(), lo)
         assert np.isclose(at_t.max(), hi)
     assert band.get_alpha() == pytest.approx(0.2)
     assert not [ln for ln in unlabeled(ax) if ln.get_color() == line.get_color()]
-    assert "median over 10 seeds per arm" in caption
-    assert "interquartile" in caption
+    assert "mean over 10 seeds per arm" in caption
+    assert "95% interval" in caption
 
 
 @pytest.mark.parametrize("n_seeds", [1, 2, 5, 9])
@@ -393,40 +394,19 @@ def test_refuses_invalid_file(resources: dict[str, Any]) -> None:
         plot_risk([make(resources)], against="seconds")
 
 
-def test_log_time_axis_and_ticks(resources: dict[str, Any]) -> None:
-    """A log x axis gets a long tick at each decade and short ones between."""
-    figure, _ = plot_risk([make(resources)])
-    ax = figure.axes[0]
-    assert ax.get_xscale() == "log"
-    assert ax.get_xlim() == (20.0, 1000.0)
-    assert tick_values(ax, "x") == [100.0, 1000.0]
-    assert [t.get_text() for t in ax.get_xticklabels()] == ["100", "1000"]
-    minor = [float(v) for v in ax.xaxis.get_minorticklocs() if 20 <= v <= 1000]
-    assert minor == [
-        20,
-        30,
-        40,
-        50,
-        60,
-        70,
-        80,
-        90,
-        200,
-        300,
-        400,
-        500,
-        600,
-        700,
-        800,
-        900,
-    ]
-    assert all(not t.get_text() for t in ax.xaxis.get_minorticklabels())
-    major = ax.xaxis.get_major_ticks()[0].tick1line.get_markersize()
-    small = ax.xaxis.get_minor_ticks()[0].tick1line.get_markersize()
-    assert major > small
-    assert ax.get_xlabel() == "Time step, log scale"
-    assert tick_values(ax, "y") == [0.0, 0.5]
-    assert ax.get_ylim() == (0.0, 0.5)
+def test_log_spaced_checkpoints_draw_a_linear_time_axis(
+    resources: dict[str, Any],
+) -> None:
+    """Time is on a linear axis, whatever the checkpoints' spacing."""
+    for spacing in ("log", None):
+        results = [make(resources, spacing=spacing)]
+        for figure in (
+            plot_risk(results)[0],
+            plot_paired_differences(two_arms(resources))[0],
+        ):
+            for ax in figure.axes:
+                assert ax.get_xscale() == "linear"
+            plt.close(figure)
 
 
 def test_every_step_axis_is_linear(resources: dict[str, Any]) -> None:
@@ -561,32 +541,6 @@ def test_zero_on_a_log_axis(resources: dict[str, Any]) -> None:
     assert [t for t in ax.texts if t.get_text() == "//"]
 
 
-def test_time_zero_on_a_log_axis(resources: dict[str, Any]) -> None:
-    """A checkpoint at t = 0 on a log time axis gets the same break."""
-    checkpoints = [0, *LOG_CHECKPOINTS]
-    results = [
-        make(resources, checkpoints=checkpoints, spacing="log", seed=s)
-        for s in range(2)
-    ] + [
-        make(
-            resources,
-            algorithm="without time",
-            time_features=None,
-            checkpoints=checkpoints,
-            spacing="log",
-            seed=s,
-        )
-        for s in range(2)
-    ]
-    for figure in (plot_risk(results)[0], plot_paired_differences(results)[0]):
-        ax = figure.axes[0]
-        figure.canvas.draw()
-        assert ax.get_xscale() == "log"
-        assert "0" in {t.get_text() for t in ax.get_xticklabels()}
-        assert [t for t in ax.texts if t.get_text() == "//"]
-        plt.close(figure)
-
-
 def test_time_zero_on_a_linear_axis(resources: dict[str, Any]) -> None:
     """On a linear time axis, t = 0 is an ordinary point, with no break."""
     results = [
@@ -702,7 +656,7 @@ def test_paired_differences_by_default(resources: dict[str, Any]) -> None:
     (ax,) = figure.axes
     assert ax.get_title() == "with time minus without time"
     median = next(ln for ln in ax.get_lines() if ln.get_linewidth() == 2.0)
-    np.testing.assert_allclose(data(median, "y"), np.median(a - b, axis=0))
+    np.testing.assert_allclose(data(median, "y"), (a - b).mean(axis=0))
     zero = next(ln for ln in ax.get_lines() if list(data(ln, "y")) == [0, 0])
     assert to_hex(zero.get_color()) == "#000000"
     assert bands(ax)
@@ -816,16 +770,19 @@ def test_missing_matplotlib(
     st.lists(st.lists(st.floats(0, 1), min_size=5, max_size=5), min_size=1, max_size=12)
 )
 def test_center_matches_numpy(risks: list[list[float]]) -> None:
-    """The drawn curve is numpy's median from 10 seeds, and its mean below."""
+    """The drawn curve is numpy's mean over seeds, whatever their number."""
     with ResourceMeter() as meter:
         block = meter.resources()
     results = [make(block, seed=s, risks=r) for s, r in enumerate(risks)]
     figure, _ = plot_risk(results)
     line = curves(figure.axes[0])["with time"]
     array = np.array(risks)
-    center = np.median if len(risks) >= 10 else np.mean
-    np.testing.assert_allclose(data(line, "y"), center(array, axis=0))
-    top = np.percentile(array, 75, axis=0) if len(risks) >= 10 else array
+    np.testing.assert_allclose(data(line, "y"), array.mean(axis=0))
+    if len(risks) >= 10:
+        half = 1.96 * array.std(axis=0, ddof=1) / np.sqrt(len(risks))
+        top = array.mean(axis=0) + half
+    else:
+        top = array
     low, high = figure.axes[0].get_ylim()
     assert low == 0.0
     assert high == pytest.approx(max(0.5, float(np.max(top))))
@@ -837,36 +794,6 @@ def test_figure_type(resources: dict[str, Any]) -> None:
     figure, caption = plot_risk([make(resources)])
     assert isinstance(figure, Figure)
     assert isinstance(caption, str)
-
-
-@pytest.mark.parametrize(
-    ("checkpoints", "spacing", "scale"),
-    [
-        ((10, 20, 30, 40, 50), None, "linear"),
-        (STEP_CHECKPOINTS, None, "linear"),
-        ((20, 25, 31, 39, 49, 61, 77, 96, 120, 150), None, "log"),
-        (LOG_CHECKPOINTS, "linear", "linear"),
-        (STEP_CHECKPOINTS, "log", "log"),
-    ],
-)
-def test_time_scale_from_spacing(
-    checkpoints: tuple[int, ...],
-    spacing: str | None,
-    scale: str,
-    resources: dict[str, Any],
-) -> None:
-    """The file's declared spacing sets the time axis, else the gaps decide."""
-    figure, _ = plot_risk([make(resources, checkpoints=checkpoints, spacing=spacing)])
-    assert figure.axes[0].get_xscale() == scale
-
-
-def test_refuses_bad_or_mixed_spacing(resources: dict[str, Any]) -> None:
-    """A spacing outside log and linear, or files that disagree, are refused."""
-    with pytest.raises(ValueError, match="checkpoint_spacing must be one of"):
-        plot_risk([make(resources, spacing="geometric")])
-    mixed = [make(resources), make(resources, seed=1, spacing="linear")]
-    with pytest.raises(ValueError, match="mix log and linear"):
-        plot_risk(mixed)
 
 
 @pytest.mark.parametrize(

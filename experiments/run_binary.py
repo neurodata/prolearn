@@ -29,21 +29,20 @@ P = 0.2
 HORIZON = 200
 N_FUTURES = 100
 BUFFER_SIZE = 8
-# Both rates run once on these two settings, to choose one for the rest.
-LEARNING_RATES = (0.1, 0.01)
-SEEDS = range(5)
+LEARNING_RATE = 0.1
+SEEDS = range(100)
 # t = 0, then 10 points spaced on a log scale from 1 to T, without repeats.
 CHECKPOINTS = [0, *sorted({round(N_STEPS ** (i / 9)) for i in range(10)})]
 SETTINGS = {"bernoulli": False, "alternating-bernoulli": True}
 ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
-    "batch-mlp-harmonic": ("batch MLP with time", "batch", "harmonic"),
-    "batch-mlp": ("batch MLP without time", "batch", None),
-    "online-mlp-harmonic": ("online MLP with time", "online", "harmonic"),
-    "online-mlp": ("online MLP without time", "online", None),
+    "batch-mlp-harmonic": ("MLP + time", "batch", "harmonic"),
+    "batch-mlp": ("MLP - time", "batch", None),
+    "online-mlp-harmonic": ("O-MLP + time", "online", "harmonic"),
+    "online-mlp": ("O-MLP - time", "online", None),
 }
 
 
-def run(alternating: bool, slug: str, rate: float, seed: int) -> dict[str, Any]:
+def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file."""
     algorithm, mode, time_features = ARMS[slug]
     X, y, t, futures = make_bernoulli(
@@ -55,7 +54,7 @@ def run(alternating: bool, slug: str, rate: float, seed: int) -> dict[str, Any]:
         n_futures=N_FUTURES,
         random_state=seed,
     )
-    model = TorchMLPClassifier(learning_rate=rate, random_state=seed)
+    model = TorchMLPClassifier(learning_rate=LEARNING_RATE, random_state=seed)
     features = SinusoidalTimeFeatures() if time_features else None
     learner = ProspectiveClassifier(model, features)
     with ResourceMeter(torch_flops=True) as meter:
@@ -71,7 +70,7 @@ def run(alternating: bool, slug: str, rate: float, seed: int) -> dict[str, Any]:
             meter=meter,
         )
     return {
-        "algorithm": f"{algorithm}, rate {rate}",
+        "algorithm": algorithm,
         "family": f"{mode} MLP",
         "time_features": time_features,
         "mode": mode,
@@ -91,7 +90,7 @@ def run(alternating: bool, slug: str, rate: float, seed: int) -> dict[str, Any]:
             if mode == "batch"
             else {}
         ),
-        "learning_rate": rate,
+        "learning_rate": LEARNING_RATE,
         "hidden_layer_sizes": list(model.hidden_layer_sizes),
         "series": series,
     }
@@ -118,12 +117,7 @@ def main() -> None:
                 "chance": {"value": 0.5},
             },
             "resources": resources,
-            "runs": [
-                run(alternating, slug, rate, seed)
-                for rate in LEARNING_RATES
-                for slug in ARMS
-                for seed in SEEDS
-            ],
+            "runs": [run(alternating, slug, seed) for slug in ARMS for seed in SEEDS],
         }
         for setting, alternating in SETTINGS.items()
     }
