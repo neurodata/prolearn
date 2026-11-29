@@ -2,58 +2,20 @@ API reference
 =============
 
 .. automodule:: prolearn
-   :members:
+   :no-members:
 
-Datasets
---------
+Each page below covers one module, and links to a page per public function,
+class and constant.
 
-.. automodule:: prolearn.datasets
-   :members:
+.. toctree::
+   :maxdepth: 1
 
-Preprocessing
--------------
-
-.. automodule:: prolearn.preprocessing
-   :members:
-
-Weights
--------
-
-.. automodule:: prolearn.weights
-   :members:
-
-Prospective learners
---------------------
-
-.. automodule:: prolearn.prospective
-   :members:
-
-Neural networks
----------------
-
-.. automodule:: prolearn.nn
-   :members:
-
-Model selection
----------------
-
-.. automodule:: prolearn.model_selection
-   :members:
-
-Resources
----------
-
-.. automodule:: prolearn.resources
-   :members:
-
-Results
--------
-
-.. automodule:: prolearn.results
-   :members:
-
-Plotting
---------
-
-.. automodule:: prolearn.plotting
-   :members:
+   api/datasets
+   api/preprocessing
+   api/weights
+   api/prospective
+   api/nn
+   api/model_selection
+   api/resources
+   api/results
+   api/plotting
