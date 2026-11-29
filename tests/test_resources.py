@@ -391,6 +391,58 @@ def test_a_failing_start_sync_leaves_the_meter_usable(
     assert meter.snapshot()["updates"] == {"value": 1, "status": "measured"}
 
 
+def test_a_failing_peak_read_still_records_the_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If the device peak cannot be read, the call still counts."""
+    torch = _fake_torch([])
+
+    def fail() -> int:
+        raise RuntimeError("allocator error")
+
+    torch.cuda.max_memory_allocated = fail
+    monkeypatch.setattr(resources, "_import_torch", lambda: torch)
+    meter = ResourceMeter(device="cuda")
+
+    def run() -> None:
+        with meter.measure("learn"):
+            meter.add_updates(2)
+
+    with pytest.raises(RuntimeError, match="allocator error"):
+        run()
+    assert meter.snapshot()["updates"] == {"value": 2, "status": "measured"}
+
+
+def test_a_failing_flop_read_leaves_flops_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If the FLOP count cannot be read, the call counts with absent FLOPs."""
+    pytest.importorskip("torch")
+    meter = ResourceMeter(torch_flops=True)
+    real = meter._flop_counter
+
+    def counter() -> Any:
+        mode = real()
+
+        def fail() -> int:
+            raise RuntimeError("counter error")
+
+        mode.get_total_flops = fail
+        return mode
+
+    monkeypatch.setattr(meter, "_flop_counter", counter)
+
+    def run() -> None:
+        with meter.measure("learn"):
+            meter.add_updates(1)
+
+    with pytest.raises(RuntimeError, match="counter error"):
+        run()
+    record = meter.snapshot()
+    assert record["updates"] == {"value": 1, "status": "measured"}
+    assert record["train_flops"] == {"value": None, "status": "absent"}
+
+
 def test_cuda_peak_resets_when_a_meter_starts(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each meter's CUDA peak is its own (decision 170)."""
     log: list[str] = []
@@ -791,6 +843,30 @@ def test_a_failing_zeus_begin_leaves_the_meter_usable(
         run()
     assert meter._current is None
     assert monitor.open == []
+
+
+def test_a_failing_zeus_end_still_records_the_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If the energy window cannot close, the call counts with absent energy."""
+    monitor = _FakeMonitor([0], [], False)
+    monkeypatch.setattr(resources, "_start_zeus", _fake_zeus(monitor))
+    meter = ResourceMeter(energy=True)
+
+    def fail(_key: str, sync_execution: bool = True) -> Any:
+        raise RuntimeError("counter error")
+
+    monkeypatch.setattr(monitor, "end_window", fail)
+
+    def run() -> None:
+        with meter.measure("learn"):
+            meter.add_updates(1)
+
+    with pytest.raises(RuntimeError, match="counter error"):
+        run()
+    record = meter.snapshot()
+    assert record["updates"] == {"value": 1, "status": "measured"}
+    assert record["train_joules"]["status"] == "absent"
 
 
 def test_a_zero_gpu_reading_is_estimated(monkeypatch: pytest.MonkeyPatch) -> None:

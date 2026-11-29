@@ -419,10 +419,13 @@ class ResourceMeter:
             # A call that raises still spent its resources (decision 166).
             # A call that failed before its clock started spent none.
             self._current = None
-            if window_open and self._zeus is not None:
-                zeus_joules, zeus_status = self._zeus.end()
-            if started:
-                self._record(call, counter, zeus_joules, zeus_status)
+            try:
+                if window_open and self._zeus is not None:
+                    zeus_status = "absent"  # until the window closes
+                    zeus_joules, zeus_status = self._zeus.end()
+            finally:
+                if started:
+                    self._record(call, counter, zeus_joules, zeus_status)
 
     def _sync(self) -> None:
         """Wait for the device's queued work."""
@@ -434,18 +437,27 @@ class ResourceMeter:
     def _record(
         self, call: _Call, counter: Any, joules: float, joules_status: Status
     ) -> None:
-        """Add a finished call to its step's totals."""
-        if counter is not None:
-            measured = float(counter.get_total_flops())
-            if call.flops_status == "estimated":
-                call.flops = (call.flops or 0.0) + measured
-            else:
-                call.flops, call.flops_status = measured, "measured"
-        self._read_device_peak()
+        """Add a finished call to its step's totals.
+
+        The call is added even when reading its FLOPs or the device peak
+        raises (decision 166). A FLOP count that could not be read is absent.
+        """
         totals = self._train if call.step in TRAIN_STEPS else self._infer
-        totals.add(call)
-        totals.joules += joules
-        totals.joules_status = _combine(totals.joules_status, joules_status)
+        try:
+            if counter is not None:
+                declared = call.flops_status == "estimated"
+                call.flops_status = "absent"  # until the count is read
+                measured = float(counter.get_total_flops())
+                if declared:
+                    call.flops = (call.flops or 0.0) + measured
+                    call.flops_status = "estimated"
+                else:
+                    call.flops, call.flops_status = measured, "measured"
+            self._read_device_peak()
+        finally:
+            totals.add(call)
+            totals.joules += joules
+            totals.joules_status = _combine(totals.joules_status, joules_status)
 
     def add_flops(self, n: float) -> None:
         """Declare ``n`` FLOPs for the current call, labeled estimated.
