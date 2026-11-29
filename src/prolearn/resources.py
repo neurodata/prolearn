@@ -57,6 +57,11 @@ VERSION_PACKAGES = (
 )
 
 
+def _is_count(n: object, *, minimum: int) -> bool:
+    """Whether ``n`` is an integer of at least ``minimum``, and not a bool."""
+    return isinstance(n, int) and not isinstance(n, bool) and n >= minimum
+
+
 def _reading(value: float | None, status: Status) -> Reading:
     if status == "absent":
         return {"value": None, "status": "absent"}
@@ -227,7 +232,8 @@ class ResourceMeter:
 
     Notes
     -----
-    Calls cannot nest. FLOPs declared with :meth:`add_flops` are labeled
+    Calls cannot nest. A call that raises still counts toward the totals,
+    and its error reaches the caller. FLOPs declared with :meth:`add_flops` are labeled
     estimated. A sum that mixes measured and estimated parts is estimated,
     and a sum with any absent part is absent.
     """
@@ -308,8 +314,10 @@ class ResourceMeter:
             raise ValueError(f"step must be one of {STEPS}, not {step!r}")
         if self._current is not None:
             raise RuntimeError("meter calls cannot nest")
-        if step == "predict" and (n_samples is None or n_samples < 1):
-            raise ValueError("a 'predict' call needs n_samples of at least 1")
+        if step == "predict" and not _is_count(n_samples, minimum=1):
+            raise ValueError(
+                "a 'predict' call needs an integer n_samples of at least 1"
+            )
         call = _Call(step=step, start=0.0, n_samples=n_samples)
         counter = self._flop_counter(display=False) if self.torch_flops else None
         self._current = call
@@ -324,9 +332,14 @@ class ResourceMeter:
                 finally:
                     call.end = time.perf_counter()
         finally:
+            # A call that raises still spent its resources (decision 166).
             self._current = None
             if self._zeus is not None:
                 zeus_joules = self._zeus.end()
+            self._record(call, counter, zeus_joules)
+
+    def _record(self, call: _Call, counter: Any, joules: float) -> None:
+        """Add a finished call to its step's totals."""
         if counter is not None:
             measured = float(counter.get_total_flops())
             if call.flops_status == "estimated":
@@ -334,9 +347,9 @@ class ResourceMeter:
             else:
                 call.flops, call.flops_status = measured, "measured"
         self._read_device_peak()
-        totals = self._train if step in TRAIN_STEPS else self._infer
+        totals = self._train if call.step in TRAIN_STEPS else self._infer
         totals.add(call)
-        totals.joules += zeus_joules
+        totals.joules += joules
 
     def add_flops(self, n: float) -> None:
         """Declare ``n`` FLOPs for the current call, labeled estimated.
@@ -361,8 +374,8 @@ class ResourceMeter:
             The number of updates.
         """
         call = self._require_call("add_updates")
-        if n < 0:
-            raise ValueError("updates cannot be negative")
+        if not _is_count(n, minimum=0):
+            raise ValueError("updates must be an integer that is not negative")
         call.updates = (call.updates or 0) + n
 
     def _require_call(self, name: str) -> _Call:

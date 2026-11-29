@@ -106,8 +106,8 @@ def test_unknown_step(step: str) -> None:
         pass
 
 
-@pytest.mark.parametrize("n_samples", [None, 0])
-def test_predict_needs_samples(n_samples: int | None) -> None:
+@pytest.mark.parametrize("n_samples", [None, 0, 1.5, float("inf"), True])
+def test_predict_needs_samples(n_samples: Any) -> None:
     """A predict call needs at least one sample."""
     meter = ResourceMeter()
     with (
@@ -129,13 +129,32 @@ def test_calls_cannot_nest() -> None:
 
 
 def test_a_failed_call_is_still_recorded() -> None:
-    """A call that raises is recorded, and the meter accepts new calls."""
+    """A call that raises counts toward the totals (decision 166)."""
     meter = ResourceMeter()
-    with pytest.raises(KeyError), meter.measure("learn"):
-        raise KeyError
+
+    def fail() -> None:
+        with meter.measure("learn"):
+            meter.add_updates(3)
+            meter.add_flops(10)
+            time.sleep(0.01)
+            raise KeyError
+
+    with pytest.raises(KeyError):
+        fail()
+    readings = meter.snapshot()
+    assert readings["updates"] == {"value": 3, "status": "measured"}
+    assert readings["train_flops"] == {"value": 10.0, "status": "estimated"}
+    assert readings["train_seconds"]["value"] >= 0.01
     with meter.measure("learn"):
         pass
-    assert meter.snapshot()["train_seconds"]["status"] == "measured"
+
+
+@pytest.mark.parametrize("n", [1.5, float("inf"), True])
+def test_updates_must_be_integers(n: Any) -> None:
+    """A fractional, infinite or bool update count is refused."""
+    meter = ResourceMeter()
+    with meter.measure("learn"), pytest.raises(ValueError, match="integer"):
+        meter.add_updates(n)
 
 
 @pytest.mark.parametrize("method", ["add_flops", "add_updates"])
