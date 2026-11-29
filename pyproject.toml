@@ -26,6 +26,10 @@ classifiers = [
 
 [project.optional-dependencies]
 torch = ["torch>=2.6"]
+energy = [
+    "zeus>=0.17; sys_platform != 'darwin'",
+    "zeus[apple]>=0.17; sys_platform == 'darwin'",
+]
 
 [project.urls]
 Homepage = "https://github.com/neurodata/prolearn"
@@ -58,6 +62,12 @@ dev = [
 
 [tool.uv]
 default-groups = ["dev"]
+# Resolve for the two systems the project runs on, so that every
+# dependency has a wheel or source for each.
+required-environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
 
 # CI installs the CPU build of torch on Linux. Other systems use PyPI.
 [[tool.uv.index]]

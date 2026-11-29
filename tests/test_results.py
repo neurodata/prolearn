@@ -89,6 +89,9 @@ INVALID_SETS: list[tuple[list[Any], Any]] = [
     (["reference", "chance"], {"value": 0.5, "reason": "both"}),
     (["resources", "git", "sha"], "not-a-sha"),
     (["resources", "hardware", "gpu"], 3),
+    (["resources", "energy", "interval_ms"], 0),
+    (["resources", "energy", "other_load"], "yes"),
+    (["resources", "flops", "skipped_ops"], {"aten.relu": 0}),
     (["extra"], {}),
 ]
 
@@ -112,6 +115,8 @@ INVALID_DROPS = [
     ["series", 0, "state_bytes"],
     ["series", 0, "instantaneous_risk"],
     ["resources", "versions", "torch"],
+    ["resources", "energy", "idle_watts"],
+    ["resources", "flops"],
     ["resources", "totals", "updates"],
 ]
 

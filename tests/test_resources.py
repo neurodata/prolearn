@@ -34,6 +34,22 @@ READING_KEYS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _no_idle_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the idle-power wait unless a test sets it."""
+    monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.0)
+
+
+@pytest.fixture
+def no_zeus(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the meter fall back to powermetrics, as without Zeus."""
+    monkeypatch.setattr(resources, "_start_zeus", _no_zeus)
+
+
+def _no_zeus(_device: str) -> None:
+    return None
+
+
 def test_snapshot_has_every_reading() -> None:
     """A snapshot holds every reading, each with a value and a status."""
     record = ResourceMeter().snapshot()
@@ -217,13 +233,16 @@ def test_energy_is_absent_when_off() -> None:
     assert meter.snapshot()["train_joules"] == {"value": None, "status": "absent"}
 
 
+@pytest.mark.usefixtures("no_zeus")
 def test_energy_is_absent_off_macos(monkeypatch: pytest.MonkeyPatch) -> None:
-    """On a system other than macOS, energy=True records absent joules."""
+    """Without Zeus, off macOS, energy and idle power are absent."""
     monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.01)
     meter = ResourceMeter(energy=True)
     with meter.measure("learn"):
         pass
     assert meter.snapshot()["train_joules"]["status"] == "absent"
+    assert meter.resources()["energy"]["idle_watts"]["status"] == "absent"
 
 
 def test_bad_device() -> None:
@@ -416,6 +435,7 @@ def _fake_powermetrics(tmp_path: Path, watts: float) -> list[str]:
     return [sys.executable, str(script)]
 
 
+@pytest.mark.usefixtures("no_zeus")
 def test_energy_from_a_fake_powermetrics(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -429,14 +449,26 @@ def test_energy_from_a_fake_powermetrics(
     monkeypatch.setattr(_PowerSampler, "__init__", init)
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(resources.shutil, "which", _found_powermetrics)
+    monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.3)
     with ResourceMeter(energy=True) as meter:
         with meter.measure("learn"):
             time.sleep(0.3)
         reading = meter.snapshot()["train_joules"]
-    assert reading["status"] == "measured"
-    assert reading["value"] == pytest.approx(1.5, rel=0.25)
+        assert reading["status"] == "measured"
+        assert reading["value"] == pytest.approx(1.5, rel=0.25)
+        with meter.measure("predict", n_samples=1):
+            pass
+        short = meter.snapshot()
+        energy = meter.resources()["energy"]
+    assert short["inference_joules"]["status"] == "estimated"
+    assert short["train_joules"]["status"] == "measured"
+    assert energy["source"] == "powermetrics"
+    assert energy["interval_ms"] == 100
+    assert energy["idle_watts"]["status"] == "measured"
+    assert energy["idle_watts"]["value"] == pytest.approx(5.0, rel=0.25)
 
 
+@pytest.mark.usefixtures("no_zeus")
 def test_energy_is_absent_if_the_sampler_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -469,6 +501,7 @@ def _sudo_powermetrics_works() -> bool:
 @pytest.mark.skipif(
     not _sudo_powermetrics_works(), reason="needs macOS and sudo -n powermetrics"
 )
+@pytest.mark.usefixtures("no_zeus")
 def test_real_energy() -> None:
     """On this Mac, a busy half second costs positive joules."""
     with ResourceMeter(energy=True) as meter:
@@ -504,8 +537,17 @@ def test_resources_block() -> None:
         "scikit-learn",
         "torch",
         "jsonschema",
+        "zeus",
     }
     assert block["versions"]["jsonschema"] is not None
+    assert block["energy"] == {
+        "source": None,
+        "interval_ms": None,
+        "idle_watts": {"value": None, "status": "absent"},
+        "other_load": block["energy"]["other_load"],
+    }
+    assert block["energy"]["other_load"] in (True, False, None)
+    assert block["flops"] == {"skipped_ops": None}
 
 
 def test_git_state_of_this_checkout() -> None:
@@ -635,3 +677,280 @@ def test_git_state_when_the_commit_cannot_be_read(
     replies = iter(["__init__.py", None, ""])
     monkeypatch.setattr(resources, "_run", _next_of(replies))
     assert resources._git_state() == {"sha": None, "dirty": None}
+
+
+def test_skipped_torch_ops_are_listed() -> None:
+    """Ops without a FLOP formula are listed with their counts."""
+    torch = pytest.importorskip("torch")
+    meter = ResourceMeter(torch_flops=True)
+    x = torch.randn(4, 4)
+    for _ in range(2):
+        with meter.measure("learn"):
+            (x @ x).relu()
+    meter.snapshot()
+    skipped = meter.resources()["flops"]["skipped_ops"]
+    assert skipped["aten.relu"] == 2
+    assert "aten.mm" not in skipped
+
+
+def test_sampler_windows_in_one_sweep() -> None:
+    """Many windows integrate as one window each, and uncovered ones are None."""
+    sampler = _PowerSampler()
+    sampler.samples = [(0.0, 1.0, 2.0), (1.0, 2.0, 4.0), (2.0, 3.0, 8.0)]
+    windows = [(0.0, 0.5), (0.5, 2.0), (2.5, 3.0), (2.5, 3.5)]
+    assert sampler.joules_many(windows, timeout=0) == [
+        pytest.approx(1.0),
+        pytest.approx(2.0 * 0.5 + 4.0),
+        pytest.approx(4.0),
+        None,
+    ]
+
+
+def test_sampler_prunes_samples_no_call_needs() -> None:
+    """Samples that end before a time are dropped."""
+    sampler = _PowerSampler()
+    sampler.samples = [(0.0, 1.0, 2.0), (1.0, 2.0, 4.0), (2.0, 3.0, 8.0)]
+    sampler.prune(before=1.5)
+    assert sampler.samples == [(1.0, 2.0, 4.0), (2.0, 3.0, 8.0)]
+
+
+def test_short_windows_are_estimated() -> None:
+    """A window shorter than one sample is labeled estimated."""
+    sampler = _PowerSampler()
+    assert sampler.status(0.0, 0.05) == "estimated"
+    assert sampler.status(0.0, 0.1) == "measured"
+
+
+class _FakeSoC:
+    cpu_total_mj = 1000
+    gpu_mj = 200
+    gpu_sram_mj = 10
+    ane_mj = 40
+    dram_mj = 50
+
+
+class _FakeMeasurement:
+    def __init__(self, soc: bool) -> None:
+        self.gpu_energy = {0: 3.0}
+        self.cpu_energy = {0: 1.0}
+        self.dram_energy = {0: 0.5}
+        self.soc_energy = _FakeSoC() if soc else None
+
+
+class _FakeMonitor:
+    """Stands in for ``zeus.monitor.ZeusMonitor``: 2 J per window."""
+
+    def __init__(
+        self, gpus: list[int], cpus: list[int], soc: bool, joules: float = 2.0
+    ) -> None:
+        self.gpu_indices = gpus
+        self.cpu_indices = cpus
+        self.soc_is_present = soc
+        self.joules = joules
+        self.open: list[str] = []
+
+    def begin_window(self, key: str, sync_execution: bool = True) -> None:
+        self.open.append(key)
+
+    def end_window(self, key: str, sync_execution: bool = True) -> Any:
+        assert self.open.pop() == key
+        return types.SimpleNamespace(
+            gpu_energy={0: self.joules},
+            cpu_energy=None,
+            dram_energy=None,
+            soc_energy=None,
+        )
+
+
+def test_zeus_measurement_sums_every_rail() -> None:
+    """GPU, CPU, DRAM and SoC rails add up, the SoC in millijoules."""
+    assert resources._zeus_joules(_FakeMeasurement(soc=False)) == pytest.approx(4.5)
+    assert resources._zeus_joules(_FakeMeasurement(soc=True)) == pytest.approx(5.8)
+
+
+@pytest.mark.parametrize(
+    ("gpus", "cpus", "soc", "name", "status"),
+    [
+        ([0], [], False, "zeus-gpu", "measured"),
+        ([0], [0], False, "zeus-gpu+zeus-rapl", "measured"),
+        ([], [], True, "zeus-apple", "estimated"),
+    ],
+)
+def test_zeus_source_names_and_labels(
+    gpus: list[int], cpus: list[int], soc: bool, name: str, status: str
+) -> None:
+    """The source names the counters Zeus found, and Apple readings are estimated."""
+    source = resources._ZeusEnergy(_FakeMonitor(gpus, cpus, soc), sync=False)
+    assert source.name == name
+    assert source.window_status == status
+
+
+def _fake_zeus(monitor: _FakeMonitor) -> Callable[[str], Any]:
+    def start(_device: str) -> Any:
+        return resources._ZeusEnergy(monitor, sync=False)
+
+    return start
+
+
+def test_meter_reads_energy_through_zeus(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each call gets its window's energy, and idle power comes from a window."""
+    monkeypatch.setattr(
+        resources, "_start_zeus", _fake_zeus(_FakeMonitor([0], [], False))
+    )
+    monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.05)
+    meter = ResourceMeter(energy=True)
+    for _ in range(3):
+        with meter.measure("learn"):
+            pass
+    with meter.measure("predict", n_samples=4):
+        pass
+    record = meter.snapshot()
+    energy = meter.resources()["energy"]
+    assert record["train_joules"] == {"value": pytest.approx(6.0), "status": "measured"}
+    assert record["inference_joules"] == {
+        "value": pytest.approx(0.5),
+        "status": "measured",
+    }
+    assert energy["source"] == "zeus-gpu"
+    assert energy["interval_ms"] is None
+    assert energy["idle_watts"]["status"] == "measured"
+    assert energy["idle_watts"]["value"] == pytest.approx(2.0 / 0.05, rel=0.5)
+
+
+def test_zeus_window_closes_when_a_call_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A call that raises still ends its Zeus window."""
+    monitor = _FakeMonitor([0], [], False)
+    monkeypatch.setattr(resources, "_start_zeus", _fake_zeus(monitor))
+    meter = ResourceMeter(energy=True)
+    with pytest.raises(KeyError), meter.measure("learn"):
+        raise KeyError
+    assert monitor.open == []
+
+
+def test_start_zeus_without_zeus(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without Zeus installed, there is no Zeus source."""
+    monkeypatch.setitem(sys.modules, "zeus.monitor", None)
+    assert resources._start_zeus("cpu") is None
+
+
+def _monitor_module(monitor: Callable[..., Any]) -> types.ModuleType:
+    module = types.ModuleType("zeus.monitor")
+    module.ZeusMonitor = monitor  # type: ignore[attr-defined]
+    return module
+
+
+def _failing_monitor(**_kwargs: object) -> Any:
+    raise RuntimeError("no devices")
+
+
+def _empty_monitor(**_kwargs: object) -> Any:
+    return _FakeMonitor([], [], False)
+
+
+def _gpu_monitor(**kwargs: object) -> Any:
+    assert kwargs == {"gpu_indices": None}
+    return _FakeMonitor([0], [], False)
+
+
+def test_start_zeus_when_zeus_fails_or_finds_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Zeus that raises or finds no counter gives no source."""
+    monkeypatch.setitem(sys.modules, "zeus.monitor", _monitor_module(_failing_monitor))
+    assert resources._start_zeus("cpu") is None
+    monkeypatch.setitem(sys.modules, "zeus.monitor", _monitor_module(_empty_monitor))
+    assert resources._start_zeus("cpu") is None
+
+
+def test_start_zeus_on_cuda_reads_every_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On CUDA, Zeus reads every visible GPU and syncs with torch."""
+    monkeypatch.setitem(sys.modules, "zeus.monitor", _monitor_module(_gpu_monitor))
+    source = resources._start_zeus("cuda")
+    assert source is not None
+    assert source.sync
+    assert source.name == "zeus-gpu"
+
+
+def _zeus_works() -> bool:
+    try:
+        return resources._start_zeus("cpu") is not None
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(not _zeus_works(), reason="needs Zeus and a counter it can read")
+def test_real_zeus_energy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On this machine, Zeus gives a busy half second positive joules."""
+    monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.2)
+    meter = ResourceMeter(energy=True)
+    with meter.measure("learn"):
+        deadline = time.perf_counter() + 0.5
+        while time.perf_counter() < deadline:
+            pass
+    reading = meter.snapshot()["train_joules"]
+    assert reading["status"] in ("measured", "estimated")
+    assert reading["value"] > 0
+    assert meter.resources()["energy"]["idle_watts"]["value"] >= 0
+
+
+def _load(value: float) -> Callable[[], tuple[float, float, float]]:
+    def read() -> tuple[float, float, float]:
+        return (value, value, value)
+
+    return read
+
+
+def _unreadable_load() -> tuple[float, float, float]:
+    raise OSError("no load average")
+
+
+def test_other_load(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Load above the bounds sets the flag, and nothing readable leaves it null."""
+    monkeypatch.setattr(resources.os, "cpu_count", lambda: 10)
+    monkeypatch.setattr(resources.os, "getloadavg", _load(2.0))
+    assert resources._other_load("cpu", None) is True
+    monkeypatch.setattr(resources.os, "getloadavg", _load(0.5))
+    assert resources._other_load("cpu", None) is False
+    busy_gpu = types.SimpleNamespace(cuda=types.SimpleNamespace(utilization=lambda: 50))
+    assert resources._other_load("cuda", busy_gpu) is True
+    monkeypatch.setattr(resources.os, "getloadavg", _unreadable_load)
+    assert resources._other_load("cpu", None) is None
+
+
+class _SilentSampler:
+    """A sampler that starts but never covers a window."""
+
+    name = "powermetrics"
+    interval_ms = 100
+
+    def start(self) -> bool:
+        return True
+
+    def joules(self, _start: float, _end: float) -> None:
+        return None
+
+    def joules_many(self, windows: list[tuple[float, float]]) -> list[None]:
+        return [None for _ in windows]
+
+    def status(self, _start: float, _end: float) -> str:
+        return "measured"
+
+    def prune(self, before: float) -> None:
+        """Nothing to drop."""
+
+    def stop(self) -> None:
+        """Nothing to stop."""
+
+
+@pytest.mark.usefixtures("no_zeus")
+def test_uncovered_windows_make_energy_absent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A call or idle window no sample covers has absent energy."""
+    monkeypatch.setattr(resources, "_PowerSampler", _SilentSampler)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(resources.shutil, "which", _found_powermetrics)
+    monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.01)
+    meter = ResourceMeter(energy=True)
+    with meter.measure("learn"):
+        pass
+    assert meter.snapshot()["train_joules"] == {"value": None, "status": "absent"}
+    assert meter.resources()["energy"]["idle_watts"]["status"] == "absent"
