@@ -218,19 +218,21 @@ def test_record_writes_a_valid_result(tmp_path: Path) -> None:
         resources = meter.resources()
     assert [r["t"] for r in series] == [2, 4, 6]
     result = {
-        "schema_version": 1,
-        "run": {
-            "setting": {"name": "bernoulli", "params": {"n_steps": 6}},
-            "algorithm": "parity memory",
-            "family": "test",
-            "time_features": None,
-            "mode": "online",
-            "seed": 1,
-            "checkpoints": [2, 4, 6],
-        },
-        "series": series,
+        "schema_version": 2,
+        "setting": {"name": "bernoulli", "params": {"n_steps": 6}},
         "reference": {"bayes": {"value": 0.2}, "chance": {"value": 0.5}},
         "resources": resources,
+        "runs": [
+            {
+                "algorithm": "parity memory",
+                "family": "test",
+                "time_features": None,
+                "mode": "online",
+                "seed": 1,
+                "checkpoints": [2, 4, 6],
+                "series": series,
+            }
+        ],
     }
     write_result(tmp_path / "result.json", result)
 

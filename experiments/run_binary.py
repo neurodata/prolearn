@@ -1,15 +1,11 @@
 """Run the online MLP, with and without time features, on two binary streams.
 
-Writes one result file per stream, arm and seed under
-``docs/experiments/results/<setting>/``, or under the folder given as the
+Writes one result file per stream, holding every arm and seed, as
+``docs/experiments/results/<setting>.json``, or under the folder given as the
 first argument. Each seed draws the same stream and futures for both arms, so
 their risks pair by seed. Run from the repo root:
 
     uv run --extra torch python experiments/run_binary.py
-
-A result file records whether the checkout had uncommitted changes, and
-untracked result files count. To record a clean checkout, write to a folder
-outside it, then copy the files in.
 """
 
 from __future__ import annotations
@@ -43,8 +39,8 @@ ARMS = {
 }
 
 
-def run(setting: str, alternating: bool, slug: str, seed: int, out: Path) -> Path:
-    """Run one arm on one seed and write its result file."""
+def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
+    """Run one arm on one seed, and return its run for the setting's file."""
     algorithm, time_features = ARMS[slug]
     X, y, t, futures = make_bernoulli(
         N_STEPS,
@@ -69,45 +65,51 @@ def run(setting: str, alternating: bool, slug: str, seed: int, out: Path) -> Pat
             buffer_size=BUFFER_SIZE,
             meter=meter,
         )
+    return {
+        "algorithm": algorithm,
+        "family": "online MLP",
+        "time_features": time_features,
+        "mode": "online",
+        "seed": seed,
+        "checkpoints": CHECKPOINTS,
+        "checkpoint_spacing": "linear",
+        "weights": "uniform",
+        "horizon": HORIZON,
+        "n_futures": N_FUTURES,
+        "buffer_size": BUFFER_SIZE,
+        "learning_rate": LEARNING_RATE,
+        "hidden_layer_sizes": list(model.hidden_layer_sizes),
+        "series": series,
+    }
+
+
+def main() -> None:
+    """Run every setting, arm and seed, then write one file per setting.
+
+    Every run finishes, and the git state is read, before any file is
+    written, so a new result file does not mark the checkout dirty.
+    """
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else RESULTS
+    with ResourceMeter() as meter:
         resources = meter.resources()
-    result: dict[str, Any] = {
-        "schema_version": 1,
-        "run": {
+    results = {
+        setting: {
+            "schema_version": 2,
             "setting": {
                 "name": setting,
                 "params": {"n_steps": N_STEPS, "p": P, "alternating": alternating},
             },
-            "algorithm": algorithm,
-            "family": "online MLP",
-            "time_features": time_features,
-            "mode": "online",
-            "seed": seed,
-            "checkpoints": CHECKPOINTS,
-            "checkpoint_spacing": "linear",
-            "weights": "uniform",
-            "horizon": HORIZON,
-            "n_futures": N_FUTURES,
-            "buffer_size": BUFFER_SIZE,
-            "learning_rate": LEARNING_RATE,
-            "hidden_layer_sizes": list(model.hidden_layer_sizes),
-        },
-        "series": series,
-        "reference": {
-            "bayes": {"value": min(P, 1 - P)},
-            "chance": {"value": 0.5},
-        },
-        "resources": resources,
+            "reference": {
+                "bayes": {"value": min(P, 1 - P)},
+                "chance": {"value": 0.5},
+            },
+            "resources": resources,
+            "runs": [run(alternating, slug, seed) for slug in ARMS for seed in SEEDS],
+        }
+        for setting, alternating in SETTINGS.items()
     }
-    return write_result(out / setting / f"{slug}-seed{seed}.json", result)
-
-
-def main() -> None:
-    """Run every setting, arm and seed."""
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else RESULTS
-    for setting, alternating in SETTINGS.items():
-        for slug in ARMS:
-            for seed in SEEDS:
-                print(run(setting, alternating, slug, seed, out))
+    for setting, result in results.items():
+        print(write_result(out / f"{setting}.json", result))
 
 
 if __name__ == "__main__":

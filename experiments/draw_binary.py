@@ -20,13 +20,10 @@ SETTINGS = ("bernoulli", "alternating-bernoulli")
 def main() -> None:
     """Draw risk over time and the paired differences for each setting."""
     for setting in SETTINGS:
-        results = [
-            read_result(path)
-            for path in sorted((DOCS / "results" / setting).glob("*.json"))
-        ]
-        figure, caption = plot_risk(results)
+        result = read_result(DOCS / "results" / f"{setting}.json")
+        figure, caption = plot_risk(result)
         print(save_svg(figure, DOCS / "figures" / f"{setting}-risk.svg"), caption)
-        figure, caption = plot_paired_differences(results)
+        figure, caption = plot_paired_differences(result)
         print(save_svg(figure, DOCS / "figures" / f"{setting}-paired.svg"), caption)
 
 
