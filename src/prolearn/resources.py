@@ -23,22 +23,17 @@ calls since the previous snapshot, as means per predicted sample.
 
 from __future__ import annotations
 
-import bisect
 import contextlib
 import importlib
 import importlib.metadata
-import math
 import os
 import pickle
 import platform
-import plistlib
 import resource
 import shutil
 import subprocess
 import sys
-import threading
 import time
-from collections import Counter
 from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,8 +69,6 @@ class _Call:
     step: str
     start: float
     end: float = 0.0
-    wall_start: float = 0.0
-    wall_end: float = 0.0
     n_samples: int | None = None
     flops: float | None = None
     flops_status: Status = "absent"
@@ -107,10 +100,7 @@ class _Totals:
             self.updates += call.updates
             self.counted_updates = True
 
-    def add_joules(self, joules: float | None, status: Status) -> None:
-        if joules is None:
-            self.joules_status = "absent"
-            return
+    def add_joules(self, joules: float, status: Status) -> None:
         self.joules += joules
         self.joules_status = _combine(self.joules_status, status)
 
@@ -124,140 +114,6 @@ def _combine(total: Status, part: Status) -> Status:
     return "measured"
 
 
-class _PowerSampler:
-    """Read ``powermetrics`` samples in a background thread.
-
-    Each sample gives the combined CPU, GPU and Neural Engine power over its
-    interval. The interval ends when the sample is read and lasts its
-    ``elapsed_ns``.
-    """
-
-    name = "powermetrics"
-    interval_ms = 100
-    startup_timeout = 3.0
-
-    def __init__(self, command: list[str] | None = None) -> None:
-        self.command = command or [
-            "sudo",
-            "-n",
-            "powermetrics",
-            "-i",
-            str(self.interval_ms),
-            "-f",
-            "plist",
-            "--samplers",
-            "cpu_power,gpu_power,ane_power",
-        ]
-        self.samples: list[tuple[float, float, float]] = []
-        self._lock = threading.Lock()
-        self._process: subprocess.Popen[bytes] | None = None
-        self._thread: threading.Thread | None = None
-
-    def start(self) -> bool:
-        """Start sampling, and return whether it started."""
-        try:
-            self._process = subprocess.Popen(
-                self.command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-            )
-        except OSError:
-            return False
-        self._thread = threading.Thread(target=self._read, daemon=True)
-        self._thread.start()
-        deadline = time.time() + self.startup_timeout
-        while time.time() < deadline:
-            if self.samples:
-                return True
-            if self._process.poll() is not None:
-                return False
-            time.sleep(0.02)
-        self.stop()
-        return False
-
-    def _read(self) -> None:
-        assert self._process is not None
-        assert self._process.stdout is not None
-        stream = self._process.stdout
-        buffer = b""
-        while chunk := os.read(stream.fileno(), 65536):
-            buffer += chunk
-            *documents, buffer = buffer.split(b"\x00")
-            for document in documents:
-                self._parse(document, time.time())
-
-    def _parse(self, document: bytes, read_at: float) -> None:
-        document = document.strip()
-        if not document:
-            return
-        try:
-            sample = plistlib.loads(document)
-            milliwatts = float(sample["processor"]["combined_power"])
-            seconds = float(sample["elapsed_ns"]) / 1e9
-        except (plistlib.InvalidFileException, KeyError, TypeError, ValueError):
-            return
-        with self._lock:
-            self.samples.append((read_at - seconds, read_at, milliwatts / 1000))
-
-    def status(self, start: float, end: float) -> Status:
-        """Label a window: shorter than one sample is estimated (decision 156)."""
-        return "estimated" if (end - start) * 1000 < self.interval_ms else "measured"
-
-    def joules(self, start: float, end: float, timeout: float = 2.0) -> float | None:
-        """Integrate power over ``[start, end]``, in wall-clock seconds.
-
-        Waits until a sample covers ``end``. A call shorter than one sample
-        gets the share of the samples that overlap it. Returns None if no
-        sample covers ``end`` within ``timeout`` seconds.
-        """
-        return self.joules_many([(start, end)], timeout)[0]
-
-    def joules_many(
-        self, windows: list[tuple[float, float]], timeout: float = 2.0
-    ) -> list[float | None]:
-        """Integrate power over each window, in time order.
-
-        Waits until a sample covers the last window's end. A window that no
-        sample covers by then gets None.
-        """
-        last = max((end for _, end in windows), default=0.0)
-        deadline = time.time() + timeout
-        while True:
-            with self._lock:
-                samples = list(self.samples)
-            if (samples and samples[-1][1] >= last) or time.time() >= deadline:
-                break
-            time.sleep(0.02)
-        ends = [sample_end for _, sample_end, _ in samples]
-        covered = ends[-1] if ends else -math.inf
-        results: list[float | None] = []
-        for start, end in windows:
-            if end > covered:
-                results.append(None)
-                continue
-            energy = 0.0
-            for sample_start, sample_end, watts in samples[
-                bisect.bisect_right(ends, start) :
-            ]:
-                if sample_start >= end:
-                    break
-                overlap = min(end, sample_end) - max(start, sample_start)
-                if overlap > 0:
-                    energy += watts * overlap
-            results.append(energy)
-        return results
-
-    def prune(self, before: float) -> None:
-        """Drop samples that end before ``before``, which no later call needs."""
-        with self._lock:
-            self.samples = [s for s in self.samples if s[1] >= before]
-
-    def stop(self) -> None:
-        """Stop sampling."""
-        if self._process is not None and self._process.poll() is None:
-            self._process.terminate()
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                self._process.wait(timeout=2)
-
-
 class _ZeusEnergy:
     """Read energy counters through Zeus over one window per call.
 
@@ -266,7 +122,6 @@ class _ZeusEnergy:
     model-based estimates, so they are labeled estimated.
     """
 
-    interval_ms: float | None = None
     key = "prolearn"
 
     def __init__(self, monitor: Any, sync: bool) -> None:
@@ -289,9 +144,6 @@ class _ZeusEnergy:
 
     def end(self) -> float:
         return _zeus_joules(self.monitor.end_window(self.key, sync_execution=self.sync))
-
-    def stop(self) -> None:
-        """Nothing runs in the background."""
 
 
 def _zeus_joules(measurement: Any) -> float:
@@ -341,31 +193,6 @@ def _other_load(device: str, torch: Any) -> bool | None:
     return any(checks) if checks else None
 
 
-def _op_recorder(flop_module: Any) -> Any:
-    """Build a dispatch mode that counts the torch ops without a FLOP formula."""
-    dispatch = importlib.import_module("torch.utils._python_dispatch")
-    formulas = {str(op) for op in flop_module.flop_registry}
-
-    class _OpRecorder(dispatch.TorchDispatchMode):
-        def __init__(self) -> None:
-            super().__init__()
-            self.skipped: Counter[str] = Counter()
-
-        def __torch_dispatch__(
-            self,
-            func: Any,
-            types: Any,
-            args: tuple[Any, ...] = (),
-            kwargs: dict[str, Any] | None = None,
-        ) -> Any:
-            name = str(func.overloadpacket)
-            if name not in formulas:
-                self.skipped[name] += 1
-            return func(*args, **(kwargs or {}))
-
-    return _OpRecorder
-
-
 def _peak_rss_bytes() -> int:
     """The process's peak resident set size since it started."""
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -382,20 +209,15 @@ class ResourceMeter:
         Count the FLOPs of torch operations inside each call with
         ``torch.utils.flop_counter.FlopCounterMode``, labeled measured. That
         counter covers the operators it has formulas for, such as matrix
-        products and convolutions. The ops it ran without a formula, such as
-        elementwise ops, are listed with their call counts in the ``flops``
-        block of :meth:`resources`. Code outside torch, such as an optimizer's
-        update written in Python, is not seen. Needs ``prolearn[torch]``.
+        products and convolutions. Ops without a formula, such as elementwise
+        ops, add nothing. Code outside torch, such as an optimizer's update
+        written in Python, is not seen. Needs ``prolearn[torch]``.
     energy : bool, default=False
         Read energy over each call. With ``prolearn[energy]`` installed, Zeus
         reads NVML counters on a CUDA GPU, RAPL counters on a Linux CPU, and
         IOReport on Apple silicon without sudo. Counter readings are labeled
-        measured and Apple readings estimated. Without Zeus, on macOS, the
-        meter samples combined CPU, GPU and Neural Engine power with
-        ``sudo -n powermetrics`` every 100 ms and integrates it over each
-        call. That needs a passwordless sudo rule for ``powermetrics``. A call
-        shorter than one sample gets its time share of the sample, labeled
-        estimated. With neither, energy is absent. Idle power is measured for
+        measured and Apple readings estimated. Without Zeus, or where it
+        finds no counters, energy is absent. Idle power is measured for
         ``idle_seconds`` when the meter starts and recorded, not subtracted.
     device : {"cpu", "cuda", "mps"}, default="cpu"
         The device whose allocator peak is recorded as
@@ -433,21 +255,16 @@ class ResourceMeter:
         self.trace_python_memory = trace_python_memory
         self._torch: Any = None
         self._flop_counter: Any = None
-        self._recorder: Any = None
         if torch_flops or device != "cpu":
             self._torch = _import_torch()
         if torch_flops:
             module = importlib.import_module("torch.utils.flop_counter")
             self._flop_counter = module.FlopCounterMode
-            self._recorder = _op_recorder(module)
-        self._skipped: Counter[str] = Counter()
         self._current: _Call | None = None
         self._train = _Totals()
         self._infer = _Totals()
-        self._pending: list[tuple[_Call, _Totals]] = []
         self._device_peak: int | None = None
         self._zeus: _ZeusEnergy | None = None
-        self._sampler: _PowerSampler | None = None
         self._last: dict[str, Reading] | None = None
         self._other_load = _other_load(device, self._torch)
         self._idle_watts = _reading(None, "absent")
@@ -461,36 +278,20 @@ class ResourceMeter:
 
     def _start_energy(self) -> None:
         self._zeus = _start_zeus(self.device)
-        if self._zeus is None and (
-            sys.platform == "darwin" and shutil.which("powermetrics") is not None
-        ):
-            sampler = _PowerSampler()
-            if sampler.start():
-                self._sampler = sampler
         self._idle_watts = self._measure_idle()
 
     def _measure_idle(self) -> Reading:
-        if self.idle_seconds <= 0:
+        if self.idle_seconds <= 0 or self._zeus is None:
             return _reading(None, "absent")
-        if self._zeus is not None:
-            self._zeus.begin()
-            start = time.perf_counter()
-            time.sleep(self.idle_seconds)
-            seconds = time.perf_counter() - start
-            return _reading(self._zeus.end() / seconds, self._zeus.window_status)
-        if self._sampler is not None:
-            start = time.time()
-            time.sleep(self.idle_seconds)
-            end = time.time()
-            joules = self._sampler.joules(start, end)
-            if joules is None:
-                return _reading(None, "absent")
-            return _reading(joules / (end - start), self._sampler.status(start, end))
-        return _reading(None, "absent")
+        self._zeus.begin()
+        start = time.perf_counter()
+        time.sleep(self.idle_seconds)
+        seconds = time.perf_counter() - start
+        return _reading(self._zeus.end() / seconds, self._zeus.window_status)
 
     @property
     def _energy_on(self) -> bool:
-        return self._zeus is not None or self._sampler is not None
+        return self._zeus is not None
 
     @contextlib.contextmanager
     def measure(self, step: str, *, n_samples: int | None = None) -> Generator[None]:
@@ -516,45 +317,33 @@ class ResourceMeter:
         if step == "predict" and (n_samples is None or n_samples < 1):
             raise ValueError("a 'predict' call needs n_samples of at least 1")
         call = _Call(step=step, start=0.0, n_samples=n_samples)
-        counter = recorder = None
-        if self.torch_flops:
-            counter = self._flop_counter(display=False)
-            recorder = self._recorder()
+        counter = self._flop_counter(display=False) if self.torch_flops else None
         self._current = call
         zeus_joules: float | None = None
         if self._zeus is not None:
             self._zeus.begin()
         try:
-            with (
-                counter if counter is not None else contextlib.nullcontext(),
-                recorder if recorder is not None else contextlib.nullcontext(),
-            ):
-                call.wall_start = time.time()
+            with counter if counter is not None else contextlib.nullcontext():
                 call.start = time.perf_counter()
                 try:
                     yield
                 finally:
                     call.end = time.perf_counter()
-                    call.wall_end = time.time()
         finally:
             self._current = None
             if self._zeus is not None:
                 zeus_joules = self._zeus.end()
-        if counter is not None and recorder is not None:
+        if counter is not None:
             measured = float(counter.get_total_flops())
             if call.flops_status == "estimated":
                 call.flops = (call.flops or 0.0) + measured
             else:
                 call.flops, call.flops_status = measured, "measured"
-            self._skipped.update(recorder.skipped)
-            self._skipped.update(counter.get_unsupported_ops())
         self._read_device_peak()
         totals = self._train if step in TRAIN_STEPS else self._infer
         totals.add(call)
-        if self._zeus is not None:
+        if self._zeus is not None and zeus_joules is not None:
             totals.add_joules(zeus_joules, self._zeus.window_status)
-        elif self._sampler is not None:
-            self._pending.append((call, totals))
 
     def add_flops(self, n: float) -> None:
         """Declare ``n`` FLOPs for the current call, labeled estimated.
@@ -595,19 +384,6 @@ class ResourceMeter:
         elif self.device == "cuda":
             self._device_peak = int(self._torch.cuda.max_memory_allocated())
 
-    def _settle_energy(self) -> None:
-        """Give each call awaiting the sampler its energy."""
-        if self._sampler is None or not self._pending:
-            return
-        windows = [(call.wall_start, call.wall_end) for call, _ in self._pending]
-        for (call, totals), joules in zip(
-            self._pending, self._sampler.joules_many(windows), strict=True
-        ):
-            status = self._sampler.status(call.wall_start, call.wall_end)
-            totals.add_joules(joules, status)
-        self._sampler.prune(before=windows[-1][1])
-        self._pending.clear()
-
     def snapshot(self, learner: object | None = None) -> dict[str, Reading]:
         """Return the readings at this checkpoint.
 
@@ -627,7 +403,6 @@ class ResourceMeter:
             ``peak_memory_bytes``, ``device_peak_memory_bytes``,
             ``python_peak_memory_bytes`` and ``state_bytes``.
         """
-        self._settle_energy()
         train, infer = self._train, self._infer
         self._infer = _Totals()
         readings: dict[str, Reading] = {
@@ -668,11 +443,9 @@ class ResourceMeter:
         -------
         dict
             ``totals``, which repeats the readings of the last snapshot, then
-            ``energy``, ``flops``, ``hardware``, ``versions`` and ``git``.
-            ``energy`` gives the energy source, its sampling interval in ms,
-            the idle power and whether other work loaded the machine when the
-            meter started. ``flops`` lists the torch ops counted without a
-            FLOP formula, or null when torch FLOPs were not counted.
+            ``energy``, ``hardware``, ``versions`` and ``git``.
+            ``energy`` gives the energy source, the idle power and whether
+            other work loaded the machine when the meter started.
 
         Raises
         ------
@@ -681,37 +454,17 @@ class ResourceMeter:
         """
         if self._last is None:
             raise RuntimeError("take a snapshot at the last checkpoint first")
-        source = self._zeus or self._sampler
         return {
             "totals": dict(self._last),
             "energy": {
-                "source": source.name if source is not None else None,
-                "interval_ms": source.interval_ms if source is not None else None,
+                "source": self._zeus.name if self._zeus is not None else None,
                 "idle_watts": dict(self._idle_watts),
                 "other_load": self._other_load,
-            },
-            "flops": {
-                "skipped_ops": dict(sorted(self._skipped.items()))
-                if self.torch_flops
-                else None
             },
             "hardware": _hardware(self.device, self._torch),
             "versions": _versions(),
             "git": _git_state(),
         }
-
-    def close(self) -> None:
-        """Stop the energy sampler, if one is running."""
-        if self._sampler is not None:
-            self._sampler.stop()
-
-    def __enter__(self) -> ResourceMeter:
-        """Return the meter, to be closed on exit."""
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        """Stop the energy sampler."""
-        self.close()
 
 
 def _empty_ok(status: Status, totals: _Totals) -> Status:

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import pickle
-import plistlib
-import subprocess
 import sys
 import time
 import types
@@ -17,7 +15,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from prolearn import resources
-from prolearn.resources import ResourceMeter, _PowerSampler
+from prolearn.resources import ResourceMeter
 
 READING_KEYS = {
     "train_flops",
@@ -42,7 +40,7 @@ def _no_idle_wait(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def no_zeus(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make the meter fall back to powermetrics, as without Zeus."""
+    """Make the meter run as if Zeus were missing."""
     monkeypatch.setattr(resources, "_start_zeus", _no_zeus)
 
 
@@ -234,9 +232,8 @@ def test_energy_is_absent_when_off() -> None:
 
 
 @pytest.mark.usefixtures("no_zeus")
-def test_energy_is_absent_off_macos(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Without Zeus, off macOS, energy and idle power are absent."""
-    monkeypatch.setattr(sys, "platform", "linux")
+def test_energy_is_absent_without_zeus(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without Zeus, energy and idle power are absent."""
     monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.01)
     meter = ResourceMeter(energy=True)
     with meter.measure("learn"):
@@ -335,74 +332,6 @@ def test_real_mps_memory() -> None:
     assert reading["value"] > 0
 
 
-def _plist_stream(watts: list[float], seconds: float) -> bytes:
-    documents = [
-        plistlib.dumps(
-            {
-                "elapsed_ns": int(seconds * 1e9),
-                "processor": {"combined_power": w * 1000},
-            }
-        )
-        for w in watts
-    ]
-    return b"\x00".join(documents) + b"\x00"
-
-
-def test_power_samples_are_parsed() -> None:
-    """Each plist document becomes one sample, in watts."""
-    sampler = _PowerSampler()
-    for document in _plist_stream([2.0, 3.0], 0.1).split(b"\x00"):
-        sampler._parse(document, 10.0)
-    assert sampler.samples == [(9.9, 10.0, 2.0), (9.9, 10.0, 3.0)]
-
-
-@pytest.mark.parametrize(
-    "document",
-    [b"", b"not a plist", plistlib.dumps({"elapsed_ns": 1}), plistlib.dumps([])],
-)
-def test_bad_power_samples_are_skipped(document: bytes) -> None:
-    """Documents that are not power samples are skipped."""
-    sampler = _PowerSampler()
-    sampler._parse(document, 1.0)
-    assert sampler.samples == []
-
-
-def test_energy_integrates_overlapping_samples() -> None:
-    """A call gets each sample's power times the time the two overlap."""
-    sampler = _PowerSampler()
-    sampler.samples = [(0.0, 1.0, 2.0), (1.0, 2.0, 4.0), (2.0, 3.0, 8.0)]
-    assert sampler.joules(0.5, 2.0) == pytest.approx(2.0 * 0.5 + 4.0 * 1.0)
-    assert sampler.joules(1.25, 1.5) == pytest.approx(4.0 * 0.25)
-
-
-def test_energy_waits_for_a_covering_sample() -> None:
-    """Without a sample that covers the call's end, energy is unknown."""
-    sampler = _PowerSampler()
-    sampler.samples = [(0.0, 1.0, 2.0)]
-    assert sampler.joules(0.5, 1.5, timeout=0.05) is None
-
-
-@given(
-    watts=st.lists(st.floats(0, 100), min_size=1, max_size=20),
-    start=st.floats(0, 1),
-    length=st.floats(0, 1),
-)
-def test_energy_is_bounded_by_peak_power(
-    watts: list[float], start: float, length: float
-) -> None:
-    """Energy over a covered call lies between zero and peak power times time."""
-    sampler = _PowerSampler()
-    sampler.samples = [(float(i), float(i + 1), w) for i, w in enumerate(watts)]
-    end = min(start + length, float(len(watts)))
-    joules = sampler.joules(start, end, timeout=0)
-    assert joules is not None
-    assert -1e-9 <= joules <= max(watts) * (end - start) + 1e-9
-
-
-def _found_powermetrics(_name: str) -> str:
-    return "/usr/bin/powermetrics"
-
-
 def _no_output(*_args: object) -> None:
     return None
 
@@ -419,99 +348,6 @@ def _next_of(replies: Iterator[str | None]) -> Callable[..., str | None]:
         return next(replies)
 
     return run
-
-
-def _fake_powermetrics(tmp_path: Path, watts: float) -> list[str]:
-    script = tmp_path / "fake_powermetrics.py"
-    script.write_text(
-        "import plistlib, sys, time\n"
-        "while True:\n"
-        f"    doc = plistlib.dumps({{'elapsed_ns': 100_000_000, "
-        f"'processor': {{'combined_power': {watts * 1000}}}}})\n"
-        "    sys.stdout.buffer.write(doc + b'\\x00')\n"
-        "    sys.stdout.buffer.flush()\n"
-        "    time.sleep(0.1)\n"
-    )
-    return [sys.executable, str(script)]
-
-
-@pytest.mark.usefixtures("no_zeus")
-def test_energy_from_a_fake_powermetrics(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """With a 5 W fake sampler, a 0.3 s call costs about 1.5 J."""
-    command = _fake_powermetrics(tmp_path, 5.0)
-    original = _PowerSampler.__init__
-
-    def init(self: _PowerSampler, _: list[str] | None = None) -> None:
-        original(self, command)
-
-    monkeypatch.setattr(_PowerSampler, "__init__", init)
-    monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr(resources.shutil, "which", _found_powermetrics)
-    monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.3)
-    with ResourceMeter(energy=True) as meter:
-        with meter.measure("learn"):
-            time.sleep(0.3)
-        reading = meter.snapshot()["train_joules"]
-        assert reading["status"] == "measured"
-        assert reading["value"] == pytest.approx(1.5, rel=0.25)
-        with meter.measure("predict", n_samples=1):
-            pass
-        short = meter.snapshot()
-        energy = meter.resources()["energy"]
-    assert short["inference_joules"]["status"] == "estimated"
-    assert short["train_joules"]["status"] == "measured"
-    assert energy["source"] == "powermetrics"
-    assert energy["interval_ms"] == 100
-    assert energy["idle_watts"]["status"] == "measured"
-    assert energy["idle_watts"]["value"] == pytest.approx(5.0, rel=0.25)
-
-
-@pytest.mark.usefixtures("no_zeus")
-def test_energy_is_absent_if_the_sampler_fails(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """If the sampler exits at once, as when sudo -n is refused, energy is absent."""
-    original = _PowerSampler.__init__
-
-    def init(self: _PowerSampler, _: list[str] | None = None) -> None:
-        original(self, [sys.executable, "-c", "raise SystemExit(1)"])
-
-    monkeypatch.setattr(_PowerSampler, "__init__", init)
-    monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr(resources.shutil, "which", _found_powermetrics)
-    with ResourceMeter(energy=True) as meter:
-        with meter.measure("learn"):
-            pass
-        assert meter.snapshot()["train_joules"]["status"] == "absent"
-
-
-def _sudo_powermetrics_works() -> bool:
-    if sys.platform != "darwin":
-        return False
-    probe = subprocess.run(
-        ["sudo", "-n", "powermetrics", "-n", "1", "-i", "100"],
-        capture_output=True,
-        check=False,
-    )
-    return probe.returncode == 0
-
-
-@pytest.mark.skipif(
-    not _sudo_powermetrics_works(), reason="needs macOS and sudo -n powermetrics"
-)
-@pytest.mark.usefixtures("no_zeus")
-def test_real_energy() -> None:
-    """On this Mac, a busy half second costs positive joules."""
-    with ResourceMeter(energy=True) as meter:
-        with meter.measure("learn"):
-            deadline = time.perf_counter() + 0.5
-            while time.perf_counter() < deadline:
-                pass
-        reading = meter.snapshot()["train_joules"]
-    assert reading["status"] == "measured"
-    assert reading["value"] > 0
 
 
 def test_resources_needs_a_snapshot() -> None:
@@ -542,12 +378,11 @@ def test_resources_block() -> None:
     assert block["versions"]["jsonschema"] is not None
     assert block["energy"] == {
         "source": None,
-        "interval_ms": None,
         "idle_watts": {"value": None, "status": "absent"},
         "other_load": block["energy"]["other_load"],
     }
     assert block["energy"]["other_load"] in (True, False, None)
-    assert block["flops"] == {"skipped_ops": None}
+    assert "flops" not in block
 
 
 def test_git_state_of_this_checkout() -> None:
@@ -594,20 +429,6 @@ def test_training_totals_never_fall(rounds: list[list[tuple[str, int]]]) -> None
         updates.append(record["updates"]["value"] or 0)
     assert seconds == sorted(seconds)
     assert updates == sorted(updates)
-
-
-def test_sampler_that_cannot_start() -> None:
-    """A sampler whose command does not exist reports that it did not start."""
-    assert not _PowerSampler(["/nonexistent/powermetrics"]).start()
-
-
-def test_sampler_that_stays_silent() -> None:
-    """A sampler that prints nothing in time is stopped and reports failure."""
-    sampler = _PowerSampler([sys.executable, "-c", "import time; time.sleep(30)"])
-    sampler.startup_timeout = 0.2
-    assert not sampler.start()
-    assert sampler._process is not None
-    assert sampler._process.poll() is not None
 
 
 def test_run_of_a_missing_command() -> None:
@@ -677,48 +498,6 @@ def test_git_state_when_the_commit_cannot_be_read(
     replies = iter(["__init__.py", None, ""])
     monkeypatch.setattr(resources, "_run", _next_of(replies))
     assert resources._git_state() == {"sha": None, "dirty": None}
-
-
-def test_skipped_torch_ops_are_listed() -> None:
-    """Ops without a FLOP formula are listed with their counts."""
-    torch = pytest.importorskip("torch")
-    meter = ResourceMeter(torch_flops=True)
-    x = torch.randn(4, 4)
-    for _ in range(2):
-        with meter.measure("learn"):
-            (x @ x).relu()
-    meter.snapshot()
-    skipped = meter.resources()["flops"]["skipped_ops"]
-    assert skipped["aten.relu"] == 2
-    assert "aten.mm" not in skipped
-
-
-def test_sampler_windows_in_one_sweep() -> None:
-    """Many windows integrate as one window each, and uncovered ones are None."""
-    sampler = _PowerSampler()
-    sampler.samples = [(0.0, 1.0, 2.0), (1.0, 2.0, 4.0), (2.0, 3.0, 8.0)]
-    windows = [(0.0, 0.5), (0.5, 2.0), (2.5, 3.0), (2.5, 3.5)]
-    assert sampler.joules_many(windows, timeout=0) == [
-        pytest.approx(1.0),
-        pytest.approx(2.0 * 0.5 + 4.0),
-        pytest.approx(4.0),
-        None,
-    ]
-
-
-def test_sampler_prunes_samples_no_call_needs() -> None:
-    """Samples that end before a time are dropped."""
-    sampler = _PowerSampler()
-    sampler.samples = [(0.0, 1.0, 2.0), (1.0, 2.0, 4.0), (2.0, 3.0, 8.0)]
-    sampler.prune(before=1.5)
-    assert sampler.samples == [(1.0, 2.0, 4.0), (2.0, 3.0, 8.0)]
-
-
-def test_short_windows_are_estimated() -> None:
-    """A window shorter than one sample is labeled estimated."""
-    sampler = _PowerSampler()
-    assert sampler.status(0.0, 0.05) == "estimated"
-    assert sampler.status(0.0, 0.1) == "measured"
 
 
 class _FakeSoC:
@@ -812,7 +591,6 @@ def test_meter_reads_energy_through_zeus(monkeypatch: pytest.MonkeyPatch) -> Non
         "status": "measured",
     }
     assert energy["source"] == "zeus-gpu"
-    assert energy["interval_ms"] is None
     assert energy["idle_watts"]["status"] == "measured"
     assert energy["idle_watts"]["value"] == pytest.approx(2.0 / 0.05, rel=0.5)
 
@@ -915,42 +693,3 @@ def test_other_load(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resources._other_load("cuda", busy_gpu) is True
     monkeypatch.setattr(resources.os, "getloadavg", _unreadable_load)
     assert resources._other_load("cpu", None) is None
-
-
-class _SilentSampler:
-    """A sampler that starts but never covers a window."""
-
-    name = "powermetrics"
-    interval_ms = 100
-
-    def start(self) -> bool:
-        return True
-
-    def joules(self, _start: float, _end: float) -> None:
-        return None
-
-    def joules_many(self, windows: list[tuple[float, float]]) -> list[None]:
-        return [None for _ in windows]
-
-    def status(self, _start: float, _end: float) -> str:
-        return "measured"
-
-    def prune(self, before: float) -> None:
-        """Nothing to drop."""
-
-    def stop(self) -> None:
-        """Nothing to stop."""
-
-
-@pytest.mark.usefixtures("no_zeus")
-def test_uncovered_windows_make_energy_absent(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A call or idle window no sample covers has absent energy."""
-    monkeypatch.setattr(resources, "_PowerSampler", _SilentSampler)
-    monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr(resources.shutil, "which", _found_powermetrics)
-    monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.01)
-    meter = ResourceMeter(energy=True)
-    with meter.measure("learn"):
-        pass
-    assert meter.snapshot()["train_joules"] == {"value": None, "status": "absent"}
-    assert meter.resources()["energy"]["idle_watts"]["status"] == "absent"

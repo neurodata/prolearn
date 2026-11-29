@@ -111,7 +111,6 @@
       "required": [
         "totals",
         "energy",
-        "flops",
         "hardware",
         "versions",
         "git"
@@ -130,7 +129,6 @@
           "type": "object",
           "required": [
             "source",
-            "interval_ms",
             "idle_watts",
             "other_load"
           ],
@@ -143,13 +141,6 @@
               ],
               "minLength": 1
             },
-            "interval_ms": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "exclusiveMinimum": 0
-            },
             "idle_watts": {
               "$ref": "#/$defs/reading"
             },
@@ -157,29 +148,6 @@
               "type": [
                 "boolean",
                 "null"
-              ]
-            }
-          }
-        },
-        "flops": {
-          "type": "object",
-          "required": [
-            "skipped_ops"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "skipped_ops": {
-              "oneOf": [
-                {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "integer",
-                    "minimum": 1
-                  }
-                },
-                {
-                  "type": "null"
-                }
               ]
             }
           }
