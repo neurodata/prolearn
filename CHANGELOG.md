@@ -20,7 +20,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 - `prolearn.preprocessing.SinusoidalTimeFeatures`, harmonic sines and cosines of the step, and `prolearn.weights.UniformWeights`.
 - `prolearn.prospective.ProspectiveClassifier`, which adds time features to a classifier's inputs, and `prolearn.nn.TorchMLPClassifier`, an MLP with online SGD updates.
 - `prolearn.model_selection.evaluate_over_time`, which runs a learner online through a stream and records its prospective and instantaneous risk and the meter's readings at each checkpoint.
-- Algorithms and Experiments sections in the docs, with result files and figures for the online MLP, with and without time features, on IID and alternating binary labels.
+- Algorithms and Experiments sections in the docs, with result files and figures for the batch and online MLP, with and without time features, on IID and alternating binary labels.
 - `numpy` as a dependency.
 - `prolearn.plotting`, which draws risk over time, prospective risk against cumulative training FLOPs or joules, and paired per-seed differences from result files. It fixes one color per method family, marks time features by line style, draws chance and Bayes-optimal levels, and saves SVG. `prolearn[plot]` installs matplotlib for it.
 

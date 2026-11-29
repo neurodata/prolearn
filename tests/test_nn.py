@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import pickle
 from typing import Any
 
@@ -111,8 +112,10 @@ def test_fit_stops_on_a_plateau() -> None:
 @pytest.mark.parametrize(
     ("losses", "epochs"),
     [
-        # Falls of exactly tol do not count, so patience runs out at once.
-        ([1.0, 1.0 - 1e-4, 1.0 - 2e-4, 1.0 - 3e-4], 4),
+        # Falls smaller than tol do not count, so patience runs out at once.
+        ([1.0, 1.0 - 5e-5, 1.0 - 9e-5, 1.0 - 1.2e-4], 4),
+        # A fall of exactly tol counts, as in scikit-learn.
+        ([1.0, 0.5, 0.5 - 1e-4, 0.5 - 1e-4, 0.5 - 1e-4, 0.5 - 1e-4], 6),
         # A fall of more than tol resets patience.
         ([1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5], 7),
     ],
@@ -231,3 +234,77 @@ def test_shapes_must_match_the_first_call() -> None:
         model.partial_fit(np.ones((1, 1)), [0], phi=np.ones((1, 3)))
     with pytest.raises(ValueError, match="phi must have 3"):
         model.partial_fit(np.ones((1, 2)), [0], phi=np.ones((1, 2)))
+
+
+@settings(deadline=None, max_examples=30)
+@given(
+    counts=st.lists(st.integers(1, 3), min_size=2, max_size=12),
+    fraction=st.sampled_from([0.1, 0.2, 0.5]),
+)
+def test_hold_out_takes_the_latest_whole_steps(
+    counts: list[int], fraction: float
+) -> None:
+    """batch.hold_out: the held-out rows are the latest ceil(v T) steps, whole."""
+    steps = np.repeat(np.arange(1, len(counts) + 1), counts)
+    held_steps = math.ceil(fraction * len(counts))
+    model = TorchMLPClassifier(
+        early_stopping=True, validation_fraction=fraction, max_iter=1, random_state=0
+    )
+    seen: list[np.ndarray] = []
+    original = model._choose_epochs
+
+    def spy(inputs: Any, time: Any, index: Any, order: Any, held: Any) -> Any:
+        seen.append(held.copy())
+        return original(inputs, time, index, order, held)
+
+    model._choose_epochs = spy  # type: ignore[method-assign]
+    y = np.arange(steps.size) % 2
+    model.fit(np.ones((steps.size, 1)), y, classes=[0, 1], steps=steps)
+    if len(counts) - held_steps < 1:
+        assert seen == []
+    else:
+        (held,) = seen
+        np.testing.assert_array_equal(held, steps > len(counts) - held_steps)
+
+
+def test_choose_epochs_keeps_the_best_held_out_epoch() -> None:
+    """batch.choose_epochs: with no learning, the first epoch is best."""
+    model = TorchMLPClassifier(
+        learning_rate=0.0, early_stopping=True, n_iter_no_change=4, random_state=0
+    )
+    model.fit(np.ones((10, 1)), np.array([0, 1] * 5), classes=[0, 1])
+    assert model.n_iter_ == 1
+    # The search took 1 + 4 epochs of one step each, and the refit 1 epoch.
+    assert model.n_updates_ == 5 + 1
+
+
+def test_refit_trains_the_chosen_epochs_on_every_sample() -> None:
+    """batch.refit: the final model is a fresh fit of e* epochs on all samples."""
+    rng = np.random.default_rng(7)
+    X, y = rng.normal(size=(30, 2)), rng.integers(0, 2, 30)
+    stopped = TorchMLPClassifier(early_stopping=True, random_state=3).fit(X, y)
+    plain = TorchMLPClassifier(
+        max_iter=stopped.n_iter_, tol=-np.inf, random_state=3
+    ).fit(X, y)
+    assert plain.n_iter_ == stopped.n_iter_
+    np.testing.assert_allclose(stopped.predict_proba(X), plain.predict_proba(X))
+
+
+def test_too_few_steps_fall_back_to_the_loss_rule() -> None:
+    """With one step nothing is left to train on, so fit uses the training loss."""
+    early = TorchMLPClassifier(early_stopping=True, random_state=0)
+    plain = TorchMLPClassifier(random_state=0)
+    X, y = np.ones((1, 1)), np.array([1])
+    early.fit(X, y, classes=[0, 1])
+    plain.fit(X, y, classes=[0, 1])
+    assert early.n_iter_ == plain.n_iter_
+    np.testing.assert_allclose(early.predict_proba(X), plain.predict_proba(X))
+
+
+def test_steps_must_match_and_not_decrease() -> None:
+    """steps needs one step per row, in order."""
+    model = TorchMLPClassifier(early_stopping=True)
+    with pytest.raises(ValueError, match="one step per row"):
+        model.fit(np.ones((3, 1)), [0, 1, 0], steps=[1, 2])
+    with pytest.raises(ValueError, match="never decrease"):
+        model.fit(np.ones((3, 1)), [0, 1, 0], steps=[2, 1, 3])

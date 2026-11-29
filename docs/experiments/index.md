@@ -4,7 +4,7 @@ Each page runs learners on one simulated setting and draws its figures from a co
 
 ## Binary label streams
 
-The input is constant, $x_t = 1$, and the label is binary. The settings differ in how the label's distribution changes over time.
+The input is constant, $x_{t} = 1$, and the label is binary. The settings differ in how the label's distribution changes over time.
 
 ```{toctree}
 :maxdepth: 1
@@ -17,8 +17,8 @@ alternating-bernoulli
 
 | Name | Learner |
 | --- | --- |
-| MLP | Batch ([the batch learner](../algorithms/batch.md)). At each checkpoint it trains from new weights on every sample so far, until the training loss stops falling or 100 epochs, and keeps those weights until the next checkpoint. It reads $x$ alone |
-| Pro-MLP | Prospective MLP: the MLP, also reading 50 harmonic time features, $(\sin \omega_j t, \cos \omega_j t)$ with $\omega_j = \pi / j$ for $j = 1, \ldots, 25$ |
+| MLP | Batch ([the batch learner](../algorithms/batch.md)). At each checkpoint it trains from new weights on every sample so far, and keeps those weights until the next checkpoint. Prospective early stopping chooses how long it trains: the epoch count that gives the least prospective risk on the latest 20% of steps. It reads $x$ alone |
+| Pro-MLP | Prospective MLP: the MLP, also reading 50 harmonic time features, $\left(\sin \omega_{j} t, \cos \omega_{j} t\right)$ with $\omega_{j} = \pi / j$ for $j = 1, \ldots, 25$ |
 | OMLP | Online ([the online learner](../algorithms/online.md)). At each step it takes one SGD step on its latest 8 samples. It reads $x$ alone |
 | Pro-OMLP | Prospective OMLP: the OMLP, also reading the same time features |
 

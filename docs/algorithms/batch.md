@@ -2,9 +2,9 @@
 
 The learner trains from scratch on every sample so far, at each checkpoint, and keeps those parameters until the next one.
 
-**Input:** a stream $(x_t, y_t)$ for $t = 1, \ldots, T$; a predictive distribution $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP; time features $\phi$; checkpoints $\mathcal C$
+**Input:** a stream $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$; a predictive distribution $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP; time features $\phi$; checkpoints $\mathcal C$
 
-**Output:** parameters $\theta_t$ at each checkpoint, and predictions $\hat y_{t+\Delta}$
+**Output:** parameters $\theta_{t}$ at each checkpoint, and predictions $\hat y_{t+\Delta}$
 
 initialize $\mathcal D_{1:0} \leftarrow \emptyset$
 
@@ -14,18 +14,35 @@ initialize $\mathcal D_{1:0} \leftarrow \emptyset$
 <!-- step: batch.learn -->
 <!-- step: batch.predict -->
 
-> 1. **perceive ($h$):** $\mathcal D_{1:t} \leftarrow \mathcal D_{1:t-1} \cup \mathcal D_{t:t}$ `# SL: store (x_t, y_t), without t`
-> 2. **learn ($g$):** **if** $t \in \mathcal C$ **then** $\theta_t \leftarrow \mathrm{fit}(\mathcal D_{1:t})$, **else** $\theta_t \leftarrow \theta_{t-1}$ `# SL: same fit, with x alone`
-> 3. **predict ($f$):** for each later time $t + \Delta$, when $x_{t+\Delta}$ arrives, $\hat y_{t+\Delta} \leftarrow \mathrm{predict}(\theta_t, \phi(t+\Delta), x_{t+\Delta})$ `# SL: predict from x alone`
+> 1. **perceive ($h$):** $\mathcal D_{1:t}$ is $\mathcal D_{1:t-1}$ with the samples $\mathcal D_{t:t}$ added `# SL: store (x_t, y_t), without t`
+> 2. **learn ($g$):** **if** $t \in \mathcal C$ **then** $\theta_{t} \leftarrow \mathrm{fit}(\mathcal D_{1:t})$, **else** $\theta_{t} \leftarrow \theta_{t-1}$ `# SL: same fit, with x alone`
+> 3. **predict ($f$):** for each later time $t + \Delta$, when $x_{t+\Delta}$ arrives, $\hat y_{t+\Delta}$ is the most probable label under $f(\cdot \mid \phi(t+\Delta), x_{t+\Delta}; \theta_{t})$ `# SL: predict from x alone`
 
 **end for**
 
-$\mathrm{predict}(\theta, \phi(s), x)$ returns $\arg\max_y f(y \mid \phi(s), x; \theta)$.
+$\mathrm{predict}(\theta, \phi(s), x)$ returns $\arg\max_{y} f(y \mid \phi(s), x; \theta)$.
 
-$\mathrm{fit}$ trains from scratch on $\mathcal D_{1:t}$. For the MLP, it minimizes the mean of $\ell\big(f(\cdot \mid \phi(s), x; \theta), y\big)$ over $(\phi(s), x, y) \in \mathcal D_{1:t}$ by minibatch SGD. An epoch is one pass over $\mathcal D_{1:t}$. Training stops when the mean training loss of an epoch has not fallen at least $10^{-4}$ below the best so far for 10 epochs in a row, or after 100 epochs. The tolerance, the patience of 10 and the cap of 100 are hyperparameters, and each result file records the epochs used.
+$\mathrm{fit}$ trains from scratch on $\mathcal D_{1:t}$, with prospective early stopping: it chooses how long to train by the prospective risk on the latest steps, then trains that long on every sample.
 
-Before the first sample, $\mathcal D_{1:t}$ is empty, so no fit is made and $\theta_t$ stays $\theta_0$.
+**The fit.** **Input:** samples $\mathcal D_{1:t}$; the held-out share $v$, 0.2; weights $w_{\Delta}$; the most epochs $E$, 100; patience $Q$, 10; tolerance $\delta = 10^{-4}$. **Output:** parameters $\theta$.
 
-**Several samples, or none, at a step.** Step $t$ then has $N_t$ samples, indexed $n = 1, \ldots, N_t$. $\mathcal D_{t:t}$ holds all of them, and each later sample gets its own prediction.
+<!-- step: batch.hold_out -->
+<!-- step: batch.choose_epochs -->
+<!-- step: batch.refit -->
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"`, with {class}`prolearn.prospective.ProspectiveClassifier` around {class}`prolearn.nn.TorchMLPClassifier`, whose `fit` stops as above with `tol`, `n_iter_no_change` and `max_iter`. The comments `# step: batch.perceive`, `# step: batch.learn` and `# step: batch.predict` mark the steps.
+> 1. **hold out:** $r \leftarrow \lceil v t \rceil$. Train on $\mathcal D_{1:t-r}$, and hold out $\mathcal D_{t-r+1:t}$, the latest $r$ steps
+> 2. **choose the epochs:** from new weights $\theta^{(0)}$, for $e = 1, \ldots, E$:
+>     1. take one epoch of SGD from $\theta^{(e-1)}$ on the mean over $s \le t - r$ of $\ell(f(\cdot \mid \phi(s), x_{s}; \theta), y_{s})$, giving $\theta^{(e)}$
+>     2. evaluate $L_{e}$, the sum over $\Delta = 1, \ldots, r$ of $\tilde w_{\Delta}$ times $\ell(f(\cdot \mid \phi(s), x_{s}; \theta^{(e)}), y_{s})$, with $s = t - r + \Delta$ and $\tilde w_{\Delta} = w_{\Delta} / W$, where $W$ is the sum of $w_{\Delta'}$ over $\Delta' \le r$ `# the prospective risk of the fit made at step t - r`
+>     3. stop if $L_{e}$ has not fallen at least $\delta$ below the least earlier $L$ for $Q$ epochs in a row
+>
+>     Then $e^{\ast}$ is the epoch with the least $L_{e}$.
+> 3. **refit:** $\theta \leftarrow$ new weights, trained for $e^{\ast}$ epochs on the mean over $s \le t$ of $\ell(f(\cdot \mid \phi(s), x_{s}; \theta), y_{s})$ `# SL: early stopping holds out a random share and keeps that fit`
+
+When $t - r < 1$, as at $t = 1$, nothing is left to train on, so $\mathrm{fit}$ trains on all of $\mathcal D_{1:t}$ until the training loss has not fallen at least $\delta$ below its least for $Q$ epochs in a row, or for $E$ epochs. A held-out step's loss is the mean over its samples. With uniform weights over a horizon of at least $r$, $L_{e}$ is the mean loss over the held-out steps. Each result file records $e^{\ast}$ as the fit's epochs.
+
+Before the first sample, $\mathcal D_{1:t}$ is empty, so no fit is made and $\theta_{t}$ stays $\theta_{0}$.
+
+**Several samples, or none, at a step.** Step $t$ then has $N_{t}$ samples, indexed $n = 1, \ldots, N_{t}$. $\mathcal D_{t:t}$ holds all of them, and each later sample gets its own prediction.
+
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"`, with {class}`prolearn.prospective.ProspectiveClassifier` around {class}`prolearn.nn.TorchMLPClassifier`, whose `fit` takes `early_stopping=True`, `validation_fraction`, `tol`, `n_iter_no_change` and `max_iter`. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs` and `# step: batch.refit` mark the steps.

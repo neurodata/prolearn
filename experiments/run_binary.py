@@ -54,7 +54,11 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
         n_futures=N_FUTURES,
         random_state=seed,
     )
-    model = TorchMLPClassifier(learning_rate=LEARNING_RATE, random_state=seed)
+    model = TorchMLPClassifier(
+        learning_rate=LEARNING_RATE,
+        early_stopping=mode == "batch",
+        random_state=seed,
+    )
     features = SinusoidalTimeFeatures() if time_features else None
     learner = ProspectiveClassifier(model, features)
     with ResourceMeter(torch_flops=True) as meter:
@@ -86,6 +90,8 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
                 "max_iter": model.max_iter,
                 "tol": model.tol,
                 "n_iter_no_change": model.n_iter_no_change,
+                "early_stopping": "prospective",
+                "validation_fraction": model.validation_fraction,
             }
             if mode == "batch"
             else {}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import itertools
+import math
 from typing import Any
 
 import numpy as np
@@ -50,14 +51,25 @@ class TorchMLPClassifier:
     max_iter : int, default=100
         The most epochs :meth:`fit` takes.
     tol : float, default=1e-4
-        The least fall in an epoch's mean training loss, below the best so
-        far, that counts as an improvement in :meth:`fit`.
+        The least fall in an epoch's mean loss, below the best so far, that
+        counts as an improvement in :meth:`fit`. A fall of exactly ``tol``
+        counts, as in scikit-learn.
     n_iter_no_change : int, default=10
         :meth:`fit` stops after this many epochs in a row without an
         improvement.
+    early_stopping : bool, default=False
+        Stop :meth:`fit` by prospective risk on the latest steps, not by the
+        training loss. :meth:`fit` holds out the latest
+        ``validation_fraction`` of steps, trains on the rest, and after each
+        epoch scores the held-out steps: the mean over held-out steps of
+        each step's mean loss. It then refits from new weights on every
+        sample for the epoch count that scored best. With too few steps to
+        hold out, it falls back to the training-loss rule.
+    validation_fraction : float, default=0.2
+        The share of steps held out when ``early_stopping`` is set.
     random_state : int or None, default=None
-        Seeds the initial weights and the minibatch order. Each call to
-        :meth:`fit` starts from the same initial weights.
+        Seeds the initial weights and the minibatch order. With an integer
+        seed, each call to :meth:`fit` starts from the same initial weights.
 
     Attributes
     ----------
@@ -67,7 +79,8 @@ class TorchMLPClassifier:
         The number of SGD steps taken since the model was last set up: by
         the last :meth:`fit`, plus any :meth:`partial_fit` calls after it.
     n_iter_ : int
-        The number of epochs the last call to :meth:`fit` took.
+        The number of epochs of the last call to :meth:`fit`: with
+        ``early_stopping``, the epochs of its final refit.
     """
 
     def __init__(
@@ -82,6 +95,8 @@ class TorchMLPClassifier:
         max_iter: int = 100,
         tol: float = 1e-4,
         n_iter_no_change: int = 10,
+        early_stopping: bool = False,
+        validation_fraction: float = 0.2,
         random_state: int | None = None,
     ) -> None:
         self.hidden_layer_sizes = hidden_layer_sizes
@@ -93,6 +108,8 @@ class TorchMLPClassifier:
         self.max_iter = max_iter
         self.tol = tol
         self.n_iter_no_change = n_iter_no_change
+        self.early_stopping = early_stopping
+        self.validation_fraction = validation_fraction
         self.random_state = random_state
 
     def _initialize(
@@ -252,6 +269,7 @@ class TorchMLPClassifier:
         *,
         phi: ArrayLike | None = None,
         classes: ArrayLike | None = None,
+        steps: ArrayLike | None = None,
     ) -> TorchMLPClassifier:
         """Train from new weights until the training loss stops falling.
 
@@ -260,18 +278,23 @@ class TorchMLPClassifier:
         ``tol`` below the best so far for ``n_iter_no_change`` epochs in a
         row, or after ``max_iter`` epochs, as scikit-learn's
         ``MLPClassifier`` stops. With no samples, the call only sets up the
-        model.
+        model. With ``early_stopping``, training stops by prospective risk on
+        the latest steps instead, as the class describes.
 
         Parameters
         ----------
         X : array-like of shape (n_samples, n_features)
-            The inputs.
+            The inputs, ordered by step.
         y : array-like of shape (n_samples,)
             The labels.
         phi : array-like of shape (n_samples, n_time_features), optional
             The time features of each sample.
         classes : array-like of shape (n_classes,), optional
             Every label. By default, the labels in ``y``.
+        steps : array-like of shape (n_samples,), optional
+            The step of each sample, nondecreasing, used by
+            ``early_stopping`` to hold out whole steps. By default each row
+            is its own step.
 
         Returns
         -------
@@ -289,21 +312,89 @@ class TorchMLPClassifier:
             classes = labels
         self._initialize(inputs.shape[1], time.shape[1], np.unique(classes))
         index = self._labels(labels)
-        self._update_scaler(inputs)
-        if inputs.shape[0] == 0:
+        n = inputs.shape[0]
+        order = np.arange(n) if steps is None else np.asarray(steps)
+        if order.shape != (n,):
+            raise ValueError("steps must have one step per row of X")
+        if np.any(np.diff(order) < 0):
+            raise ValueError("steps must never decrease")
+        distinct = np.unique(order)
+        r = math.ceil(self.validation_fraction * distinct.size)
+        if not self.early_stopping or n == 0 or distinct.size - r < 1:
+            self._update_scaler(inputs)
+            if n:
+                self._fit_to_plateau(inputs, time, torch.from_numpy(index))
             return self
+        # step: batch.hold_out
+        held = order >= distinct[-r]
+        # step: batch.choose_epochs
+        chosen, searched = self._choose_epochs(inputs, time, index, order, held)
+        # step: batch.refit
+        self._initialize(inputs.shape[1], time.shape[1], self.classes_)
+        self._update_scaler(inputs)
         features = self._inputs(inputs, time)
         targets = torch.from_numpy(index)
+        for _ in range(chosen):
+            self._epoch(features, targets)
+        self.n_iter_ = chosen
+        self.n_updates_ += searched
+        return self
+
+    def _fit_to_plateau(
+        self, inputs: NDArray[np.float64], time: NDArray[np.float64], targets: Any
+    ) -> None:
+        """Train until the epoch loss stops falling by ``tol``, or ``max_iter``."""
+        features = self._inputs(inputs, time)
         best, stale = np.inf, 0
         while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
             loss = self._epoch(features, targets)
             self.n_iter_ += 1
-            if loss < best - self.tol:
+            if loss <= best - self.tol:
                 best, stale = loss, 0
             else:
                 stale += 1
             best = min(best, loss)
-        return self
+
+    def _choose_epochs(
+        self,
+        inputs: NDArray[np.float64],
+        time: NDArray[np.float64],
+        index: NDArray[np.int64],
+        order: NDArray[Any],
+        held: NDArray[np.bool_],
+    ) -> tuple[int, int]:
+        """Train on the earlier steps, and score the held-out steps each epoch.
+
+        Returns the epoch count with the least held-out loss, and the number
+        of SGD steps the search took.
+        """
+        torch = _import_torch()
+        train = ~held
+        self._update_scaler(inputs[train])
+        features = self._inputs(inputs, time)
+        targets = torch.from_numpy(index)
+        _, position = np.unique(order[held], return_inverse=True)
+        best, stale, chosen = np.inf, 0, 1
+        while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
+            self._epoch(
+                features[torch.from_numpy(train)], targets[torch.from_numpy(train)]
+            )
+            self.n_iter_ += 1
+            self._network.eval()
+            with torch.no_grad():
+                losses = torch.nn.functional.cross_entropy(
+                    self._network(features[torch.from_numpy(held)]),
+                    targets[torch.from_numpy(held)],
+                    reduction="none",
+                ).numpy()
+            # Each held-out step's mean loss, then their mean: uniform weights.
+            per_step = np.bincount(position, weights=losses) / np.bincount(position)
+            loss = float(per_step.mean())
+            if loss <= best - self.tol:
+                best, stale, chosen = loss, 0, self.n_iter_
+            else:
+                stale += 1
+        return chosen, self.n_updates_
 
     def predict_proba(
         self, X: ArrayLike, *, phi: ArrayLike | None = None

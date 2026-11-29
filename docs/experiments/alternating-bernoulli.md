@@ -1,6 +1,6 @@
 # Alternating binary labels
 
-The input is constant, $x_t = 1$. The label is $y_t \sim \mathrm{Bernoulli}(0.2)$ at odd steps and $\mathrm{Bernoulli}(0.8)$ at even steps, drawn by {func}`prolearn.datasets.make_bernoulli` with `alternating=True`. This is Scenario 2 of Fig. 1 in De Silva et al. (NeurIPS 2024). The Bayes risk is 0.2, from predicting 0 at odd steps and 1 at even steps. A learner that ignores time can do no better than chance, 0.5. With time features it can match the Bayes rule: the first harmonic frequency, $\omega_1 = \pi$, gives $\cos \pi t = (-1)^t$, the step's parity.
+The input is constant, $x_{t} = 1$. The label is $y_{t} \sim \mathrm{Bernoulli}(0.2)$ at odd steps and $\mathrm{Bernoulli}(0.8)$ at even steps, drawn by {func}`prolearn.datasets.make_bernoulli` with `alternating=True`. This is Scenario 2 of Fig. 1 in De Silva et al. (NeurIPS 2024). The Bayes risk is 0.2, from predicting 0 at odd steps and 1 at even steps. A learner that ignores time can do no better than chance, 0.5. With time features it can match the Bayes rule: the first harmonic frequency, $\omega_{1} = \pi$, gives $\cos \pi t = (-1)^{t}$, the step's parity.
 
 ![Prospective and instantaneous risk over time](figures/alternating-bernoulli-risk.svg)
 

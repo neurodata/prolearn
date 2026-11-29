@@ -23,9 +23,9 @@ class Recorder:
         self.classes_ = np.array([0, 1])
         return self
 
-    def fit(self, X: Any, y: Any, *, phi: Any, classes: Any) -> Recorder:
+    def fit(self, X: Any, y: Any, *, phi: Any, classes: Any, steps: Any) -> Recorder:
         """Record a fit."""
-        self.calls.append({"fit": True, "X": X, "y": y, "phi": phi})
+        self.calls.append({"fit": True, "X": X, "y": y, "phi": phi, "steps": steps})
         self.classes_ = np.array([0, 1])
         return self
 
@@ -82,6 +82,7 @@ def test_fit_trains_a_new_copy() -> None:
     assert learner.estimator_ is not first
     (call,) = learner.estimator_.calls
     np.testing.assert_array_equal(call["phi"], features.transform(np.array([1, 2, 3])))
+    np.testing.assert_array_equal(call["steps"], [1, 2, 3])
 
 
 def test_predict_before_fit() -> None:

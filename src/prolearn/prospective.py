@@ -27,7 +27,7 @@ class ProspectiveClassifier:
     Parameters
     ----------
     estimator : object
-        A classifier with ``fit(X, y, *, phi, classes)``,
+        A classifier with ``fit(X, y, *, phi, classes, steps)``,
         ``partial_fit(X, y, *, phi, classes)`` and ``predict(X, *, phi)``,
         such as :class:`prolearn.nn.TorchMLPClassifier`. :meth:`fit` trains
         a new copy of it, and the first call to :meth:`partial_fit` makes the
@@ -88,7 +88,7 @@ class ProspectiveClassifier:
         inputs = np.asarray(X, dtype=np.float64)
         phi = self._phi(t, inputs.shape[0])
         self.estimator_ = copy.deepcopy(self.estimator)
-        self.estimator_.fit(inputs, y, phi=phi, classes=classes)
+        self.estimator_.fit(inputs, y, phi=phi, classes=classes, steps=np.asarray(t))
         self.classes_ = self.estimator_.classes_
         return self
 
