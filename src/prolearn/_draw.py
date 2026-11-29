@@ -59,7 +59,10 @@ MEDIAN_WIDTH = 2.0
 SEED_WIDTH = 0.8
 REFERENCE_WIDTH = 1.0
 BAND_ALPHA = 0.2
-BAND_ABOVE = 3
+MEDIAN_FROM = 10
+ZERO_DECADES = 0.75
+BREAK_DECADES = 0.4
+BREAK_MARK = "//"
 PANEL_GAP = 0.12
 LEVEL_TOLERANCE = 1e-9
 NEAR_ZERO_LABELS = 1.5
@@ -297,12 +300,20 @@ def values(arm: Arm, key: str) -> Array:
 
 
 def summarize(data: Array) -> tuple[Array, Array, Array]:
-    """The median and quartiles over seeds, ignoring NaN."""
+    """The center and quartiles over seeds, ignoring NaN.
+
+    The center is the median from ``MEDIAN_FROM`` seeds, and the mean below,
+    where a median of a few seeds jumps between their values.
+    """
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        median = np.nanmedian(data, axis=0)
+        center = (
+            np.nanmedian(data, axis=0)
+            if len(data) >= MEDIAN_FROM
+            else np.nanmean(data, axis=0)
+        )
         low, high = np.nanpercentile(data, [25, 75], axis=0)
-    return median, low, high
+    return center, low, high
 
 
 def draw_curve(
@@ -314,11 +325,15 @@ def draw_curve(
     linestyle: str,
     label: str | None,
 ) -> list[float]:
-    """Draw a median curve and its spread. Returns the y values drawn."""
+    """Draw a center curve and its spread. Returns the y values drawn.
+
+    From ``MEDIAN_FROM`` seeds the curve is the median with an interquartile
+    band. Below, it is the mean, with each seed as a thin line.
+    """
     x_median = summarize(x)[0]
     median, low, high = summarize(y)
     drawn = [median]
-    if len(y) > BAND_ABOVE:
+    if len(y) >= MEDIAN_FROM:
         ax.fill_between(x_median, low, high, color=color, alpha=BAND_ALPHA, linewidth=0)
         drawn += [low, high]
     else:
@@ -529,6 +544,76 @@ def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
     axis.set_tick_params(which="both", labelsize=tick_size(ax))
 
 
+def zero_stand_in(x: Array) -> float | None:
+    """Where a log axis draws 0: ``ZERO_DECADES`` below the least positive value.
+
+    Returns None when ``x`` has no zero.
+    """
+    finite = x[np.isfinite(x)]
+    if not np.any(finite == 0):
+        return None
+    positive = finite[finite > 0]
+    least = float(positive.min()) if positive.size else 1.0
+    return least / 10**ZERO_DECADES
+
+
+def with_stand_in(x: Array, zero: float | None) -> Array:
+    """``x`` with each 0 moved to the stand-in position."""
+    return x if zero is None else np.where(x == 0, zero, x)
+
+
+class AboveBreak(Locator):
+    """Another locator's ticks, without those left of the axis break."""
+
+    def __init__(self, inner: Locator, low: float, extra: Sequence[float]) -> None:
+        self.inner = inner
+        self.low = low
+        self.extra = list(extra)
+
+    def set_axis(self, axis: Any) -> None:
+        """Share the axis with the inner locator."""
+        super().set_axis(axis)
+        self.inner.set_axis(axis)
+
+    def __call__(self) -> Sequence[float]:
+        """The inner ticks at or right of the break, plus the extra ones."""
+        return sorted([v for v in self.inner() if v >= self.low] + self.extra)
+
+    def tick_values(self, vmin: float, vmax: float) -> Sequence[float]:
+        """The inner ticks in the range, at or right of the break."""
+        inner = self.inner.tick_values(vmin, vmax)
+        return sorted([v for v in inner if v >= self.low] + self.extra)
+
+
+def mark_zero(ax: Axes, zero: float) -> None:
+    """Tick and label 0 at its stand-in position, past an axis break.
+
+    The break sits ``BREAK_DECADES`` right of the stand-in. Ticks between
+    the two are dropped, since the axis there is not to scale.
+    """
+    axis = ax.xaxis
+    cut = zero * 10**BREAK_DECADES
+    labels = axis.get_major_formatter()
+
+    def label(value: float, pos: int | None = None) -> str:
+        return "0" if math.isclose(value, zero) else labels(value, pos)
+
+    axis.set_major_locator(AboveBreak(axis.get_major_locator(), cut, [zero]))
+    axis.set_major_formatter(FuncFormatter(label))
+    axis.set_minor_locator(AboveBreak(axis.get_minor_locator(), cut, []))
+    ax.text(
+        (cut * zero) ** 0.5,
+        0.0,
+        BREAK_MARK,
+        transform=ax.get_xaxis_transform(),
+        ha="center",
+        va="center",
+        fontsize=tick_size(ax),
+        clip_on=False,
+        bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.0},
+    )
+
+
 def is_log_time(result: Mapping[str, Any]) -> bool:
     """Whether a file's checkpoints are drawn on a log time axis.
 
@@ -565,10 +650,16 @@ def seeds_note(counts: Sequence[int], what: str, unit: str) -> str:
     """Say how many seeds each curve summarizes and what the spread shows."""
     low, high = min(counts), max(counts)
     seeds = f"{low} seeds" if low == high else f"{low} to {high} seeds"
-    sentences = [f"{what} the median over {seeds} per {unit}."]
-    if high > BAND_ABOVE:
+    if low >= MEDIAN_FROM:
+        center = "the median"
+    elif high < MEDIAN_FROM:
+        center = "the mean"
+    else:
+        center = f"the median, or the mean below {MEDIAN_FROM} seeds,"
+    sentences = [f"{what} {center} over {seeds} per {unit}."]
+    if high >= MEDIAN_FROM:
         sentences.append("Bands show the interquartile range.")
-    if low <= BAND_ABOVE:
+    if low < MEDIAN_FROM:
         sentences.append("Thin lines show each seed.")
     return " ".join(sentences)
 
@@ -639,8 +730,13 @@ def plot_risk(
         else ["prospective_risk"]
     )
     xs = {arm: values(arm, against) for arm in arms}
-    if against != "t" and any((x <= 0).any() for x in xs.values()):
-        raise ValueError(f"{against} must be positive on a log axis")
+    log = time_is_log(arms) if against == "t" else True
+    zero = (
+        zero_stand_in(np.concatenate([np.ravel(x) for x in xs.values()]))
+        if log
+        else None
+    )
+    xs = {arm: with_stand_in(x, zero) for arm, x in xs.items()}
     with style():
         axes = (
             new_axes(len(keys), sharey=True) if ax is None else as_axes(ax, len(keys))
@@ -661,9 +757,10 @@ def plot_risk(
             if bayes is not None:
                 panel.axhline(bayes, label=BAYES_LABEL, **BAYES_STYLE)
         x_all = np.concatenate([np.ravel(x) for x in xs.values()])
-        log = time_is_log(arms) if against == "t" else True
         for i, (panel, key) in enumerate(zip(axes, keys, strict=True)):
-            bound(panel, "x", float(x_all.min()), float(x_all.max()), log=log)
+            bound(panel, "x", float(np.nanmin(x_all)), float(np.nanmax(x_all)), log=log)
+            if zero is not None:
+                mark_zero(panel, zero)
             bound(panel, "y", 0.0, max(drawn), log=False)
             panel.set_xlabel(x_label(against, log=log))
             title = (
@@ -761,6 +858,8 @@ def plot_paired_differences(
         drawn = [0.0]
         for panel, (first, second), diff in zip(axes, chosen, data, strict=True):
             x = values(first, "t")
+            if time_is_log([first, second]):
+                x = with_stand_in(x, zero_stand_in(x))
             drawn += draw_curve(
                 panel, x, diff, color=styles[first][0], linestyle="-", label=None
             )
@@ -770,8 +869,12 @@ def plot_paired_differences(
         columns = min(len(axes), 2) if ax is None else len(axes)
         for i, (panel, (first, second)) in enumerate(zip(axes, chosen, strict=True)):
             log = time_is_log([first, second])
-            checkpoints = first.checkpoints
-            bound(panel, "x", checkpoints[0], checkpoints[-1], log=log)
+            checkpoints = np.array(first.checkpoints, dtype=float)
+            zero = zero_stand_in(checkpoints) if log else None
+            ends = with_stand_in(checkpoints, zero)
+            bound(panel, "x", float(ends[0]), float(ends[-1]), log=log)
+            if zero is not None:
+                mark_zero(panel, zero)
             bound(panel, "y", low, high, log=False)
             panel.set_xlabel(x_label("t", log=log))
             if i % columns == 0:

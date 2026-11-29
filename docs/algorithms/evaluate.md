@@ -1,0 +1,36 @@
+# Evaluating a learner over time
+
+**Input:** any supervised learner with perceive ($h$), learn ($g$) and predict ($f$) steps; a stream and its futures; a mode; checkpoints $\mathcal C$; weights $w_\Delta$; a horizon $H$; a number $K$ of futures; a seed
+
+**Output:** a result file with prospective and instantaneous risk at each checkpoint, and the resource readings
+
+draw the stream $(x_t, y_t)$, for $t \le T$, with the seed
+
+**if** $0 \in \mathcal C$ **then** record the prospective risk of $\theta_0$, as in step 2 with $t = 0$, and a null instantaneous risk, since step 0 has no samples
+
+**for** $t = 1, 2, \ldots, T$ **do**
+
+<!-- step: evaluate.learn -->
+<!-- step: evaluate.prospective -->
+<!-- step: evaluate.instantaneous -->
+<!-- step: evaluate.record -->
+
+> 1. run the learner's perceive ($h$) and learn ($g$) steps on $(x_t, y_t)$, metering learn ($g$)
+>
+> **if** $t \in \mathcal C$ **then**
+>
+> > 2. **prospective risk:** draw $K$ futures, $x_{t+\Delta}^{(k)}$ and $y_{t+\Delta}^{(k)}$ for $\Delta \le H$ and $k = 1, \ldots, K$, each continued from the same past. Then $\hat R_t = \frac{1}{K} \sum_{k=1}^{K} \sum_{\Delta = 1}^{H} w_\Delta \  \mathbf 1\lbrace \hat y_{t+\Delta}^{(k)} \ne y_{t+\Delta}^{(k)}\rbrace$, where $\hat y_{t+\Delta}^{(k)} \leftarrow \mathrm{predict}(\theta_t, \phi(t+\Delta), x_{t+\Delta}^{(k)})$, metering predict ($f$)
+> > 3. **instantaneous risk:** $c_t \leftarrow \mathbf 1\lbrace \hat y_t \ne y_t\rbrace$, where $\hat y_t \leftarrow \mathrm{predict}(\theta_{t-1}, \phi(t), x_t)$
+> > 4. record the risks, and the learn ($g$), predict ($f$) and memory readings at $t$
+>
+> **end if**
+
+**end for**
+
+write the result file, with the Bayes and chance levels when they are known
+
+`# SL:` ordinary supervised learning evaluates test error on held-out data from one distribution. Here the held-out data are the future of the same stream.
+
+**Several samples, or none, at a step.** A step's error is the share of its samples predicted wrongly. Prospective risk leaves out future steps with no samples and renormalizes the weights over the rest. Instantaneous risk is null at a step with no samples.
+
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop. It predicts step $t$'s samples before the learn ($g$) step, so that instantaneous risk uses $\theta_{t-1}$. The futures come from the same call that draws the stream, such as {func}`prolearn.datasets.make_bernoulli`. The comments `# step: evaluate.learn`, `# step: evaluate.prospective`, `# step: evaluate.instantaneous` and `# step: evaluate.record` mark the steps.

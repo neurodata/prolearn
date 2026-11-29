@@ -1,0 +1,57 @@
+# Algorithms
+
+Each page gives one algorithm as pseudocode, with a link to the code that implements it. The pages use the notation below.
+
+```{toctree}
+:maxdepth: 1
+
+online
+evaluate
+```
+
+## Notation
+
+### Learners and evaluation
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathcal X$ | input space |
+| $\mathcal Y$ | label space, a finite set |
+| $\mathbb Z$ | integers. $\mathbb Z_{>0}$ is $\lbrace 1, 2, \ldots\rbrace$, and $\mathbb Z_{\ge 0}$ adds 0 |
+| $\mathbb R$ | real numbers |
+| $\mathcal A^*$ | finite sequences over a set $\mathcal A$ |
+| $\mathcal P(\mathcal A)$ | probability distributions on a set $\mathcal A$ |
+| $T \in \mathbb Z_{>0}$ | number of steps |
+| $t, s, r \in \lbrace 1, \ldots, T\rbrace$ | time steps |
+| $\Delta \in \mathbb Z_{>0}$ | future offset |
+| $x_t \in \mathcal X$, $y_t \in \mathcal Y$ | input and label at step $t$ |
+| $\hat y_t \in \mathcal Y$ | predicted label for step $t$ |
+| $d \in \mathbb Z_{\ge 0}$ | number of time features |
+| $\Phi$ | time embeddings, the set $\lbrace \phi(t) : t \in \mathbb Z_{>0}\rbrace \subset \mathbb R^d$ |
+| $\phi : \mathbb Z_{>0} \to \Phi$ | time features: harmonic $(\sin \omega_j t, \cos \omega_j t)$ for $j = 1, \ldots, J$, or empty, with $d = 0$ |
+| $J = d/2 \in \mathbb Z_{>0}$, $j \in \lbrace 1, \ldots, J\rbrace$ | number of harmonic frequencies, and its index |
+| $\omega_j \in (0, \pi]$ | harmonic frequency, $\omega_j = \pi / j$ |
+| $\mathcal D_{s:t} \in (\Phi \times \mathcal X \times \mathcal Y)^*$ | the samples of steps $s$ through $t$, with their time features: $(\phi(r), x_r, y_r)$ for $r = s, \ldots, t$ |
+| $\Theta$ | parameter space of $f$ |
+| $\theta_t \in \Theta$ | parameters after step $t$ |
+| $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ | predictive distribution of the label, written $f(\cdot \mid \phi(t), x; \theta)$ |
+| $\ell : \mathcal P(\mathcal Y) \times \mathcal Y \to [0, \infty)$ | training loss, such as cross-entropy |
+| $\mathrm{predict} : \Theta \times \Phi \times \mathcal X \to \mathcal Y$ | the predict ($f$) step: the most probable label |
+| $\mathrm{partial\_fit} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | one online update |
+| $\mathcal M_t \in (\Phi \times \mathcal X \times \mathcal Y)^*$ | the online learner's buffer after step $t$ |
+| $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$ | checkpoints, the steps at which the learner is evaluated. Checkpoint 0 evaluates $\theta_0$, before any data |
+| $m \in \mathbb Z_{>0}$ | buffer size, 8 by default |
+| $\eta \in (0, \infty)$ | SGD step size |
+| $N_t \in \mathbb Z_{\ge 0}$, $n \in \lbrace 1, \ldots, N_t\rbrace$ | number of samples at step $t$, and its index, when a step has several or none |
+
+### Evaluation only
+
+| Symbol | Meaning |
+| --- | --- |
+| $H \in \mathbb Z_{>0}$ | horizon, the largest offset evaluated |
+| $w_\Delta \in [0, 1]$ | weight of offset $\Delta \le H$. Nonincreasing in $\Delta$, summing to 1 |
+| $K \in \mathbb Z_{>0}$, $k \in \lbrace 1, \ldots, K\rbrace$ | number of futures, and its index |
+| $x^{(k)}_{t+\Delta} \in \mathcal X$, $y^{(k)}_{t+\Delta} \in \mathcal Y$ | input and label in future $k$ |
+| $\hat y^{(k)}_{t+\Delta} \in \mathcal Y$ | predicted label in future $k$ |
+| $\hat R_t \in [0, 1]$ | estimated prospective risk |
+| $c_t \in [0, 1]$ | instantaneous cost: 0 or 1 with one sample |

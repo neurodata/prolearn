@@ -11,7 +11,7 @@ license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [{ name = "Joshua T. Vogelstein" }]
 requires-python = ">=3.11"
-dependencies = ["jsonschema>=4.18"]
+dependencies = ["jsonschema>=4.18", "numpy>=1.26"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Science/Research",
@@ -96,7 +96,8 @@ select = [
 convention = "numpy"
 
 [tool.pyrefly]
-project-includes = ["src", "tests", "examples", "docs/conf.py"]
+project-includes = ["src", "tests", "examples", "experiments", "docs/conf.py"]
+search-path = ["src", "tests"]
 
 [tool.pyrefly.errors]
 deprecated = "error"

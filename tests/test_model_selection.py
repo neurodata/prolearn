@@ -1,0 +1,306 @@
+"""Tests for evaluating a learner over time.
+
+Each step of the online learner and of the evaluation loop has a property
+test, and the whole loop is matched against a slow reference written from
+the Algorithms pages.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from reference.online import ParityMemory, reference_evaluate
+
+from prolearn.datasets import make_bernoulli
+from prolearn.model_selection import evaluate_over_time
+from prolearn.resources import ResourceMeter
+from prolearn.results import write_result
+from prolearn.weights import UniformWeights
+
+
+class ArrayWeights:
+    """Weights given as a list."""
+
+    def __init__(self, values: list[float]) -> None:
+        self.values = values
+
+    def to_array(self) -> np.ndarray:
+        """Return the weights."""
+        return np.asarray(self.values)
+
+
+def futures_from(rows: list[tuple[int, int, int, int]]) -> dict[str, np.ndarray]:
+    """Futures from (checkpoint, future, step, label) rows."""
+    table = np.array(rows, dtype=np.int64).reshape(-1, 4)
+    return {
+        "X": np.ones((len(rows), 1)),
+        "y": table[:, 3],
+        "t": table[:, 2],
+        "checkpoint": table[:, 0],
+        "future": table[:, 1],
+    }
+
+
+def stream_from(
+    rows: list[tuple[int, int]],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """X, y and t from (step, label) rows."""
+    table = np.array(rows, dtype=np.int64).reshape(-1, 2)
+    return np.ones((len(rows), 1)), table[:, 1], table[:, 0]
+
+
+@st.composite
+def problems(draw: Any) -> dict[str, Any]:
+    """A small stream with several samples or none per step, and its futures."""
+    n_steps = draw(st.integers(1, 8))
+    stream = []
+    for s in range(1, n_steps + 1):
+        for _ in range(draw(st.integers(0, 3))):
+            stream.append((s, draw(st.integers(0, 1))))
+    horizon = draw(st.integers(1, 4))
+    raw = draw(st.lists(st.floats(0.01, 1), min_size=horizon, max_size=horizon))
+    ordered = sorted(raw, reverse=True)
+    weights = [w / sum(ordered) for w in ordered]
+    checkpoints = sorted(draw(st.sets(st.integers(0, n_steps), min_size=1)))
+    futures = []
+    for c in checkpoints:
+        for k in range(draw(st.integers(1, 3))):
+            for delta in range(1, horizon + 1):
+                # delta 1 always has a sample, so no future is empty
+                count = draw(st.integers(1 if delta == 1 else 0, 2))
+                for _ in range(count):
+                    futures.append((c, k, c + delta, draw(st.integers(0, 1))))
+    return {
+        "stream": stream,
+        "futures": futures,
+        "weights": weights,
+        "buffer_size": draw(st.integers(1, 5)),
+    }
+
+
+@settings(deadline=None, max_examples=200)
+@given(problems())
+def test_matches_reference(problem: dict[str, Any]) -> None:
+    """The loop gives the reference's risks on any small stream."""
+    expected = reference_evaluate(
+        ParityMemory(),
+        problem["stream"],
+        problem["futures"],
+        problem["weights"],
+        problem["buffer_size"],
+    )
+    learner = ParityMemory()
+    series = evaluate_over_time(
+        learner,
+        *stream_from(problem["stream"]),
+        futures_from(problem["futures"]),
+        ArrayWeights(problem["weights"]),
+        buffer_size=problem["buffer_size"],
+        classes=[0, 1],
+    )
+    assert [r["t"] for r in series] == [r["t"] for r in expected]
+    for got, want in zip(series, expected, strict=True):
+        assert got["prospective_risk"] == pytest.approx(want["prospective_risk"])
+        assert got["instantaneous_risk"] == want["instantaneous_risk"]
+
+
+@settings(deadline=None, max_examples=100)
+@given(problems())
+def test_perceive_keeps_latest_samples(problem: dict[str, Any]) -> None:
+    """online.perceive: each update gets the latest max(m, N_t) samples."""
+    learner = ParityMemory()
+    m = problem["buffer_size"]
+    evaluate_over_time(
+        learner,
+        *stream_from(problem["stream"]),
+        futures_from(problem["futures"]),
+        ArrayWeights(problem["weights"]),
+        buffer_size=m,
+        classes=[0, 1],
+    )
+    steps = [s for s, _ in problem["stream"]]
+    last = max(steps + [c for c, _, _, _ in problem["futures"]])
+    expected: list[list[int]] = [[]]
+    seen: list[int] = []
+    for t in range(1, last + 1):
+        new = [s for s in steps if s == t]
+        seen = seen + new
+        if seen:
+            expected.append(seen[-max(m, len(new)) :])
+            seen = expected[-1]
+    assert learner.received == expected
+
+
+def test_learn_counts_one_update_per_step() -> None:
+    """online.learn: one update per step once the buffer holds a sample."""
+    X, y, t = stream_from([(1, 0), (3, 1), (3, 0)])
+    with ResourceMeter() as meter:
+        series = evaluate_over_time(
+            ParityMemory(),
+            X,
+            y,
+            t,
+            futures_from([(4, 0, 5, 1)]),
+            UniformWeights(1),
+            meter=meter,
+        )
+    # Steps 1 to 4 each update. Step 2 and step 4 have no new samples.
+    assert series[0]["updates"] == {"value": 4, "status": "measured"}
+
+
+def test_instantaneous_uses_the_previous_parameters() -> None:
+    """evaluate.instantaneous: step t is predicted before learning on it."""
+    X, y, t = stream_from([(1, 1), (2, 0), (3, 1)])
+    series = evaluate_over_time(
+        ParityMemory(),
+        X,
+        y,
+        t,
+        futures_from([(1, 0, 2, 0), (3, 0, 4, 0)]),
+        UniformWeights(1),
+    )
+    # At step 1 the memory is empty, so it predicts 0 and errs. At step 3 it
+    # remembers step 1's label, 1, and is right.
+    assert [r["instantaneous_risk"] for r in series] == [1.0, 0.0]
+
+
+def test_instantaneous_is_null_without_samples() -> None:
+    """A checkpoint with no samples has no instantaneous risk."""
+    X, y, t = stream_from([(1, 1)])
+    series = evaluate_over_time(
+        ParityMemory(), X, y, t, futures_from([(2, 0, 3, 1)]), UniformWeights(1)
+    )
+    assert series[0]["instantaneous_risk"] is None
+
+
+def test_prospective_equals_test_error_on_iid_data() -> None:
+    """evaluate.prospective: uniform weights on IID data give test error."""
+    X, y, t, futures = make_bernoulli(
+        5, 0.3, checkpoints=[5], horizon=50, n_futures=40, random_state=0
+    )
+    learner = ParityMemory()
+    series = evaluate_over_time(learner, X, y, t, futures, UniformWeights(50))
+    predicted = learner.predict(futures["X"], t=futures["t"])
+    test_error = np.mean(predicted != futures["y"])
+    assert series[0]["prospective_risk"] == pytest.approx(test_error)
+
+
+def test_future_indices_may_have_gaps() -> None:
+    """A future index with no samples is left out, not counted as NaN."""
+    X, y, t = stream_from([(1, 1)])
+    series = evaluate_over_time(
+        ParityMemory(),
+        X,
+        y,
+        t,
+        futures_from([(1, 0, 2, 0), (1, 2, 2, 1)]),
+        UniformWeights(1),
+    )
+    # The memory has seen only an odd step, so it predicts 0 at step 2.
+    # Future 0 is right and future 2 is wrong.
+    assert series[0]["prospective_risk"] == pytest.approx(0.5)
+
+
+def test_futures_without_weighted_samples_raise() -> None:
+    """Futures whose samples all sit at offsets of zero weight raise."""
+    X, y, t = stream_from([(1, 1)])
+    with pytest.raises(ValueError, match="no sample at an offset with weight"):
+        evaluate_over_time(
+            ParityMemory(),
+            X,
+            y,
+            t,
+            futures_from([(1, 0, 3, 0)]),
+            ArrayWeights([1.0, 0.0]),
+        )
+
+
+def test_record_writes_a_valid_result(tmp_path: Path) -> None:
+    """evaluate.record: one record per checkpoint, valid in a result file."""
+    X, y, t, futures = make_bernoulli(
+        6, checkpoints=[2, 4, 6], horizon=3, n_futures=2, random_state=1
+    )
+    with ResourceMeter() as meter:
+        series = evaluate_over_time(
+            ParityMemory(), X, y, t, futures, UniformWeights(3), meter=meter
+        )
+        resources = meter.resources()
+    assert [r["t"] for r in series] == [2, 4, 6]
+    result = {
+        "schema_version": 2,
+        "setting": {"name": "bernoulli", "params": {"n_steps": 6}},
+        "reference": {"bayes": {"value": 0.2}, "chance": {"value": 0.5}},
+        "resources": resources,
+        "runs": [
+            {
+                "algorithm": "parity memory",
+                "family": "test",
+                "time_features": None,
+                "mode": "online",
+                "seed": 1,
+                "checkpoints": [2, 4, 6],
+                "series": series,
+            }
+        ],
+    }
+    write_result(tmp_path / "result.json", result)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"mode": "batch"}, "mode"),
+        ({"buffer_size": 0}, "buffer_size"),
+        ({"buffer_size": True}, "buffer_size"),
+    ],
+)
+def test_invalid_arguments(kwargs: dict[str, Any], match: str) -> None:
+    """Invalid modes and buffer sizes raise."""
+    X, y, t = stream_from([(1, 0)])
+    with pytest.raises(ValueError, match=match):
+        evaluate_over_time(
+            ParityMemory(),
+            X,
+            y,
+            t,
+            futures_from([(1, 0, 2, 0)]),
+            UniformWeights(1),
+            **kwargs,
+        )
+
+
+def test_horizon_must_match() -> None:
+    """Futures past the weights' horizon raise."""
+    X, y, t = stream_from([(1, 0)])
+    with pytest.raises(ValueError, match="horizon"):
+        evaluate_over_time(
+            ParityMemory(), X, y, t, futures_from([(1, 0, 3, 0)]), UniformWeights(1)
+        )
+
+
+def test_steps_must_not_decrease() -> None:
+    """The stream must be ordered by step."""
+    X, y, t = stream_from([(2, 0), (1, 0)])
+    with pytest.raises(ValueError, match="never decrease"):
+        evaluate_over_time(
+            ParityMemory(), X, y, t, futures_from([(1, 0, 2, 0)]), UniformWeights(1)
+        )
+
+
+def test_online_mlp_reaches_bayes_on_iid_labels() -> None:
+    """The online MLP's prospective risk on IID labels nears the Bayes risk."""
+    pytest.importorskip("torch")
+    from prolearn.nn import TorchMLPClassifier
+    from prolearn.prospective import ProspectiveClassifier
+
+    X, y, t, futures = make_bernoulli(
+        20, 0.2, checkpoints=[20], horizon=50, n_futures=20, random_state=0
+    )
+    learner = ProspectiveClassifier(TorchMLPClassifier(random_state=0))
+    series = evaluate_over_time(learner, X, y, t, futures, UniformWeights(50))
+    assert series[0]["prospective_risk"] == pytest.approx(0.2, abs=0.05)
