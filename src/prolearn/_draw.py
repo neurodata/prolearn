@@ -20,11 +20,13 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.axis import Axis as MplAxis
 from matplotlib.figure import Figure
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 from matplotlib.ticker import (
     FixedLocator,
     FuncFormatter,
+    Locator,
     LogLocator,
     NullFormatter,
     NullLocator,
@@ -60,7 +62,7 @@ BAND_ALPHA = 0.2
 BAND_ABOVE = 3
 PANEL_GAP = 0.12
 LEVEL_TOLERANCE = 1e-9
-NEAR_ZERO = 0.05
+NEAR_ZERO_LABELS = 1.5
 LOG_GAP_RATIO = 4
 SPACINGS = ("log", "linear")
 BAYES_STYLE: Mapping[str, Any] = {
@@ -392,11 +394,58 @@ def log_ticks(axis: Any, low: float, high: float) -> None:
     axis.set_minor_formatter(NullFormatter())
 
 
+class EndTicks(Locator):
+    """Ticks at a linear axis's ends, and at zero when the axis includes it.
+
+    An end tick closer to zero than 1.5 tick-label heights is dropped, so its
+    label does not touch the zero label. The distance is read from the
+    axis's drawn length each time the axis is drawn.
+    """
+
+    def __init__(self, low: float, high: float, label_points: float) -> None:
+        self.low = low
+        self.high = high
+        self.label_points = label_points
+
+    def __call__(self) -> Sequence[float]:
+        """Return the ticks for the axis as it is drawn now."""
+        return self.tick_values(self.low, self.high)
+
+    def axis_points(self) -> float:
+        """The axis's drawn length in points, or 0 before it has one."""
+        axis = self.axis
+        if not isinstance(axis, MplAxis):
+            return 0.0
+        ax = axis.axes
+        figure = ax.get_figure()
+        if not isinstance(figure, Figure):
+            return 0.0
+        box = ax.get_window_extent()
+        pixels = box.height if axis is ax.yaxis else box.width
+        return float(pixels) * 72 / float(figure.dpi)
+
+    def tick_values(self, vmin: float, vmax: float) -> Sequence[float]:
+        """The ends, and zero, without an end that crowds zero."""
+        ticks = [self.low, self.high]
+        if self.low < 0 < self.high:
+            length = self.axis_points()
+            if length > 0:
+                near = (
+                    NEAR_ZERO_LABELS
+                    * self.label_points
+                    / length
+                    * (self.high - self.low)
+                )
+                ticks = [tick for tick in ticks if abs(tick) >= near]
+            ticks.append(0.0)
+        return sorted(ticks)
+
+
 def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
     """Fix an axis to its data range and tick it.
 
-    A linear axis is ticked at its ends and at zero. A log axis is ticked at
-    each decade, with minor ticks between.
+    A linear axis is ticked at its ends and at zero, by :class:`EndTicks`.
+    A log axis is ticked at each decade, with minor ticks between.
     """
     if high <= low:
         high = low * 10 if log else low + 1
@@ -410,11 +459,7 @@ def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
     if log:
         log_ticks(axis, low, high)
     else:
-        ticks = [low, high]
-        if low < 0 < high:
-            near = NEAR_ZERO * (high - low)
-            ticks = [tick for tick in ticks if abs(tick) >= near] + [0.0]
-        axis.set_major_locator(FixedLocator(sorted(ticks)))
+        axis.set_major_locator(EndTicks(low, high, tick_size(ax)))
         axis.set_minor_locator(NullLocator())
         axis.set_major_formatter(FuncFormatter(tick_label))
     axis.set_tick_params(which="major", length=MAJOR_TICK)

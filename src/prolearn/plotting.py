@@ -19,7 +19,8 @@ The rules each figure follows:
   thin black dashed line. A figure whose files lack a chance level is refused.
   A missing Bayes level is named in the caption note.
 - A linear axis is ticked at its minimum and maximum, and at zero when it
-  includes zero. An end tick within 5% of the axis length of zero is dropped.
+  includes zero. An end tick closer to zero than 1.5 tick-label heights
+  is dropped, so its label does not touch the zero label.
 - A log axis has a long tick at each decade and short unlabeled ticks at 2
   to 9 within it, with every decade, or every second or third, labeled in
   plain numbers or words such as "1 million". FLOPs and joules are on log
