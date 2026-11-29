@@ -1,6 +1,6 @@
 # Batch prospective learner
 
-The learner trains from scratch on every sample so far, at each checkpoint, and keeps those parameters until the next one. With $\phi$ empty, it is Follow-the-Leader.
+The learner trains from scratch on every sample so far, at each checkpoint, and keeps those parameters until the next one.
 
 **Input:** a stream $(x_t, y_t)$ for $t = 1, \ldots, T$; a predictive distribution $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP; time features $\phi$; checkpoints $\mathcal C$
 

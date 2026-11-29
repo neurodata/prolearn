@@ -1,6 +1,6 @@
 # Online prospective learner
 
-The learner updates its parameters at every step, on a buffer of its latest samples. With $\phi$ empty, it is online SGD.
+The learner updates its parameters at every step, on a buffer of its latest samples.
 
 **Input:** a stream $(x_t, y_t)$ for $t = 1, \ldots, T$; a predictive distribution $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP; time features $\phi$; a buffer size $m$; a step size $\eta$
 
