@@ -17,7 +17,7 @@ At $t = 0$ every arm is at chance, 0.49 with time features and 0.50 without. Wit
 
 ![Prospective risk against cumulative training FLOPs](figures/alternating-bernoulli-flops.svg)
 
-Against computation the order reverses. By step 20 the online arm with time has spent 1.7 million training FLOPs, and the batch arm with time 110 million, about 65 times more, for 0.23 against 0.25.
+Against computation the order reverses. By step 20 the online arm with time has spent 1.7 million training FLOPs, and the batch arm with time 34 million, about 20 times more, for 0.23 against 0.25.
 
 ![Per-seed difference in prospective risk, with time minus without](figures/alternating-bernoulli-paired.svg)
 
