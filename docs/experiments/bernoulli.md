@@ -6,12 +6,12 @@ The input is constant, $x_{t} = 1$, and the label is $y_{t} \sim \mathrm{Bernoul
 
 Before any data, at $t = 0$, each untrained learner predicts mostly one label, so each seed's risk is near 0.2 or 0.8. The mean over 100 seeds is 0.51 for the prospective learners and 0.54 for the others, at chance within its 95% interval of about 0.05. After one sample the mean is 0.27 for every learner.
 
-MLP reaches the Bayes risk by step 20, at 0.20, and OMLP and Pro-OMLP sit at 0.21 to 0.22. Pro-MLP lags them: 0.30 at step 5, 0.26 at step 10 and 0.23 at step 20. Its early stopping holds out the latest fifth of the steps, which is 1 to 4 steps here, so it chooses its epochs on very few samples.
+The batch learners settle at the Bayes risk. MLP reaches 0.20 by step 19. Pro-MLP reaches 0.24 at step 19 and 0.21 at step 200, where its 95% interval is 0.004. The online learners do not settle. Each step trains them on only the latest 8 samples, so a seed's risk moves from step to step. At step 200, OMLP is at 0.22 and Pro-OMLP at 0.30, with intervals near 0.02.
 
 ![Prospective risk against cumulative training FLOPs](figures/bernoulli-flops.svg)
 
-By step 20, training has cost 30 million FLOPs for Pro-MLP, 9 million for MLP, 1.7 million for Pro-OMLP and 0.9 million for OMLP. The batch learners refit at 9 steps, and each refit also searches for its epoch count.
+By step 200, training has cost 112 million FLOPs for Pro-MLP, 51 million for MLP, 21 million for Pro-OMLP and 11 million for OMLP.
 
 ![Per-seed difference in prospective risk, each prospective learner minus its learner without time](figures/bernoulli-paired.svg)
 
-At step 20, Pro-MLP's prospective risk is above MLP's by 0.03 on average: higher in 33 seeds and lower in none. Pro-OMLP's is above OMLP's by 0.01 on average: higher in 32 seeds and lower in 2. Time carries no information here, so neither learner gains from it, and the batch learner pays more for it.
+At step 200, Pro-MLP's prospective risk is above MLP's by 0.006 on average, higher in 11 seeds and lower in none. Pro-OMLP's is above OMLP's by 0.07, higher in 93 seeds and lower in 4. Time carries no information here, so neither learner gains from it. The online learner, which sees only its latest samples, pays more for it.
