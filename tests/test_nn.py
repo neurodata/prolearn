@@ -108,6 +108,26 @@ def test_fit_stops_on_a_plateau() -> None:
     assert model.n_iter_ == 1 + model.n_iter_no_change
 
 
+@pytest.mark.parametrize(
+    ("losses", "epochs"),
+    [
+        # Falls of exactly tol do not count, so patience runs out at once.
+        ([1.0, 1.0 - 1e-4, 1.0 - 2e-4, 1.0 - 3e-4], 4),
+        # A fall of more than tol resets patience.
+        ([1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5], 7),
+    ],
+)
+def test_fit_patience_and_tolerance(
+    losses: list[float], epochs: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stop after n_iter_no_change epochs that fall less than tol below the best."""
+    sequence = iter(losses + [0.0] * 10)
+    monkeypatch.setattr(TorchMLPClassifier, "_epoch", lambda *_: next(sequence))
+    model = TorchMLPClassifier(tol=1e-4, n_iter_no_change=3, random_state=0)
+    model.fit(np.ones((4, 1)), np.array([0, 1, 0, 1]))
+    assert model.n_iter_ == epochs
+
+
 def test_fit_stops_at_max_iter() -> None:
     """fit never takes more than max_iter epochs."""
     rng = np.random.default_rng(4)

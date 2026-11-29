@@ -25,4 +25,4 @@ In all 5 seeds, for both batch and online, the arm with time features has the lo
 
 ![Prospective and instantaneous risk over time, learning rate 0.01](figures/alternating-bernoulli-risk-rate0.01.svg)
 
-At learning rate 0.01 the batch arms match their curves at 0.1, but the online arm with time barely learns in 20 steps: 0.48 at step 20, against 0.25 at 0.1. That gap chose 0.1 for later settings.
+Both rates ran on the same seeds, streams and futures. At learning rate 0.01 the batch arms match their curves at 0.1, but the online arm with time barely learns in 20 steps: 0.48 at step 20, against 0.25 at 0.1. That gap chose 0.1 for later settings.
