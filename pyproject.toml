@@ -62,6 +62,9 @@ dev = [
 
 [tool.uv]
 default-groups = ["dev"]
+# Resolve only for Python 3.11.5 and later, where the docs theme's
+# soupsieve has its security fixes. requires-python stays >=3.11.
+environments = ["python_full_version >= '3.11.5'"]
 # Resolve for the two systems the project runs on, so that every
 # dependency has a wheel or source for each.
 required-environments = [
