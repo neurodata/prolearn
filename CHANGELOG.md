@@ -4,6 +4,10 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ## Unreleased
 
+### Added
+
+- `prolearn.plotting`, which draws risk over time, prospective risk against cumulative training FLOPs or joules, and paired per-seed differences from result files. It fixes one color per method family, marks time features by line style, draws chance and Bayes-optimal levels, and saves SVG. `prolearn[plot]` installs matplotlib for it.
+
 ## 0.1.0.dev0 (2026-11-29)
 
 ### Added
