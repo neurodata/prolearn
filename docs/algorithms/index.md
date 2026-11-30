@@ -49,6 +49,25 @@ evaluate
 | $N_{t} \in \mathbb Z_{\ge 0}$, $n \in \lbrace 1, \ldots, N_{t}\rbrace$ | number of samples at step $t$, and its index, when a step has several or none |
 ```
 
+### Batch fit only
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $I \in \mathbb Z_{>0}$, $i \in \lbrace 1, \ldots, I\rbrace$ | the most iterations, 100, and the iteration index. An iteration is an epoch for an MLP and a tree for the trees |
+| $\theta^{(i)} \in \Theta$ | parameters after iteration $i$ of a fit. For the trees, the first $i$ trees |
+| $\theta^{(0)} \in \Theta$ | initialized parameters, before any iteration |
+| $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}}$ | the held-in and held-out samples of a fit |
+| $r \in \mathbb Z_{>0}$ | the number of held-out steps |
+| $\mathrm{update}(\theta, \mathcal S) \in \Theta$ | the parameters one iteration on from $\theta$, on samples $\mathcal S$ |
+| $L_{i} \in [0, \infty)$ | held-out loss after iteration $i$ |
+| $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$, with $m_{0} = \infty$ |
+| $\bar I \in \lbrace 1, \ldots, I\rbrace$ | the last iteration the early stop ran |
+| $i^{\ast} \in \lbrace 1, \ldots, I\rbrace$ | the iteration with the least $L_{i}$ |
+| $Q \in \mathbb Z_{>0}$ | patience: 10 for an MLP, $Q = I$ for the trees |
+| $\delta \in [0, \infty)$ | tolerance: $\delta = 10^{-4}$ for an MLP, $\delta = 0$ for the trees |
+```
+
 ### Online MLP only
 
 ```{container} notation
