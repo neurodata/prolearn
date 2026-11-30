@@ -14,6 +14,7 @@ evaluate
 
 ### Learners and evaluation
 
+```{container} notation
 | Symbol | Meaning |
 | --- | --- |
 | $\mathcal X$ | input space |
@@ -45,9 +46,11 @@ evaluate
 | $m \in \mathbb Z_{>0}$ | buffer size, 8 by default |
 | $\eta \in (0, \infty)$ | SGD step size. $\eta_{0}$ is its starting value and $\eta_{\min}$ its floor |
 | $N_{t} \in \mathbb Z_{\ge 0}$, $n \in \lbrace 1, \ldots, N_{t}\rbrace$ | number of samples at step $t$, and its index, when a step has several or none |
+```
 
 ### Evaluation only
 
+```{container} notation
 | Symbol | Meaning |
 | --- | --- |
 | $H \in \mathbb Z_{>0}$ | horizon, the largest offset evaluated |
@@ -57,3 +60,4 @@ evaluate
 | $\hat y^{(k)}_{t+\Delta} \in \mathcal Y$ | predicted label in future $k$ |
 | $\hat R_{t} \in [0, 1]$ | estimated prospective risk |
 | $c_{t} \in [0, 1]$ | instantaneous cost: 0 or 1 with one sample |
+```
