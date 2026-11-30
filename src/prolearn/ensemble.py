@@ -46,14 +46,19 @@ class HistGradientBoostingClassifier:
         The L2 penalty on leaf values, as in scikit-learn.
     max_bins : int, default=255
         The most bins per feature, as in scikit-learn.
-    early_stopping : bool, default=False
-        Choose the number of iterations by prospective risk on the latest
-        steps. :meth:`fit` holds out the latest ``validation_fraction`` of
-        steps, boosts ``max_iter`` trees on the rest, and scores the held-out
-        steps after each iteration: the mean over held-out steps of each
-        step's mean log loss. It then refits on every sample with the
-        iteration count that scored least, the fewest on a tie. With too few
-        steps to hold any out, it boosts ``max_iter`` trees on every sample.
+    early_stopping : {False, "prospective", "classical"}, default=False
+        How :meth:`fit` chooses the number of iterations. ``True`` means
+        ``"prospective"``. :meth:`fit` holds out ``validation_fraction`` of
+        the steps: the latest steps under ``"prospective"``, steps drawn at
+        random under ``"classical"``. It boosts ``max_iter`` trees on the
+        rest, and scores the held-out steps after each iteration: the mean
+        over held-out steps of each step's mean log loss. The iteration count
+        that scored least, the fewest on a tie, is kept. Under
+        ``"prospective"`` it then refits that many trees on every sample.
+        Under ``"classical"`` it keeps that many trees of the fit on the
+        rest, which scikit-learn's own early stopping also trains without
+        its held-out samples. With too few steps to hold any out, it boosts
+        ``max_iter`` trees on every sample.
     validation_fraction : float, default=0.2
         The share of steps held out when ``early_stopping`` is set.
     flops : {"approximate", "exact"}, default="approximate"
@@ -65,7 +70,8 @@ class HistGradientBoostingClassifier:
         switch.
     random_state : int or None, default=None
         Passed to scikit-learn, which uses it only to subsample the data
-        for binning above 200,000 samples.
+        for binning above 200,000 samples. It also seeds the steps that
+        ``"classical"`` early stopping holds out.
 
     Attributes
     ----------
@@ -99,7 +105,7 @@ class HistGradientBoostingClassifier:
         min_samples_leaf: int = 20,
         l2_regularization: float = 0.0,
         max_bins: int = 255,
-        early_stopping: bool = False,
+        early_stopping: bool | str = False,
         validation_fraction: float = 0.2,
         flops: Literal["approximate", "exact"] = "approximate",
         random_state: int | None = None,
@@ -222,8 +228,7 @@ class HistGradientBoostingClassifier:
             raise ValueError("steps must have one step per row of X")
         if np.any(np.diff(order) < 0):
             raise ValueError("steps must never decrease")
-        if self.early_stopping and not 0 < self.validation_fraction < 1:
-            raise ValueError("validation_fraction must lie strictly between 0 and 1")
+        rule = self._rule()
         exact = self.flops == "exact"
         self._boosted: Any = None
         self._only: Any = None
@@ -234,14 +239,18 @@ class HistGradientBoostingClassifier:
             return self
         distinct = np.unique(order)
         r = math.ceil(self.validation_fraction * distinct.size)
-        if not self.early_stopping or distinct.size - r < 1:
+        if rule is None or distinct.size - r < 1:
             self._boosted, self._only = self._grow(features, labels, self.max_iter)
             self.n_iter_ = self.n_updates_ = self._iterations(self._boosted)
             fitted = self._boosted
             self._set_flops(lambda: _tree_flops.fit_flops(fitted), exact=False)
             return self
         # step: batch.hold_out
-        held = order >= distinct[-r]
+        if rule == "prospective":
+            held = order >= distinct[-r]
+        else:
+            rng = np.random.default_rng(self.random_state)
+            held = np.isin(order, rng.choice(distinct, size=r, replace=False))
         # step: batch.choose_iterations
         search, _ = self._grow(features[~held], labels[~held], self.max_iter)
         chosen = (
@@ -251,8 +260,16 @@ class HistGradientBoostingClassifier:
                 search, features[held], labels[held], order[held]
             )
         )
-        # step: batch.refit
-        self._boosted, self._only = self._grow(features, labels, chosen)
+        if rule == "classical":
+            # step: batch.keep_best
+            # Boosting is deterministic, so a fit of the chosen count on the
+            # kept steps is the search fit's first trees.
+            self._boosted, self._only = self._grow(
+                features[~held], labels[~held], chosen
+            )
+        else:
+            # step: batch.refit
+            self._boosted, self._only = self._grow(features, labels, chosen)
         self.n_iter_ = self._iterations(self._boosted)
         self.n_updates_ = self._iterations(search) + self.n_iter_
         refit, held_X = self._boosted, features[held]
@@ -267,6 +284,22 @@ class HistGradientBoostingClassifier:
 
         self._set_flops(count, exact=False)
         return self
+
+    def _rule(self) -> str | None:
+        """The early-stopping rule, or None, checking its settings."""
+        rule = self.early_stopping
+        if rule is True:
+            rule = "prospective"
+        if rule is False or rule is None:
+            return None
+        if rule not in ("prospective", "classical"):
+            raise ValueError(
+                "early_stopping must be False, True, 'prospective' or "
+                f"'classical', not {rule!r}"
+            )
+        if not 0 < self.validation_fraction < 1:
+            raise ValueError("validation_fraction must lie strictly between 0 and 1")
+        return str(rule)
 
     def _grow(
         self, features: NDArray[np.float64], labels: NDArray[Any], n_iter: int
