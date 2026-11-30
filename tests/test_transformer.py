@@ -291,3 +291,64 @@ def test_online_skips_queries_without_a_context() -> None:
     X, y, _ = stream(12)
     online = model().partial_fit(X, y, t=np.ones(12, dtype=int), classes=[0, 1])
     assert online.n_updates_ == 0
+
+
+@settings(deadline=None, max_examples=50)
+@given(
+    st.integers(0, 12),
+    st.lists(st.integers(0, 5), min_size=1, max_size=4),
+)
+def test_batch_infer_keeps_the_latest_samples_between_refits(
+    n_fit: int, sizes: list[int]
+) -> None:
+    """Batch infer: after updates, the context is the latest samples of all.
+
+    The weights, the input scaler and the update count stay as the fit left
+    them.
+    """
+    X, y, t = stream(n_fit + sum(sizes))
+    fitted = model(max_iter=1).fit(X[:n_fit], y[:n_fit], t=t[:n_fit], classes=[0, 1])
+    weights = {k: v.clone() for k, v in fitted._network.state_dict().items()}
+    scaler = (fitted._count, fitted._mean.copy(), fitted._m2.copy())
+    updates = fitted.n_updates_
+    start = n_fit
+    for size in sizes:
+        rows = slice(start, start + size)
+        fitted.update_context(X[rows], y[rows], t=t[rows])
+        start += size
+    np.testing.assert_array_equal(fitted.context_t_, t[-8:])
+    np.testing.assert_array_equal(fitted.context_X_, X[-8:])
+    np.testing.assert_array_equal(fitted.context_y_, y[-8:])
+    for k, v in fitted._network.state_dict().items():
+        assert v.equal(weights[k])
+    assert fitted._count == scaler[0]
+    np.testing.assert_array_equal(fitted._mean, scaler[1])
+    np.testing.assert_array_equal(fitted._m2, scaler[2])
+    assert fitted.n_updates_ == updates
+
+
+def test_update_context_changes_predictions() -> None:
+    """Predict: a query reads the context that update_context moved."""
+    X, y, t = stream(40)
+    fitted = model(max_iter=2).fit(X[:20], y[:20], t=t[:20])
+    query = (np.ones((1, 1)), [25])
+    before = fitted.predict_proba(*query[:1], t=query[1])
+    fitted.update_context(X[20:24], 1 - y[20:24], t=t[20:24])
+    after = fitted.predict_proba(*query[:1], t=query[1])
+    assert not np.allclose(before, after)
+
+
+def test_update_context_checks_its_inputs() -> None:
+    """update_context needs a fit, the fit's columns and classes, and order."""
+    X, y, t = stream(20)
+    with pytest.raises(RuntimeError, match="before update_context"):
+        model().update_context(X, y, t=t)
+    fitted = model(max_iter=1).fit(X, y, t=t)
+    with pytest.raises(ValueError, match="columns"):
+        fitted.update_context(np.hstack([X, X]), y, t=t + 20)
+    with pytest.raises(ValueError, match="outside classes_"):
+        fitted.update_context(X, np.full(20, 5), t=t + 20)
+    with pytest.raises(ValueError, match="precede the context"):
+        fitted.update_context(X[:1], y[:1], t=[3])
+    with pytest.raises(ValueError, match="never decrease"):
+        fitted.update_context(X[:2], y[:2], t=[22, 21])
