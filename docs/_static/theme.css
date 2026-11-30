@@ -1,6 +1,8 @@
 /* Fonts and colors for the docs site, over pydata-sphinx-theme.
  *
- * Fonts: New Computer Modern, under the GUST Font License (fonts/LICENSE-NewCM.txt).
+ * Fonts: New Computer Modern 8.1.1 by Antonis Tsolomitis, from CTAN
+ * (https://ctan.org/pkg/newcomputermodern), converted to woff2, under the GUST
+ * Font License (fonts/LICENSE-NewCM.txt).
  * Light scheme: dark ink on an off-white page. Dark scheme: light ink on near black.
  * Links are colored, with no underline until hovered.
  */
@@ -72,7 +74,7 @@ html[data-theme="dark"] {
   --pst-color-heading: #f4f7fb;
   --pst-color-text-muted: #a6b2c4;
   --pst-color-border: #283244;
-  --pst-color-primary: #f6c343;
+  --pst-color-primary: #8ab4f0;
   --pst-color-secondary: #8ab4f0;
   --pst-color-accent: #8ab4f0;
   --pst-color-link: #8ab4f0;
@@ -126,7 +128,23 @@ dl.field-list > dd dl > dt {
   font-family: var(--pst-font-family-monospace);
 }
 
-/* Gold marks only the current page. Table header rules take the muted ink. */
+/* Gold marks only the current page in dark mode: the top bar, the sidebar and
+   the section in "On this page". Table header rules take the muted ink. */
+html[data-theme="dark"] {
+  --current-page: #f6c343;
+}
+html[data-theme="dark"] .bd-header ul.navbar-nav > li.nav-item.current > .nav-link,
+html[data-theme="dark"] nav.bd-links .current > a,
+html[data-theme="dark"] .toc-entry a.nav-link.active {
+  color: var(--current-page);
+}
+html[data-theme="dark"] .bd-header ul.navbar-nav > li.nav-item.current > .nav-link::before {
+  border-bottom-color: var(--current-page);
+}
+html[data-theme="dark"] nav.bd-links .current > a,
+html[data-theme="dark"] .toc-entry a.nav-link.active {
+  box-shadow: inset max(3px, 0.1875rem, 0.12em) 0 0 var(--current-page);
+}
 .table thead tr {
   border-bottom-color: var(--pst-color-text-muted);
 }
