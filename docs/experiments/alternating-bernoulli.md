@@ -10,6 +10,4 @@ At $t = 0$ every learner is at chance, 0.50. MLP and OMLP stay there. Pro-MLP fa
 
 By step 200, Pro-MLP has spent 138 million training FLOPs and Pro-OMLP 21 million, about 7 times fewer, for 0.23 against 0.28.
 
-![Per-seed difference in prospective risk, each prospective learner minus its learner without time](figures/alternating-bernoulli-paired.svg)
-
 At step 200, Pro-MLP's prospective risk is below MLP's by 0.27 on average, in all 100 seeds. Pro-OMLP's is below OMLP's by 0.22, in all 100 seeds.

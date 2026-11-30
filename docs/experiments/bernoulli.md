@@ -12,6 +12,4 @@ Every learner ends near the Bayes risk. MLP and OMLP reach 0.20 by step 19 and s
 
 By step 200, training has cost 112 million FLOPs for Pro-MLP, 51 million for MLP, 21 million for Pro-OMLP and 11 million for OMLP. The online learners reach the same risk at a fifth of the batch learners' cost.
 
-![Per-seed difference in prospective risk, each prospective learner minus its learner without time](figures/bernoulli-paired.svg)
-
 At step 200, Pro-MLP's prospective risk is above MLP's by 0.006 on average, higher in 11 seeds and lower in none. Pro-OMLP's is above OMLP's by 0.011, higher in 19 seeds and lower in none. Time carries no information here, so neither learner gains from it, and each pays a little for it.

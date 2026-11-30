@@ -12,6 +12,4 @@ MLP and OMLP stay at 0.50. Pro-MLP stays between 0.40 and 0.55 until step 700. I
 
 By step 1200, Pro-MLP has spent 7.0 billion training FLOPs and Pro-OMLP 125 million, about 56 times fewer. Their risks are 0.00 and 0.06.
 
-![Per-seed difference in prospective risk, each prospective learner minus its learner without time](figures/periodic-paired.svg)
-
 At step 1200, Pro-MLP's prospective risk is below MLP's by 0.50 on average, and Pro-OMLP's below OMLP's by 0.44, in all 3 seeds.

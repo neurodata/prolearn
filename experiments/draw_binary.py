@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from prolearn.plotting import plot_paired_differences, plot_risk, save_svg
+from prolearn.plotting import plot_risk, save_svg
 from prolearn.results import read_result
 
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "experiments"
@@ -44,7 +44,6 @@ def main() -> None:
         drawn = {
             "risk": plot_risk(result),
             "flops": plot_risk(result, against="train_flops"),
-            "paired": plot_paired_differences(result),
         }
         for name, (figure, caption) in drawn.items():
             print(save_svg(figure, figures / f"{setting}-{name}.svg"), caption)
