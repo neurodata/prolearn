@@ -76,9 +76,13 @@ def evaluate_over_time(
     are more, and takes one ``partial_fit`` call on them. In batch mode, it
     keeps every sample, and at each checkpoint it calls ``fit`` on all of
     them, which trains from new weights. Between checkpoints its parameters
-    stay as they are. At each checkpoint, before that update, it predicts the
-    step's own samples with the parameters from step :math:`t - 1`, which
-    gives the instantaneous risk. After the update, it predicts every future
+    stay as they are. A batch learner with ``update_context(X, y, *, t)``,
+    such as :class:`prolearn.nn.TorchTransformerClassifier`, takes each
+    step's new samples between checkpoints into the context it predicts
+    from, with no change to its parameters. At each checkpoint, before the
+    update, it predicts the step's own samples with the state from step
+    :math:`t - 1`, which gives the instantaneous risk. After the update, it
+    predicts every future
     drawn from :math:`t`, which gives the prospective risk
 
     .. math::
@@ -184,13 +188,17 @@ def evaluate_over_time(
         epochs = None
         if s and batch:
             # step: evaluate.learn
+            refit = evaluated and bool(buffer.size + new.size)
             with meter.measure("perceive"):
                 # step: batch.perceive
                 # step: batch_transformer.perceive
                 buffer = np.concatenate([buffer, new])
-                # Appending samples does no arithmetic.
+                if not refit and new.size and hasattr(estimator, "update_context"):
+                    # step: batch_transformer.infer
+                    estimator.update_context(inputs[new], labels[new], t=steps[new])
+                # Appending and copying samples do no arithmetic.
                 meter.add_flops(0, status="measured")
-            if evaluated and buffer.size:
+            if refit:
                 # step: batch.learn
                 learn(buffer, refit=True)
                 epochs = _epochs(estimator)

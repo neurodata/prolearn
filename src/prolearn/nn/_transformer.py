@@ -160,7 +160,8 @@ class TorchTransformerClassifier:
     Each sample is one token: its input, its label and its step. A query is
     one more token, with its input and step, and a learned embedding in
     place of its label. The context is the latest ``context_length`` samples
-    of the last training call. Context tokens attend to each other, and each
+    of the last training call, and of any :meth:`update_context` calls since
+    then. Context tokens attend to each other, and each
     query to the context and to itself only, so queries do not see each
     other. Attention is rotary, so a query sees its offset to each context
     sample. The blocks follow nanochat's GPT (``karpathy/nanochat``): QK norm
@@ -824,6 +825,50 @@ class TorchTransformerClassifier:
         self._step(sequences, torch.from_numpy(index[queries]))
         return self
 
+    def update_context(
+        self, X: ArrayLike, y: ArrayLike, *, t: ArrayLike
+    ) -> TorchTransformerClassifier:
+        """Add samples to the context, with no change to the parameters.
+
+        The samples join the end of the context, which then keeps its latest
+        ``context_length`` samples. The weights and the input scaler stay as
+        they are, so a model trained by :meth:`fit` keeps its fitted state
+        between refits while its predictions read the latest samples.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs, ordered by step.
+        y : array-like of shape (n_samples,)
+            The labels.
+        t : array-like of shape (n_samples,)
+            The step of each sample, nondecreasing, and no earlier than the
+            context's latest step.
+
+        Returns
+        -------
+        TorchTransformerClassifier
+            This model.
+        """
+        if not hasattr(self, "classes_"):
+            raise RuntimeError("call fit or partial_fit before update_context")
+        inputs, labels, steps = self._check(X, y, t)
+        assert labels is not None
+        if inputs.shape[1] != self.n_features_in_:
+            raise ValueError(f"X must have {self.n_features_in_} columns")
+        if np.any(np.diff(steps) < 0) or (
+            steps.size and self.context_t_.size and steps[0] < self.context_t_[-1]
+        ):
+            raise ValueError("t must never decrease, nor precede the context")
+        index = self._labels(labels)
+        # step: batch_transformer.infer
+        self._remember(
+            np.concatenate([self.context_X_, inputs]),
+            np.concatenate([self.context_y_, index]),
+            np.concatenate([self.context_t_, steps]),
+        )
+        return self
+
     def _online_query_rows(self, steps: NDArray[np.int64]) -> range:
         """The rows of the buffer that serve as queries: the latest ones."""
         return range(max(0, steps.size - self.n_queries), steps.size)
@@ -834,7 +879,8 @@ class TorchTransformerClassifier:
         """Return each query's predicted probability of each class.
 
         Each row of ``X`` is a query at its step in ``t``, against the
-        context kept from the last training call.
+        context: the latest ``context_length`` samples of the last training
+        call and of any :meth:`update_context` calls since.
 
         Parameters
         ----------
