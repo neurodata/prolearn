@@ -187,27 +187,35 @@ def test_early_stopping_scales_by_the_training_steps(
     """Learn: the epoch search scales inputs by its training steps alone."""
     X, y, t = stream(60)
     X[48:] += 10.0
-    seen: list[tuple[int, float]] = []
+    seen: list[tuple[int, float, float]] = []
     score = TorchTransformerClassifier._held_out_losses
 
     def spy(self: TorchTransformerClassifier, *args: Any) -> np.ndarray:
-        seen.append((self._count, float(self._mean[0])))
+        seen.append((self._count, float(self._mean[0]), float(self._m2[0])))
         return score(self, *args)
 
     monkeypatch.setattr(TorchTransformerClassifier, "_held_out_losses", spy)
     model(early_stopping=True, max_iter=2).fit(X, y, t=t)
     assert seen
-    for count, mean in seen:
+    train = X[:48, 0]
+    for count, mean, m2 in seen:
         assert count == 48
-        assert mean == pytest.approx(X[:48, 0].mean())
+        assert mean == pytest.approx(train.mean())
+        assert m2 == pytest.approx(((train - train.mean()) ** 2).sum())
 
 
 def test_early_stopping_without_reachable_held_out_steps() -> None:
     """Learn: with no held-out step within the horizon, fit trains to plateau."""
     steps = np.array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21, 22])
     X, y = np.zeros((13, 1)), np.zeros(13, dtype=int)
-    fitted = model(early_stopping=True).fit(X, y, t=steps, classes=[0, 1])
-    assert fitted.n_iter_ >= 1
+    stopped = model(early_stopping=True).fit(X, y, t=steps, classes=[0, 1])
+    plateau = model().fit(X, y, t=steps, classes=[0, 1])
+    assert stopped.n_iter_ == plateau.n_iter_ >= 1
+    queries = np.zeros((2, 1))
+    np.testing.assert_array_equal(
+        stopped.predict_proba(queries, t=[23, 24]),
+        plateau.predict_proba(queries, t=[23, 24]),
+    )
 
 
 def test_short_data_still_needs_weights() -> None:
@@ -222,3 +230,64 @@ def test_layers_must_be_positive() -> None:
     X, y, t = stream(20)
     with pytest.raises(ValueError, match="num_layers"):
         model(num_layers=0).fit(X, y, t=t)
+
+
+def bad_input_cases() -> list[tuple[str, Any]]:
+    """Calls that must be refused, each with the message it raises."""
+    X, y, t = stream(20)
+    return [
+        ("positions", lambda: model(positions="bad").fit(X, y, t=t)),
+        ("even integer", lambda: model(d_model=16, nhead=3).fit(X, y, t=t)),
+        ("two-dimensional", lambda: model().fit(X[:, 0], y, t=t)),
+        ("one step per row", lambda: model().fit(X, y, t=t[:-1])),
+        ("one label per row", lambda: model().fit(X, y[:-1], t=t)),
+        ("never decrease", lambda: model().fit(X, y, t=t[::-1])),
+        ("classes must be given", lambda: model().fit(X[:0], y[:0], t=t[:0])),
+        (
+            "validation_fraction",
+            lambda: model(early_stopping=True, validation_fraction=1.0).fit(X, y, t=t),
+        ),
+        ("first call", lambda: model().partial_fit(X, y, t=t)),
+        (
+            "never decrease",
+            lambda: model().partial_fit(X, y, t=t[::-1], classes=[0, 1]),
+        ),
+    ]
+
+
+@pytest.mark.parametrize("case", range(len(bad_input_cases())))
+def test_bad_inputs_are_refused(case: int) -> None:
+    """Each malformed call raises a ValueError that names the problem."""
+    match, call = bad_input_cases()[case]
+    with pytest.raises(ValueError, match=match):
+        call()
+
+
+def test_partial_fit_checks_columns_and_labels() -> None:
+    """Later calls keep the first call's columns and classes."""
+    X, y, t = stream(20)
+    online = model().partial_fit(X, y, t=t, classes=[0, 1])
+    with pytest.raises(ValueError, match="columns"):
+        online.partial_fit(np.hstack([X, X]), y, t=t + 20)
+    with pytest.raises(ValueError, match="outside classes_"):
+        online.partial_fit(X, np.full(20, 5), t=t + 20)
+
+
+def test_predict_needs_a_fit() -> None:
+    """Predict before fit or partial_fit is refused."""
+    with pytest.raises(RuntimeError, match="before predicting"):
+        model().predict_proba(np.zeros((1, 1)), t=[1])
+
+
+def test_predict_no_queries() -> None:
+    """Predict: no queries give an empty array with one column per class."""
+    X, y, t = stream(20)
+    fitted = model().fit(X, y, t=t)
+    assert fitted.predict_proba(np.empty((0, 1)), t=[]).shape == (0, 2)
+
+
+def test_online_skips_queries_without_a_context() -> None:
+    """Online learn: samples all at one step give no query a context."""
+    X, y, _ = stream(12)
+    online = model().partial_fit(X, y, t=np.ones(12, dtype=int), classes=[0, 1])
+    assert online.n_updates_ == 0
