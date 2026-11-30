@@ -4,8 +4,9 @@ The label is the sign of x, flipped in every second block of 20 steps, as in
 the synthetic panel of Fig. 2 in De Silva et al. (NeurIPS 2024). Writes one
 result file, holding every arm and seed, as
 ``docs/experiments/results/periodic.json``, or under the folder given as the
-first argument. Each seed draws the same stream and futures for every arm, so
-their risks pair by seed. Run from the repo root:
+first argument. Each seed draws one stream of T + H steps, the same for every
+arm, so their risks pair by seed. At each checkpoint the arm is scored on
+the stream's next H steps. Run from the repo root:
 
     uv run --extra torch python experiments/run_periodic.py
 """
@@ -15,6 +16,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from typing import Any, Literal
+
+import numpy as np
 
 from prolearn.datasets import make_periodic
 from prolearn.model_selection import evaluate_over_time
@@ -29,7 +32,7 @@ RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "result
 N_STEPS = 1200
 PERIOD = 20
 HORIZON = 200
-N_FUTURES = 100
+N_FUTURES = 1
 BUFFER_SIZE = 8
 LEARNING_RATE = 0.1
 ONLINE_RATE_INIT = 0.3
@@ -46,17 +49,28 @@ ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
 }
 
 
+def split_stream(seed: int) -> tuple[Any, Any, Any, dict[str, Any]]:
+    """Draw one stream of T + H steps, and split it into past and futures.
+
+    The learner trains on steps 1 to T. At checkpoint c it is scored on steps
+    c + 1 to c + H of the same stream, its one realized continuation.
+    """
+    X, y, t = make_periodic(N_STEPS + HORIZON, PERIOD, random_state=seed)
+    rows = np.concatenate([np.arange(c, c + HORIZON) for c in CHECKPOINTS])
+    futures = {
+        "X": X[rows],
+        "y": y[rows],
+        "t": t[rows],
+        "checkpoint": np.repeat(np.asarray(CHECKPOINTS), HORIZON),
+        "future": np.zeros(rows.size, dtype=np.int64),
+    }
+    return X[:N_STEPS], y[:N_STEPS], t[:N_STEPS], futures
+
+
 def run(slug: str, seed: int) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file."""
     algorithm, mode, time_features = ARMS[slug]
-    X, y, t, futures = make_periodic(
-        N_STEPS,
-        PERIOD,
-        checkpoints=CHECKPOINTS,
-        horizon=HORIZON,
-        n_futures=N_FUTURES,
-        random_state=seed,
-    )
+    X, y, t, futures = split_stream(seed)
     model = TorchMLPClassifier(
         learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE_INIT,
         learning_rate="constant" if mode == "batch" else "invscaling",
