@@ -954,6 +954,21 @@ def test_save_svg_has_no_trailing_whitespace(
     ET.fromstring(text)
 
 
+@pytest.mark.parametrize(
+    ("text", "stripped"),
+    [
+        ("a \nb\t\r\n\n", "a\nb\n"),
+        ("a\u00a0\nb\u2028c", "a\u00a0\nb\u2028c\n"),
+        ("", "\n"),
+    ],
+)
+def test_strip_line_ends_strips_only_ascii(text: str, stripped: str) -> None:
+    """Only ASCII whitespace is stripped, and only newlines split lines."""
+    from prolearn._draw import strip_line_ends
+
+    assert strip_line_ends(text) == stripped
+
+
 def test_dark_page_colors(resources: dict[str, Any]) -> None:
     """Figures are drawn for a dark page: an opaque background and light ink."""
     for figure in (
