@@ -6,9 +6,13 @@ the tests read the drawn artists, not pixels.
 
 from __future__ import annotations
 
+import base64
 import builtins
+import io
 import itertools
+import logging
 import math
+import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
@@ -18,12 +22,14 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from fontTools.ttLib import TTFont
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from matplotlib.axes import Axes
 from matplotlib.collections import PolyCollection
 from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
+from matplotlib.font_manager import fontManager
 from matplotlib.lines import Line2D
 from matplotlib.text import Text
 from numpy.typing import NDArray
@@ -40,6 +46,14 @@ from prolearn.plotting import plot_risk as plot_risk_file
 from prolearn.resources import ResourceMeter
 from prolearn.results import read_result, write_result
 
+BACKGROUND = "#05070b"
+INK = "#f4f7fb"
+MUTED = "#a6b2c4"
+SVG = "{http://www.w3.org/2000/svg}"
+FONT_FACE = re.compile(
+    r"@font-face \{font-family: '([^']+)'; font-weight: (\d+); "
+    r"src: url\(data:font/woff;base64,([A-Za-z0-9+/=]+)\) format\('woff'\);\}"
+)
 LOG_CHECKPOINTS = (20, 50, 100, 500, 1000)
 STEP_CHECKPOINTS = (1, 2, 3, 4, 5)
 
@@ -337,16 +351,16 @@ def test_mean_and_thin_seed_lines_below_ten(
 
 
 def test_reference_lines(resources: dict[str, Any]) -> None:
-    """Chance is thin gray dotted, Bayes thin black dashed."""
+    """Chance is thin muted gray dotted, Bayes thin dashed in the ink."""
     figure, caption = plot_risk([make(resources)])
     for ax in figure.axes:
         lines = curves(ax)
         chance, bayes = lines["Chance"], lines["Bayes-optimal"]
         assert list(data(chance, "y")) == [0.5, 0.5]
-        assert to_hex(chance.get_color()) == "#808080"
+        assert to_hex(chance.get_color()) == MUTED
         assert chance.get_linestyle() == ":"
         assert list(data(bayes, "y")) == [0.1, 0.1]
-        assert to_hex(bayes.get_color()) == "#000000"
+        assert to_hex(bayes.get_color()) == INK
         assert bayes.get_linestyle() == "--"
     assert "Bayes" not in caption
 
@@ -706,7 +720,7 @@ def test_paired_differences_by_default(resources: dict[str, Any]) -> None:
     median = next(ln for ln in ax.get_lines() if ln.get_linewidth() == 2.0)
     np.testing.assert_allclose(data(median, "y"), (a - b).mean(axis=0))
     zero = next(ln for ln in ax.get_lines() if list(data(ln, "y")) == [0, 0])
-    assert to_hex(zero.get_color()) == "#000000"
+    assert to_hex(zero.get_color()) == INK
     assert bands(ax)
     low, high = ax.get_ylim()
     assert low <= 0 <= high
@@ -788,6 +802,127 @@ def test_save_svg_keeps_text(tmp_path: Path, resources: dict[str, Any]) -> None:
     width = root.attrib["width"]
     assert width.endswith("pt")
     assert float(width[:-2]) <= 7.2 * 72
+
+
+def test_dark_page_colors(resources: dict[str, Any]) -> None:
+    """Figures are drawn for a dark page: an opaque background and light ink."""
+    for figure in (
+        plot_risk(two_arms(resources))[0],
+        plot_risk(two_arms(resources), against="train_flops")[0],
+        plot_paired_differences(two_arms(resources))[0],
+    ):
+        assert to_hex(figure.get_facecolor(), keep_alpha=True) == BACKGROUND + "ff"
+        for ax in figure.axes:
+            assert to_hex(ax.get_facecolor()) == BACKGROUND
+            for spine in ("left", "bottom"):
+                assert to_hex(ax.spines[spine].get_edgecolor()) == INK
+            ticks = ax.get_xticklabels() + ax.get_yticklabels()
+            labels = [ax.xaxis.label, ax.yaxis.label, ax.title]
+            for text in ticks + labels:
+                if text.get_text():
+                    assert to_hex(text.get_color()) == INK
+        for text in figure.legends[0].get_texts() if figure.legends else []:
+            assert to_hex(text.get_color()) == INK
+
+
+def test_theme_faces(resources: dict[str, Any]) -> None:
+    """Labels, ticks and legends are in the body face, panel titles in the sans."""
+    figure, _ = plot_risk(two_arms(resources))
+    figure.canvas.draw()
+    for ax in figure.axes:
+        assert ax.title.get_fontfamily()[0] == "NewComputerModern Sans"
+        resolved = fontManager.findfont(ax.title.get_fontproperties())
+        assert Path(resolved).name == "NewCMSans10-Bold.otf"
+        assert ax.title.get_fontweight() in ("bold", 700)
+        for text in [ax.xaxis.label, *ax.get_xticklabels(), *ax.get_yticklabels()]:
+            assert text.get_fontfamily()[0] == "NewComputerModern"
+    for text in figure.legends[0].get_texts():
+        assert text.get_fontfamily()[0] == "NewComputerModern"
+        resolved = fontManager.findfont(text.get_fontproperties())
+        assert Path(resolved).name == "NewCM10-Book.otf"
+
+
+@pytest.mark.parametrize(
+    ("style", "family"),
+    [
+        (
+            "font-size: 10px; font-family: 'NewComputerModern'; text-anchor: middle",
+            "NewComputerModern",
+        ),
+        ("font-family: 'NewComputerModern', 'DejaVu Sans'", "NewComputerModern"),
+        (
+            "font: bold 10px 'NewComputerModern Sans'; text-anchor: start",
+            "NewComputerModern Sans",
+        ),
+        ("font: 12px 'NewComputerModern', 'DejaVu Sans'", "NewComputerModern"),
+        ("text-anchor: middle", None),
+    ],
+)
+def test_font_family_reads_both_svg_forms(style: str, family: str | None) -> None:
+    """The family is read from ``font-family`` and from the ``font`` shorthand."""
+    from prolearn._draw import font_family
+
+    assert font_family(style) == family
+
+
+def test_font_subset_is_stable() -> None:
+    """The same characters give the same subset bytes, so redraws do not churn."""
+    from prolearn._draw import BODY_FONT, font_subset
+
+    assert font_subset(BODY_FONT, set("abc")) == font_subset(BODY_FONT, set("cba"))
+
+
+def test_font_subset_leaves_logging_alone() -> None:
+    """Cutting a subset leaves fontTools' logger at its level."""
+    from prolearn._draw import BODY_FONT, font_subset
+
+    logger = logging.getLogger("fontTools.subset")
+    logger.setLevel(logging.INFO)
+    try:
+        font_subset(BODY_FONT, set("abc"))
+        assert logger.level == logging.INFO
+    finally:
+        logger.setLevel(logging.NOTSET)
+
+
+def test_fonts_ship_with_license() -> None:
+    """The two OpenType faces ship in the package beside their license."""
+    fonts = Path(plotting.__file__).parent / "fonts"
+    assert {p.name for p in fonts.iterdir()} >= {
+        "NewCM10-Book.otf",
+        "NewCMSans10-Bold.otf",
+        "LICENSE-NewCM.txt",
+    }
+    assert "GUST Font License" in (fonts / "LICENSE-NewCM.txt").read_text()
+
+
+def test_save_svg_embeds_font_subsets(
+    tmp_path: Path, resources: dict[str, Any]
+) -> None:
+    """Each face the SVG's text uses is embedded, holding only its characters."""
+    figure, _ = plot_risk(two_arms(resources))
+    path = save_svg(figure, tmp_path / "risk.svg")
+    svg = path.read_text()
+    root = ET.fromstring(svg)
+    drawn: dict[str, set[str]] = {}
+    for text in root.iter(f"{SVG}text"):
+        family = re.search(r"font-family: '([^']+)'", text.get("style", ""))
+        assert family is not None
+        drawn.setdefault(family.group(1), set()).update("".join(text.itertext()))
+    assert set(drawn) == {"NewComputerModern", "NewComputerModern Sans"}
+    faces = {m.group(1): m for m in FONT_FACE.finditer(svg)}
+    assert set(faces) == set(drawn)
+    assert faces["NewComputerModern"].group(2) == "400"
+    assert faces["NewComputerModern Sans"].group(2) == "700"
+    for family, characters in drawn.items():
+        font = TTFont(io.BytesIO(base64.b64decode(faces[family].group(3))))
+        assert font.flavor == "woff"
+        cmap = font.getBestCmap()
+        assert cmap is not None
+        mapped = {chr(code) for code in cmap}
+        assert characters - {" "} <= mapped
+        assert len(mapped) <= len(characters) + 2
+    assert len(svg) < 120_000
 
 
 def test_missing_matplotlib(

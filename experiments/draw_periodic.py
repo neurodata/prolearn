@@ -18,13 +18,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
+from prolearn import _draw
 from prolearn.datasets import make_periodic
 from prolearn.plotting import plot_risk, save_svg
 from prolearn.results import read_result
@@ -35,19 +35,6 @@ SAMPLING = {
     "periodic-poisson": "Poisson(1) samples per step",
 }
 WIDTH = 7.2
-# The package's figure text settings, so the added panels match its panel.
-RC = {
-    "font.size": 10,
-    "axes.titlesize": 10,
-    "axes.labelsize": 10,
-    "xtick.labelsize": 10,
-    "ytick.labelsize": 10,
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Arial", "DejaVu Sans"],
-    "svg.fonttype": "none",
-    "axes.spines.top": False,
-    "axes.spines.right": False,
-}
 LABEL_COLORS = {0: "#BBBBBB", 1: "#555555"}
 TASK_NAMES = ("Task A", "Task B")
 
@@ -66,14 +53,14 @@ def draw_task(ax: Axes, task: int) -> None:
     ax.set_yticks([])
     ax.spines["left"].set_visible(False)
     ax.set_xlabel("Input x")
-    ax.set_title(TASK_NAMES[task], loc="left")
+    _draw.set_title(ax, TASK_NAMES[task], loc="left")
 
 
 def draw_strip(ax: Axes, n_steps: int, period: int) -> None:
     """Draw the active task at each step, read back from the generator's labels."""
     X, y, t = make_periodic(n_steps, period, random_state=0)
     task = y ^ (X[:, 0] > 0).astype(np.int64)
-    ax.step(np.r_[0, t], np.r_[task[0], task], where="pre", color="black", lw=0.8)
+    ax.step(np.r_[0, t], np.r_[task[0], task], where="pre", color=_draw.INK, lw=0.8)
     ax.set_ylim(1.4, -0.4)
     ax.set_yticks([0, 1], TASK_NAMES)
     ax.tick_params(axis="x", labelbottom=False, length=0)
@@ -85,7 +72,8 @@ def draw_strip(ax: Axes, n_steps: int, period: int) -> None:
 def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
     """The tasks, the task strip and prospective risk, in one figure."""
     params = result["setting"]["params"]
-    with mpl.rc_context(RC):
+    # The package's figure style, so the added panels match its panel.
+    with _draw.style():
         figure = plt.figure(figsize=(WIDTH, 4.4), layout="constrained")
         outer = figure.add_gridspec(1, 2, width_ratios=(1, 3))
         left = outer[0].subgridspec(2, 1)
@@ -101,14 +89,14 @@ def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
 
 def sampling_figure(results: dict[str, dict[str, Any]]) -> tuple[Figure, str]:
     """Prospective risk under each sampling rule, side by side, one legend."""
-    with mpl.rc_context(RC):
+    with _draw.style():
         figure, axes = plt.subplots(
             1, 2, figsize=(WIDTH, 3.6), sharey=True, layout="constrained"
         )
     caption = ""
     for ax, (name, title) in zip(axes, SAMPLING.items(), strict=True):
         _, caption = plot_risk(results[name], instantaneous=False, ax=ax)
-        ax.set_title(title, loc="left")
+        _draw.set_title(ax, title, loc="left")
     # Each panel added a legend below the figure. Keep one, as both name the
     # same arms.
     for extra in figure.legends[:-1]:

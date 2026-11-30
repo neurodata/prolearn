@@ -18,8 +18,8 @@ The rules each figure follows:
   95% interval, 1.96 standard errors either side. Below 10, each seed is a
   thin line.
 - The chance level is a thin gray dotted line, and the Bayes-optimal level a
-  thin black dashed line. A figure whose file lacks a chance level is refused.
-  A missing Bayes level is named in the caption note.
+  thin dashed line in the ink color. A figure whose file lacks a chance level
+  is refused. A missing Bayes level is named in the caption note.
 - A linear axis is ticked at its minimum and maximum, and at zero when it
   includes zero. An end tick closer to zero than 1.5 tick-label heights
   is dropped, so its label does not touch the zero label.
@@ -30,6 +30,12 @@ The rules each figure follows:
   checkpoints' spacing. A log axis draws 0, such as the FLOPs at
   ``t = 0``, left of an axis break marked ``//``, ticked and labeled 0.
 - Every figure is 7.2 inches wide, and its legend has up to 3 columns.
+- Figures are drawn for a dark page: an opaque near-black background,
+  ``#05070b``, with light ink, ``#f4f7fb``. The same figure shows on a light
+  page as a dark panel.
+- Labels, ticks and legends are set in New Computer Modern 10 Book, and panel
+  titles in New Computer Modern Sans 10 Bold. Both ship with the package,
+  under the GUST Font License.
 - Tick labels are 12 pt on a 6.5-inch figure, scaled to the figure's width,
   and other text is 10 pt. No text is smaller than 10 pt.
 
@@ -196,7 +202,11 @@ def plot_paired_differences(
 
 
 def save_svg(figure: Figure, path: str | Path) -> Path:
-    """Save a figure as SVG, with text kept as text.
+    """Save a figure as SVG, with text kept as text and its fonts embedded.
+
+    Each font face the text uses is embedded as a WOFF subset that holds
+    only the characters drawn in it, so the file renders the same wherever it
+    is opened.
 
     Parameters
     ----------

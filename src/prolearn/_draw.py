@@ -6,8 +6,12 @@ imports it only when a function is called.
 
 from __future__ import annotations
 
+import base64
+import io
+import logging
 import math
 import warnings
+import xml.etree.ElementTree as ET
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -17,9 +21,12 @@ from typing import Any
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
+from fontTools import subset
+from fontTools.ttLib import TTFont
 from matplotlib.axes import Axes
 from matplotlib.axis import Axis as MplAxis
 from matplotlib.figure import Figure
+from matplotlib.font_manager import FontProperties, fontManager
 from matplotlib.layout_engine import ConstrainedLayoutEngine
 from matplotlib.ticker import (
     FixedLocator,
@@ -35,6 +42,19 @@ from numpy.typing import NDArray
 from prolearn.plotting import FAMILY_COLORS, LINE_STYLES, SINGLE_FAMILY_COLOR
 from prolearn.results import _validate
 
+FONTS = Path(__file__).parent / "fonts"
+BODY_FONT = FONTS / "NewCM10-Book.otf"
+TITLE_FONT = FONTS / "NewCMSans10-Bold.otf"
+for _font in (BODY_FONT, TITLE_FONT):
+    fontManager.addfont(str(_font))
+BODY_FAMILY = FontProperties(fname=BODY_FONT).get_name()
+TITLE_FAMILY = FontProperties(fname=TITLE_FONT).get_name()
+FONT_FILES: Mapping[str, Path] = {BODY_FAMILY: BODY_FONT, TITLE_FAMILY: TITLE_FONT}
+TITLE_WEIGHT = "bold"
+BACKGROUND = "#05070b"
+INK = "#f4f7fb"
+MUTED = "#a6b2c4"
+SVG_NS = "http://www.w3.org/2000/svg"
 MAX_WIDTH = 7.2
 FONT_SIZE = 10
 TICK_SIZE = 12
@@ -72,17 +92,17 @@ DIFFERENCE_LEVELS_NOTE = (
     "both fall on the zero line."
 )
 BAYES_STYLE: Mapping[str, Any] = {
-    "color": "black",
+    "color": INK,
     "linestyle": "--",
     "linewidth": REFERENCE_WIDTH,
 }
 CHANCE_STYLE: Mapping[str, Any] = {
-    "color": "#808080",
+    "color": MUTED,
     "linestyle": ":",
     "linewidth": REFERENCE_WIDTH,
 }
 ZERO_STYLE: Mapping[str, Any] = {
-    "color": "black",
+    "color": INK,
     "linestyle": "-",
     "linewidth": REFERENCE_WIDTH,
 }
@@ -93,9 +113,16 @@ RC: Mapping[str, Any] = {
     "xtick.labelsize": FONT_SIZE,
     "ytick.labelsize": FONT_SIZE,
     "legend.fontsize": FONT_SIZE,
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Arial", "DejaVu Sans"],
+    "font.family": [BODY_FAMILY, "DejaVu Sans"],
     "svg.fonttype": "none",
+    "figure.facecolor": BACKGROUND,
+    "axes.facecolor": BACKGROUND,
+    "savefig.facecolor": BACKGROUND,
+    "text.color": INK,
+    "axes.labelcolor": INK,
+    "axes.edgecolor": INK,
+    "xtick.color": INK,
+    "ytick.color": INK,
     "axes.grid": False,
     "axes.spines.top": False,
     "axes.spines.right": False,
@@ -138,6 +165,11 @@ def style() -> Generator[None]:
     """Draw with the package's settings, leaving the user's untouched."""
     with mpl.rc_context(dict(RC)):
         yield
+
+
+def set_title(ax: Axes, text: str, **kwargs: Any) -> None:
+    """Title a panel in the title face, New Computer Modern Sans Bold."""
+    ax.set_title(text, fontfamily=TITLE_FAMILY, fontweight=TITLE_WEIGHT, **kwargs)
 
 
 def expand(result: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -629,7 +661,7 @@ def mark_zero(ax: Axes, zero: float) -> None:
         va="center",
         fontsize=tick_size(ax),
         clip_on=False,
-        bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.0},
+        bbox={"facecolor": BACKGROUND, "edgecolor": "none", "pad": 0.0},
     )
 
 
@@ -765,7 +797,7 @@ def plot_risk(
             if len(keys) == 1:
                 panel.set_ylabel(title)
             else:
-                panel.set_title(title)
+                set_title(panel, title)
                 if i == 0:
                     panel.set_ylabel("Risk")
         figure = axes[0].get_figure()
@@ -856,7 +888,7 @@ def plot_paired_differences(
                 panel, x, diff, color=styles[first][0], linestyle="-", label=None
             )
             panel.axhline(0.0, **ZERO_STYLE)
-            panel.set_title(f"{names[first]} minus {names[second]}")
+            set_title(panel, f"{names[first]} minus {names[second]}")
         low, high = min(drawn), max(drawn)
         columns = min(len(axes), 2) if ax is None else len(axes)
         for i, (panel, (first, _)) in enumerate(zip(axes, chosen, strict=True)):
@@ -879,5 +911,83 @@ def save_svg(figure: Figure, path: str | Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with style():
-        figure.savefig(path, format="svg")
+        buffer = io.StringIO()
+        figure.savefig(buffer, format="svg")
+    path.write_text(embed_fonts(buffer.getvalue()), encoding="utf-8")
     return path
+
+
+def font_family(style_text: str) -> str | None:
+    """The first font family an SVG element's ``style`` names, if any.
+
+    matplotlib 3.10 and later write ``font-family``. Earlier versions write
+    the ``font`` shorthand, whose families follow the size in ``px``.
+    """
+    for part in style_text.split(";"):
+        key, _, value = part.partition(":")
+        key = key.strip()
+        if key == "font":
+            _, _, value = value.partition("px ")
+        elif key != "font-family":
+            continue
+        family = value.split(",")[0].strip().strip("'\"")
+        return family or None
+    return None
+
+
+def drawn_characters(svg: str) -> dict[str, set[str]]:
+    """The characters each of the package's font families draws in an SVG."""
+    used: dict[str, set[str]] = {}
+    for element in ET.fromstring(svg).iter(f"{{{SVG_NS}}}text"):
+        family = font_family(element.get("style", ""))
+        if family in FONT_FILES:
+            used.setdefault(family, set()).update("".join(element.itertext()))
+    return used
+
+
+def font_subset(path: Path, characters: set[str]) -> bytes:
+    """A WOFF subset of a font, holding only ``characters``."""
+    options = subset.Options()
+    options.flavor = "woff"
+    # Keep the font's own timestamp, so redrawing a figure gives the same bytes.
+    font = TTFont(path, recalcTimestamp=False)
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(text="".join(sorted(characters)))
+    # fontTools notes each table it cannot subset. They carry no glyphs.
+    logger = logging.getLogger("fontTools.subset")
+    level = logger.level
+    logger.setLevel(logging.ERROR)
+    try:
+        subsetter.subset(font)
+    finally:
+        logger.setLevel(level)
+    buffer = io.BytesIO()
+    font.flavor = "woff"
+    font.save(buffer)
+    return buffer.getvalue()
+
+
+def embed_fonts(svg: str) -> str:
+    """Embed in an SVG a subset of each package face its text uses.
+
+    Each face becomes an ``@font-face`` rule with a base64 WOFF subset that
+    holds only the characters drawn in it, so text stays text and renders the
+    same wherever the file is opened.
+    """
+    rules = []
+    for family, characters in sorted(drawn_characters(svg).items()):
+        data = base64.b64encode(font_subset(FONT_FILES[family], characters))
+        weight = 700 if family == TITLE_FAMILY else 400
+        rules.append(
+            f"@font-face {{font-family: '{family}'; font-weight: {weight}; "
+            f"src: url(data:font/woff;base64,{data.decode('ascii')}) "
+            "format('woff');}"
+        )
+    if not rules:
+        return svg
+    style_element = (
+        '<defs><style type="text/css">' + "\n".join(rules) + "</style></defs>"
+    )
+    start = svg.index("<svg")
+    end = svg.index(">", start) + 1
+    return svg[:end] + "\n " + style_element + svg[end:]
