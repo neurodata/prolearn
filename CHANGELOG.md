@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- The tree families plot in reds: batch GBT vermilion, `#D55E00`, and ARF a lighter red, `#EE6677`, as the MLPs are dark and light blue.
 - A figure's legend gives each method family its own column, so adding an arm to a setting adds a column instead of wrapping into another family's row. Within a column, the arm with time features sits above the arm without, and further variants follow. The chance and Bayes-optimal levels share a last column. The figures on the Experiments pages are redrawn from their result files.
 - The docs gallery saves its figures as SVG through `prolearn.plotting.save_svg`, with the fonts embedded, in place of PNG. An example with figures takes its first SVG as its thumbnail.
 - Figures are drawn for a dark page, with an opaque near-black background and light ink, and set in New Computer Modern: the body face for labels, ticks and legends, the sans for panel titles. The two OpenType faces ship in the package under their GUST Font License. `prolearn.plotting.save_svg` embeds a subset of each face a figure uses, so the SVG renders the same anywhere. Text stays text.
@@ -22,6 +23,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- `prolearn.benchmarks.ARFClassifier` wraps River's adaptive random forest, learning each sample once, with time features as the other learners take them. River installs with the new `benchmarks` extra. The page for the 20-step flipping task runs ARF and Pro-ARF beside the MLPs and the batch trees.
 - The Experiments page for the 20-step flipping task runs the batch gradient-boosted trees, with and without time, beside the MLPs. `experiments/run_periodic.py --arms` runs only the named arms and appends their runs to the setting's result file, and each run records the git commit it ran at. A result file's runs may then come from different commits.
 - `samples_per_step` on `prolearn.datasets.make_bernoulli` and `make_periodic` sets the number of samples at each step. An int fixes the count. A frozen discrete distribution from `scipy.stats`, such as `poisson(1)`, draws the count afresh at each step, so a step may have none. Futures are drawn the same way. An Experiments page runs the batch and online MLP and the batch gradient-boosted trees, with and without time, on the flipping task with a period of 10 and Poisson(1) samples per step, as in Fig. 2 of Bai et al. (AGI 2025).
 - `prolearn.datasets.make_periodic`, which draws a stream whose label is the sign of $x$, flipped in every second block of `period` steps. It also draws the futures that continue the stream from chosen checkpoints. Its Experiments page runs the batch and online MLP on it, with and without time features.

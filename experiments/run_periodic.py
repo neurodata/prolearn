@@ -1,4 +1,4 @@
-"""Run the MLP and the trees, with and without time, on a task that flips.
+"""Run the MLPs and the trees, with and without time, on a task that flips.
 
 The label is the sign of x, flipped in every second block of P steps. Two
 settings:
@@ -20,6 +20,8 @@ the repo root, naming the setting:
     uv run --extra torch python experiments/run_periodic.py periodic-poisson
     uv run --extra torch python experiments/run_periodic.py periodic \
         --arms batch-gbt-harmonic,batch-gbt
+    uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
+        periodic --arms online-arf-harmonic,online-arf
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from typing import Any, Literal
 import numpy as np
 from scipy.stats import poisson
 
+from prolearn.benchmarks import ARFClassifier
 from prolearn.datasets import make_periodic
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
@@ -68,6 +71,8 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-mlp": ("OMLP", "MLP", "online", None),
     "batch-gbt-harmonic": ("Pro-GBT", "GBT", "batch", "harmonic"),
     "batch-gbt": ("GBT", "GBT", "batch", None),
+    "online-arf-harmonic": ("Pro-ARF", "ARF", "online", "harmonic"),
+    "online-arf": ("ARF", "ARF", "online", None),
 }
 
 
@@ -151,6 +156,18 @@ def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
     }
 
 
+def arf_params(model: ARFClassifier) -> dict[str, Any]:
+    """The forest's settings, as its run records them. It learns each sample
+    once, so its buffer holds one sample."""
+    return {
+        "buffer_size": 1,
+        "n_models": model.n_models,
+        "max_features": model.max_features,
+        "lambda_value": model.lambda_value,
+        "grace_period": model.grace_period,
+    }
+
+
 def run(
     setting: dict[str, Any], slug: str, seed: int, git: dict[str, Any]
 ) -> dict[str, Any]:
@@ -161,6 +178,9 @@ def run(
     if kind == "GBT":
         model = HistGradientBoostingClassifier(early_stopping=True, random_state=seed)
         params = gbt_params(model)
+    elif kind == "ARF":
+        model = ARFClassifier(random_state=seed)
+        params = arf_params(model)
     else:
         model = TorchMLPClassifier(
             learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE_INIT,
@@ -181,7 +201,7 @@ def run(
             futures,
             UniformWeights(HORIZON),
             mode=mode,
-            buffer_size=BUFFER_SIZE,
+            buffer_size=params.get("buffer_size", BUFFER_SIZE),
             meter=meter,
         )
     return {

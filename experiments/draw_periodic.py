@@ -81,13 +81,23 @@ def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
     return figure, caption
 
 
+def counted(result: dict[str, Any]) -> dict[str, Any]:
+    """The result without the runs whose FLOPs are absent, such as ARF's."""
+    runs = [
+        run
+        for run in result["runs"]
+        if all(r["train_flops"]["status"] != "absent" for r in run["series"])
+    ]
+    return {**result, "runs": runs}
+
+
 def main() -> None:
     """Draw the named setting's risk and FLOPs figures."""
     name = sys.argv[1] if len(sys.argv) > 1 else "periodic"
     result = read_result(DOCS / "results" / f"{name}.json")
     drawn = {
         f"{name}-risk": risk_figure(result),
-        f"{name}-flops": plot_risk(result, against="train_flops"),
+        f"{name}-flops": plot_risk(counted(result), against="train_flops"),
     }
     for stem, (figure, caption) in drawn.items():
         print(save_svg(figure, DOCS / "figures" / f"{stem}.svg"), caption)
