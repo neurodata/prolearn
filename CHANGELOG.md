@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- The docs gallery saves its figures as SVG through `prolearn.plotting.save_svg`, with the fonts embedded, in place of PNG. An example with figures takes its first SVG as its thumbnail.
 - Figures are drawn for a dark page, with an opaque near-black background and light ink, and set in New Computer Modern: the body face for labels, ticks and legends, the sans for panel titles. The two OpenType faces ship in the package under their GUST Font License. `prolearn.plotting.save_svg` embeds a subset of each face a figure uses, so the SVG renders the same anywhere. Text stays text.
 - The docs are set in New Computer Modern, body text in the serif and headings in the sans, with a light and a dark color scheme. Links in running text have a thin, faint underline. Navigation links have none until hovered. Names of functions, classes, parameters and types are in monospace everywhere, page titles and parameter lists included.
 - The docs gallery example draws risk over time and against FLOPs, with no paired-difference figure.
