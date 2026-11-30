@@ -41,18 +41,16 @@ TICK_SIZE = 12
 TICK_WIDTH = 6.5
 MAJOR_TICK = 6.0
 MINOR_TICK = 3.0
-DECADE_WORDS: Mapping[int, str] = {
-    4: "10 thousand",
-    5: "100 thousand",
-    6: "1 million",
-    7: "10 million",
-    8: "100 million",
-    9: "1 billion",
-    10: "10 billion",
-    11: "100 billion",
-    12: "1 trillion",
-    13: "10 trillion",
-    14: "100 trillion",
+SI_PREFIXES: Mapping[int, str] = {
+    -6: "µ",
+    -3: "m",
+    0: "",
+    3: "k",
+    6: "M",
+    9: "G",
+    12: "T",
+    15: "P",
+    18: "E",
 }
 MEDIAN_WIDTH = 2.0
 SEED_WIDTH = 0.8
@@ -73,8 +71,6 @@ DIFFERENCE_LEVELS_NOTE = (
     "Both arms share the chance and Bayes-optimal levels, so on a difference "
     "both fall on the zero line."
 )
-CHAR_WIDTH = 0.6
-LABEL_GAP = 1.3
 BAYES_STYLE: Mapping[str, Any] = {
     "color": "black",
     "linestyle": "--",
@@ -384,13 +380,22 @@ def tick_size(ax: Axes) -> float:
     return max(FONT_SIZE, TICK_SIZE * width / TICK_WIDTH)
 
 
+def si_number(value: float) -> str:
+    """Write a positive number with an SI prefix, such as "20k" or "5m".
+
+    Outside the prefixes' range it falls back to scientific notation.
+    """
+    group = 3 * math.floor(math.log10(value) / 3 + 1e-9)
+    if group not in SI_PREFIXES:
+        return number(value)
+    mantissa = float(f"{value / 10.0**group:.3g}")
+    text = str(int(mantissa)) if mantissa.is_integer() else f"{mantissa:g}"
+    return text + SI_PREFIXES[group]
+
+
 def decade_label(exponent: int) -> str:
-    """Name a power of ten in plain numbers or words, such as "1 million"."""
-    if 0 <= exponent <= 3:
-        return str(10**exponent)
-    if exponent in DECADE_WORDS:
-        return DECADE_WORDS[exponent]
-    return f"1e{exponent}"
+    """Name a power of ten with an SI prefix, such as "10k" or "1M"."""
+    return si_number(10.0**exponent)
 
 
 def decades(low: float, high: float) -> list[int]:
@@ -400,26 +405,19 @@ def decades(low: float, high: float) -> list[int]:
     return list(range(first, last + 1))
 
 
-def label_step(n_decades: int) -> int:
-    """Label every decade, or every second or third when there are many."""
-    if n_decades <= 5:
-        return 1
-    return 2 if n_decades <= 10 else 3
-
-
-def log_ticks(axis: Any, low: float, high: float, label_points: float) -> None:
+def log_ticks(axis: Any, low: float, high: float) -> None:
     """A long tick at each decade and short ones at 2 to 9 within it.
 
-    A regular subset of decades is labeled, by :class:`DecadeLabels`. With no
-    decade in range, the ends are ticked and labeled instead.
+    Every decade is labeled, by :class:`DecadeLabels`. With no decade in
+    range, the ends are ticked and labeled instead.
     """
     exponents = decades(low, high)
     if not exponents:
         axis.set_major_locator(FixedLocator([low, high]))
-        axis.set_major_formatter(FuncFormatter(tick_label))
+        axis.set_major_formatter(FuncFormatter(log_end_label))
     else:
         axis.set_major_locator(FixedLocator([10.0**e for e in exponents]))
-        axis.set_major_formatter(DecadeLabels(exponents, label_points))
+        axis.set_major_formatter(DecadeLabels(exponents))
     axis.set_minor_locator(LogLocator(base=10, subs=tuple(range(2, 10))))
     axis.set_minor_formatter(NullFormatter())
 
@@ -446,41 +444,24 @@ def view(axis: object, low: float, high: float) -> tuple[float, float]:
 
 
 class DecadeLabels(Formatter):
-    """Label a regular subset of decades, spaced so the labels do not touch.
+    """Label every decade with an SI prefix, and nothing between decades."""
 
-    Every decade is labeled when there is room, otherwise every second,
-    third or more. The step is read from the axis's drawn length and an
-    estimate of the widest label each time the axis is drawn.
-    """
-
-    def __init__(self, exponents: Sequence[int], label_points: float) -> None:
+    def __init__(self, exponents: Sequence[int]) -> None:
         self.exponents = list(exponents)
-        self.label_points = label_points
-
-    def step(self) -> int:
-        """How many decades apart the labels sit."""
-        least = label_step(len(self.exponents))
-        length = axis_points(self.axis)
-        low, high = view(
-            self.axis, 10.0 ** self.exponents[0], 10.0 ** self.exponents[-1]
-        )
-        span = math.log10(high / low) if low > 0 and high > low else 0.0
-        if length <= 0 or span <= 0:
-            return least
-        widest = max(len(decade_label(e)) for e in self.exponents)
-        needed = LABEL_GAP * widest * CHAR_WIDTH * self.label_points
-        return max(least, math.ceil(needed / (length / span)))
 
     def __call__(self, x: float, pos: int | None = None) -> str:
-        """The label of the decade at ``x``, or nothing between labels."""
+        """The label of the decade at ``x``, or nothing off a decade."""
         if x <= 0:
             return ""
         exponent = round(math.log10(x))
         if exponent not in self.exponents or not math.isclose(x, 10.0**exponent):
             return ""
-        if (exponent - self.exponents[0]) % self.step():
-            return ""
         return decade_label(exponent)
+
+
+def log_end_label(value: float, _position: int | None = None) -> str:
+    """Label a log axis's end tick with an SI prefix, as matplotlib calls it."""
+    return si_number(value) if value > 0 else number(value)
 
 
 class EndTicks(Locator):
@@ -568,7 +549,7 @@ def bound(ax: Axes, which: str, low: float, high: float, *, log: bool) -> None:
         ax.set_yscale("log" if log else "linear")
         ax.set_ylim(low, high)
     if log:
-        log_ticks(axis, low, high, tick_size(ax))
+        log_ticks(axis, low, high)
     else:
         axis.set_major_locator(EndTicks(low, high, tick_size(ax)))
         axis.set_minor_locator(NullLocator())

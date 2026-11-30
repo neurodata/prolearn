@@ -24,11 +24,11 @@ The rules each figure follows:
   includes zero. An end tick closer to zero than 1.5 tick-label heights
   is dropped, so its label does not touch the zero label.
 - A log axis has a long tick at each decade and short unlabeled ticks at 2
-  to 9 within it, with every decade, or every second or third, labeled in
-  plain numbers or words such as "1 million". FLOPs and joules are on log
-  axes, and time on a linear axis, whatever the checkpoints' spacing. A log
-  axis draws 0, such as the FLOPs at ``t = 0``, left of an axis break marked
-  ``//``, ticked and labeled 0.
+  to 9 within it. Every decade is labeled with an SI prefix, such as 1k,
+  10k or 1M, and m or µ below 1, while the unit stays in the axis title.
+  FLOPs and joules are on log axes, and time on a linear axis, whatever the
+  checkpoints' spacing. A log axis draws 0, such as the FLOPs at
+  ``t = 0``, left of an axis break marked ``//``, ticked and labeled 0.
 - Every figure is 7.2 inches wide, and its legend has up to 3 columns.
 - Tick labels are 12 pt on a 6.5-inch figure, scaled to the figure's width,
   and other text is 10 pt. No text is smaller than 10 pt.
