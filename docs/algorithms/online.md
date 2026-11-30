@@ -16,7 +16,7 @@ initialize $\theta_{0}$, and $\mathcal M_{0} \leftarrow \emptyset$
 
 > 1. **perceive ($h$):** $\mathcal M_{t} \leftarrow$ the latest $m$ samples of $\mathcal M_{t-1} \cup \mathcal D_{t:t}$ `# SL: append (x_t, y_t)`
 > 2. **learn ($g$):** $\theta_{t} \leftarrow \mathrm{partial\_fit}(\theta_{t-1}, \mathcal M_{t})$ `# SL: same partial_fit, with x alone`
-> 3. **predict ($f$):** for each later time $t + \Delta$, when $x_{t+\Delta}$ arrives, $\hat y_{t+\Delta} \leftarrow \mathrm{predict}(\theta_{t}, \phi(t+\Delta), x_{t+\Delta})$ `# SL: predict from x alone`
+> 3. **predict ($f$):** for each later time $t + \Delta$, when $x_{t+\Delta}$ arrives, with $s = t + \Delta$, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s),x_{s};\theta_{t})$ `# SL: predict from x alone`
 
 **end for**
 
