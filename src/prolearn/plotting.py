@@ -103,6 +103,7 @@ def plot_risk(
     result: Mapping[str, Any],
     *,
     against: str = "t",
+    instantaneous: bool = True,
     ax: Axes | Sequence[Axes] | None = None,
 ) -> tuple[Figure, str]:
     """Draw risk over time, or prospective risk against computation.
@@ -118,9 +119,13 @@ def plot_risk(
         Each seed is drawn at its own reading, and the center curve at the
         center of the readings, by the same rule as the risks. A reading of 0,
         such as at ``t = 0``, is drawn left of an axis break and labeled 0.
+    instantaneous : bool, default=True
+        Whether ``against="t"`` adds the instantaneous-risk panel. With
+        ``False``, one panel shows prospective risk over time. Ignored for the
+        other x axes, which draw prospective risk alone.
     ax : Axes or sequence of two Axes, optional
-        Where to draw: two axes for ``"t"``, one otherwise. By default a new
-        figure 7.2 inches wide is made.
+        Where to draw: two axes for ``"t"`` with ``instantaneous=True``, one
+        otherwise. By default a new figure 7.2 inches wide is made.
 
     Returns
     -------
@@ -141,7 +146,9 @@ def plot_risk(
     """
     if against not in AGAINST:
         raise ValueError(f"against must be one of {AGAINST}, not {against!r}")
-    return _draw().plot_risk(result, against=against, ax=ax)
+    return _draw().plot_risk(
+        result, against=against, instantaneous=instantaneous, ax=ax
+    )
 
 
 def plot_paired_differences(

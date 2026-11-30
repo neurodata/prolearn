@@ -1,11 +1,15 @@
-"""Run the MLP, batch and online, with and without time, on two binary streams.
+"""Run the MLP, batch and online, with and without time, on a task that flips.
 
-Writes one result file per stream, holding every arm and seed, as
-``docs/experiments/results/<setting>.json``, or under the folder given as the
-first argument. Each seed draws the same stream and futures for both arms, so
-their risks pair by seed. Run from the repo root:
+The label is the sign of x, flipped in every second block of 20 steps, as in
+the synthetic panel of Fig. 2 in De Silva et al. (NeurIPS 2024). Writes one
+result file, holding every arm and seed, as
+``docs/experiments/results/periodic.json``, or under the folder given as the
+first argument. Each seed draws one stream of T + H steps, the same for every
+arm, so their risks pair by seed. At each checkpoint the arm is scored on
+K continuations: the stream's next H steps, and K - 1 drawn fresh. Run from
+the repo root:
 
-    uv run --extra torch python experiments/run_binary.py
+    uv run --extra torch python experiments/run_periodic.py
 """
 
 from __future__ import annotations
@@ -14,7 +18,9 @@ import sys
 from pathlib import Path
 from typing import Any, Literal
 
-from prolearn.datasets import make_bernoulli
+import numpy as np
+
+from prolearn.datasets import make_periodic
 from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import TorchMLPClassifier
 from prolearn.preprocessing import SinusoidalTimeFeatures
@@ -24,18 +30,18 @@ from prolearn.results import write_result
 from prolearn.weights import UniformWeights
 
 RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
-N_STEPS = 200
-P = 0.2
+N_STEPS = 1200
+PERIOD = 20
 HORIZON = 200
 N_FUTURES = 100
 BUFFER_SIZE = 8
 LEARNING_RATE = 0.1
 ONLINE_RATE_INIT = 0.3
 ONLINE_RATE_MIN = 0.01
-SEEDS = range(100)
-# t = 0, then 10 points spaced on a log scale from 1 to T, without repeats.
-CHECKPOINTS = [0, *sorted({round(N_STEPS ** (i / 9)) for i in range(10)})]
-SETTINGS = {"bernoulli": False, "alternating-bernoulli": True}
+SEEDS = range(3)
+# Every 50 steps from 0 to T, since the time axis is linear.
+CHECKPOINTS = list(range(0, N_STEPS + 1, 50))
+SETTING = "periodic"
 ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
     "batch-mlp-harmonic": ("Pro-MLP", "batch", "harmonic"),
     "batch-mlp": ("MLP", "batch", None),
@@ -44,18 +50,41 @@ ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
 }
 
 
-def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
-    """Run one arm on one seed, and return its run for the setting's file."""
-    algorithm, mode, time_features = ARMS[slug]
-    X, y, t, futures = make_bernoulli(
-        N_STEPS,
-        P,
-        alternating=alternating,
+def split_stream(seed: int) -> tuple[Any, Any, Any, dict[str, Any]]:
+    """Draw one stream of T + H steps, and split it into past and futures.
+
+    The learner trains on steps 1 to T. At checkpoint c it is scored on K
+    continuations of H steps: future 0 is the stream's own steps c + 1 to
+    c + H, and futures 1 to K - 1 are drawn fresh from step c on. The task
+    depends on the step alone, so the stream's state at c is c itself.
+    """
+    X, y, t, fresh = make_periodic(
+        N_STEPS + HORIZON,
+        PERIOD,
         checkpoints=CHECKPOINTS,
         horizon=HORIZON,
-        n_futures=N_FUTURES,
+        n_futures=N_FUTURES - 1,
         random_state=seed,
     )
+    rows = np.concatenate([np.arange(c, c + HORIZON) for c in CHECKPOINTS])
+    own = {
+        "X": X[rows],
+        "y": y[rows],
+        "t": t[rows],
+        "checkpoint": np.repeat(np.asarray(CHECKPOINTS), HORIZON),
+        "future": np.zeros(rows.size, dtype=np.int64),
+    }
+    fresh = {**fresh, "future": fresh["future"] + 1}
+    merged = {key: np.concatenate([own[key], fresh[key]]) for key in own}
+    order = np.lexsort((merged["t"], merged["future"], merged["checkpoint"]))
+    futures = {key: value[order] for key, value in merged.items()}
+    return X[:N_STEPS], y[:N_STEPS], t[:N_STEPS], futures
+
+
+def run(slug: str, seed: int) -> dict[str, Any]:
+    """Run one arm on one seed, and return its run for the setting's file."""
+    algorithm, mode, time_features = ARMS[slug]
+    X, y, t, futures = split_stream(seed)
     model = TorchMLPClassifier(
         learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE_INIT,
         learning_rate="constant" if mode == "batch" else "invscaling",
@@ -84,7 +113,7 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
         "mode": mode,
         "seed": seed,
         "checkpoints": CHECKPOINTS,
-        "checkpoint_spacing": "log",
+        "checkpoint_spacing": "linear",
         "weights": "uniform",
         "horizon": HORIZON,
         "n_futures": N_FUTURES,
@@ -116,32 +145,28 @@ def run(alternating: bool, slug: str, seed: int) -> dict[str, Any]:
 
 
 def main() -> None:
-    """Run every setting, arm and seed, then write one file per setting.
+    """Run every arm and seed, then write the setting's file.
 
-    Every run finishes, and the git state is read, before any file is
-    written, so a new result file does not mark the checkout dirty.
+    Every run finishes, and the git state is read, before the file is written,
+    so a new result file does not mark the checkout dirty.
     """
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else RESULTS
     with ResourceMeter() as meter:
         resources = meter.resources()
-    results = {
-        setting: {
-            "schema_version": 2,
-            "setting": {
-                "name": setting,
-                "params": {"n_steps": N_STEPS, "p": P, "alternating": alternating},
-            },
-            "reference": {
-                "bayes": {"value": min(P, 1 - P)},
-                "chance": {"value": 0.5},
-            },
-            "resources": resources,
-            "runs": [run(alternating, slug, seed) for slug in ARMS for seed in SEEDS],
-        }
-        for setting, alternating in SETTINGS.items()
+    result = {
+        "schema_version": 2,
+        "setting": {
+            "name": SETTING,
+            "params": {"n_steps": N_STEPS, "period": PERIOD},
+        },
+        "reference": {
+            "bayes": {"value": 0.0},
+            "chance": {"value": 0.5},
+        },
+        "resources": resources,
+        "runs": [run(slug, seed) for slug in ARMS for seed in SEEDS],
     }
-    for setting, result in results.items():
-        print(write_result(out / f"{setting}.json", result))
+    print(write_result(out / f"{SETTING}.json", result))
 
 
 if __name__ == "__main__":

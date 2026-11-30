@@ -702,6 +702,7 @@ def plot_risk(
     result: Mapping[str, Any],
     *,
     against: str,
+    instantaneous: bool,
     ax: Axes | Sequence[Axes] | None,
 ) -> tuple[Figure, str]:
     """Draw risk; see :func:`prolearn.plotting.plot_risk`."""
@@ -712,7 +713,7 @@ def plot_risk(
     names = labels(arms)
     keys = (
         ["prospective_risk", "instantaneous_risk"]
-        if against == "t"
+        if against == "t" and instantaneous
         else ["prospective_risk"]
     )
     xs = {arm: values(arm, against) for arm in arms}
