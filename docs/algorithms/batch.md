@@ -16,7 +16,7 @@ initialize $\mathcal D_{1:0} \leftarrow \emptyset$
 
 > 1. **perceive ($h$):** $\mathcal D_{1:t}$ is $\mathcal D_{1:t-1}$ with the samples $\mathcal D_{t:t}$ added `# SL: store (x_t, y_t), without t`
 > 2. **learn ($g$):** **if** $t \in \mathcal C$ **then** $\theta_{t} \leftarrow \mathrm{fit}(\mathcal D_{1:t})$, **else** $\theta_{t} \leftarrow \theta_{t-1}$ `# SL: same fit, with x alone`
-> 3. **predict ($f$):** for each later time $t + \Delta$, when $x_{t+\Delta}$ arrives, $\hat y_{t+\Delta}$ is the most probable label under $f(\cdot \mid \phi(t+\Delta), x_{t+\Delta}; \theta_{t})$ `# SL: predict from x alone`
+> 3. **predict ($f$):** for each later time $t + \Delta$, when $x_{t+\Delta}$ arrives, with $s = t + \Delta$, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s),x_{s};\theta_{t})$ `# SL: predict from x alone`
 
 **end for**
 
