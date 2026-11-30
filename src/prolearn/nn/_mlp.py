@@ -480,7 +480,8 @@ class TorchMLPClassifier:
         chosen, searched, best = self._choose_epochs(inputs, time, index, order, held)
         if rule == "classical":
             # step: batch.keep_best
-            self._network.load_state_dict(best)
+            self._network.load_state_dict(best[0])
+            self._optimizer.load_state_dict(best[1])
             self.n_iter_ = chosen
             return self
         # step: batch.refit
@@ -520,7 +521,8 @@ class TorchMLPClassifier:
         """Train on the kept steps, and score the held-out steps each epoch.
 
         Returns the epoch count with the least held-out loss, the number of
-        SGD steps the search took, and the weights after that epoch.
+        SGD steps the search took, and the weights and optimizer state after
+        that epoch.
         """
         torch = _import_torch()
         train = ~held
@@ -549,7 +551,10 @@ class TorchMLPClassifier:
             # e* is the epoch with the least held-out loss, whatever tol.
             if loss < best:
                 best, chosen = loss, self.n_iter_
-                weights = copy.deepcopy(self._network.state_dict())
+                weights = (
+                    copy.deepcopy(self._network.state_dict()),
+                    copy.deepcopy(self._optimizer.state_dict()),
+                )
         return chosen, self.n_updates_, weights
 
     def predict_proba(

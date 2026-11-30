@@ -484,11 +484,18 @@ def test_keep_best_keeps_the_best_epoch_weights(
         early_stopping="classical", n_iter_no_change=2, random_state=0
     )
     states: list[dict[str, Any]] = []
+    momenta: list[list[Any]] = []
     original = model._epoch
 
     def spy(*args: Any) -> Any:
         loss = original(*args)
         states.append({k: v.clone() for k, v in model._network.state_dict().items()})
+        momenta.append(
+            [
+                model._optimizer.state[p]["momentum_buffer"].clone()
+                for p in model._network.parameters()
+            ]
+        )
         return loss
 
     model._epoch = spy  # type: ignore[method-assign]
@@ -499,6 +506,11 @@ def test_keep_best_keeps_the_best_epoch_weights(
     assert model.n_updates_ == 4
     for key, value in model._network.state_dict().items():
         np.testing.assert_array_equal(value.numpy(), states[1][key].numpy())
+    # The optimizer's momentum is the one from that epoch too.
+    for parameter, kept in zip(model._network.parameters(), momenta[1], strict=True):
+        np.testing.assert_array_equal(
+            model._optimizer.state[parameter]["momentum_buffer"].numpy(), kept.numpy()
+        )
 
 
 def test_true_means_prospective() -> None:
@@ -565,6 +577,31 @@ def test_online_hold_out(n: int, rule: str, fraction: float, seed: int) -> None:
     assert held.sum() == r
     if rule == "prospective":
         np.testing.assert_array_equal(held, np.arange(n) >= n - r)
+
+
+def online_held(seed: int) -> np.ndarray:
+    """The samples the classical rule holds out of a buffer of 10."""
+    model = TorchMLPClassifier(
+        early_stopping="classical", max_partial_fit_steps=1, random_state=seed
+    )
+    seen: list[np.ndarray] = []
+    original = model._choose_steps
+
+    def spy(features: Any, targets: Any, held: Any) -> int:
+        seen.append(held.numpy().copy())
+        return original(features, targets, held)
+
+    model._choose_steps = spy  # type: ignore[method-assign]
+    X, y = buffer(10)
+    model.partial_fit(X, y, classes=[0, 1])
+    return seen[0]
+
+
+def test_online_classical_hold_out_is_random_and_seeded() -> None:
+    """online.hold_out, classical: drawn by the seed, not always the latest."""
+    np.testing.assert_array_equal(online_held(3), online_held(3))
+    latest = np.arange(10) >= 8
+    assert any(not np.array_equal(online_held(seed), latest) for seed in range(10))
 
 
 def scripted_held_losses(
