@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- `TorchMLPClassifier(early_stopping=...)` takes `False`, `"prospective"` or `"classical"`, with `True` meaning `"prospective"`. Under `"classical"`, `fit` holds out random whole steps and keeps the weights of the epoch with the least held-out loss, as scikit-learn's `MLPClassifier` does. `partial_fit` now stops early too: it searches up to `max_partial_fit_steps` SGD steps on the samples it keeps, and takes the step count with the least held-out loss on every sample. The flipping task's MLP and OMLP stop early by the classical rule, and Pro-MLP and Pro-OMLP by the prospective rule. Their runs and figures are redone.
 - The tree families plot in reds: batch GBT vermilion, `#D55E00`, and ARF a lighter red, `#EE6677`, as the MLPs are dark and light blue.
 - A figure's legend gives each method family its own column, so adding an arm to a setting adds a column instead of wrapping into another family's row. Within a column, the arm with time features sits above the arm without, and further variants follow. The chance and Bayes-optimal levels share a last column. The figures on the Experiments pages are redrawn from their result files.
 - The docs gallery saves its figures as SVG through `prolearn.plotting.save_svg`, with the fonts embedded, in place of PNG. An example with figures takes its first SVG as its thumbnail.
