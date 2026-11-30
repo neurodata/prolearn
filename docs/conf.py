@@ -26,6 +26,7 @@ myst_enable_extensions = ["dollarmath", "amsmath"]
 mathjax4_config = {"output": {"linebreaks": {"inline": False}}}
 
 autosummary_generate = True
+templates_path = ["_templates"]
 autodoc_default_options = {"members": True}
 numpydoc_show_class_members = False
 
@@ -47,7 +48,7 @@ sphinx_gallery_conf: dict[str, object] = {
 html_theme = "pydata_sphinx_theme"
 html_title = "prolearn"
 html_static_path = ["_static"]
-html_css_files = ["notation.css"]
+html_css_files = ["theme.css", "notation.css"]
 html_theme_options = {
     "github_url": "https://github.com/neurodata/prolearn",
     "navigation_with_keys": False,
