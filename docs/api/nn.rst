@@ -11,3 +11,4 @@ Neural networks
    :nosignatures:
 
    TorchMLPClassifier
+   TorchTransformerClassifier
