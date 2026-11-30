@@ -461,42 +461,60 @@ def test_against_flops(resources: dict[str, Any]) -> None:
     line = curves(ax)["with time"]
     np.testing.assert_allclose(data(line, "x"), 3e6 * np.arange(1, 6))
     assert tick_values(ax, "x") == [1e6, 1e7]
-    assert [t.get_text() for t in ax.get_xticklabels()] == ["1 million", "10 million"]
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["1M", "10M"]
 
 
 @pytest.mark.parametrize(
     ("exponent", "label"),
     [
+        (-7, "1e-7"),
+        (-6, "1µ"),
+        (-2, "10m"),
         (0, "1"),
-        (3, "1000"),
-        (4, "10 thousand"),
-        (6, "1 million"),
-        (9, "1 billion"),
-        (12, "1 trillion"),
-        (15, "1e15"),
-        (-2, "1e-2"),
+        (2, "100"),
+        (3, "1k"),
+        (4, "10k"),
+        (6, "1M"),
+        (9, "1G"),
+        (14, "100T"),
+        (18, "1E"),
+        (21, "1e21"),
     ],
 )
 def test_decade_names(exponent: int, label: str) -> None:
-    """Decades are named in plain numbers or words."""
+    """Decades are named with SI prefixes, at most four characters."""
     from prolearn._draw import decade_label
 
     assert decade_label(exponent) == label
 
 
-def test_many_decades_label_a_subset(resources: dict[str, Any]) -> None:
-    """Across many decades, all are ticked and a regular subset is labeled."""
+@pytest.mark.parametrize(
+    ("value", "label"),
+    [
+        (2e6, "2M"),
+        (2.5e4, "25k"),
+        (8e-3, "8m"),
+        (1.234e5, "123k"),
+        (999_700.0, "1M"),
+        (0.99996, "1"),
+        (9.9996e-4, "1m"),
+    ],
+)
+def test_si_numbers(value: float, label: str) -> None:
+    """A number between decades keeps three significant digits and a prefix."""
+    from prolearn._draw import si_number
+
+    assert si_number(value) == label
+
+
+def test_many_decades_label_every_decade(resources: dict[str, Any]) -> None:
+    """Across many decades, every decade is ticked and labeled."""
     flops = [10.0**k for k in (3, 5, 7, 9, 11)]
     figure, _ = plot_risk([make(resources, flops=flops)], against="train_flops")
     ax = figure.axes[0]
     assert tick_values(ax, "x") == [10.0**k for k in range(3, 12)]
     labels = [t.get_text() for t in ax.get_xticklabels()]
-    shown = [i for i, text in enumerate(labels) if text]
-    assert shown[0] == 0
-    assert labels[0] == "1000"
-    gaps = {b - a for a, b in itertools.pairwise(shown)}
-    assert len(gaps) == 1
-    assert gaps.pop() >= 2
+    assert labels == ["1k", "10k", "100k", "1M", "10M", "100M", "1G", "10G", "100G"]
 
 
 def label_boxes(figure: Figure, ax: Axes) -> list[Any]:
@@ -509,14 +527,14 @@ def label_boxes(figure: Figure, ax: Axes) -> list[Any]:
     ]
 
 
-@pytest.mark.parametrize("width", [3.0, 4.8, 7.2])
+@pytest.mark.parametrize("width", [4.8, 7.2])
 def test_decade_labels_do_not_touch(width: float, resources: dict[str, Any]) -> None:
-    """Word labels on a narrow log axis skip decades rather than overlap."""
-    flops = [1e4, 1e5, 1e6, 1e7, 1e8]
+    """Nine labeled decades fit side by side at the figures' widths."""
+    flops = [1e4, 1e6, 1e8, 1e10, 1e12]
     figure, ax = plt.subplots(figsize=(width, 3.0), layout="constrained")
     plot_risk([make(resources, flops=flops)], against="train_flops", ax=ax)
     boxes = label_boxes(figure, ax)
-    assert len(boxes) >= 2
+    assert len(boxes) == 9
     for left, right in itertools.pairwise(boxes):
         assert left.x1 < right.x0
 
@@ -528,7 +546,7 @@ def test_log_axis_without_a_decade(resources: dict[str, Any]) -> None:
     )
     ax = figure.axes[0]
     assert tick_values(ax, "x") == [2e6, 8e6]
-    assert [t.get_text() for t in ax.get_xticklabels()] == ["2e6", "8e6"]
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["2M", "8M"]
 
 
 def test_refuses_absent_computation(resources: dict[str, Any]) -> None:

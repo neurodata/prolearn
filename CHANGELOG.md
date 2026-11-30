@@ -11,6 +11,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 - `AGENTS.md` allows reusing code from earlier prospective-learning repos.
 - Result files may have a checkpoint at `t = 0`, which scores a learner before any data.
 - Plots draw the mean over seeds, with a band for the mean's 95% interval from 10 seeds and each seed as a thin line below 10. Time is on a linear axis. A log axis, for FLOPs or joules, draws 0 left of an axis break.
+- A log axis labels every decade, with SI prefixes such as 1k, 10k and 1M, and m or µ below 1. The unit stays in the axis title.
 - Every results figure is 7.2 inches wide, with a legend of up to 3 columns, and the risk axis is ticked at the chance and Bayes levels.
 
 ### Added
