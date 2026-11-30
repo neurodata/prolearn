@@ -186,6 +186,7 @@ def evaluate_over_time(
             # step: evaluate.learn
             with meter.measure("perceive"):
                 # step: batch.perceive
+                # step: batch_transformer.perceive
                 buffer = np.concatenate([buffer, new])
                 # Appending samples does no arithmetic.
                 meter.add_flops(0, status="measured")
@@ -197,6 +198,7 @@ def evaluate_over_time(
             # step: evaluate.learn
             with meter.measure("perceive"):
                 # step: online.perceive
+                # step: online_transformer.perceive
                 buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
                 meter.add_flops(0, status="measured")
             if buffer.size:

@@ -1,0 +1,293 @@
+"""Tests for the torch Transformer classifier, one property per step."""
+
+from __future__ import annotations
+
+import pickle
+from typing import Any
+
+import numpy as np
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+pytest.importorskip("torch")
+
+from prolearn.nn import TorchTransformerClassifier
+from prolearn.preprocessing import SinusoidalTimeFeatures
+from prolearn.weights import UniformWeights
+
+SMALL: dict[str, Any] = {
+    "d_model": 16,
+    "nhead": 2,
+    "num_layers": 1,
+    "dim_feedforward": 32,
+    "context_length": 8,
+    "n_queries": 4,
+    "max_iter": 3,
+}
+
+
+def model(**kwargs: Any) -> TorchTransformerClassifier:
+    """A small model, trained on offsets up to 5."""
+    settings: dict[str, Any] = {
+        **SMALL,
+        "weights": UniformWeights(5),
+        "random_state": 0,
+        **kwargs,
+    }
+    return TorchTransformerClassifier(**settings)
+
+
+def stream(n: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """One sample per step, labelled by the sign of x."""
+    rng = np.random.default_rng(seed)
+    X = rng.normal(size=(n, 1))
+    return X, (X[:, 0] > 0).astype(int), np.arange(1, n + 1)
+
+
+def test_infer_keeps_the_latest_samples() -> None:
+    """Infer: the context is the latest context_length samples of the call."""
+    X, y, t = stream(20)
+    fitted = model(max_iter=1).fit(X, y, t=t)
+    np.testing.assert_array_equal(fitted.context_t_, t[-8:])
+    np.testing.assert_array_equal(fitted.context_X_, X[-8:])
+
+
+def test_learn_needs_a_full_context() -> None:
+    """Learn: with context_length samples or fewer, no step is taken."""
+    X, y, t = stream(8)
+    assert model().fit(X, y, t=t).n_updates_ == 0
+    X, y, t = stream(9)
+    assert model().fit(X, y, t=t).n_updates_ > 0
+
+
+@settings(deadline=None, max_examples=25)
+@given(
+    counts=st.lists(st.integers(0, 3), min_size=10, max_size=40),
+    horizon=st.integers(1, 8),
+)
+def test_learn_draws_valid_pairs(counts: list[int], horizon: int) -> None:
+    """Learn: each query comes after a full context, within the horizon."""
+    steps = np.repeat(np.arange(1, len(counts) + 1), counts)
+    if steps.size <= 8:
+        return
+    fitted = model(weights=UniformWeights(horizon))
+    fitted.fit(np.zeros((steps.size, 1)), np.zeros(steps.size, dtype=int), t=steps)
+    ends = fitted._context_ends(steps, int(steps[-1]))
+    assert np.all(ends >= 8)
+    queries = fitted._draw_pairs(steps, ends, int(steps[-1]))
+    for end, rows in zip(ends, queries, strict=True):
+        if rows[0] < 0:
+            continue
+        gap = steps[rows] - steps[end - 1]
+        assert np.all((gap >= 1) & (gap <= horizon))
+
+
+def test_queries_do_not_see_each_other() -> None:
+    """Predict: a query's probabilities do not depend on the other queries."""
+    X, y, t = stream(40)
+    fitted = model().fit(X, y, t=t)
+    queries = np.random.default_rng(1).normal(size=(6, 1))
+    steps = np.arange(41, 47)
+    together = fitted.predict_proba(queries, t=steps)
+    alone = np.vstack(
+        [fitted.predict_proba(queries[i : i + 1], t=steps[i : i + 1]) for i in range(6)]
+    )
+    np.testing.assert_allclose(together, alone, atol=1e-6)
+
+
+def test_rotary_steps_see_only_offsets() -> None:
+    """Predict: shifting every step leaves rotary predictions unchanged."""
+    X, y, t = stream(30)
+    fitted = model().fit(X, y, t=t)
+    queries = np.linspace(-1, 1, 5)[:, None]
+    before = fitted.predict_proba(queries, t=np.full(5, 33))
+    fitted.context_t_ = fitted.context_t_ + 500
+    after = fitted.predict_proba(queries, t=np.full(5, 533))
+    np.testing.assert_allclose(before, after, atol=1e-5)
+
+
+def test_index_positions_ignore_offsets() -> None:
+    """Predict: the no-time arm gives a query the same answer at any step."""
+    X, y, t = stream(30)
+    fitted = model(positions="index").fit(X, y, t=t)
+    queries = np.linspace(-1, 1, 5)[:, None]
+    near = fitted.predict_proba(queries, t=np.full(5, 31))
+    far = fitted.predict_proba(queries, t=np.full(5, 35))
+    np.testing.assert_allclose(near, far)
+
+
+def test_time_features_join_the_tokens() -> None:
+    """Predict: with harmonic features, the query's step changes its input."""
+    X, y, t = stream(30)
+    fitted = model(time_features=SinusoidalTimeFeatures(n_features=4).fit()).fit(
+        X, y, t=t
+    )
+    assert fitted._network["inputs"].in_features == 5
+
+
+def test_predictions_are_distributions() -> None:
+    """Predict: probabilities sum to 1, and labels come from classes_."""
+    X, y, t = stream(30)
+    fitted = model().fit(X, y, t=t, classes=[0, 1])
+    proba = fitted.predict_proba(X[:7], t=np.full(7, 31))
+    np.testing.assert_allclose(proba.sum(axis=1), 1)
+    assert set(fitted.predict(X[:7], t=np.full(7, 31))) <= {0, 1}
+
+
+def test_early_stopping_records_its_epochs() -> None:
+    """Learn: early stopping refits for the epoch count it chose."""
+    X, y, t = stream(60)
+    fitted = model(early_stopping=True, max_iter=4).fit(X, y, t=t)
+    assert 1 <= fitted.n_iter_ <= 4
+
+
+def test_seeded_fits_repeat() -> None:
+    """A seeded fit gives the same predictions twice."""
+    X, y, t = stream(30)
+    a = model().fit(X, y, t=t).predict_proba(X[:5], t=np.full(5, 31))
+    b = model().fit(X, y, t=t).predict_proba(X[:5], t=np.full(5, 31))
+    np.testing.assert_array_equal(a, b)
+
+
+def test_online_learn_steps_once_with_a_full_context() -> None:
+    """Online learn: one step per call, once a full context precedes a query."""
+    X, y, t = stream(20)
+    online = model().partial_fit(X[:0], y[:0], t=t[:0], classes=[0, 1])
+    online.partial_fit(X[:8], y[:8], t=t[:8])
+    assert online.n_updates_ == 0
+    online.partial_fit(X[:12], y[:12], t=t[:12])
+    assert online.n_updates_ == 1
+
+
+def test_untrained_model_predicts() -> None:
+    """Predict: before any step, the initial weights give a distribution."""
+    online = model().partial_fit(np.empty((0, 1)), np.empty(0), t=[], classes=[0, 1])
+    proba = online.predict_proba(np.ones((3, 1)), t=[1, 2, 3])
+    np.testing.assert_allclose(proba.sum(axis=1), 1)
+
+
+def test_model_pickles() -> None:
+    """The model pickles, as the meter measures its size."""
+    X, y, t = stream(20)
+    fitted = pickle.loads(pickle.dumps(model(max_iter=1).fit(X, y, t=t)))
+    assert fitted.predict(X[:2], t=[21, 22]).shape == (2,)
+
+
+def test_training_needs_weights() -> None:
+    """Training without weights over offsets is refused."""
+    X, y, t = stream(20)
+    with pytest.raises(ValueError, match="weights"):
+        model(weights=None).fit(X, y, t=t)
+
+
+def test_early_stopping_scales_by_the_training_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Learn: the epoch search scales inputs by its training steps alone."""
+    X, y, t = stream(60)
+    X[48:] += 10.0
+    seen: list[tuple[int, float, float]] = []
+    score = TorchTransformerClassifier._held_out_losses
+
+    def spy(self: TorchTransformerClassifier, *args: Any) -> np.ndarray:
+        seen.append((self._count, float(self._mean[0]), float(self._m2[0])))
+        return score(self, *args)
+
+    monkeypatch.setattr(TorchTransformerClassifier, "_held_out_losses", spy)
+    model(early_stopping=True, max_iter=2).fit(X, y, t=t)
+    assert seen
+    train = X[:48, 0]
+    for count, mean, m2 in seen:
+        assert count == 48
+        assert mean == pytest.approx(train.mean())
+        assert m2 == pytest.approx(((train - train.mean()) ** 2).sum())
+
+
+def test_early_stopping_without_reachable_held_out_steps() -> None:
+    """Learn: with no held-out step within the horizon, fit trains to plateau."""
+    steps = np.array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21, 22])
+    X, y = np.zeros((13, 1)), np.zeros(13, dtype=int)
+    stopped = model(early_stopping=True).fit(X, y, t=steps, classes=[0, 1])
+    plateau = model().fit(X, y, t=steps, classes=[0, 1])
+    assert stopped.n_iter_ == plateau.n_iter_ >= 1
+    queries = np.zeros((2, 1))
+    np.testing.assert_array_equal(
+        stopped.predict_proba(queries, t=[23, 24]),
+        plateau.predict_proba(queries, t=[23, 24]),
+    )
+
+
+def test_short_data_still_needs_weights() -> None:
+    """Training without weights is refused, even before a full context."""
+    X, y, t = stream(4)
+    with pytest.raises(ValueError, match="weights"):
+        model(weights=None).fit(X, y, t=t)
+
+
+def test_layers_must_be_positive() -> None:
+    """A model needs at least one block."""
+    X, y, t = stream(20)
+    with pytest.raises(ValueError, match="num_layers"):
+        model(num_layers=0).fit(X, y, t=t)
+
+
+def bad_input_cases() -> list[tuple[str, Any]]:
+    """Calls that must be refused, each with the message it raises."""
+    X, y, t = stream(20)
+    return [
+        ("positions", lambda: model(positions="bad").fit(X, y, t=t)),
+        ("even integer", lambda: model(d_model=16, nhead=3).fit(X, y, t=t)),
+        ("two-dimensional", lambda: model().fit(X[:, 0], y, t=t)),
+        ("one step per row", lambda: model().fit(X, y, t=t[:-1])),
+        ("one label per row", lambda: model().fit(X, y[:-1], t=t)),
+        ("never decrease", lambda: model().fit(X, y, t=t[::-1])),
+        ("classes must be given", lambda: model().fit(X[:0], y[:0], t=t[:0])),
+        (
+            "validation_fraction",
+            lambda: model(early_stopping=True, validation_fraction=1.0).fit(X, y, t=t),
+        ),
+        ("first call", lambda: model().partial_fit(X, y, t=t)),
+        (
+            "never decrease",
+            lambda: model().partial_fit(X, y, t=t[::-1], classes=[0, 1]),
+        ),
+    ]
+
+
+@pytest.mark.parametrize("case", range(len(bad_input_cases())))
+def test_bad_inputs_are_refused(case: int) -> None:
+    """Each malformed call raises a ValueError that names the problem."""
+    match, call = bad_input_cases()[case]
+    with pytest.raises(ValueError, match=match):
+        call()
+
+
+def test_partial_fit_checks_columns_and_labels() -> None:
+    """Later calls keep the first call's columns and classes."""
+    X, y, t = stream(20)
+    online = model().partial_fit(X, y, t=t, classes=[0, 1])
+    with pytest.raises(ValueError, match="columns"):
+        online.partial_fit(np.hstack([X, X]), y, t=t + 20)
+    with pytest.raises(ValueError, match="outside classes_"):
+        online.partial_fit(X, np.full(20, 5), t=t + 20)
+
+
+def test_predict_needs_a_fit() -> None:
+    """Predict before fit or partial_fit is refused."""
+    with pytest.raises(RuntimeError, match="before predicting"):
+        model().predict_proba(np.zeros((1, 1)), t=[1])
+
+
+def test_predict_no_queries() -> None:
+    """Predict: no queries give an empty array with one column per class."""
+    X, y, t = stream(20)
+    fitted = model().fit(X, y, t=t)
+    assert fitted.predict_proba(np.empty((0, 1)), t=[]).shape == (0, 2)
+
+
+def test_online_skips_queries_without_a_context() -> None:
+    """Online learn: samples all at one step give no query a context."""
+    X, y, _ = stream(12)
+    online = model().partial_fit(X, y, t=np.ones(12, dtype=int), classes=[0, 1])
+    assert online.n_updates_ == 0

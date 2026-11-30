@@ -1,4 +1,5 @@
-"""Run the MLPs and the trees, with and without time, on a task that flips.
+"""Run the MLPs, the trees and the Transformers, with and without time, on a
+task that flips.
 
 The label is the sign of x, flipped in every second block of P steps. Two
 settings:
@@ -40,7 +41,7 @@ from prolearn.benchmarks import ARFClassifier
 from prolearn.datasets import make_periodic
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
-from prolearn.nn import TorchMLPClassifier
+from prolearn.nn import TorchMLPClassifier, TorchTransformerClassifier
 from prolearn.preprocessing import SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter
@@ -55,6 +56,11 @@ LEARNING_RATE = 0.1
 ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
 SEEDS = range(3)
+# The factor on nanochat's rates for the Transformers: its rates, unscaled.
+TRANSFORMER_RATE_SCALE = 1.0
+# Queries per online Transformer step: the latest 64 samples, which span more
+# than one task block, so the model reads the task from the context.
+ONLINE_QUERIES = 64
 # Each setting's length, period, samples per step and checkpoint spacing.
 # Checkpoints are evenly spaced, since the time axis is linear.
 SETTINGS: dict[str, dict[str, Any]] = {
@@ -76,6 +82,10 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gbt": ("GBT", "GBT", "batch", None),
     "online-arf-harmonic": ("Pro-ARF", "ARF", "online", "harmonic"),
     "online-arf": ("ARF", "ARF", "online", None),
+    "batch-transformer-rotary": ("Pro-TF", "Transformer", "batch", "rotary"),
+    "batch-transformer": ("TF", "Transformer", "batch", None),
+    "online-transformer-rotary": ("Pro-OTF", "Transformer", "online", "rotary"),
+    "online-transformer": ("OTF", "Transformer", "online", None),
 }
 # How each MLP and tree arm stops early: by the latest data with time
 # features, and by data drawn at random without.
@@ -161,6 +171,36 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
     }
 
 
+def transformer_params(model: TorchTransformerClassifier, mode: str) -> dict[str, Any]:
+    """The Transformer's settings, as its run records them."""
+    params: dict[str, Any] = {
+        "d_model": model.d_model,
+        "nhead": model.nhead,
+        "num_layers": model.num_layers,
+        "dim_feedforward": model.dim_feedforward,
+        "context_length": model.context_length,
+        "n_queries": model.n_queries,
+        "positions": model.positions,
+        "rope_base": model.rope_base,
+        "learning_rate_scale": model.learning_rate_scale,
+        "optimizer": "Muon and AdamW, at nanochat's rates",
+    }
+    if mode == "online":
+        return {
+            **params,
+            "buffer_size": model.context_length + HORIZON + model.n_queries,
+        }
+    return {
+        **params,
+        "batch_size": model.batch_size,
+        "max_iter": model.max_iter,
+        "tol": model.tol,
+        "n_iter_no_change": model.n_iter_no_change,
+        "early_stopping": "prospective",
+        "validation_fraction": model.validation_fraction,
+    }
+
+
 def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
     """The trees' settings, as their run records them."""
     return {
@@ -198,6 +238,16 @@ def run(
             early_stopping=EARLY_STOPPING[algorithm], random_state=seed
         )
         params = gbt_params(model)
+    elif kind == "Transformer":
+        model = TorchTransformerClassifier(
+            positions="index" if time_features is None else "step",
+            weights=UniformWeights(HORIZON),
+            learning_rate_scale=TRANSFORMER_RATE_SCALE,
+            n_queries=ONLINE_QUERIES if mode == "online" else 8,
+            early_stopping=mode == "batch",
+            random_state=seed,
+        )
+        params = transformer_params(model, mode)
     elif kind == "ARF":
         model = ARFClassifier(random_state=seed)
         params = arf_params(model)
@@ -209,9 +259,10 @@ def run(
             random_state=seed,
         )
         params = mlp_params(model, mode)
+    # The Transformer reads steps itself, so it needs no wrapper.
     features = SinusoidalTimeFeatures() if time_features else None
-    learner = ProspectiveClassifier(model, features)
-    with ResourceMeter(torch_flops=kind == "MLP") as meter:
+    learner = model if kind == "Transformer" else ProspectiveClassifier(model, features)
+    with ResourceMeter(torch_flops=kind in ("MLP", "Transformer")) as meter:
         series = evaluate_over_time(
             learner,
             X,

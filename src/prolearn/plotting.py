@@ -70,12 +70,15 @@ FAMILY_COLORS: Mapping[str, str] = MappingProxyType(
         "online MLP": "#56B4E9",
         "batch GBT": "#D55E00",
         "online ARF": "#EE6677",
+        "batch Transformer": "#009E73",
+        "online Transformer": "#44BB99",
         "batch CNN": "#CC79A7",
         "online CNN": "#E69F00",
     }
 )
 """The color of each method family, from the Okabe-Ito palette, except ARF's
-red, from Paul Tol's bright scheme. The MLPs are blues and the trees reds,
+red, from Paul Tol's bright scheme, and the online Transformer's mint, from his
+light scheme. The MLPs are blues, the trees reds and the Transformers greens,
 each batch family darker than its online one.
 
 A family not listed here is refused, so each family keeps one color in every
@@ -86,12 +89,13 @@ SINGLE_FAMILY_COLOR = "#CC3311"
 """The red of a figure with one family, from Paul Tol's vibrant scheme."""
 
 LINE_STYLES: Mapping[str | None, str] = MappingProxyType(
-    {None: "--", "harmonic": "-", "polynomial": "-."}
+    {None: "--", "harmonic": "-", "polynomial": "-.", "rotary": "-"}
 )
 """The line style for each value of ``run.time_features``.
 
-Without time features an arm is dashed, with harmonic features solid, and
-with polynomial features dash-dot.
+Without time features an arm is dashed, with harmonic features solid, with
+polynomial features dash-dot. A Transformer with rotary attention on steps is
+solid, as it reads time.
 """
 
 AGAINST = ("t", "train_flops", "train_joules")

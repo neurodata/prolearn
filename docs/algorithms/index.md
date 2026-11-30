@@ -7,6 +7,7 @@ Each page gives one algorithm as pseudocode, with a link to the code that implem
 
 batch
 online
+transformer
 evaluate
 ```
 
@@ -74,3 +75,17 @@ evaluate
 | $\hat R_{t} \in [0, 1]$ | estimated prospective risk |
 | $c_{t} \in [0, 1]$ | instantaneous cost: 0 or 1 with one sample |
 ```
+
+### Transformer
+
+Used by {doc}`the Transformer <transformer>`. The Transformer also uses $H$ and $w_{\Delta}$ from the evaluation table, to choose its training offsets. The symbols $f$ and $\mathcal M_{t}$ keep their roles, with the signatures below.
+
+| Symbol | Meaning |
+| --- | --- |
+| $\mathcal S$ | timestamped samples, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ of a step, an input and a label |
+| $C \in \mathbb Z_{>0}$ | context length, the number of samples a context holds |
+| $\mathcal K_{r} \in \mathcal S^{\ast}$ | context at step $r$: the latest $C$ samples through $r$, each as $\left(s, x_{s}, y_{s}\right)$ with its raw step $s$ |
+| $f$, to $\mathcal P(\mathcal Y)$ from a step in $\mathbb Z_{>0}$, an input in $\mathcal X$, a context in $\mathcal S^{\ast}$ and $\theta \in \Theta$ | the Transformer's predictive distribution of a query's label at step $s$ with input $x$, given a context, written $f(\cdot \mid s, x, \mathcal K; \theta)$ |
+| $L_{t} : \Theta \to [0, \infty)$ | the batch Transformer's training loss on the samples through step $t$ |
+| $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online Transformer's training query at step $s$ |
+| $\mathcal M_{t} \in \mathcal S^{\ast}$ | the online Transformer's buffer after step $t$ |
