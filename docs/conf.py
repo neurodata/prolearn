@@ -44,6 +44,8 @@ sphinx_gallery_conf: dict[str, object] = {
 
 html_theme = "pydata_sphinx_theme"
 html_title = "prolearn"
+html_static_path = ["_static"]
+html_css_files = ["theme.css"]
 html_theme_options = {
     "github_url": "https://github.com/neurodata/prolearn",
     "navigation_with_keys": False,
