@@ -209,8 +209,9 @@ def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
 
 
 def arf_params(model: ARFClassifier) -> dict[str, Any]:
-    """The forest's settings, as its run records them. It learns each sample
-    once, so its buffer holds one sample."""
+    """The forest's settings, as its run records them. Its buffer holds one
+    sample: it learns each new sample as it arrives, and its latest sample
+    again at a step with no new samples."""
     return {
         "buffer_size": 1,
         "n_models": model.n_models,
