@@ -1,14 +1,15 @@
 """Save and load result files.
 
 A result file is JSON that records every run on one setting, every arm and
-seed, from one runner call at one commit. ``setting`` names the setting and
-its parameters, ``reference`` gives the Bayes and chance levels or why they
-are missing, ``resources`` holds the energy source, the hardware, library
-versions and git commit, and ``runs`` lists the runs. Each run names its
-algorithm, family, time features, mode, seed and checkpoints, and its
-``series`` holds one record per checkpoint. The file stores no summaries
-over seeds: plotting computes them. The JSON Schema ``result.schema.json``,
-shipped with the package, fixes the fields.
+seed. ``setting`` names the setting and its parameters, ``reference`` gives
+the Bayes and chance levels or why they are missing, ``resources`` holds the
+energy source, the hardware, library versions and git commit of the file's
+first runs, and ``runs`` lists the runs. Each run names its algorithm,
+family, time features, mode, seed and checkpoints, and its ``series`` holds
+one record per checkpoint. Arms added later append their runs, and a run may
+record its own ``git`` commit, in the shape of ``resources``' ``git``. The
+file stores no summaries over seeds: plotting computes them. The JSON Schema
+``result.schema.json``, shipped with the package, fixes the fields.
 
 :func:`write_result` validates before it writes, so no invalid file is saved.
 :func:`read_result` validates what it reads.
