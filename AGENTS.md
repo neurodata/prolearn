@@ -23,6 +23,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Claim a task by assigning its issue before starting. Leave tasks another agent has claimed.
 - Keep each pull request to one purpose, and add its user-facing changes to `CHANGELOG.md` under "Unreleased".
 - Before asking to merge, update the branch from `main` and rerun the checks.
+- Before running code for results, have a model from a different lab review it, and fix what it finds. Results from unreviewed code are not committed or reported.
 - A pull request merges after CI passes and a model from a different lab reviews it. The maintainer merges.
 - Keep runtime state (run folders, caches, databases) inside your worktree. Run any server on a free port.
 - Remove your worktree after its pull request merges or closes.
