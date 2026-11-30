@@ -101,9 +101,10 @@ def test_ties_go_to_the_fewest_iterations() -> None:
     assert model.n_iter_ == min(i + 1 for i, v in enumerate(risks) if v == min(risks))
 
 
-def test_one_step_boosts_every_iteration_on_all_samples() -> None:
+@pytest.mark.parametrize("rule", ["prospective", "classical"])
+def test_one_step_boosts_every_iteration_on_all_samples(rule: str) -> None:
     """With nothing left to train on, the fit boosts max_iter trees."""
-    model = HistGradientBoostingClassifier(max_iter=7, early_stopping=True)
+    model = HistGradientBoostingClassifier(max_iter=7, early_stopping=rule)
     model.fit(np.ones((3, 1)), [0, 1, 1], steps=[1, 1, 1])
     assert model.n_iter_ == model.n_updates_ == 7
 
@@ -295,7 +296,11 @@ def test_classical_hold_out_takes_random_whole_steps(
     """batch.hold_out, classical: ceil(0.2 t) whole steps, drawn by the seed."""
     held = classical_held(n_steps, per_step, seed)
     steps = np.repeat(np.arange(1, n_steps + 1), per_step)
-    assert np.unique(steps[held]).size == -(-n_steps // 5)
+    r = -(-n_steps // 5)
+    drawn = np.random.default_rng(seed).choice(
+        np.arange(1, n_steps + 1), size=r, replace=False
+    )
+    np.testing.assert_array_equal(np.unique(steps[held]), np.sort(drawn))
     for step in range(1, n_steps + 1):
         assert held[steps == step].all() or not held[steps == step].any()
     np.testing.assert_array_equal(held, classical_held(n_steps, per_step, seed))
@@ -319,12 +324,15 @@ def test_keep_best_keeps_the_search_fits_first_trees() -> None:
     original = model._choose_iterations
 
     def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
-        kept.append(search)
+        kept.append((search, held_X, held_y, held_steps))
         return original(search, held_X, held_y, held_steps)
 
     model._choose_iterations = spy  # type: ignore[method-assign]
     model.fit(X, y)
-    (search,) = kept
+    ((search, held_X, held_y, held_steps),) = kept
+    # batch.choose_iterations: the first count with the least held-out loss.
+    risks = held_out_risk(search, held_X, held_y, held_steps)
+    assert model.n_iter_ == int(np.argmin(risks)) + 1
     staged = list(search.staged_predict_proba(X))
     np.testing.assert_allclose(model.predict_proba(X), staged[model.n_iter_ - 1])
     assert model.n_updates_ == 50 + model.n_iter_
@@ -339,3 +347,12 @@ def test_true_means_prospective() -> None:
     )
     assert a.n_iter_ == b.n_iter_
     np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
+
+
+@pytest.mark.parametrize("rule", ["prospective", "classical"])
+def test_one_label_grows_no_trees(rule: str) -> None:
+    """With one label in the kept steps, the model predicts it, growing nothing."""
+    model = HistGradientBoostingClassifier(early_stopping=rule, random_state=0)
+    model.fit(np.arange(10.0)[:, None], np.ones(10, dtype=int), classes=[0, 1])
+    assert model.n_iter_ == 0
+    np.testing.assert_allclose(model.predict_proba(np.ones((2, 1))), [[0, 1], [0, 1]])
