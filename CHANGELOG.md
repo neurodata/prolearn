@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- The flipping task's online MLPs, OMLP and Pro-OMLP, now train with AdaGrad at 0.1 in place of SGD with a decaying step size. Their runs and figures are redone, and the online Algorithms page writes out AdaGrad's step.
 - `TorchMLPClassifier(early_stopping=...)` takes `False`, `"prospective"` or `"classical"`, with `True` meaning `"prospective"`. Under `"classical"`, `fit` holds out random whole steps and keeps the weights of the epoch with the least held-out loss, as scikit-learn's `MLPClassifier` does. `partial_fit` now stops early too: it searches up to `max_partial_fit_steps` SGD steps on the samples it keeps, and takes the step count with the least held-out loss on every sample. The flipping task's MLP and OMLP stop early by the classical rule, and Pro-MLP and Pro-OMLP by the prospective rule. Their runs and figures are redone.
 - The tree families plot in reds: batch GBT vermilion, `#D55E00`, and ARF a lighter red, `#EE6677`, as the MLPs are dark and light blue.
 - A figure's legend gives each method family its own column, so adding an arm to a setting adds a column instead of wrapping into another family's row. Within a column, the arm with time features sits above the arm without, and further variants follow. The chance and Bayes-optimal levels share a last column. The figures on the Experiments pages are redrawn from their result files.
@@ -24,6 +25,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- `TorchMLPClassifier(solver=...)` takes `"sgd"`, `"adamw"` or `"adagrad"`, as scikit-learn's `MLPClassifier` names its solvers, with `"sgd"` the default. AdamW's settings take scikit-learn's names `beta_1`, `beta_2` and `epsilon`. The adaptive solvers step at the constant `learning_rate_init` and ignore the SGD schedule and momentum. `weight_decay` applies to every solver.
 - `prolearn.benchmarks.ARFClassifier` wraps River's adaptive random forest, learning each sample once, with time features as the other learners take them. River installs with the new `benchmarks` extra. The page for the 20-step flipping task runs ARF and Pro-ARF beside the MLPs and the batch trees.
 - The Experiments page for the 20-step flipping task runs the batch gradient-boosted trees, with and without time, beside the MLPs. `experiments/run_periodic.py --arms` runs only the named arms and appends their runs to the setting's result file, and each run records the git commit it ran at. A result file's runs may then come from different commits.
 - `samples_per_step` on `prolearn.datasets.make_bernoulli` and `make_periodic` sets the number of samples at each step. An int fixes the count. A frozen discrete distribution from `scipy.stats`, such as `poisson(1)`, draws the count afresh at each step, so a step may have none. Futures are drawn the same way. An Experiments page runs the batch and online MLP and the batch gradient-boosted trees, with and without time, on the flipping task with a period of 10 and Poisson(1) samples per step, as in Fig. 2 of Bai et al. (AGI 2025).

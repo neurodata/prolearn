@@ -15,13 +15,13 @@ periodic-sampling
 
 The second page runs the task for 500 steps with a period of 10 and a Poisson(1) number of samples per step.
 
-**Learners.** The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, and an adaptive random forest, {class}`prolearn.benchmarks.ARFClassifier`, from River. The forest runs on the 20-step task only. The figures name them as follows:
+**Learners.** The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD in batch and by AdaGrad online. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, and an adaptive random forest, {class}`prolearn.benchmarks.ARFClassifier`, from River. The forest runs on the 20-step task only. The figures name them as follows:
 
 | Name | Learner |
 | --- | --- |
 | MLP | Batch ([the batch learner](../algorithms/batch.md)). At each checkpoint it trains from new weights on every sample so far, and keeps those weights until the next checkpoint. Classical early stopping, as in scikit-learn, chooses how long it trains: it holds out a random 20% of steps, trains on the rest, and keeps the weights of the epoch with the least held-out loss. It reads $x$ alone |
 | Pro-MLP | Prospective MLP: the MLP, also reading 50 harmonic time features, $\left(\sin \omega_{j} t, \cos \omega_{j} t\right)$ with $\omega_{j} = \pi / j$ for $j = 1, \ldots, 25$. It stops early by the latest data instead: it holds out the latest 20% of steps, chooses the epoch count with the least held-out loss, then refits on every sample for that many epochs |
-| OMLP | Online ([the online learner](../algorithms/online.md)). At each step it updates on its latest 8 samples, with classical early stopping: it holds out 2 of them at random, searches up to 10 SGD steps on the other 6, then takes the step count with the least held-out loss, possibly none, on all 8. The step size starts at 0.3 and shrinks with the samples seen, but never below 0.01. It reads $x$ alone |
+| OMLP | Online ([the online learner](../algorithms/online.md)). At each step it updates on its latest 8 samples, with classical early stopping: it holds out 2 of them at random, searches up to 10 AdaGrad steps on the other 6, then takes the step count with the least held-out loss, possibly none, on all 8. AdaGrad steps at a constant rate of 0.1, scaled for each weight by the sum of its past squared gradients. It reads $x$ alone |
 | Pro-OMLP | Prospective OMLP: the OMLP, also reading the same time features. It holds out its latest 2 samples instead of a random 2 |
 | GBT | Batch, as the MLP. At each checkpoint it boosts new trees on every sample so far. Prospective early stopping chooses the number of trees, up to 100, by the least prospective risk on the latest 20% of steps. Each leaf holds at least 20 samples. It reads $x$ alone |
 | Pro-GBT | Prospective GBT: the GBT, also reading the same time features |
