@@ -389,6 +389,10 @@ def si_number(value: float) -> str:
     if group not in SI_PREFIXES:
         return number(value)
     mantissa = float(f"{value / 10.0**group:.3g}")
+    if mantissa >= 1000 and group + 3 in SI_PREFIXES:
+        # Rounding can carry into the next prefix, as 999,700 to 1M.
+        group += 3
+        mantissa = float(f"{value / 10.0**group:.3g}")
     text = str(int(mantissa)) if mantissa.is_integer() else f"{mantissa:g}"
     return text + SI_PREFIXES[group]
 

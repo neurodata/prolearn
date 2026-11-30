@@ -474,7 +474,15 @@ def test_decade_names(exponent: int, label: str) -> None:
 
 @pytest.mark.parametrize(
     ("value", "label"),
-    [(2e6, "2M"), (2.5e4, "25k"), (8e-3, "8m"), (1.234e5, "123k")],
+    [
+        (2e6, "2M"),
+        (2.5e4, "25k"),
+        (8e-3, "8m"),
+        (1.234e5, "123k"),
+        (999_700.0, "1M"),
+        (0.99996, "1"),
+        (9.9996e-4, "1m"),
+    ],
 )
 def test_si_numbers(value: float, label: str) -> None:
     """A number between decades keeps three significant digits and a prefix."""
