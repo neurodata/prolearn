@@ -939,6 +939,36 @@ def test_save_svg_keeps_text(tmp_path: Path, resources: dict[str, Any]) -> None:
     assert float(width[:-2]) <= 7.2 * 72
 
 
+def test_save_svg_has_no_trailing_whitespace(
+    tmp_path: Path, resources: dict[str, Any]
+) -> None:
+    """No line of the SVG ends in whitespace, and the file ends in one newline.
+
+    pre-commit's whitespace hooks then leave a redrawn figure unchanged.
+    """
+    figure, _ = plot_risk(two_arms(resources))
+    text = save_svg(figure, tmp_path / "risk.svg").read_text(encoding="utf-8")
+    assert text.endswith("\n")
+    assert not text.endswith("\n\n")
+    assert not [line for line in text.split("\n") if line != line.rstrip()]
+    ET.fromstring(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "stripped"),
+    [
+        ("a \nb\t\r\n\n", "a\nb\n"),
+        ("a\u00a0\nb\u2028c", "a\u00a0\nb\u2028c\n"),
+        ("", "\n"),
+    ],
+)
+def test_strip_line_ends_strips_only_ascii(text: str, stripped: str) -> None:
+    """Only ASCII whitespace is stripped, and only newlines split lines."""
+    from prolearn._draw import strip_line_ends
+
+    assert strip_line_ends(text) == stripped
+
+
 def test_dark_page_colors(resources: dict[str, Any]) -> None:
     """Figures are drawn for a dark page: an opaque background and light ink."""
     for figure in (

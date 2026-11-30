@@ -961,8 +961,24 @@ def save_svg(figure: Figure, path: str | Path) -> Path:
     with style():
         buffer = io.StringIO()
         figure.savefig(buffer, format="svg")
-    path.write_text(embed_fonts(buffer.getvalue()), encoding="utf-8")
+    path.write_text(strip_line_ends(embed_fonts(buffer.getvalue())), encoding="utf-8")
     return path
+
+
+ASCII_SPACE = " \t\r\f\v"
+
+
+def strip_line_ends(text: str) -> str:
+    """Strip ASCII whitespace from each line's end, and end with one newline.
+
+    matplotlib ends path-data lines with a space. Stripping it lets
+    pre-commit's whitespace hooks leave a redrawn figure unchanged. Only ASCII
+    whitespace is stripped, as those hooks do, so a drawn no-break space stays.
+    """
+    lines = [line.rstrip(ASCII_SPACE) for line in text.split("\n")]
+    while lines and not lines[-1]:
+        lines.pop()
+    return "\n".join(lines) + "\n"
 
 
 def font_family(style_text: str) -> str | None:
