@@ -24,11 +24,11 @@ The rules each figure follows:
   includes zero. An end tick closer to zero than 1.5 tick-label heights
   is dropped, so its label does not touch the zero label.
 - A log axis has a long tick at each decade and short unlabeled ticks at 2
-  to 9 within it, with every decade, or every second or third, labeled in
-  plain numbers or words such as "1 million". FLOPs and joules are on log
-  axes, and time on a linear axis, whatever the checkpoints' spacing. A log
-  axis draws 0, such as the FLOPs at ``t = 0``, left of an axis break marked
-  ``//``, ticked and labeled 0.
+  to 9 within it. Every decade is labeled with an SI prefix, such as 1k,
+  10k or 1M, and m or µ below 1, while the unit stays in the axis title.
+  FLOPs and joules are on log axes, and time on a linear axis, whatever the
+  checkpoints' spacing. A log axis draws 0, such as the FLOPs at
+  ``t = 0``, left of an axis break marked ``//``, ticked and labeled 0.
 - Every figure is 7.2 inches wide, and its legend has up to 3 columns.
 - Tick labels are 12 pt on a 6.5-inch figure, scaled to the figure's width,
   and other text is 10 pt. No text is smaller than 10 pt.
@@ -103,6 +103,7 @@ def plot_risk(
     result: Mapping[str, Any],
     *,
     against: str = "t",
+    instantaneous: bool = True,
     ax: Axes | Sequence[Axes] | None = None,
 ) -> tuple[Figure, str]:
     """Draw risk over time, or prospective risk against computation.
@@ -118,9 +119,13 @@ def plot_risk(
         Each seed is drawn at its own reading, and the center curve at the
         center of the readings, by the same rule as the risks. A reading of 0,
         such as at ``t = 0``, is drawn left of an axis break and labeled 0.
+    instantaneous : bool, default=True
+        Whether ``against="t"`` adds the instantaneous-risk panel. With
+        ``False``, one panel shows prospective risk over time. Ignored for the
+        other x axes, which draw prospective risk alone.
     ax : Axes or sequence of two Axes, optional
-        Where to draw: two axes for ``"t"``, one otherwise. By default a new
-        figure 7.2 inches wide is made.
+        Where to draw: two axes for ``"t"`` with ``instantaneous=True``, one
+        otherwise. By default a new figure 7.2 inches wide is made.
 
     Returns
     -------
@@ -141,7 +146,9 @@ def plot_risk(
     """
     if against not in AGAINST:
         raise ValueError(f"against must be one of {AGAINST}, not {against!r}")
-    return _draw().plot_risk(result, against=against, ax=ax)
+    return _draw().plot_risk(
+        result, against=against, instantaneous=instantaneous, ax=ax
+    )
 
 
 def plot_paired_differences(

@@ -11,3 +11,4 @@ Datasets
    :nosignatures:
 
    make_bernoulli
+   make_periodic

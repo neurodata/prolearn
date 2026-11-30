@@ -6,15 +6,19 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- The docs gallery example draws risk over time and against FLOPs, with no paired-difference figure.
 - The API reference has a page per module and per public object, so the docs' left sidebar navigates it.
 - A result file holds every run on one setting, all arms and seeds, from one runner call at one commit: `schema_version` 2, with `setting`, `reference`, `resources` and a `runs` list. `prolearn.plotting.plot_risk` and `plot_paired_differences` take that one file. Files store no summaries over seeds.
 - `AGENTS.md` allows reusing code from earlier prospective-learning repos.
 - Result files may have a checkpoint at `t = 0`, which scores a learner before any data.
 - Plots draw the mean over seeds, with a band for the mean's 95% interval from 10 seeds and each seed as a thin line below 10. Time is on a linear axis. A log axis, for FLOPs or joules, draws 0 left of an axis break.
+- A log axis labels every decade, with SI prefixes such as 1k, 10k and 1M, and m or µ below 1. The unit stays in the axis title.
 - Every results figure is 7.2 inches wide, with a legend of up to 3 columns, and the risk axis is ticked at the chance and Bayes levels.
 
 ### Added
 
+- `prolearn.datasets.make_periodic`, which draws a stream whose label is the sign of $x$, flipped in every second block of `period` steps. It also draws the futures that continue the stream from chosen checkpoints. Its Experiments page runs the batch and online MLP on it, with and without time features.
+- `instantaneous` on `prolearn.plotting.plot_risk`. With `False`, risk over time is drawn as one panel of prospective risk.
 - `prolearn.ensemble.HistGradientBoostingClassifier`, scikit-learn's histogram gradient-boosted trees with time features beside the inputs, for batch mode. With `early_stopping=True`, `fit` chooses the number of boosting iterations by prospective risk on the latest steps, then refits on every sample. It counts its own FLOPs: prediction from each tree's expected path length, or exactly with `flops="exact"`, and fitting estimated from the fitted trees.
 - `status` on `prolearn.resources.ResourceMeter.add_flops`, so an exact count can be labeled measured, and FLOPs added right after a call, which go to that call without adding to its time.
 - `scikit-learn` as a dependency.
@@ -28,6 +32,14 @@ Each pull request adds its user-facing changes under "Unreleased".
 - Algorithms and Experiments sections in the docs, with result files and figures for the batch and online MLP, with and without time features, on IID and alternating binary labels.
 - `numpy` as a dependency.
 - `prolearn.plotting`, which draws risk over time, prospective risk against cumulative training FLOPs or joules, and paired per-seed differences from result files. It fixes one color per method family, marks time features by line style, draws chance and Bayes-optimal levels, and saves SVG. `prolearn[plot]` installs matplotlib for it.
+
+### Removed
+
+- The Experiments pages, result files and scripts for the IID and alternating binary label streams. The periodic task covers the same learners. `prolearn.datasets.make_bernoulli` stays.
+
+### Fixed
+
+- `prolearn.datasets.make_bernoulli` checks checkpoints' range before their order, so unsigned checkpoints cannot wrap past the check. It raises on bad future arguments before drawing from a given generator.
 
 ## 0.1.0.dev0 (2026-11-29)
 
