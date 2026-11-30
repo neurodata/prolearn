@@ -4,7 +4,7 @@ The input is $x \sim \mathcal{U}([-2, -1] \cup [1, 2])$. The label is $y = \math
 
 A learner that ignores time has prospective risk 0.5, chance. Its prediction is the same at every future step, and the window of $H = 200$ future steps spans 10 full cycles: half its steps follow each rule.
 
-Each run lasts 500 steps. It is evaluated every 50 steps from $t = 0$, giving 11 points. The rest of the evaluation is as on [the Experiments index](index.md).
+The evaluation is as on [the Experiments index](index.md).
 
 ![Left: the label each task gives each input interval. Right: the active task at each step, above prospective risk over time](figures/periodic-poisson-risk.svg)
 
