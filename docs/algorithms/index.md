@@ -39,7 +39,7 @@ evaluate
 | $\theta_{t} \in \Theta$ | parameters after step $t$ |
 | $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ | predictive distribution of the label, written $f(\cdot \mid \phi(t), x; \theta)$ |
 | $\ell : \mathcal P(\mathcal Y) \times \mathcal Y \to [0, \infty)$ | training loss, such as cross-entropy |
-| $\mathrm{predict} : \Theta \times \Phi \times \mathcal X \to \mathcal Y$ | the predict ($f$) step: the most probable label |
+| $\mathrm{predict} : \Theta \times \Phi \times \mathcal X \to \mathcal Y$ | the predict ($f$) step: $\arg\max_{y} f(y \mid \phi(s), x; \theta)$ |
 | $\mathrm{fit} : (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | training from scratch |
 | $\mathrm{partial\_fit} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | one online update |
 | $\mathcal M_{t} \in (\Phi \times \mathcal X \times \mathcal Y)^*$ | the online learner's buffer after step $t$ |
