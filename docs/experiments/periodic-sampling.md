@@ -1,6 +1,6 @@
 # A flipping task with a random number of samples per step
 
-The task is the one on [the periodic page](periodic.md), with the label rule flipping every 10 steps instead of 20. The number of samples at each step is drawn from a Poisson distribution with mean 1, through `samples_per_step=scipy.stats.poisson(1)` in {func}`prolearn.datasets.make_periodic`. About a third of the steps then have no sample, and some have up to 6. The continuations that score each checkpoint are drawn the same way. This is the Poisson setting of Fig. 2 in Bai et al. (AGI 2025, arXiv 2507.07965). The Bayes risk is 0, and chance is 0.5.
+The task is the one on [the periodic page](periodic.md), but its label rule flips every 10 steps instead of 20. The number of samples at each step is drawn from a Poisson distribution with mean 1. The setting passes `samples_per_step=scipy.stats.poisson(1)` to {func}`prolearn.datasets.make_periodic`. About a third of the steps then have no sample, and some have up to 6. The continuations that score each checkpoint are drawn the same way. This is the Poisson setting of Fig. 2 in Bai et al. (AGI 2025, arXiv 2507.07965). The Bayes risk is 0, and chance is 0.5.
 
 Each run lasts 500 steps. It is evaluated every 50 steps from $t = 0$, giving 11 points. The rest of the evaluation is as on [the Experiments index](index.md).
 

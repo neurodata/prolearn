@@ -1,9 +1,9 @@
 """Draw the figures of the periodic-task experiments from their result files.
 
 Writes SVGs under ``docs/experiments/figures/``. Each setting's risk figure
-follows the layout of Fig. 2 in De Silva et al. (NeurIPS 2024): the two tasks
-on the left, and on the right a strip of the active task above prospective
-risk, on one time axis. Run from the repo root after ``run_periodic.py``,
+follows the layout of Fig. 2 in De Silva et al. (NeurIPS 2024). The two tasks
+are on the left. On the right, a strip of the active task sits above
+prospective risk, on one time axis. Run from the repo root after ``run_periodic.py``,
 naming the setting:
 
     uv run --extra plot python experiments/draw_periodic.py periodic
