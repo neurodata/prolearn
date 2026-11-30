@@ -49,6 +49,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Removed
 
+- The flipping task's 20-step setting, with one sample per step: its Experiments page, result file, figures, and its entry in `experiments/run_periodic.py`. The task runs on one setting, with a period of 10 and a Poisson(1) number of samples per step, for 500 steps. The Experiments index describes that setting's evaluation, and its page describes the task.
 - The Experiments pages, result files and scripts for the IID and alternating binary label streams. The periodic task covers the same learners. `prolearn.datasets.make_bernoulli` stays.
 
 ### Fixed

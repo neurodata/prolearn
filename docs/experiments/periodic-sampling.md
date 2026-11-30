@@ -1,6 +1,8 @@
 # A flipping task with a random number of samples per step
 
-The task is the one on [the periodic page](periodic.md), but its label rule flips every 10 steps instead of 20. The number of samples at each step is drawn from a Poisson distribution with mean 1. The setting passes `samples_per_step=scipy.stats.poisson(1)` to {func}`prolearn.datasets.make_periodic`. About a third of the steps then have no sample, and some have up to 6. The continuations that score each checkpoint are drawn the same way. This is the Poisson setting of Fig. 2 in Bai et al. (AGI 2025, arXiv 2507.07965). The Bayes risk is 0, and chance is 0.5.
+The input is $x \sim \mathcal{U}([-2, -1] \cup [1, 2])$. The label is $y = \mathbf{1}\lbrace x > 0 \rbrace$ in the first block of 10 steps and its opposite in the next, alternating every 10 steps, drawn by {func}`prolearn.datasets.make_periodic`. The number of samples at each step is drawn from a Poisson distribution with mean 1. The setting passes `samples_per_step=scipy.stats.poisson(1)` to {func}`prolearn.datasets.make_periodic`. About a third of the steps then have no sample, and some have up to 6. The continuations that score each checkpoint are drawn the same way. This is the Poisson setting of Fig. 2 in Bai et al. (AGI 2025, arXiv 2507.07965). The Bayes risk is 0, from the sign of $x$ and the block's parity, and chance is 0.5. The time features include $\omega_{10} = \pi / 10$, whose period of 20 steps is that of the label rule.
+
+A learner that ignores time has prospective risk 0.5, chance. Its prediction is the same at every future step, and the window of $H = 200$ future steps spans 10 full cycles: half its steps follow each rule.
 
 Each run lasts 500 steps. It is evaluated every 50 steps from $t = 0$, giving 11 points. The rest of the evaluation is as on [the Experiments index](index.md).
 
