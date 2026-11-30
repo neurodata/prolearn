@@ -718,7 +718,8 @@ def as_axes(ax: Axes | Sequence[Axes], n: int) -> list[Axes]:
 def legend_columns(arms: Sequence[Arm], names: Mapping[Arm, str]) -> list[list[str]]:
     """Group the arms' labels into one legend column per family.
 
-    Families keep their order of appearance. Within a family, the arm with
+    Families run in the order of :data:`FAMILY_COLORS`, so a family takes
+    the same column in every figure. Within a family, the arm with
     harmonic time features comes first, then the arm without, then the
     other variants in the order of :data:`LINE_STYLES`.
     """
@@ -728,9 +729,10 @@ def legend_columns(arms: Sequence[Arm], names: Mapping[Arm, str]) -> list[list[s
     columns: dict[str, list[Arm]] = {}
     for arm in arms:
         columns.setdefault(arm.family, []).append(arm)
+    order = {family: i for i, family in enumerate(FAMILY_COLORS)}
     return [
-        [names[arm] for arm in sorted(family, key=lambda a: rank[a.time_features])]
-        for family in columns.values()
+        [names[arm] for arm in sorted(columns[f], key=lambda a: rank[a.time_features])]
+        for f in sorted(columns, key=order.__getitem__)
     ]
 
 

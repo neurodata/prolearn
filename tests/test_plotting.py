@@ -756,6 +756,19 @@ def test_legend_column_per_family(
     assert box.x1 <= figure.bbox.width
 
 
+def test_legend_columns_follow_palette(resources: dict[str, Any]) -> None:
+    """Families listed out of palette order still take the palette's columns."""
+    families = ["batch GBT", "online MLP", "batch MLP"]
+    assert [f for f in FAMILY_COLORS if f in families] != families
+    figure, _ = plot_risk(family_arms(resources, families))
+    assert legend_columns(figure) == [
+        ["batch MLP with", "batch MLP without"],
+        ["online MLP with", "online MLP without"],
+        ["batch GBT with", "batch GBT without"],
+        ["Chance", "Bayes-optimal"],
+    ]
+
+
 def test_legend_pads_short_columns(resources: dict[str, Any]) -> None:
     """A short column is padded with blank entries that draw nothing."""
     results = family_arms(resources, ["batch MLP"]) + [
