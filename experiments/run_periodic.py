@@ -1,13 +1,12 @@
 """Run the MLP and the trees, with and without time, on a task that flips.
 
-The label is the sign of x, flipped in every second block of P steps. Three
+The label is the sign of x, flipped in every second block of P steps. Two
 settings:
 
 - ``periodic``: P = 20 and one sample per step, as in the synthetic panel of
-  Fig. 2 in De Silva et al. (NeurIPS 2024).
-- ``periodic-p10``: P = 10 and one sample per step, and
+  Fig. 2 in De Silva et al. (NeurIPS 2024), and
 - ``periodic-poisson``: P = 10 and a Poisson(1) number of samples per step,
-  the two sampling rules of Fig. 2 in Bai et al. (AGI 2025).
+  as in Fig. 2 of Bai et al. (AGI 2025).
 
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
@@ -54,7 +53,6 @@ SEEDS = range(3)
 # Checkpoints are evenly spaced, since the time axis is linear.
 SETTINGS: dict[str, dict[str, Any]] = {
     "periodic": {"n_steps": 1200, "period": 20, "samples_per_step": 1, "every": 50},
-    "periodic-p10": {"n_steps": 500, "period": 10, "samples_per_step": 1, "every": 50},
     "periodic-poisson": {
         "n_steps": 500,
         "period": 10,

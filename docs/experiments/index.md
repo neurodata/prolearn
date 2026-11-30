@@ -13,9 +13,9 @@ periodic
 periodic-sampling
 ```
 
-The second page runs the task for 500 steps with a period of 10. It compares one sample per step with a Poisson(1) number of samples per step.
+The second page runs the task for 500 steps with a period of 10 and a Poisson(1) number of samples per step.
 
-**Learners.** The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, run on the 20-step task only. The figures name them as follows:
+**Learners.** The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`. The figures name them as follows:
 
 | Name | Learner |
 | --- | --- |
