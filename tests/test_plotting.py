@@ -10,6 +10,7 @@ import base64
 import builtins
 import io
 import itertools
+import logging
 import math
 import re
 import xml.etree.ElementTree as ET
@@ -28,6 +29,7 @@ from matplotlib.axes import Axes
 from matplotlib.collections import PolyCollection
 from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
+from matplotlib.font_manager import fontManager
 from matplotlib.lines import Line2D
 from matplotlib.text import Text
 from numpy.typing import NDArray
@@ -829,11 +831,58 @@ def test_theme_faces(resources: dict[str, Any]) -> None:
     figure.canvas.draw()
     for ax in figure.axes:
         assert ax.title.get_fontfamily()[0] == "NewComputerModern Sans"
+        resolved = fontManager.findfont(ax.title.get_fontproperties())
+        assert Path(resolved).name == "NewCMSans10-Bold.otf"
         assert ax.title.get_fontweight() in ("bold", 700)
         for text in [ax.xaxis.label, *ax.get_xticklabels(), *ax.get_yticklabels()]:
             assert text.get_fontfamily()[0] == "NewComputerModern"
     for text in figure.legends[0].get_texts():
         assert text.get_fontfamily()[0] == "NewComputerModern"
+        resolved = fontManager.findfont(text.get_fontproperties())
+        assert Path(resolved).name == "NewCM10-Book.otf"
+
+
+@pytest.mark.parametrize(
+    ("style", "family"),
+    [
+        (
+            "font-size: 10px; font-family: 'NewComputerModern'; text-anchor: middle",
+            "NewComputerModern",
+        ),
+        ("font-family: 'NewComputerModern', 'DejaVu Sans'", "NewComputerModern"),
+        (
+            "font: bold 10px 'NewComputerModern Sans'; text-anchor: start",
+            "NewComputerModern Sans",
+        ),
+        ("font: 12px 'NewComputerModern', 'DejaVu Sans'", "NewComputerModern"),
+        ("text-anchor: middle", None),
+    ],
+)
+def test_font_family_reads_both_svg_forms(style: str, family: str | None) -> None:
+    """The family is read from ``font-family`` and from the ``font`` shorthand."""
+    from prolearn._draw import font_family
+
+    assert font_family(style) == family
+
+
+def test_font_subset_is_stable() -> None:
+    """The same characters give the same subset bytes, so redraws do not churn."""
+    from prolearn._draw import BODY_FONT, font_subset
+
+    assert font_subset(BODY_FONT, set("abc")) == font_subset(BODY_FONT, set("cba"))
+
+
+def test_font_subset_leaves_logging_alone() -> None:
+    """Cutting a subset leaves fontTools' logger at its level."""
+    from prolearn._draw import BODY_FONT, font_subset
+
+    logger = logging.getLogger("fontTools.subset")
+    logger.setLevel(logging.INFO)
+    try:
+        font_subset(BODY_FONT, set("abc"))
+        assert logger.level == logging.INFO
+    finally:
+        logger.setLevel(logging.NOTSET)
 
 
 def test_fonts_ship_with_license() -> None:

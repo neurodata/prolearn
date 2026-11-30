@@ -918,11 +918,20 @@ def save_svg(figure: Figure, path: str | Path) -> Path:
 
 
 def font_family(style_text: str) -> str | None:
-    """The first font family an SVG element's ``style`` names, if any."""
+    """The first font family an SVG element's ``style`` names, if any.
+
+    matplotlib 3.10 and later write ``font-family``. Earlier versions write
+    the ``font`` shorthand, whose families follow the size in ``px``.
+    """
     for part in style_text.split(";"):
         key, _, value = part.partition(":")
-        if key.strip() == "font-family":
-            return value.split(",")[0].strip().strip("'\"")
+        key = key.strip()
+        if key == "font":
+            _, _, value = value.partition("px ")
+        elif key != "font-family":
+            continue
+        family = value.split(",")[0].strip().strip("'\"")
+        return family or None
     return None
 
 
@@ -938,14 +947,20 @@ def drawn_characters(svg: str) -> dict[str, set[str]]:
 
 def font_subset(path: Path, characters: set[str]) -> bytes:
     """A WOFF subset of a font, holding only ``characters``."""
-    # fontTools notes each table it cannot subset. They carry no glyphs.
-    logging.getLogger("fontTools.subset").setLevel(logging.ERROR)
     options = subset.Options()
     options.flavor = "woff"
-    font = TTFont(path)
+    # Keep the font's own timestamp, so redrawing a figure gives the same bytes.
+    font = TTFont(path, recalcTimestamp=False)
     subsetter = subset.Subsetter(options)
     subsetter.populate(text="".join(sorted(characters)))
-    subsetter.subset(font)
+    # fontTools notes each table it cannot subset. They carry no glyphs.
+    logger = logging.getLogger("fontTools.subset")
+    level = logger.level
+    logger.setLevel(logging.ERROR)
+    try:
+        subsetter.subset(font)
+    finally:
+        logger.setLevel(level)
     buffer = io.BytesIO()
     font.flavor = "woff"
     font.save(buffer)
