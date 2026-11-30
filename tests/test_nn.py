@@ -417,3 +417,276 @@ def test_unknown_schedule() -> None:
     model = TorchMLPClassifier(learning_rate="adaptive")
     with pytest.raises(ValueError, match="learning_rate"):
         model.partial_fit(np.ones((2, 1)), [0, 1], classes=[0, 1])
+
+
+@settings(deadline=None, max_examples=30)
+@given(
+    counts=st.lists(st.integers(1, 3), min_size=2, max_size=12),
+    seed=st.integers(0, 50),
+)
+def test_classical_hold_out_takes_random_whole_steps(
+    counts: list[int], seed: int
+) -> None:
+    """batch.hold_out, classical: ceil(v T) whole steps, drawn by the seed."""
+    steps = np.repeat(np.arange(1, len(counts) + 1), counts)
+    held_steps = math.ceil(0.2 * len(counts))
+    seen: list[np.ndarray] = []
+
+    def held_rows(random_state: int) -> np.ndarray:
+        model = TorchMLPClassifier(
+            early_stopping="classical", max_iter=1, random_state=random_state
+        )
+        original = model._choose_epochs
+
+        def spy(inputs: Any, time: Any, index: Any, order: Any, held: Any) -> Any:
+            seen.append(held.copy())
+            return original(inputs, time, index, order, held)
+
+        model._choose_epochs = spy  # type: ignore[method-assign]
+        y = np.arange(steps.size) % 2
+        model.fit(np.ones((steps.size, 1)), y, classes=[0, 1], steps=steps)
+        return seen[-1]
+
+    held = held_rows(seed)
+    assert np.unique(steps[held]).size == held_steps
+    # Whole steps: a step is held out with all of its samples or none.
+    for step in np.unique(steps):
+        assert held[steps == step].all() or not held[steps == step].any()
+    np.testing.assert_array_equal(held, held_rows(seed))
+
+
+def test_classical_hold_out_is_not_always_the_latest() -> None:
+    """batch.hold_out, classical: some seed holds out an earlier step."""
+    latest = []
+    for seed in range(10):
+        model = TorchMLPClassifier(
+            early_stopping="classical", max_iter=1, random_state=seed
+        )
+        original = model._choose_epochs
+        seen: list[np.ndarray] = []
+
+        def spy(*args: Any, original: Any = original, seen: Any = seen) -> Any:
+            seen.append(args[4].copy())
+            return original(*args)
+
+        model._choose_epochs = spy  # type: ignore[method-assign]
+        model.fit(np.ones((10, 1)), np.arange(10) % 2, classes=[0, 1])
+        latest.append(bool(seen[0][-2:].all()))
+    assert not all(latest)
+
+
+def test_keep_best_keeps_the_best_epoch_weights(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.keep_best: classical returns the weights after epoch e*, no refit."""
+    scripted_losses(monkeypatch, [[1.0], [0.5], [0.9], [0.9]])
+    model = TorchMLPClassifier(
+        early_stopping="classical", n_iter_no_change=2, random_state=0
+    )
+    states: list[dict[str, Any]] = []
+    momenta: list[list[Any]] = []
+    original = model._epoch
+
+    def spy(*args: Any) -> Any:
+        loss = original(*args)
+        states.append({k: v.clone() for k, v in model._network.state_dict().items()})
+        momenta.append(
+            [
+                model._optimizer.state[p]["momentum_buffer"].clone()
+                for p in model._network.parameters()
+            ]
+        )
+        return loss
+
+    model._epoch = spy  # type: ignore[method-assign]
+    model.fit(np.ones((5, 1)), np.array([0, 1, 0, 1, 0]), classes=[0, 1])
+    assert model.n_iter_ == 2
+    # Four search epochs of one step each, and no refit.
+    assert len(states) == 4
+    assert model.n_updates_ == 4
+    for key, value in model._network.state_dict().items():
+        np.testing.assert_array_equal(value.numpy(), states[1][key].numpy())
+    # The optimizer's momentum is the one from that epoch too.
+    for parameter, kept in zip(model._network.parameters(), momenta[1], strict=True):
+        np.testing.assert_array_equal(
+            model._optimizer.state[parameter]["momentum_buffer"].numpy(), kept.numpy()
+        )
+
+
+def test_true_means_prospective() -> None:
+    """early_stopping=True fits as "prospective" does."""
+    rng = np.random.default_rng(1)
+    X, y = rng.normal(size=(20, 2)), rng.integers(0, 2, 20)
+    a = TorchMLPClassifier(early_stopping=True, random_state=2).fit(X, y)
+    b = TorchMLPClassifier(early_stopping="prospective", random_state=2).fit(X, y)
+    assert a.n_iter_ == b.n_iter_
+    np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"early_stopping": "latest"}, "early_stopping"),
+        ({"early_stopping": "classical", "max_partial_fit_steps": -1}, "max_partial"),
+        ({"early_stopping": "classical", "max_partial_fit_steps": 2.5}, "max_partial"),
+    ],
+)
+def test_invalid_early_stopping(kwargs: dict[str, Any], match: str) -> None:
+    """An unknown rule or a bad search length is refused."""
+    model = TorchMLPClassifier(**kwargs)
+    with pytest.raises(ValueError, match=match):
+        model.partial_fit(np.ones((8, 1)), np.arange(8) % 2, classes=[0, 1])
+
+
+def buffer(n: int = 8) -> tuple[np.ndarray, np.ndarray]:
+    """A buffer of n samples, in step order."""
+    rng = np.random.default_rng(n)
+    return rng.normal(size=(n, 2)), np.arange(n) % 2
+
+
+@settings(deadline=None, max_examples=30)
+@given(
+    n=st.integers(2, 20),
+    rule=st.sampled_from(["prospective", "classical"]),
+    fraction=st.sampled_from([0.1, 0.2, 0.5]),
+    seed=st.integers(0, 20),
+)
+def test_online_hold_out(n: int, rule: str, fraction: float, seed: int) -> None:
+    """online.hold_out: ceil(v B) samples, the latest or drawn at random."""
+    model = TorchMLPClassifier(
+        early_stopping=rule,
+        validation_fraction=fraction,
+        max_partial_fit_steps=1,
+        random_state=seed,
+    )
+    seen: list[np.ndarray] = []
+    original = model._choose_steps
+
+    def spy(features: Any, targets: Any, held: Any) -> int:
+        seen.append(held.numpy().copy())
+        return original(features, targets, held)
+
+    model._choose_steps = spy  # type: ignore[method-assign]
+    X, y = buffer(n)
+    model.partial_fit(X, y, classes=[0, 1])
+    r = math.ceil(fraction * n)
+    if n - r < 1:
+        assert seen == []
+        return
+    (held,) = seen
+    assert held.sum() == r
+    if rule == "prospective":
+        np.testing.assert_array_equal(held, np.arange(n) >= n - r)
+
+
+def online_held(seed: int) -> np.ndarray:
+    """The samples the classical rule holds out of a buffer of 10."""
+    model = TorchMLPClassifier(
+        early_stopping="classical", max_partial_fit_steps=1, random_state=seed
+    )
+    seen: list[np.ndarray] = []
+    original = model._choose_steps
+
+    def spy(features: Any, targets: Any, held: Any) -> int:
+        seen.append(held.numpy().copy())
+        return original(features, targets, held)
+
+    model._choose_steps = spy  # type: ignore[method-assign]
+    X, y = buffer(10)
+    model.partial_fit(X, y, classes=[0, 1])
+    return seen[0]
+
+
+def test_online_classical_hold_out_is_random_and_seeded() -> None:
+    """online.hold_out, classical: drawn by the seed, not always the latest."""
+    np.testing.assert_array_equal(online_held(3), online_held(3))
+    latest = np.arange(10) >= 8
+    assert any(not np.array_equal(online_held(seed), latest) for seed in range(10))
+
+
+def scripted_held_losses(
+    monkeypatch: pytest.MonkeyPatch, model: TorchMLPClassifier, losses: list[float]
+) -> None:
+    """Make each held-out evaluation of partial_fit return the next loss."""
+    queue = iter(losses)
+
+    def fake(*args: Any) -> float:
+        return next(queue)
+
+    monkeypatch.setattr(model, "_held_loss", fake)
+
+
+@pytest.mark.parametrize(
+    ("losses", "chosen"),
+    [
+        ([1.0, 0.9, 0.5, 0.7], 2),
+        ([0.3, 0.9, 0.5, 0.7], 0),
+        ([1.0, 0.5, 0.5, 0.5], 1),
+        ([1.0, 0.9, 0.8, 0.7], 3),
+    ],
+)
+def test_choose_steps_takes_the_least_held_out_loss(
+    monkeypatch: pytest.MonkeyPatch, losses: list[float], chosen: int
+) -> None:
+    """online.choose_steps: k* is the least k with the least L_k, from 0 to K."""
+    model = TorchMLPClassifier(
+        early_stopping="prospective", max_partial_fit_steps=3, random_state=0
+    )
+    X, y = buffer()
+    model.partial_fit(*empty(2), classes=[0, 1])
+    scripted_held_losses(monkeypatch, model, losses)
+    model.partial_fit(X, y)
+    assert model.partial_fit_steps_ == chosen
+    # Three search steps, then the refit's.
+    assert model.n_updates_ == 3 + chosen
+
+
+@pytest.mark.parametrize("rule", ["prospective", "classical"])
+def test_choose_steps_restores_the_start(
+    monkeypatch: pytest.MonkeyPatch, rule: str
+) -> None:
+    """online.choose_steps: with k* = 0 the weights and step count are unchanged."""
+    model = TorchMLPClassifier(
+        learning_rate="invscaling", early_stopping=rule, random_state=0
+    )
+    X, y = buffer()
+    model.partial_fit(*empty(2), classes=[0, 1])
+    before = {k: v.clone() for k, v in model._network.state_dict().items()}
+    scripted_held_losses(monkeypatch, model, [0.0] + [1.0] * 10)
+    model.partial_fit(X, y)
+    assert model.partial_fit_steps_ == 0
+    assert model.samples_seen_ == 0
+    for key, value in model._network.state_dict().items():
+        np.testing.assert_array_equal(value.numpy(), before[key].numpy())
+
+
+def test_online_refit_takes_k_steps_on_every_sample(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """online.refit: k* steps from the start on the whole buffer."""
+    model = TorchMLPClassifier(
+        learning_rate="invscaling", early_stopping="classical", random_state=0
+    )
+    X, y = buffer()
+    model.partial_fit(*empty(2), classes=[0, 1])
+    twin = TorchMLPClassifier(learning_rate="invscaling", random_state=0)
+    twin.partial_fit(*empty(2), classes=[0, 1])
+    scripted_held_losses(monkeypatch, model, [1.0, 0.9, 0.8, 0.7] + [0.9] * 7)
+    model.partial_fit(X, y)
+    assert model.partial_fit_steps_ == 3
+    twin._update_scaler(X)
+    features = twin._inputs(X, np.empty((8, 0)))
+    targets = twin._labels(y)
+    torch = pytest.importorskip("torch")
+    for _ in range(3):
+        twin._epoch(features, torch.from_numpy(targets))
+    assert model.samples_seen_ == twin.samples_seen_ == 24
+    np.testing.assert_allclose(model.predict_proba(X), twin.predict_proba(X))
+
+
+def test_online_too_few_samples_take_one_step() -> None:
+    """With one sample nothing is left to train on, so partial_fit takes a step."""
+    model = TorchMLPClassifier(early_stopping="prospective", random_state=0)
+    model.partial_fit(np.ones((1, 2)), [1], classes=[0, 1])
+    assert model.partial_fit_steps_ == 1
+    assert model.n_updates_ == 1

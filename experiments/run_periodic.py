@@ -11,7 +11,8 @@ settings:
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
 second argument. With ``--arms``, it runs only the named arms and appends
-their runs to the setting's file. Every run records the git commit it ran
+their runs to the setting's file. With ``--replace`` as well, it first drops
+those arms' earlier runs from the file. Every run records the git commit it ran
 at. Each seed draws one stream of T + H steps, the same for every arm, so
 their risks pair by seed. At each checkpoint the arm is scored on K
 continuations: the stream's next H steps, and K - 1 drawn fresh. Run from
@@ -20,6 +21,8 @@ the repo root, naming the setting:
     uv run --extra torch python experiments/run_periodic.py periodic-poisson
     uv run --extra torch python experiments/run_periodic.py periodic \
         --arms batch-gbt-harmonic,batch-gbt
+    uv run --extra torch python experiments/run_periodic.py periodic \
+        --arms batch-mlp,online-mlp --replace
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
         periodic --arms online-arf-harmonic,online-arf
 """
@@ -74,6 +77,14 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-arf-harmonic": ("Pro-ARF", "ARF", "online", "harmonic"),
     "online-arf": ("ARF", "ARF", "online", None),
 }
+# How each MLP arm stops early: by the latest data with time features, and
+# by data drawn at random without.
+MLP_EARLY_STOPPING = {
+    "Pro-MLP": "prospective",
+    "MLP": "classical",
+    "Pro-OMLP": "prospective",
+    "OMLP": "classical",
+}
 
 
 def checkpoints(setting: dict[str, Any]) -> list[int]:
@@ -125,6 +136,9 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
     if mode == "online":
         return {
             "buffer_size": BUFFER_SIZE,
+            "early_stopping": model.early_stopping,
+            "validation_fraction": model.validation_fraction,
+            "max_partial_fit_steps": model.max_partial_fit_steps,
             "learning_rate": "invscaling",
             "learning_rate_init": ONLINE_RATE_INIT,
             "power_t": 0.5,
@@ -135,7 +149,7 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
         "max_iter": model.max_iter,
         "tol": model.tol,
         "n_iter_no_change": model.n_iter_no_change,
-        "early_stopping": "prospective",
+        "early_stopping": model.early_stopping,
         "validation_fraction": model.validation_fraction,
         "learning_rate": "constant",
         "learning_rate_init": LEARNING_RATE,
@@ -186,7 +200,7 @@ def run(
             learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE_INIT,
             learning_rate="constant" if mode == "batch" else "invscaling",
             learning_rate_min=0.0 if mode == "batch" else ONLINE_RATE_MIN,
-            early_stopping=mode == "batch",
+            early_stopping=MLP_EARLY_STOPPING[algorithm],
             random_state=seed,
         )
         params = mlp_params(model, mode)
@@ -244,6 +258,11 @@ def main() -> None:
     parser.add_argument(
         "--arms", help="comma-separated arms to run and append to the file"
     )
+    parser.add_argument(
+        "--replace",
+        action="store_true",
+        help="with --arms, drop those arms' earlier runs from the file first",
+    )
     args = parser.parse_args()
     name, setting = args.setting, SETTINGS[args.setting]
     path = args.out / f"{name}.json"
@@ -251,13 +270,20 @@ def main() -> None:
     unknown = sorted(set(slugs) - set(ARMS))
     if unknown:
         parser.error(f"unknown arms: {', '.join(unknown)}")
+    if args.replace and not args.arms:
+        parser.error("--replace needs --arms")
     with ResourceMeter() as meter:
         resources = meter.resources()
     result: dict[str, Any]
     if args.arms:
         result = read_result(path)
+        names = {ARMS[slug][0] for slug in slugs}
+        if args.replace:
+            result["runs"] = [
+                run for run in result["runs"] if run["algorithm"] not in names
+            ]
         present = {run["algorithm"] for run in result["runs"]}
-        repeated = sorted(present & {ARMS[slug][0] for slug in slugs})
+        repeated = sorted(present & names)
         if repeated:
             parser.error(f"{path.name} already has {', '.join(repeated)}")
         for old in result["runs"]:
