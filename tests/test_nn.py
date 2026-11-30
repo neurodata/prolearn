@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import math
 import pickle
 from typing import Any
@@ -690,3 +691,147 @@ def test_online_too_few_samples_take_one_step() -> None:
     model.partial_fit(np.ones((1, 2)), [1], classes=[0, 1])
     assert model.partial_fit_steps_ == 1
     assert model.n_updates_ == 1
+
+
+def adagrad_by_hand(
+    model: TorchMLPClassifier, X: np.ndarray, y: np.ndarray, n_steps: int
+) -> dict[str, Any]:
+    """The weights after n AdaGrad steps on (X, y), from the model's current
+    weights and an empty sum G, written out as the online page states them:
+    g = grad J + lambda theta, G = G + g * g, theta = theta - eta g / (sqrt G + eps).
+    """
+    torch = pytest.importorskip("torch")
+    network = copy.deepcopy(model._network)
+    model._update_scaler(X)
+    features = model._inputs(X, np.empty((X.shape[0], 0)))
+    targets = torch.from_numpy(model._labels(y))
+    eta, lam, eps = model.learning_rate_init, model.weight_decay, 1e-10
+    sums = {name: torch.zeros_like(p) for name, p in network.named_parameters()}
+    for _ in range(n_steps):
+        network.zero_grad()
+        torch.nn.functional.cross_entropy(network(features), targets).backward()
+        with torch.no_grad():
+            for name, p in network.named_parameters():
+                g = p.grad + lam * p
+                sums[name] += g * g
+                p -= eta * g / (sums[name].sqrt() + eps)
+    return {k: v.detach().clone() for k, v in network.state_dict().items()}
+
+
+@settings(deadline=None, max_examples=20)
+@given(
+    n=st.integers(1, 16),
+    n_steps=st.integers(1, 3),
+    rate=st.sampled_from([0.01, 0.1, 0.3]),
+    seed=st.integers(0, 20),
+)
+def test_adagrad_step_follows_the_update(
+    n: int, n_steps: int, rate: float, seed: int
+) -> None:
+    """online.learn: each AdaGrad step is g = grad J + lambda theta,
+    G = G + g * g, theta = theta - eta g / (sqrt G + eps), and G carries over
+    from one partial_fit to the next."""
+    rng = np.random.default_rng(seed)
+    X, y = rng.normal(size=(n, 2)), rng.integers(0, 2, n)
+    model = TorchMLPClassifier(
+        solver="adagrad", learning_rate_init=rate, random_state=seed
+    )
+    model.partial_fit(*empty(2), classes=[0, 1])
+    twin = TorchMLPClassifier(
+        solver="adagrad", learning_rate_init=rate, random_state=seed
+    )
+    twin.partial_fit(*empty(2), classes=[0, 1])
+    for _ in range(n_steps):
+        model.partial_fit(X, y)
+    expected = adagrad_by_hand(twin, X, y, n_steps)
+    for key, value in model._network.state_dict().items():
+        np.testing.assert_allclose(value.numpy(), expected[key].numpy(), rtol=1e-10)
+
+
+@pytest.mark.parametrize("rule", ["prospective", "classical"])
+def test_adagrad_search_leaves_no_trace_in_the_sum(
+    monkeypatch: pytest.MonkeyPatch, rule: str
+) -> None:
+    """online.choose_steps: with k* = 0 the weights and the whole optimizer state,
+    the sum G and its step count, are unchanged."""
+    model = TorchMLPClassifier(solver="adagrad", early_stopping=rule, random_state=0)
+    X, y = buffer()
+    model.partial_fit(*empty(2), classes=[0, 1])
+    model.partial_fit(X, y)
+    weights = {k: v.clone() for k, v in model._network.state_dict().items()}
+    states = [
+        {k: v.clone() for k, v in model._optimizer.state[p].items()}
+        for p in model._network.parameters()
+    ]
+    scripted_held_losses(monkeypatch, model, [0.0] + [1.0] * 10)
+    model.partial_fit(X, y)
+    assert model.partial_fit_steps_ == 0
+    for key, value in model._network.state_dict().items():
+        np.testing.assert_array_equal(value.numpy(), weights[key].numpy())
+    for p, before in zip(model._network.parameters(), states, strict=True):
+        after = model._optimizer.state[p]
+        assert set(after) == set(before) == {"step", "sum"}
+        for key in before:
+            np.testing.assert_array_equal(after[key].numpy(), before[key].numpy())
+
+
+def test_adagrad_refit_matches_k_steps_by_hand(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """online.refit: k* AdaGrad steps from the start on the whole buffer."""
+    model = TorchMLPClassifier(
+        solver="adagrad", early_stopping="prospective", random_state=0
+    )
+    twin = TorchMLPClassifier(solver="adagrad", random_state=0)
+    X, y = buffer()
+    model.partial_fit(*empty(2), classes=[0, 1])
+    twin.partial_fit(*empty(2), classes=[0, 1])
+    scripted_held_losses(monkeypatch, model, [1.0, 0.9, 0.8, 0.7] + [0.9] * 7)
+    model.partial_fit(X, y)
+    assert model.partial_fit_steps_ == 3
+    expected = adagrad_by_hand(twin, X, y, 3)
+    for key, value in model._network.state_dict().items():
+        np.testing.assert_allclose(value.numpy(), expected[key].numpy(), rtol=1e-10)
+
+
+@pytest.mark.parametrize(
+    ("solver", "name"), [("sgd", "SGD"), ("adamw", "AdamW"), ("adagrad", "Adagrad")]
+)
+def test_solver_builds_its_optimizer(solver: str, name: str) -> None:
+    """Each solver builds PyTorch's optimizer of that name with its settings."""
+    model = TorchMLPClassifier(
+        solver=solver,
+        learning_rate_init=0.02,
+        beta_1=0.8,
+        beta_2=0.99,
+        epsilon=1e-6,
+        weight_decay=0.03,
+    )
+    model.partial_fit(*empty(2), classes=[0, 1])
+    assert type(model._optimizer).__name__ == name
+    group = model._optimizer.param_groups[0]
+    assert group["lr"] == 0.02
+    assert group["weight_decay"] == 0.03
+    if solver == "adamw":
+        assert group["betas"] == (0.8, 0.99)
+        assert group["eps"] == 1e-6
+    if solver == "adagrad":
+        assert group["eps"] == 1e-10
+        assert group["lr_decay"] == 0
+
+
+@pytest.mark.parametrize("solver", ["adamw", "adagrad"])
+def test_adaptive_solvers_ignore_the_schedule(solver: str) -> None:
+    """The adaptive solvers step at learning_rate_init whatever the schedule."""
+    model = TorchMLPClassifier(
+        solver=solver, learning_rate="invscaling", learning_rate_init=0.1
+    )
+    model.samples_seen_ = 1000
+    assert model._step_size() == 0.1
+
+
+def test_unknown_solver() -> None:
+    """Only sgd, adamw and adagrad exist."""
+    model = TorchMLPClassifier(solver="lbfgs")
+    with pytest.raises(ValueError, match="solver"):
+        model.partial_fit(np.ones((2, 1)), [0, 1], classes=[0, 1])

@@ -44,8 +44,21 @@ evaluate
 | $\mathcal M_{t} \in (\Phi \times \mathcal X \times \mathcal Y)^*$ | the online learner's buffer after step $t$ |
 | $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$ | checkpoints, the steps at which the learner is evaluated. Checkpoint 0 evaluates $\theta_{0}$, before any data |
 | $m \in \mathbb Z_{>0}$ | buffer size, 8 by default |
-| $\eta \in (0, \infty)$ | SGD step size. $\eta_{0}$ is its starting value and $\eta_{\min}$ its floor |
+| $\eta \in (0, \infty)$ | step size: constant 0.1 for the batch MLP's SGD and the online MLP's AdaGrad |
 | $N_{t} \in \mathbb Z_{\ge 0}$, $n \in \lbrace 1, \ldots, N_{t}\rbrace$ | number of samples at step $t$, and its index, when a step has several or none |
+```
+
+### Online MLP only
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $G_{t}$ | AdaGrad's sum of squared gradients after step $t$: one nonnegative real per entry of $\theta$, all 0 at $t = 0$ |
+| $J_{\mathcal S} : \Theta \to [0, \infty)$ | training loss on a set of samples $\mathcal S$: $J_{\mathcal S}(\theta)$ is the mean over $\mathcal S$ of $\ell(f(\cdot \mid \phi(s), x; \theta), y)$ |
+| $\lambda \in [0, \infty)$ | weight decay, $\lambda = 10^{-5}$ |
+| $\epsilon \in (0, \infty)$ | AdaGrad's offset, $\epsilon = 10^{-10}$ |
+| $g$, $u$ | one step's gradient and its scaled direction, each with an entry per entry of $\theta$ |
+| $\odot$, $\oslash$, $\sqrt{\cdot}$ | entrywise product, division and square root |
 ```
 
 ### Evaluation only
