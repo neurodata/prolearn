@@ -1,4 +1,4 @@
-"""Run the MLP, batch and online, with and without time, on a task that flips.
+"""Run the MLP and the trees, with and without time, on a task that flips.
 
 The label is the sign of x, flipped in every second block of P steps. Three
 settings:
@@ -11,17 +11,21 @@ settings:
 
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
-second argument. Each seed draws one stream of T + H steps, the same for every
-arm, so their risks pair by seed. At each checkpoint the arm is scored on
-K continuations: the stream's next H steps, and K - 1 drawn fresh. Run from
+second argument. With ``--arms``, it runs only the named arms and appends
+their runs to the setting's file. Every run records the git commit it ran
+at. Each seed draws one stream of T + H steps, the same for every arm, so
+their risks pair by seed. At each checkpoint the arm is scored on K
+continuations: the stream's next H steps, and K - 1 drawn fresh. Run from
 the repo root, naming the setting:
 
     uv run --extra torch python experiments/run_periodic.py periodic-poisson
+    uv run --extra torch python experiments/run_periodic.py periodic \
+        --arms batch-gbt-harmonic,batch-gbt
 """
 
 from __future__ import annotations
 
-import sys
+import argparse
 from pathlib import Path
 from typing import Any, Literal
 
@@ -29,12 +33,13 @@ import numpy as np
 from scipy.stats import poisson
 
 from prolearn.datasets import make_periodic
+from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import TorchMLPClassifier
 from prolearn.preprocessing import SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter
-from prolearn.results import write_result
+from prolearn.results import read_result, write_result
 from prolearn.weights import UniformWeights
 
 RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
@@ -57,11 +62,14 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "every": 50,
     },
 }
-ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
-    "batch-mlp-harmonic": ("Pro-MLP", "batch", "harmonic"),
-    "batch-mlp": ("MLP", "batch", None),
-    "online-mlp-harmonic": ("Pro-OMLP", "online", "harmonic"),
-    "online-mlp": ("OMLP", "online", None),
+# Each arm's name, model, mode and time features.
+ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
+    "batch-mlp-harmonic": ("Pro-MLP", "MLP", "batch", "harmonic"),
+    "batch-mlp": ("MLP", "MLP", "batch", None),
+    "online-mlp-harmonic": ("Pro-OMLP", "MLP", "online", "harmonic"),
+    "online-mlp": ("OMLP", "MLP", "online", None),
+    "batch-gbt-harmonic": ("Pro-GBT", "GBT", "batch", "harmonic"),
+    "batch-gbt": ("GBT", "GBT", "batch", None),
 }
 
 
@@ -109,20 +117,64 @@ def split_stream(
     return X[past], y[past], t[past], futures
 
 
-def run(setting: dict[str, Any], slug: str, seed: int) -> dict[str, Any]:
+def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
+    """The MLP's settings, as its run records them."""
+    if mode == "online":
+        return {
+            "buffer_size": BUFFER_SIZE,
+            "learning_rate": "invscaling",
+            "learning_rate_init": ONLINE_RATE_INIT,
+            "power_t": 0.5,
+            "learning_rate_min": ONLINE_RATE_MIN,
+            "hidden_layer_sizes": list(model.hidden_layer_sizes),
+        }
+    return {
+        "max_iter": model.max_iter,
+        "tol": model.tol,
+        "n_iter_no_change": model.n_iter_no_change,
+        "early_stopping": "prospective",
+        "validation_fraction": model.validation_fraction,
+        "learning_rate": "constant",
+        "learning_rate_init": LEARNING_RATE,
+        "hidden_layer_sizes": list(model.hidden_layer_sizes),
+    }
+
+
+def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
+    """The trees' settings, as their run records them."""
+    return {
+        "max_iter": model.max_iter,
+        "early_stopping": "prospective",
+        "validation_fraction": model.validation_fraction,
+        "learning_rate": model.learning_rate,
+        "max_leaf_nodes": model.max_leaf_nodes,
+        "min_samples_leaf": model.min_samples_leaf,
+        "flops": model.flops,
+    }
+
+
+def run(
+    setting: dict[str, Any], slug: str, seed: int, git: dict[str, Any]
+) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file."""
-    algorithm, mode, time_features = ARMS[slug]
+    algorithm, kind, mode, time_features = ARMS[slug]
     X, y, t, futures = split_stream(setting, seed)
-    model = TorchMLPClassifier(
-        learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE_INIT,
-        learning_rate="constant" if mode == "batch" else "invscaling",
-        learning_rate_min=0.0 if mode == "batch" else ONLINE_RATE_MIN,
-        early_stopping=mode == "batch",
-        random_state=seed,
-    )
+    model: Any
+    if kind == "GBT":
+        model = HistGradientBoostingClassifier(early_stopping=True, random_state=seed)
+        params = gbt_params(model)
+    else:
+        model = TorchMLPClassifier(
+            learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE_INIT,
+            learning_rate="constant" if mode == "batch" else "invscaling",
+            learning_rate_min=0.0 if mode == "batch" else ONLINE_RATE_MIN,
+            early_stopping=mode == "batch",
+            random_state=seed,
+        )
+        params = mlp_params(model, mode)
     features = SinusoidalTimeFeatures() if time_features else None
     learner = ProspectiveClassifier(model, features)
-    with ResourceMeter(torch_flops=True) as meter:
+    with ResourceMeter(torch_flops=kind == "MLP") as meter:
         series = evaluate_over_time(
             learner,
             X,
@@ -136,7 +188,7 @@ def run(setting: dict[str, Any], slug: str, seed: int) -> dict[str, Any]:
         )
     return {
         "algorithm": algorithm,
-        "family": f"{mode} MLP",
+        "family": f"{mode} {kind}",
         "time_features": time_features,
         "mode": mode,
         "seed": seed,
@@ -145,29 +197,8 @@ def run(setting: dict[str, Any], slug: str, seed: int) -> dict[str, Any]:
         "weights": "uniform",
         "horizon": HORIZON,
         "n_futures": N_FUTURES,
-        **({"buffer_size": BUFFER_SIZE} if mode == "online" else {}),
-        **(
-            {
-                "max_iter": model.max_iter,
-                "tol": model.tol,
-                "n_iter_no_change": model.n_iter_no_change,
-                "early_stopping": "prospective",
-                "validation_fraction": model.validation_fraction,
-            }
-            if mode == "batch"
-            else {}
-        ),
-        **(
-            {"learning_rate": "constant", "learning_rate_init": LEARNING_RATE}
-            if mode == "batch"
-            else {
-                "learning_rate": "invscaling",
-                "learning_rate_init": ONLINE_RATE_INIT,
-                "power_t": 0.5,
-                "learning_rate_min": ONLINE_RATE_MIN,
-            }
-        ),
-        "hidden_layer_sizes": list(model.hidden_layer_sizes),
+        **params,
+        "git": git,
         "series": series,
     }
 
@@ -182,34 +213,60 @@ def describe(samples_per_step: Any) -> int | str:
 
 
 def main() -> None:
-    """Run every arm and seed of the named setting, then write its file.
+    """Run the named setting's arms and seeds, then write or extend its file.
 
     Every run finishes, and the git state is read, before the file is written,
-    so a new result file does not mark the checkout dirty.
+    so a new result file does not mark the checkout dirty. With ``--arms``,
+    the new runs join the existing file. Its earlier runs keep their own git
+    commit, which a run from before runs recorded one takes from the file.
     """
-    name = sys.argv[1] if len(sys.argv) > 1 else "periodic"
-    out = Path(sys.argv[2]) if len(sys.argv) > 2 else RESULTS
-    setting = SETTINGS[name]
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("setting", nargs="?", default="periodic", choices=SETTINGS)
+    parser.add_argument("out", nargs="?", type=Path, default=RESULTS)
+    parser.add_argument(
+        "--arms", help="comma-separated arms to run and append to the file"
+    )
+    args = parser.parse_args()
+    name, setting = args.setting, SETTINGS[args.setting]
+    path = args.out / f"{name}.json"
+    slugs = args.arms.split(",") if args.arms else list(ARMS)
+    unknown = sorted(set(slugs) - set(ARMS))
+    if unknown:
+        parser.error(f"unknown arms: {', '.join(unknown)}")
     with ResourceMeter() as meter:
         resources = meter.resources()
-    result = {
-        "schema_version": 2,
-        "setting": {
-            "name": name,
-            "params": {
-                "n_steps": setting["n_steps"],
-                "period": setting["period"],
-                "samples_per_step": describe(setting["samples_per_step"]),
+    result: dict[str, Any]
+    if args.arms:
+        result = read_result(path)
+        present = {run["algorithm"] for run in result["runs"]}
+        repeated = sorted(present & {ARMS[slug][0] for slug in slugs})
+        if repeated:
+            parser.error(f"{path.name} already has {', '.join(repeated)}")
+        for old in result["runs"]:
+            old.setdefault("git", result["resources"]["git"])
+    else:
+        result = {
+            "schema_version": 2,
+            "setting": {
+                "name": name,
+                "params": {
+                    "n_steps": setting["n_steps"],
+                    "period": setting["period"],
+                    "samples_per_step": describe(setting["samples_per_step"]),
+                },
             },
-        },
-        "reference": {
-            "bayes": {"value": 0.0},
-            "chance": {"value": 0.5},
-        },
-        "resources": resources,
-        "runs": [run(setting, slug, seed) for slug in ARMS for seed in SEEDS],
-    }
-    print(write_result(out / f"{name}.json", result))
+            "reference": {
+                "bayes": {"value": 0.0},
+                "chance": {"value": 0.5},
+            },
+            "resources": resources,
+            "runs": [],
+        }
+    git = resources["git"]
+    result["runs"] += [
+        run(setting, slug, seed, git) for slug in slugs for seed in SEEDS
+    ]
+    print(write_result(path, result))
 
 
 if __name__ == "__main__":
