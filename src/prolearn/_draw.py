@@ -28,6 +28,7 @@ from matplotlib.axis import Axis as MplAxis
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties, fontManager
 from matplotlib.layout_engine import ConstrainedLayoutEngine
+from matplotlib.patches import Rectangle
 from matplotlib.ticker import (
     FixedLocator,
     Formatter,
@@ -714,18 +715,63 @@ def as_axes(ax: Axes | Sequence[Axes], n: int) -> list[Axes]:
     return given
 
 
-def add_legend(figure: Figure, axes: Sequence[Axes]) -> None:
-    """Put one legend in rows below the panels, no wider than the figure."""
+def legend_columns(arms: Sequence[Arm], names: Mapping[Arm, str]) -> list[list[str]]:
+    """Group the arms' labels into one legend column per family.
+
+    Families keep their order of appearance. Within a family, the arm with
+    harmonic time features comes first, then the arm without, then the
+    other variants in the order of :data:`LINE_STYLES`.
+    """
+    rank = {"harmonic": 0, None: 1}
+    for features in LINE_STYLES:
+        rank.setdefault(features, len(rank))
+    columns: dict[str, list[Arm]] = {}
+    for arm in arms:
+        columns.setdefault(arm.family, []).append(arm)
+    return [
+        [names[arm] for arm in sorted(family, key=lambda a: rank[a.time_features])]
+        for family in columns.values()
+    ]
+
+
+def blank() -> Rectangle:
+    """A legend entry that draws nothing, to pad a short column."""
+    return Rectangle((0, 0), 0, 0, fill=False, edgecolor="none", visible=False)
+
+
+def add_legend(
+    figure: Figure, axes: Sequence[Axes], columns: Sequence[Sequence[str]]
+) -> None:
+    """Put one legend below the panels, with a column per family.
+
+    ``columns`` lists each family's labels, top to bottom. The reference
+    lines, and any other labeled artist, share a last column. Matplotlib
+    fills a legend column by column, so short columns are padded with
+    blank entries.
+    """
     entries: dict[str, Any] = {}
     for ax in axes:
         handles, names = ax.get_legend_handles_labels()
         for handle, name in zip(handles, names, strict=True):
             entries.setdefault(name, handle)
+    placed = {name for column in columns for name in column}
+    rest = [name for name in entries if name not in placed]
+    groups = [
+        [name for name in column if name in entries] for column in [*columns, rest]
+    ]
+    groups = [column for column in groups if column]
+    height = max(len(column) for column in groups)
+    handles: list[Any] = []
+    names: list[str] = []
+    for column in groups:
+        padding = height - len(column)
+        handles += [entries[name] for name in column] + [blank()] * padding
+        names += list(column) + [""] * padding
     figure.legend(
-        list(entries.values()),
-        list(entries),
+        handles,
+        names,
         loc="outside lower center",
-        ncol=min(len(entries), 3),
+        ncol=len(groups),
         frameon=False,
     )
 
@@ -802,7 +848,7 @@ def plot_risk(
                     panel.set_ylabel("Risk")
         figure = axes[0].get_figure()
         assert isinstance(figure, Figure)
-        add_legend(figure, axes)
+        add_legend(figure, axes, legend_columns(arms, names))
     caption = seeds_note([len(arm.results) for arm in arms], "Curves show", "arm")
     return figure, " ".join(filter(None, [caption, note]))
 

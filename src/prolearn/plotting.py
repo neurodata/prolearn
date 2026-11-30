@@ -29,7 +29,9 @@ The rules each figure follows:
   FLOPs and joules are on log axes, and time on a linear axis, whatever the
   checkpoints' spacing. A log axis draws 0, such as the FLOPs at
   ``t = 0``, left of an axis break marked ``//``, ticked and labeled 0.
-- Every figure is 7.2 inches wide, and its legend has up to 3 columns.
+- Every figure is 7.2 inches wide. Its legend gives each method family a
+  column, the arm with time features above the arm without, and the chance
+  and Bayes-optimal levels share a last column.
 - Figures are drawn for a dark page: an opaque near-black background,
   ``#05070b``, with light ink, ``#f4f7fb``. The same figure shows on a light
   page as a dark panel.

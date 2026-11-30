@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- A figure's legend gives each method family its own column, so adding an arm to a setting adds a column instead of wrapping into another family's row. Within a column, the arm with time features sits above the arm without, and further variants follow. The chance and Bayes-optimal levels share a last column. The figures on the Experiments pages are redrawn from their result files.
 - The docs gallery saves its figures as SVG through `prolearn.plotting.save_svg`, with the fonts embedded, in place of PNG. An example with figures takes its first SVG as its thumbnail.
 - Figures are drawn for a dark page, with an opaque near-black background and light ink, and set in New Computer Modern: the body face for labels, ticks and legends, the sans for panel titles. The two OpenType faces ship in the package under their GUST Font License. `prolearn.plotting.save_svg` embeds a subset of each face a figure uses, so the SVG renders the same anywhere. Text stays text.
 - The Experiments page on Poisson sampling for the flipping task draws its two figures in the dark style, from the same result files.
