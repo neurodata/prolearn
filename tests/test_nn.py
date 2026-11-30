@@ -752,24 +752,27 @@ def test_adagrad_step_follows_the_update(
 def test_adagrad_search_leaves_no_trace_in_the_sum(
     monkeypatch: pytest.MonkeyPatch, rule: str
 ) -> None:
-    """online.choose_steps: with k* = 0 the weights and the sum G are unchanged."""
+    """online.choose_steps: with k* = 0 the weights and the whole optimizer state,
+    the sum G and its step count, are unchanged."""
     model = TorchMLPClassifier(solver="adagrad", early_stopping=rule, random_state=0)
     X, y = buffer()
     model.partial_fit(*empty(2), classes=[0, 1])
     model.partial_fit(X, y)
     weights = {k: v.clone() for k, v in model._network.state_dict().items()}
-    sums = [
-        model._optimizer.state[p]["sum"].clone() for p in model._network.parameters()
+    states = [
+        {k: v.clone() for k, v in model._optimizer.state[p].items()}
+        for p in model._network.parameters()
     ]
     scripted_held_losses(monkeypatch, model, [0.0] + [1.0] * 10)
     model.partial_fit(X, y)
     assert model.partial_fit_steps_ == 0
     for key, value in model._network.state_dict().items():
         np.testing.assert_array_equal(value.numpy(), weights[key].numpy())
-    for p, before in zip(model._network.parameters(), sums, strict=True):
-        np.testing.assert_array_equal(
-            model._optimizer.state[p]["sum"].numpy(), before.numpy()
-        )
+    for p, before in zip(model._network.parameters(), states, strict=True):
+        after = model._optimizer.state[p]
+        assert set(after) == set(before) == {"step", "sum"}
+        for key in before:
+            np.testing.assert_array_equal(after[key].numpy(), before[key].numpy())
 
 
 def test_adagrad_refit_matches_k_steps_by_hand(
