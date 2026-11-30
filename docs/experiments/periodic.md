@@ -10,7 +10,7 @@ Task A labels $x \in [1, 2]$ as 1 and $x \in [-2, -1]$ as 0. Task B flips both l
 
 MLP and OMLP stay between 0.49 and 0.51. Pro-MLP stays between 0.29 and 0.55 until step 700. It then falls within 50 to 150 steps, at a step that differs by seed. At step 750 its risks are 0.08, 0.49 and 0.16. At step 800 they are 0.08, 0.05 and 0.50. It is at most 0.01 from step 850, and 0.00 on all 3 seeds at step 1200. Pro-OMLP starts falling near step 600, is at 0.15, 0.16 and 0.23 at step 750, and ends at 0.05, 0.04 and 0.09 at step 1200. Its step size never falls below 0.01, so it keeps adapting, and with 8 samples per step it settles above Pro-MLP.
 
-GBT stays between 0.49 and 0.51. Pro-GBT stays at 0.5 to step 50, since a leaf holds at least 20 samples and so no tree splits below 40. It first falls below 0.1 at step 200, 500 and 150 on the 3 seeds. Pro-MLP stays above 0.29 until step 700. It does not settle there: after step 500 its risk reaches 0.07, 0.23 and 0.09 on the 3 seeds. It ends at 0.01, 0.04 and 0.01 at step 1200, above Pro-MLP's 0.00.
+GBT stays between 0.49 and 0.51. Pro-GBT stays between 0.49 and 0.51 through step 50, since a leaf holds at least 20 samples and so no tree splits below 40. It first falls below 0.1 at step 200, 500 and 150 on the 3 seeds, while Pro-MLP stays at 0.29 or above until step 700. Pro-GBT does not settle there: from step 500 its risk reaches 0.07, 0.23 and 0.09 on the 3 seeds. It ends at 0.01, 0.04 and 0.01 at step 1200, above Pro-MLP's 0.00.
 
 ![Prospective risk against cumulative training FLOPs](figures/periodic-flops.svg)
 
