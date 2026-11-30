@@ -15,7 +15,7 @@ periodic-sampling
 
 The second page runs the task for 500 steps with a period of 10 and a Poisson(1) number of samples per step.
 
-**Learners.** The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`. The figures name them as follows:
+**Learners.** The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, and an adaptive random forest, {class}`prolearn.benchmarks.ARFClassifier`, from River. The forest runs on the 20-step task only. The figures name them as follows:
 
 | Name | Learner |
 | --- | --- |
@@ -25,5 +25,7 @@ The second page runs the task for 500 steps with a period of 10 and a Poisson(1)
 | Pro-OMLP | Prospective OMLP: the OMLP, also reading the same time features. It holds out its latest 2 samples instead of a random 2 |
 | GBT | Batch, as the MLP. At each checkpoint it boosts new trees on every sample so far. Prospective early stopping chooses the number of trees, up to 100, by the least prospective risk on the latest 20% of steps. Each leaf holds at least 20 samples. It reads $x$ alone |
 | Pro-GBT | Prospective GBT: the GBT, also reading the same time features |
+| ARF | Online, an adaptive random forest of 100 Hoeffding trees (Gomes et al. 2017). It learns each sample once, as it arrives, and replaces a tree whose errors drift. It reads $x$ alone |
+| Pro-ARF | Prospective ARF: the ARF, also reading the same time features |
 
 **Evaluation** ([evaluating a learner](../algorithms/evaluate.md)). Each run lasts 1200 steps. It is evaluated every 50 steps from $t = 0$, 25 points spaced evenly on the linear time axis. The batch learners refit at those steps only. Each seed draws one stream of 1400 steps, the same for every learner. The learner trains on its first 1200 steps. At each checkpoint $t$, prospective risk scores it on $K = 100$ continuations of $H = 200$ steps, with uniform weights over the steps. One is the stream's own steps $t + 1$ to $t + 200$, and the other 99 are drawn fresh from step $t$ on. The setting runs 3 seeds. Curves show the mean over seeds, and thin lines show each seed. The figures leave out instantaneous risk, since at 3 seeds each step's mean takes only the values 0, 1/3, 2/3 and 1. The result file keeps it.

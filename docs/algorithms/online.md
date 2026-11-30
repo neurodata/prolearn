@@ -2,7 +2,7 @@
 
 The learner updates its parameters at every step, on a buffer of its latest samples.
 
-**Input:** a stream $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$; a predictive distribution $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP; time features $\phi$; a buffer size $m$; a step size $\eta$
+**Input:** a stream $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$; a predictive distribution $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP or an adaptive random forest (ARF); time features $\phi$; a buffer size $m$; a step size $\eta$
 
 **Output:** parameters $\theta_{t}$ at every $t$, and predictions $\hat y_{t+\Delta}$
 
@@ -42,8 +42,10 @@ For the MLP, $\mathrm{partial\_fit}$ without early stopping is one epoch of SGD 
 
 The search and the refit both start from the optimizer's state after step $t - 1$, momentum included. The step-size schedule counts only the refit's samples. Each result file counts the search's steps as well as the refit's. When $B - r < 1$, as at $t = 1$, nothing is left to train on, so $\mathrm{partial\_fit}$ takes one SGD step on $\mathcal M_{t}$. Samples are held out one by one, even when a step has several.
 
+**For ARF,** $m = 1$: $\mathrm{partial\_fit}$ takes each new sample once. ARF bags 100 Hoeffding trees. Each tree takes the sample with a weight drawn from Poisson(6), and splits a leaf after 50 samples when a Hoeffding bound allows. A tree is replaced by a background tree when ADWIN detects drift in its errors. Each tree reads a random $\sqrt{d}$ of the $d$ features at each split. $\mathrm{predict}$ takes the trees' vote, weighted by each tree's accuracy. These are River's defaults, with 100 trees in place of 10.
+
 `# SL:` ordinary supervised learning has the same steps without time.
 
 **Several samples, or none, at a step.** The buffer keeps the latest $\max(m, N_{t})$ samples. A step with no new samples still updates, on the samples held. An empty buffer, as before the first sample, means no update.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop in online mode, with {class}`prolearn.prospective.ProspectiveClassifier` around {class}`prolearn.nn.TorchMLPClassifier`, whose `partial_fit` takes `early_stopping` (`"prospective"` or `"classical"`), `validation_fraction` and `max_partial_fit_steps`. The comments `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop in online mode, with {class}`prolearn.prospective.ProspectiveClassifier` around {class}`prolearn.nn.TorchMLPClassifier`, whose `partial_fit` takes `early_stopping` (`"prospective"` or `"classical"`), `validation_fraction` and `max_partial_fit_steps`. The comments `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps. For ARF, it wraps {class}`prolearn.benchmarks.ARFClassifier` instead.

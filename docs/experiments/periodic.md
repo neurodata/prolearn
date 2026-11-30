@@ -12,8 +12,10 @@ MLP and OMLP stay between 0.49 and 0.51. Pro-MLP stays between 0.29 and 0.55 unt
 
 GBT stays between 0.49 and 0.51. Pro-GBT stays between 0.49 and 0.51 through step 50, since a leaf holds at least 20 samples and so no tree splits below 40. It first falls below 0.1 at step 200, 500 and 150 on the 3 seeds, while Pro-MLP stays at 0.29 or above until step 700. Pro-GBT does not settle there: from step 500 its risk reaches 0.07, 0.23 and 0.09 on the 3 seeds. It ends at 0.01, 0.04 and 0.01 at step 1200, above Pro-MLP's 0.00.
 
+ARF stays between 0.49 and 0.51. Pro-ARF falls slowly and does not settle. It is between 0.20 and 0.30 on all 3 seeds by step 500, and ends at 0.17, 0.24 and 0.20 at step 1200. Between steps 500 and 1200 its risk rises as high as 0.31, 0.33 and 0.36 on the 3 seeds. Its trees split a leaf only after 50 samples, each split considers about 7 of the 51 features, and a tree whose errors drift is replaced. Which of these keeps it above the other prospective learners is not tested here.
+
 ![Prospective risk against cumulative training FLOPs](figures/periodic-flops.svg)
 
-By step 1200, Pro-MLP has spent 6.9 billion training FLOPs and Pro-OMLP 1.9 billion, about 3.6 times fewer. Pro-OMLP's count includes the search of up to 10 SGD steps before each update. Their risks are 0.00 and 0.02. Pro-GBT has spent 17.5 billion, about 2.5 times Pro-MLP. The trees' FLOPs are estimated from their node counts, and the MLPs' are measured.
+By step 1200, Pro-MLP has spent 6.9 billion training FLOPs and Pro-OMLP 1.9 billion, about 3.6 times fewer. Pro-OMLP's count includes the search of up to 10 SGD steps before each update. Their risks are 0.00 and 0.02. Pro-GBT has spent 17.5 billion, about 2.5 times Pro-MLP. The trees' FLOPs are estimated from their node counts, and the MLPs' are measured. ARF counts no FLOPs, so the FLOPs figure leaves it out. Its training took 1.0 seconds for Pro-ARF on seed 0, against 44 for Pro-OMLP, 17 for Pro-MLP and 28 for Pro-GBT.
 
-At step 1200, Pro-MLP's prospective risk is below MLP's by 0.50 on average, Pro-OMLP's below OMLP's by 0.48, and Pro-GBT's below GBT's by 0.48, in all 3 seeds.
+At step 1200, Pro-MLP's prospective risk is below MLP's by 0.50 on average, Pro-OMLP's below OMLP's by 0.48, and Pro-GBT's below GBT's by 0.48, and Pro-ARF's below ARF's by 0.29, in all 3 seeds.
