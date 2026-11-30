@@ -6,7 +6,8 @@ result file, holding every arm and seed, as
 ``docs/experiments/results/periodic.json``, or under the folder given as the
 first argument. Each seed draws one stream of T + H steps, the same for every
 arm, so their risks pair by seed. At each checkpoint the arm is scored on
-the stream's next H steps. Run from the repo root:
+K continuations: the stream's next H steps, and K - 1 drawn fresh. Run from
+the repo root:
 
     uv run --extra torch python experiments/run_periodic.py
 """
@@ -32,7 +33,7 @@ RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "result
 N_STEPS = 1200
 PERIOD = 20
 HORIZON = 200
-N_FUTURES = 1
+N_FUTURES = 100
 BUFFER_SIZE = 8
 LEARNING_RATE = 0.1
 ONLINE_RATE_INIT = 0.3
@@ -52,18 +53,31 @@ ARMS: dict[str, tuple[str, Literal["batch", "online"], str | None]] = {
 def split_stream(seed: int) -> tuple[Any, Any, Any, dict[str, Any]]:
     """Draw one stream of T + H steps, and split it into past and futures.
 
-    The learner trains on steps 1 to T. At checkpoint c it is scored on steps
-    c + 1 to c + H of the same stream, its one realized continuation.
+    The learner trains on steps 1 to T. At checkpoint c it is scored on K
+    continuations of H steps: future 0 is the stream's own steps c + 1 to
+    c + H, and futures 1 to K - 1 are drawn fresh from step c on. The task
+    depends on the step alone, so the stream's state at c is c itself.
     """
-    X, y, t = make_periodic(N_STEPS + HORIZON, PERIOD, random_state=seed)
+    X, y, t, fresh = make_periodic(
+        N_STEPS + HORIZON,
+        PERIOD,
+        checkpoints=CHECKPOINTS,
+        horizon=HORIZON,
+        n_futures=N_FUTURES - 1,
+        random_state=seed,
+    )
     rows = np.concatenate([np.arange(c, c + HORIZON) for c in CHECKPOINTS])
-    futures = {
+    own = {
         "X": X[rows],
         "y": y[rows],
         "t": t[rows],
         "checkpoint": np.repeat(np.asarray(CHECKPOINTS), HORIZON),
         "future": np.zeros(rows.size, dtype=np.int64),
     }
+    fresh = {**fresh, "future": fresh["future"] + 1}
+    merged = {key: np.concatenate([own[key], fresh[key]]) for key in own}
+    order = np.lexsort((merged["t"], merged["future"], merged["checkpoint"]))
+    futures = {key: value[order] for key, value in merged.items()}
     return X[:N_STEPS], y[:N_STEPS], t[:N_STEPS], futures
 
 
