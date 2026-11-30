@@ -13,7 +13,7 @@ periodic
 periodic-sampling
 ```
 
-The second page runs the task with a period of 10 steps, with one sample per step and with a Poisson(1) number of samples per step, for 500 steps.
+The second page runs the task for 500 steps with a period of 10. It compares one sample per step with a Poisson(1) number of samples per step.
 
 **Learners.** Each is a multilayer perceptron, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD. The figures name them as follows:
 
