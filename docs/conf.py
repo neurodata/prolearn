@@ -1,6 +1,11 @@
 """Sphinx configuration for the prolearn documentation."""
 
+import sys
+from pathlib import Path
+
 import prolearn
+
+sys.path.insert(0, str(Path(__file__).parent))
 
 project = "prolearn"
 author = "The prolearn developers"
@@ -43,6 +48,7 @@ sphinx_gallery_conf: dict[str, object] = {
     "backreferences_dir": "generated/backreferences",
     "reference_url": {"prolearn": None},
     "filename_pattern": r"/plot_",
+    "image_scrapers": ("svg_scraper.svg_scraper",),
 }
 
 html_theme = "pydata_sphinx_theme"
