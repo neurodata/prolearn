@@ -1,0 +1,150 @@
+/* Fonts and colors for the docs site, over pydata-sphinx-theme.
+ *
+ * Fonts: New Computer Modern 8.1.1 by Antonis Tsolomitis, from CTAN
+ * (https://ctan.org/pkg/newcomputermodern), converted to woff2, under the GUST
+ * Font License (fonts/LICENSE-NewCM.txt).
+ * Light scheme: dark ink on an off-white page. Dark scheme: light ink on near black.
+ * Links are colored, with no underline until hovered.
+ */
+
+@font-face {
+  font-family: "NewCM Body";
+  font-weight: 400;
+  font-style: normal;
+  src: url("fonts/NewCM10-Book.woff2") format("woff2");
+}
+@font-face {
+  font-family: "NewCM Body";
+  font-weight: 400;
+  font-style: italic;
+  src: url("fonts/NewCM10-BookItalic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "NewCM Body";
+  font-weight: 700;
+  font-style: normal;
+  src: url("fonts/NewCM10-Bold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "NewCM Body";
+  font-weight: 700;
+  font-style: italic;
+  src: url("fonts/NewCM10-BoldItalic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "NewCM Title";
+  font-weight: 700;
+  font-style: normal;
+  src: url("fonts/NewCMSans10-Bold.woff2") format("woff2");
+}
+
+:root {
+  --pst-font-family-base: "NewCM Body", Georgia, serif;
+  --pst-font-family-heading: "NewCM Title", "Helvetica Neue", Arial, sans-serif;
+  --pst-font-family-monospace: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 700;
+}
+
+html[data-theme="light"] {
+  --pst-color-background: #fbfaf7;
+  --pst-color-on-background: #ffffff;
+  --pst-color-surface: #ffffff;
+  --pst-color-on-surface: #1d1d1b;
+  --pst-color-text-base: #1d1d1b;
+  --pst-color-heading: #1d1d1b;
+  --pst-color-text-muted: #6b6a65;
+  --pst-color-border: #e2e0d8;
+  --pst-color-primary: #1a4d8f;
+  --pst-color-secondary: #1a4d8f;
+  --pst-color-accent: #1a4d8f;
+  --pst-color-link: #1a4d8f;
+  --pst-color-link-hover: #1a4d8f;
+  --pst-color-inline-code: #1d1d1b;
+}
+
+html[data-theme="dark"] {
+  --pst-color-background: #05070b;
+  --pst-color-on-background: #0a0f16;
+  --pst-color-surface: #0a0f16;
+  --pst-color-on-surface: #f4f7fb;
+  --pst-color-text-base: #f4f7fb;
+  --pst-color-heading: #f4f7fb;
+  --pst-color-text-muted: #a6b2c4;
+  --pst-color-border: #283244;
+  --pst-color-primary: #8ab4f0;
+  --pst-color-secondary: #8ab4f0;
+  --pst-color-accent: #8ab4f0;
+  --pst-color-link: #8ab4f0;
+  --pst-color-link-hover: #8ab4f0;
+  --pst-color-inline-code: #f4f7fb;
+}
+
+/* Links: a thin, faint underline in running text, solid on hover. Navigation,
+   the sidebar, breadcrumbs, the Next and Previous links and signatures go
+   without one, as the theme's own hover rules show. */
+a {
+  text-decoration: none;
+}
+.bd-article a:not(.headerlink) {
+  text-decoration: underline;
+  text-decoration-thickness: max(1px, 0.0625rem);
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.15em;
+}
+.bd-article a:not(.headerlink):hover {
+  text-decoration-color: currentColor;
+}
+.bd-article .sig a {
+  text-decoration: none;
+}
+.prev-next-area a p.prev-next-title,
+.bd-sidebar-primary #pst-collapse-sidebar-button .pst-collapse-sidebar-label {
+  text-decoration: none;
+}
+.prev-next-area a:hover p.prev-next-title,
+.bd-sidebar-primary #pst-collapse-sidebar-button:hover .pst-collapse-sidebar-label {
+  text-decoration: underline;
+  text-decoration-thickness: max(1px, 0.0625rem);
+}
+
+/* Names of functions, classes, parameters and types are always in monospace.
+   In headings, breadcrumbs and the sidebar they drop the inline-code box. */
+:is(h1, h2, h3, h4, .bd-breadcrumbs, nav.bd-links) code {
+  font-size: 0.85em;
+  font-weight: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+:is(h1, h2, h3, h4, .bd-breadcrumbs, nav.bd-links) code .pre {
+  white-space: normal;
+}
+dl.field-list > dd dl > dt {
+  font-family: var(--pst-font-family-monospace);
+}
+
+/* Gold marks only the current page in dark mode: the top bar, the sidebar and
+   the section in "On this page". Table header rules take the muted ink. */
+html[data-theme="dark"] {
+  --current-page: #f6c343;
+}
+html[data-theme="dark"] .bd-header ul.navbar-nav > li.nav-item.current > .nav-link,
+html[data-theme="dark"] nav.bd-links .current > a,
+html[data-theme="dark"] .toc-entry a.nav-link.active {
+  color: var(--current-page);
+}
+html[data-theme="dark"] .bd-header ul.navbar-nav > li.nav-item.current > .nav-link::before {
+  border-bottom-color: var(--current-page);
+}
+html[data-theme="dark"] nav.bd-links .current > a,
+html[data-theme="dark"] .toc-entry a.nav-link.active {
+  box-shadow: inset max(3px, 0.1875rem, 0.12em) 0 0 var(--current-page);
+}
+.table thead tr {
+  border-bottom-color: var(--pst-color-text-muted);
+}

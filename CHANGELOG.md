@@ -7,6 +7,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 ### Changed
 
 - Figures are drawn for a dark page, with an opaque near-black background and light ink, and set in New Computer Modern: the body face for labels, ticks and legends, the sans for panel titles. The two OpenType faces ship in the package under their GUST Font License. `prolearn.plotting.save_svg` embeds a subset of each face a figure uses, so the SVG renders the same anywhere. Text stays text.
+- The docs are set in New Computer Modern, body text in the serif and headings in the sans, with a light and a dark color scheme. Links in running text have a thin, faint underline. Navigation links have none until hovered. Names of functions, classes, parameters and types are in monospace everywhere, page titles and parameter lists included.
 - The docs gallery example draws risk over time and against FLOPs, with no paired-difference figure.
 - The API reference has a page per module and per public object, so the docs' left sidebar navigates it.
 - A result file holds every run on one setting, all arms and seeds, from one runner call at one commit: `schema_version` 2, with `setting`, `reference`, `resources` and a `runs` list. `prolearn.plotting.plot_risk` and `plot_paired_differences` take that one file. Files store no summaries over seeds.
