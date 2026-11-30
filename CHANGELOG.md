@@ -10,7 +10,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 - The docs are set in New Computer Modern, body text in the serif and headings in the sans, with a light and a dark color scheme. Links in running text have a thin, faint underline. Navigation links have none until hovered. Names of functions, classes, parameters and types are in monospace everywhere, page titles and parameter lists included.
 - The docs gallery example draws risk over time and against FLOPs, with no paired-difference figure.
 - The API reference has a page per module and per public object, so the docs' left sidebar navigates it.
-- A result file holds every run on one setting, all arms and seeds, from one runner call at one commit: `schema_version` 2, with `setting`, `reference`, `resources` and a `runs` list. `prolearn.plotting.plot_risk` and `plot_paired_differences` take that one file. Files store no summaries over seeds.
+- A result file holds every run on one setting, all arms and seeds: `schema_version` 2, with `setting`, `reference`, `resources` and a `runs` list. `prolearn.plotting.plot_risk` and `plot_paired_differences` take that one file. Files store no summaries over seeds.
 - `AGENTS.md` allows reusing code from earlier prospective-learning repos.
 - Result files may have a checkpoint at `t = 0`, which scores a learner before any data.
 - Plots draw the mean over seeds, with a band for the mean's 95% interval from 10 seeds and each seed as a thin line below 10. Time is on a linear axis. A log axis, for FLOPs or joules, draws 0 left of an axis break.
@@ -19,6 +19,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- The Experiments page for the 20-step flipping task runs the batch gradient-boosted trees, with and without time, beside the MLPs. `experiments/run_periodic.py --arms` runs only the named arms and appends their runs to the setting's result file, and each run records the git commit it ran at. A result file's runs may then come from different commits.
 - `samples_per_step` on `prolearn.datasets.make_bernoulli` and `make_periodic` sets the number of samples at each step. An int fixes the count. A frozen discrete distribution from `scipy.stats`, such as `poisson(1)`, draws the count afresh at each step, so a step may have none. Futures are drawn the same way. An Experiments page runs the batch and online MLP on the flipping task with a period of 10. It compares one sample per step with Poisson(1) sampling, as in Fig. 2 of Bai et al. (AGI 2025).
 - `prolearn.datasets.make_periodic`, which draws a stream whose label is the sign of $x$, flipped in every second block of `period` steps. It also draws the futures that continue the stream from chosen checkpoints. Its Experiments page runs the batch and online MLP on it, with and without time features.
 - `instantaneous` on `prolearn.plotting.plot_risk`. With `False`, risk over time is drawn as one panel of prospective risk.
