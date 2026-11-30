@@ -22,6 +22,8 @@ source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 exclude_patterns = ["_build", "auto_examples/*.ipynb", "auto_examples/*.py"]
 
 myst_enable_extensions = ["dollarmath", "amsmath"]
+# MathJax 4 breaks long inline formulas across lines. Keep each on one line.
+mathjax4_config = {"output": {"linebreaks": {"inline": False}}}
 
 autosummary_generate = True
 templates_path = ["_templates"]
@@ -46,7 +48,7 @@ sphinx_gallery_conf: dict[str, object] = {
 html_theme = "pydata_sphinx_theme"
 html_title = "prolearn"
 html_static_path = ["_static"]
-html_css_files = ["theme.css"]
+html_css_files = ["theme.css", "notation.css"]
 html_theme_options = {
     "github_url": "https://github.com/neurodata/prolearn",
     "navigation_with_keys": False,
