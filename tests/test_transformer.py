@@ -179,3 +179,46 @@ def test_training_needs_weights() -> None:
     X, y, t = stream(20)
     with pytest.raises(ValueError, match="weights"):
         model(weights=None).fit(X, y, t=t)
+
+
+def test_early_stopping_scales_by_the_training_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Learn: the epoch search scales inputs by its training steps alone."""
+    X, y, t = stream(60)
+    X[48:] += 10.0
+    seen: list[tuple[int, float]] = []
+    score = TorchTransformerClassifier._held_out_losses
+
+    def spy(self: TorchTransformerClassifier, *args: Any) -> np.ndarray:
+        seen.append((self._count, float(self._mean[0])))
+        return score(self, *args)
+
+    monkeypatch.setattr(TorchTransformerClassifier, "_held_out_losses", spy)
+    model(early_stopping=True, max_iter=2).fit(X, y, t=t)
+    assert seen
+    for count, mean in seen:
+        assert count == 48
+        assert mean == pytest.approx(X[:48, 0].mean())
+
+
+def test_early_stopping_without_reachable_held_out_steps() -> None:
+    """Learn: with no held-out step within the horizon, fit trains to plateau."""
+    steps = np.array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21, 22])
+    X, y = np.zeros((13, 1)), np.zeros(13, dtype=int)
+    fitted = model(early_stopping=True).fit(X, y, t=steps, classes=[0, 1])
+    assert fitted.n_iter_ >= 1
+
+
+def test_short_data_still_needs_weights() -> None:
+    """Training without weights is refused, even before a full context."""
+    X, y, t = stream(4)
+    with pytest.raises(ValueError, match="weights"):
+        model(weights=None).fit(X, y, t=t)
+
+
+def test_layers_must_be_positive() -> None:
+    """A model needs at least one block."""
+    X, y, t = stream(20)
+    with pytest.raises(ValueError, match="num_layers"):
+        model(num_layers=0).fit(X, y, t=t)

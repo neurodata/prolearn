@@ -297,6 +297,9 @@ class TorchTransformerClassifier:
             )
         if self.d_model % self.nhead or (self.d_model // self.nhead) % 2:
             raise ValueError("d_model / nhead must be an even integer")
+        if self.num_layers < 1:
+            raise ValueError("num_layers must be at least 1")
+        self._offset_weights()
         self._rng = np.random.default_rng(self.random_state)
         seed = int(self._rng.integers(2**63 - 1))
         n_time = self._phi(np.ones(1, dtype=np.int64)).shape[1]
@@ -320,7 +323,9 @@ class TorchTransformerClassifier:
         self._m2 = np.zeros(n_features)
         self._seen_step = -1
         self._remember(
-            np.empty((0, n_features)), np.empty(0, dtype=np.int64), np.empty(0)
+            np.empty((0, n_features)),
+            np.empty(0, dtype=np.int64),
+            np.empty(0, dtype=np.int64),
         )
 
     def _make_optimizers(self, torch: Any) -> list[Any]:
@@ -646,7 +651,11 @@ class TorchTransformerClassifier:
         if not self.early_stopping or trainable <= self.context_length:
             self._fit_to_plateau(inputs, index, steps, last)
             return self
-        chosen, searched = self._choose_epochs(inputs, index, steps, train_last)
+        search = self._choose_epochs(inputs, index, steps, train_last)
+        if search is None:
+            self._fit_to_plateau(inputs, index, steps, last)
+            return self
+        chosen, searched = search
         self._initialize(inputs.shape[1], self.classes_)
         self._update_scaler(inputs)
         self._remember(inputs, index, steps)
@@ -678,11 +687,12 @@ class TorchTransformerClassifier:
         labels: NDArray[np.int64],
         steps: NDArray[np.int64],
         train_last: int,
-    ) -> tuple[int, int]:
+    ) -> tuple[int, int] | None:
         """Train on the earlier steps, and score the held-out steps each epoch.
 
         Returns the epoch count with the least held-out loss, and the number
-        of gradient steps the search took.
+        of gradient steps the search took. Returns None, before any training,
+        when no held-out sample lies within the horizon with positive weight.
         """
         end = int(np.searchsorted(steps, train_last, side="right"))
         held = np.arange(end, steps.size)
@@ -690,6 +700,12 @@ class TorchTransformerClassifier:
         w = self._offset_weights()
         within = offsets <= w.size
         held, offsets = held[within], offsets[within]
+        if held.size == 0 or w[offsets - 1].sum() <= 0:
+            return None
+        # The search's scaler sees the training steps alone, once each.
+        self._count = 0
+        self._mean = np.zeros(X.shape[1])
+        self._m2 = np.zeros(X.shape[1])
         self._update_scaler(X[:end])
         best, stale, chosen = np.inf, 0, 1
         while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
@@ -700,8 +716,6 @@ class TorchTransformerClassifier:
             _, position = np.unique(offsets, return_inverse=True)
             per_step = np.bincount(position, weights=losses) / np.bincount(position)
             weight = w[np.unique(offsets) - 1]
-            if weight.sum() <= 0:
-                break
             loss = float(per_step @ weight / weight.sum())
             stale = 0 if loss <= best - self.tol else stale + 1
             if loss < best:
