@@ -134,6 +134,7 @@ def test_pickles_without_the_pending_count() -> None:
     [
         ({"flops": "most"}, "flops"),
         ({"early_stopping": True, "validation_fraction": 1.0}, "validation_fraction"),
+        ({"early_stopping": "latest"}, "early_stopping"),
     ],
 )
 def test_invalid_arguments(kwargs: dict[str, Any], match: str) -> None:
@@ -262,3 +263,79 @@ def test_staged_scoring_walks_each_tree_once() -> None:
     predicted = _tree_flops.predict_flops(model, held, exact=True)
     expected = predicted + 5 * 5 * 30 + 6 * 5 * 30
     assert _tree_flops.staged_scoring_flops(model, held, exact=True) == expected
+
+
+def classical_held(n_steps: int, per_step: int, seed: int) -> np.ndarray:
+    """The rows the classical rule holds out: those the search does not see."""
+    X = np.arange(n_steps * per_step, dtype=float)[:, None]
+    y = np.arange(X.shape[0]) % 2
+    steps = np.repeat(np.arange(1, n_steps + 1), per_step)
+    model = HistGradientBoostingClassifier(
+        max_iter=2, early_stopping="classical", random_state=seed
+    )
+    seen: list[np.ndarray] = []
+    original = model._grow
+
+    def spy(features: Any, labels: Any, n_iter: int) -> Any:
+        seen.append(features[:, 0].astype(int))
+        return original(features, labels, n_iter)
+
+    model._grow = spy  # type: ignore[method-assign]
+    model.fit(X, y, steps=steps, classes=[0, 1])
+    held = np.ones(X.shape[0], dtype=bool)
+    held[seen[0]] = False
+    return held
+
+
+@settings(deadline=None, max_examples=15)
+@given(n_steps=st.integers(2, 40), per_step=st.integers(1, 3), seed=st.integers(0, 50))
+def test_classical_hold_out_takes_random_whole_steps(
+    n_steps: int, per_step: int, seed: int
+) -> None:
+    """batch.hold_out, classical: ceil(0.2 t) whole steps, drawn by the seed."""
+    held = classical_held(n_steps, per_step, seed)
+    steps = np.repeat(np.arange(1, n_steps + 1), per_step)
+    assert np.unique(steps[held]).size == -(-n_steps // 5)
+    for step in range(1, n_steps + 1):
+        assert held[steps == step].all() or not held[steps == step].any()
+    np.testing.assert_array_equal(held, classical_held(n_steps, per_step, seed))
+
+
+def test_classical_hold_out_is_not_always_the_latest() -> None:
+    """batch.hold_out, classical: some seed holds out an earlier step."""
+    latest = np.arange(20) >= 16
+    assert any(
+        not np.array_equal(classical_held(20, 1, seed), latest) for seed in range(10)
+    )
+
+
+def test_keep_best_keeps_the_search_fits_first_trees() -> None:
+    """batch.keep_best: the model is the search fit cut to the chosen count."""
+    X, y = task(200, seed=4)
+    model = HistGradientBoostingClassifier(
+        max_iter=50, early_stopping="classical", random_state=1
+    )
+    kept: list[Any] = []
+    original = model._choose_iterations
+
+    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+        kept.append(search)
+        return original(search, held_X, held_y, held_steps)
+
+    model._choose_iterations = spy  # type: ignore[method-assign]
+    model.fit(X, y)
+    (search,) = kept
+    staged = list(search.staged_predict_proba(X))
+    np.testing.assert_allclose(model.predict_proba(X), staged[model.n_iter_ - 1])
+    assert model.n_updates_ == 50 + model.n_iter_
+
+
+def test_true_means_prospective() -> None:
+    """early_stopping=True fits as "prospective" does."""
+    X, y = task(150, seed=5)
+    a = HistGradientBoostingClassifier(max_iter=30, early_stopping=True).fit(X, y)
+    b = HistGradientBoostingClassifier(max_iter=30, early_stopping="prospective").fit(
+        X, y
+    )
+    assert a.n_iter_ == b.n_iter_
+    np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
