@@ -99,12 +99,26 @@ def test_the_same_seed_gives_the_same_forest() -> None:
 
 
 def test_time_features_reach_the_trees() -> None:
-    """With phi, River sees the inputs and the time features, named apart."""
-    model = ARFClassifier(n_models=2, random_state=0)
-    model.partial_fit(np.ones((1, 1)), [1], phi=np.full((1, 2), 0.5), classes=[0, 1])
-    assert model._rows(np.ones((1, 1)), np.full((1, 2), 0.5)) == [
-        {"x0": 1.0, "phi0": 0.5, "phi1": 0.5}
-    ]
+    """With phi, River learns the inputs and the time features, named apart."""
+    from river import forest
+
+    rows: list[dict[str, float]] = []
+    learn = forest.ARFClassifier.learn_one
+
+    def spy(self: Any, x: dict[str, float], y: Any, **kwargs: Any) -> None:
+        rows.append(x)
+        learn(self, x, y, **kwargs)
+
+    patched = cast(Any, forest.ARFClassifier)
+    patched.learn_one = spy
+    try:
+        model = ARFClassifier(n_models=2, random_state=0)
+        model.partial_fit(
+            np.ones((1, 1)), [1], phi=np.array([[0.25, 0.5]]), classes=[0, 1]
+        )
+    finally:
+        patched.learn_one = learn
+    assert rows == [{"x0": 1.0, "phi0": 0.25, "phi1": 0.5}]
 
 
 def test_it_refuses_bad_input() -> None:
