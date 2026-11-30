@@ -6,7 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
-- The docs are set in New Computer Modern, body text in the serif and headings in the sans, with a light and a dark color scheme. Links are colored, with no underline until hovered. Names of functions, classes, parameters and types are in monospace everywhere, page titles and parameter lists included.
+- The docs are set in New Computer Modern, body text in the serif and headings in the sans, with a light and a dark color scheme. Links in running text have a thin, faint underline. Navigation links have none until hovered. Names of functions, classes, parameters and types are in monospace everywhere, page titles and parameter lists included.
 - The API reference has a page per module and per public object, so the docs' left sidebar navigates it.
 - A result file holds every run on one setting, all arms and seeds, from one runner call at one commit: `schema_version` 2, with `setting`, `reference`, `resources` and a `runs` list. `prolearn.plotting.plot_risk` and `plot_paired_differences` take that one file. Files store no summaries over seeds.
 - `AGENTS.md` allows reusing code from earlier prospective-learning repos.

@@ -80,11 +80,30 @@ html[data-theme="dark"] {
   --pst-color-inline-code: #f4f7fb;
 }
 
-/* Links: no underline until hovered, and a thin one then. */
+/* Links: a thin, faint underline in running text, solid on hover. Navigation,
+   the sidebar, breadcrumbs, the Next and Previous links and signatures go
+   without one, as the theme's own hover rules show. */
 a {
   text-decoration: none;
 }
-a:hover {
+.bd-article a:not(.headerlink) {
+  text-decoration: underline;
+  text-decoration-thickness: max(1px, 0.0625rem);
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.15em;
+}
+.bd-article a:not(.headerlink):hover {
+  text-decoration-color: currentColor;
+}
+.bd-article .sig a {
+  text-decoration: none;
+}
+.prev-next-area a p.prev-next-title,
+.bd-sidebar-primary #pst-collapse-sidebar-button .pst-collapse-sidebar-label {
+  text-decoration: none;
+}
+.prev-next-area a:hover p.prev-next-title,
+.bd-sidebar-primary #pst-collapse-sidebar-button:hover .pst-collapse-sidebar-label {
   text-decoration: underline;
   text-decoration-thickness: max(1px, 0.0625rem);
 }
@@ -105,4 +124,9 @@ a:hover {
 }
 dl.field-list > dd dl > dt {
   font-family: var(--pst-font-family-monospace);
+}
+
+/* Gold marks only the current page. Table header rules take the muted ink. */
+.table thead tr {
+  border-bottom-color: var(--pst-color-text-muted);
 }
