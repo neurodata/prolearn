@@ -23,8 +23,8 @@ The second page runs the task for 500 steps with a period of 10 and a Poisson(1)
 | Pro-MLP | Prospective MLP: the MLP, also reading 50 harmonic time features, $\left(\sin \omega_{j} t, \cos \omega_{j} t\right)$ with $\omega_{j} = \pi / j$ for $j = 1, \ldots, 25$. It stops early by the latest data instead: it holds out the latest 20% of steps, chooses the epoch count with the least held-out loss, then refits on every sample for that many epochs |
 | OMLP | Online ([the online learner](../algorithms/online.md)). At each step it updates on its latest 8 samples, with classical early stopping: it holds out 2 of them at random, searches up to 10 AdaGrad steps on the other 6, then takes the step count with the least held-out loss, possibly none, on all 8. AdaGrad steps at a constant rate of 0.1, scaled for each weight by the sum of its past squared gradients. It reads $x$ alone |
 | Pro-OMLP | Prospective OMLP: the OMLP, also reading the same time features. It holds out its latest 2 samples instead of a random 2 |
-| GBT | Batch, as the MLP. At each checkpoint it boosts new trees on every sample so far. Prospective early stopping chooses the number of trees, up to 100, by the least prospective risk on the latest 20% of steps. Each leaf holds at least 20 samples. It reads $x$ alone |
-| Pro-GBT | Prospective GBT: the GBT, also reading the same time features |
+| GBT | Batch, as the MLP. At each checkpoint it boosts new trees on the samples so far. Classical early stopping chooses the number of trees, up to 100: it holds out a random 20% of steps, boosts on the rest, and keeps the tree count with the least held-out loss. Each leaf holds at least 20 samples. It reads $x$ alone |
+| Pro-GBT | Prospective GBT: the GBT, also reading the same time features. It holds out the latest 20% of steps instead, then refits the chosen number of trees on every sample |
 | ARF | Online, an adaptive random forest of 100 Hoeffding trees (Gomes et al. 2017). It learns each sample once, as it arrives, and replaces a tree whose errors drift. It reads $x$ alone |
 | Pro-ARF | Prospective ARF: the ARF, also reading the same time features |
 

@@ -77,13 +77,15 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-arf-harmonic": ("Pro-ARF", "ARF", "online", "harmonic"),
     "online-arf": ("ARF", "ARF", "online", None),
 }
-# How each MLP arm stops early: by the latest data with time features, and
-# by data drawn at random without.
-MLP_EARLY_STOPPING = {
+# How each MLP and tree arm stops early: by the latest data with time
+# features, and by data drawn at random without.
+EARLY_STOPPING = {
     "Pro-MLP": "prospective",
     "MLP": "classical",
     "Pro-OMLP": "prospective",
     "OMLP": "classical",
+    "Pro-GBT": "prospective",
+    "GBT": "classical",
 }
 
 
@@ -163,7 +165,7 @@ def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
     """The trees' settings, as their run records them."""
     return {
         "max_iter": model.max_iter,
-        "early_stopping": "prospective",
+        "early_stopping": model.early_stopping,
         "validation_fraction": model.validation_fraction,
         "learning_rate": model.learning_rate,
         "max_leaf_nodes": model.max_leaf_nodes,
@@ -192,7 +194,9 @@ def run(
     X, y, t, futures = split_stream(setting, seed)
     model: Any
     if kind == "GBT":
-        model = HistGradientBoostingClassifier(early_stopping=True, random_state=seed)
+        model = HistGradientBoostingClassifier(
+            early_stopping=EARLY_STOPPING[algorithm], random_state=seed
+        )
         params = gbt_params(model)
     elif kind == "ARF":
         model = ARFClassifier(random_state=seed)
@@ -201,7 +205,7 @@ def run(
         model = TorchMLPClassifier(
             solver="sgd" if mode == "batch" else ONLINE_SOLVER,
             learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE,
-            early_stopping=MLP_EARLY_STOPPING[algorithm],
+            early_stopping=EARLY_STOPPING[algorithm],
             random_state=seed,
         )
         params = mlp_params(model, mode)
