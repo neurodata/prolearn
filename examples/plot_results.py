@@ -3,8 +3,8 @@ Draw figures from result files
 ==============================
 
 Write a synthetic result file for one setting, with two arms of one family,
-one with time features and one without. Then draw risk over time, prospective
-risk against cumulative training FLOPs, and the paired per-seed differences.
+one with time features and one without. Then draw risk over time and prospective
+risk against cumulative training FLOPs.
 
 The risks here are made up, so the figures show only how plotting works.
 """
@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from prolearn.plotting import plot_paired_differences, plot_risk
+from prolearn.plotting import plot_risk
 from prolearn.resources import ResourceMeter
 from prolearn.results import read_result, write_result
 
@@ -106,12 +106,3 @@ print(caption)
 # ------------------------------------
 
 figure, caption = plot_risk(result, against="train_flops")
-
-# %%
-# Paired differences
-# ------------------
-# Each seed's difference is taken before the median, so the panel shows how
-# often time features help on the same data.
-
-figure, caption = plot_paired_differences(result)
-print(caption)
