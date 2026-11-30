@@ -19,6 +19,37 @@ def _check_count(name: str, value: object) -> int:
     return int(value)
 
 
+SamplesPerStep = int | Any
+
+
+def _check_samples_per_step(value: object) -> SamplesPerStep:
+    """An int count, or a distribution with ``rvs``, such as ``poisson(1)``."""
+    if hasattr(value, "rvs"):
+        return value
+    return _check_count("samples_per_step", value)
+
+
+def _repeat_by_count(
+    samples_per_step: SamplesPerStep,
+    rng: np.random.Generator,
+    *columns: NDArray[np.int64],
+) -> tuple[NDArray[np.int64], ...]:
+    """Repeat each step's row by that step's number of samples.
+
+    A fixed count draws nothing from ``rng``, so one sample per step gives the
+    same stream as before the count could vary.
+    """
+    n = columns[0].size
+    if isinstance(samples_per_step, int):
+        counts = np.full(n, samples_per_step, dtype=np.int64)
+    else:
+        drawn = np.asarray(samples_per_step.rvs(size=n, random_state=rng))
+        counts = drawn.astype(np.int64)
+        if drawn.shape != (n,) or np.any(counts != drawn) or np.any(counts < 0):
+            raise ValueError("samples_per_step must draw counts of 0 or more")
+    return tuple(np.repeat(column, counts) for column in columns)
+
+
 def _check_checkpoints(checkpoints: Sequence[int], n_steps: int) -> NDArray[np.int64]:
     steps = np.asarray(checkpoints)
     if steps.ndim != 1 or steps.size == 0 or not np.issubdtype(steps.dtype, np.integer):
@@ -68,6 +99,7 @@ def make_bernoulli(
     p: float = ...,
     *,
     alternating: bool = ...,
+    samples_per_step: SamplesPerStep = ...,
     checkpoints: None = ...,
     horizon: None = ...,
     n_futures: None = ...,
@@ -81,6 +113,7 @@ def make_bernoulli(
     p: float = ...,
     *,
     alternating: bool = ...,
+    samples_per_step: SamplesPerStep = ...,
     checkpoints: Sequence[int],
     horizon: int,
     n_futures: int,
@@ -93,6 +126,7 @@ def make_bernoulli(
     p: float = 0.2,
     *,
     alternating: bool = False,
+    samples_per_step: SamplesPerStep = 1,
     checkpoints: Sequence[int] | None = None,
     horizon: int | None = None,
     n_futures: int | None = None,
@@ -100,7 +134,7 @@ def make_bernoulli(
 ) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
     r"""Draw a stream of binary labels with a constant input.
 
-    Each step has one sample, with :math:`x_t = 1`. The label is
+    Each step has ``samples_per_step`` samples, with :math:`x_t = 1`. The label is
     :math:`y_t \sim \mathrm{Bernoulli}(p)`. With ``alternating=True``, it is
     :math:`\mathrm{Bernoulli}(p)` at odd :math:`t` and
     :math:`\mathrm{Bernoulli}(1 - p)` at even :math:`t`. The Bayes risk is
@@ -115,6 +149,11 @@ def make_bernoulli(
         ``alternating``.
     alternating : bool, default=False
         Use :math:`1 - p` at even steps.
+    samples_per_step : int or distribution, default=1
+        The number of samples at each step: an int fixes it, and a frozen
+        discrete distribution from :mod:`scipy.stats`, such as
+        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
+        may have none. Futures are drawn the same way.
     checkpoints : sequence of int, optional
         The steps from which to draw futures, increasing, in ``0..n_steps``.
         Futures from step 0 start at step 1, before any data.
@@ -128,12 +167,12 @@ def make_bernoulli(
 
     Returns
     -------
-    X : ndarray of shape (n_steps, 1)
-        The inputs, all ones.
-    y : ndarray of shape (n_steps,)
+    X : ndarray of shape (n_samples, 1)
+        The inputs, all ones, one row per sample.
+    y : ndarray of shape (n_samples,)
         The labels, 0 or 1.
-    t : ndarray of shape (n_steps,)
-        The step of each sample, ``1..n_steps``.
+    t : ndarray of shape (n_samples,)
+        The step of each sample, in ``1..n_steps``, nondecreasing.
     futures : dict
         Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
         given. Flat arrays with one row per future sample, ordered by
@@ -145,6 +184,7 @@ def make_bernoulli(
     n_steps = _check_count("n_steps", n_steps)
     if not 0 <= p <= 1:
         raise ValueError(f"p must lie in [0, 1], not {p}")
+    samples_per_step = _check_samples_per_step(samples_per_step)
     index = _future_index(checkpoints, horizon, n_futures, n_steps)
     rng = np.random.default_rng(random_state)
 
@@ -154,13 +194,15 @@ def make_bernoulli(
             prob[steps % 2 == 0] = 1 - p
         return (rng.random(steps.shape) < prob).astype(np.int64)
 
-    t = np.arange(1, n_steps + 1, dtype=np.int64)
-    X = np.ones((n_steps, 1))
+    (t,) = _repeat_by_count(
+        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
+    )
+    X = np.ones((t.size, 1))
     y = draw(t)
     if index is None:
         return X, y, t
 
-    checkpoint, future, future_t = index
+    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
     futures: Futures = {
         "X": np.ones((future_t.size, 1)),
         "y": draw(future_t),
@@ -176,6 +218,7 @@ def make_periodic(
     n_steps: int,
     period: int = ...,
     *,
+    samples_per_step: SamplesPerStep = ...,
     checkpoints: None = ...,
     horizon: None = ...,
     n_futures: None = ...,
@@ -188,6 +231,7 @@ def make_periodic(
     n_steps: int,
     period: int = ...,
     *,
+    samples_per_step: SamplesPerStep = ...,
     checkpoints: Sequence[int],
     horizon: int,
     n_futures: int,
@@ -199,6 +243,7 @@ def make_periodic(
     n_steps: int,
     period: int = 20,
     *,
+    samples_per_step: SamplesPerStep = 1,
     checkpoints: Sequence[int] | None = None,
     horizon: int | None = None,
     n_futures: int | None = None,
@@ -206,7 +251,7 @@ def make_periodic(
 ) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
     r"""Draw a stream whose label rule flips every ``period`` steps.
 
-    Each step has one sample, with :math:`x_t` uniform on
+    Each step has ``samples_per_step`` samples, each with :math:`x_t` uniform on
     :math:`[-2, -1] \cup [1, 2]`. The task :math:`k(t) = \lfloor (t - 1) / P
     \rfloor \bmod 2` switches every :math:`P` steps, starting at 0, and the
     label is :math:`y_t = \mathbf 1\{x_t > 0\} \oplus k(t)`: the sign of
@@ -221,6 +266,11 @@ def make_periodic(
         The number of steps :math:`T`.
     period : int, default=20
         The number of steps :math:`P` between switches.
+    samples_per_step : int or distribution, default=1
+        The number of samples at each step: an int fixes it, and a frozen
+        discrete distribution from :mod:`scipy.stats`, such as
+        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
+        may have none. Futures are drawn the same way.
     checkpoints : sequence of int, optional
         The steps from which to draw futures, increasing, in ``0..n_steps``.
         Futures from step 0 start at step 1, before any data.
@@ -234,12 +284,12 @@ def make_periodic(
 
     Returns
     -------
-    X : ndarray of shape (n_steps, 1)
-        The inputs.
-    y : ndarray of shape (n_steps,)
+    X : ndarray of shape (n_samples, 1)
+        The inputs, one row per sample.
+    y : ndarray of shape (n_samples,)
         The labels, 0 or 1.
-    t : ndarray of shape (n_steps,)
-        The step of each sample, ``1..n_steps``.
+    t : ndarray of shape (n_samples,)
+        The step of each sample, in ``1..n_steps``, nondecreasing.
     futures : dict
         Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
         given. Flat arrays with one row per future sample, ordered by
@@ -250,6 +300,7 @@ def make_periodic(
     """
     n_steps = _check_count("n_steps", n_steps)
     period = _check_count("period", period)
+    samples_per_step = _check_samples_per_step(samples_per_step)
     index = _future_index(checkpoints, horizon, n_futures, n_steps)
     rng = np.random.default_rng(random_state)
 
@@ -261,12 +312,14 @@ def make_periodic(
         task = (steps - 1) // period % 2
         return x[:, None], (x > 0).astype(np.int64) ^ task
 
-    t = np.arange(1, n_steps + 1, dtype=np.int64)
+    (t,) = _repeat_by_count(
+        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
+    )
     X, y = draw(t)
     if index is None:
         return X, y, t
 
-    checkpoint, future, future_t = index
+    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
     future_X, future_y = draw(future_t)
     futures: Futures = {
         "X": future_X,
