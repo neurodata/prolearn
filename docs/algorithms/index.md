@@ -83,11 +83,11 @@ Used by {doc}`the Transformer <transformer>`. The Transformer also uses $H$ and 
 ```{container} notation
 | Symbol | Meaning |
 | --- | --- |
-| $\mathcal S$ | timestamped samples, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ of a step, an input and a label |
+| $\mathcal T$ | timestamped samples, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ of a step, an input and a label |
 | $C \in \mathbb Z_{>0}$ | context length, the number of samples a context holds |
-| $\mathcal K_{r} \in \mathcal S^{\ast}$ | context at step $r$: the latest $C$ samples through $r$, each as $\left(s, x_{s}, y_{s}\right)$ with its raw step $s$ |
-| $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal S^{\ast} \times \Theta \to \mathcal P(\mathcal Y)$ | the Transformer's predictive distribution of a query's label at step $s$ with input $x$, given a context $\mathcal K$, written $f(\cdot \mid s, x, \mathcal K; \theta)$ |
+| $\mathcal K_{r} \in \mathcal T^{\ast}$ | context at step $r$: the latest $C$ samples through $r$, each as $\left(s, x_{s}, y_{s}\right)$ with its raw step $s$ |
+| $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal T^{\ast} \times \Theta \to \mathcal P(\mathcal Y)$ | the Transformer's predictive distribution of a query's label at step $s$ with input $x$, given a context $\mathcal K$, written $f(\cdot \mid s, x, \mathcal K; \theta)$ |
 | $L_{t} : \Theta \to [0, \infty)$ | the batch Transformer's training loss on the samples through step $t$ |
 | $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online Transformer's training query at step $s$ |
-| $\mathcal M_{t} \in \mathcal S^{\ast}$ | the online Transformer's buffer after step $t$ |
+| $\mathcal M_{t} \in \mathcal T^{\ast}$ | the online Transformer's buffer after step $t$ |
 ```
