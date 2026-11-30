@@ -939,6 +939,21 @@ def test_save_svg_keeps_text(tmp_path: Path, resources: dict[str, Any]) -> None:
     assert float(width[:-2]) <= 7.2 * 72
 
 
+def test_save_svg_has_no_trailing_whitespace(
+    tmp_path: Path, resources: dict[str, Any]
+) -> None:
+    """No line of the SVG ends in whitespace, and the file ends in one newline.
+
+    pre-commit's whitespace hooks then leave a redrawn figure unchanged.
+    """
+    figure, _ = plot_risk(two_arms(resources))
+    text = save_svg(figure, tmp_path / "risk.svg").read_text(encoding="utf-8")
+    assert text.endswith("\n")
+    assert not text.endswith("\n\n")
+    assert not [line for line in text.split("\n") if line != line.rstrip()]
+    ET.fromstring(text)
+
+
 def test_dark_page_colors(resources: dict[str, Any]) -> None:
     """Figures are drawn for a dark page: an opaque background and light ink."""
     for figure in (

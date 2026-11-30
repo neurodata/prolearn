@@ -961,7 +961,11 @@ def save_svg(figure: Figure, path: str | Path) -> Path:
     with style():
         buffer = io.StringIO()
         figure.savefig(buffer, format="svg")
-    path.write_text(embed_fonts(buffer.getvalue()), encoding="utf-8")
+    svg = embed_fonts(buffer.getvalue())
+    # matplotlib ends path-data lines with a space. Strip it, so pre-commit's
+    # whitespace hooks leave a redrawn figure unchanged.
+    lines = (line.rstrip() for line in svg.rstrip().splitlines())
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
