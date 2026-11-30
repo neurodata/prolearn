@@ -7,6 +7,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 ### Changed
 
 - Figures are drawn for a dark page, with an opaque near-black background and light ink, and set in New Computer Modern: the body face for labels, ticks and legends, the sans for panel titles. The two OpenType faces ship in the package under their GUST Font License. `prolearn.plotting.save_svg` embeds a subset of each face a figure uses, so the SVG renders the same anywhere. Text stays text.
+- The docs gallery example draws risk over time and against FLOPs, with no paired-difference figure.
 - The API reference has a page per module and per public object, so the docs' left sidebar navigates it.
 - A result file holds every run on one setting, all arms and seeds, from one runner call at one commit: `schema_version` 2, with `setting`, `reference`, `resources` and a `runs` list. `prolearn.plotting.plot_risk` and `plot_paired_differences` take that one file. Files store no summaries over seeds.
 - `AGENTS.md` allows reusing code from earlier prospective-learning repos.
@@ -17,6 +18,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- `samples_per_step` on `prolearn.datasets.make_bernoulli` and `make_periodic` sets the number of samples at each step. An int fixes the count. A frozen discrete distribution from `scipy.stats`, such as `poisson(1)`, draws the count afresh at each step, so a step may have none. Futures are drawn the same way. An Experiments page runs the batch and online MLP on the flipping task with a period of 10. It compares one sample per step with Poisson(1) sampling, as in Fig. 2 of Bai et al. (AGI 2025).
 - `prolearn.datasets.make_periodic`, which draws a stream whose label is the sign of $x$, flipped in every second block of `period` steps. It also draws the futures that continue the stream from chosen checkpoints. Its Experiments page runs the batch and online MLP on it, with and without time features.
 - `instantaneous` on `prolearn.plotting.plot_risk`. With `False`, risk over time is drawn as one panel of prospective risk.
 - `prolearn.ensemble.HistGradientBoostingClassifier`, scikit-learn's histogram gradient-boosted trees with time features beside the inputs, for batch mode. With `early_stopping=True`, `fit` chooses the number of boosting iterations by prospective risk on the latest steps, then refits on every sample. It counts its own FLOPs: prediction from each tree's expected path length, or exactly with `flops="exact"`, and fitting estimated from the fitted trees.

@@ -1,15 +1,20 @@
-"""Draw the figures of the periodic-task experiment from its result file.
+"""Draw the figures of the periodic-task experiments from their result files.
 
-Writes SVGs under ``docs/experiments/figures/``. The risk figure follows the
-layout of Fig. 2 in De Silva et al. (NeurIPS 2024): the two tasks on the left,
-and on the right a strip of the active task above prospective risk, on one
-time axis. Run from the repo root after ``run_periodic.py``:
+Writes SVGs under ``docs/experiments/figures/``. For ``periodic``, the risk
+figure follows the layout of Fig. 2 in De Silva et al. (NeurIPS 2024): the two
+tasks on the left, and on the right a strip of the active task above
+prospective risk, on one time axis. For ``sampling``, two panels set
+``periodic-p10``, one sample per step, beside ``periodic-poisson``, a
+Poisson(1) number of samples per step, as Fig. 2 of Bai et al. (AGI 2025)
+compares them. Run from the repo root after ``run_periodic.py``:
 
-    uv run --extra plot python experiments/draw_periodic.py
+    uv run --extra plot python experiments/draw_periodic.py periodic
+    uv run --extra plot python experiments/draw_periodic.py sampling
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +30,10 @@ from prolearn.plotting import plot_risk, save_svg
 from prolearn.results import read_result
 
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "experiments"
-SETTING = "periodic"
+SAMPLING = {
+    "periodic-p10": "One sample per step",
+    "periodic-poisson": "Poisson(1) samples per step",
+}
 WIDTH = 7.2
 LABEL_COLORS = {0: "#BBBBBB", 1: "#555555"}
 TASK_NAMES = ("Task A", "Task B")
@@ -79,15 +87,43 @@ def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
     return figure, caption
 
 
+def sampling_figure(results: dict[str, dict[str, Any]]) -> tuple[Figure, str]:
+    """Prospective risk under each sampling rule, side by side, one legend."""
+    with _draw.style():
+        figure, axes = plt.subplots(
+            1, 2, figsize=(WIDTH, 3.6), sharey=True, layout="constrained"
+        )
+    caption = ""
+    for ax, (name, title) in zip(axes, SAMPLING.items(), strict=True):
+        _, caption = plot_risk(results[name], instantaneous=False, ax=ax)
+        _draw.set_title(ax, title, loc="left")
+    # Each panel added a legend below the figure. Keep one, as both name the
+    # same arms.
+    for extra in figure.legends[:-1]:
+        extra.remove()
+    axes[1].set_ylabel("")
+    return figure, caption
+
+
 def main() -> None:
-    """Draw the setting's figures."""
-    result = read_result(DOCS / "results" / f"{SETTING}.json")
-    drawn = {
-        "risk": risk_figure(result),
-        "flops": plot_risk(result, against="train_flops"),
-    }
-    for name, (figure, caption) in drawn.items():
-        print(save_svg(figure, DOCS / "figures" / f"{SETTING}-{name}.svg"), caption)
+    """Draw the named setting's figures: ``periodic`` or ``sampling``."""
+    name = sys.argv[1] if len(sys.argv) > 1 else "periodic"
+    if name == "sampling":
+        results = {s: read_result(DOCS / "results" / f"{s}.json") for s in SAMPLING}
+        drawn = {
+            "periodic-sampling-risk": sampling_figure(results),
+            "periodic-poisson-flops": plot_risk(
+                results["periodic-poisson"], against="train_flops"
+            ),
+        }
+    else:
+        result = read_result(DOCS / "results" / f"{name}.json")
+        drawn = {
+            f"{name}-risk": risk_figure(result),
+            f"{name}-flops": plot_risk(result, against="train_flops"),
+        }
+    for stem, (figure, caption) in drawn.items():
+        print(save_svg(figure, DOCS / "figures" / f"{stem}.svg"), caption)
 
 
 if __name__ == "__main__":
