@@ -23,14 +23,43 @@ def _check_checkpoints(checkpoints: Sequence[int], n_steps: int) -> NDArray[np.i
     steps = np.asarray(checkpoints)
     if steps.ndim != 1 or steps.size == 0 or not np.issubdtype(steps.dtype, np.integer):
         raise ValueError("checkpoints must be a nonempty sequence of integers")
+    if np.any(steps < 0) or np.any(steps > n_steps):
+        raise ValueError(f"checkpoints must lie in 0..{n_steps}")
+    steps = steps.astype(np.int64)
     if np.any(np.diff(steps) <= 0):
         raise ValueError("checkpoints must increase strictly")
-    if steps[0] < 0 or steps[-1] > n_steps:
-        raise ValueError(f"checkpoints must lie in 0..{n_steps}")
-    return steps.astype(np.int64)
+    return steps
 
 
 Stream = tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]]
+
+
+def _future_index(
+    checkpoints: Sequence[int] | None,
+    horizon: int | None,
+    n_futures: int | None,
+    n_steps: int,
+) -> tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.int64]] | None:
+    """Each future sample's checkpoint, future and step, in the futures' order.
+
+    Rows are ordered by checkpoint, then future, then step. Returns ``None``
+    when no futures are asked for. Validates the arguments before any draw,
+    so a bad call leaves a given generator untouched.
+    """
+    if checkpoints is None and horizon is None and n_futures is None:
+        return None
+    if checkpoints is None or horizon is None or n_futures is None:
+        raise ValueError("give checkpoints, horizon and n_futures together, or none")
+    starts = _check_checkpoints(checkpoints, n_steps)
+    n_ahead = _check_count("horizon", horizon)
+    n_draws = _check_count("n_futures", n_futures)
+    offsets = np.arange(1, n_ahead + 1, dtype=np.int64)
+    checkpoint = np.repeat(starts, n_draws * n_ahead)
+    future = np.tile(
+        np.repeat(np.arange(n_draws, dtype=np.int64), n_ahead), starts.size
+    )
+    future_t = checkpoint + np.tile(offsets, starts.size * n_draws)
+    return checkpoint, future, future_t
 
 
 @overload
@@ -116,10 +145,7 @@ def make_bernoulli(
     n_steps = _check_count("n_steps", n_steps)
     if not 0 <= p <= 1:
         raise ValueError(f"p must lie in [0, 1], not {p}")
-    future_args = (checkpoints, horizon, n_futures)
-    asked = [arg is not None for arg in future_args]
-    if any(asked) and not all(asked):
-        raise ValueError("give checkpoints, horizon and n_futures together, or none")
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
     rng = np.random.default_rng(random_state)
 
     def draw(steps: NDArray[np.int64]) -> NDArray[np.int64]:
@@ -131,23 +157,120 @@ def make_bernoulli(
     t = np.arange(1, n_steps + 1, dtype=np.int64)
     X = np.ones((n_steps, 1))
     y = draw(t)
-    if not all(asked):
+    if index is None:
         return X, y, t
 
-    assert checkpoints is not None
-    starts = _check_checkpoints(checkpoints, n_steps)
-    n_ahead = _check_count("horizon", horizon)
-    n_draws = _check_count("n_futures", n_futures)
-    offsets = np.arange(1, n_ahead + 1, dtype=np.int64)
-    # Rows ordered by checkpoint, then future, then step.
-    checkpoint = np.repeat(starts, n_draws * n_ahead)
-    future = np.tile(
-        np.repeat(np.arange(n_draws, dtype=np.int64), n_ahead), starts.size
-    )
-    future_t = checkpoint + np.tile(offsets, starts.size * n_draws)
+    checkpoint, future, future_t = index
     futures: Futures = {
         "X": np.ones((future_t.size, 1)),
         "y": draw(future_t),
+        "t": future_t,
+        "checkpoint": checkpoint,
+        "future": future,
+    }
+    return X, y, t, futures
+
+
+@overload
+def make_periodic(
+    n_steps: int,
+    period: int = ...,
+    *,
+    checkpoints: None = ...,
+    horizon: None = ...,
+    n_futures: None = ...,
+    random_state: int | np.random.Generator | None = ...,
+) -> Stream: ...
+
+
+@overload
+def make_periodic(
+    n_steps: int,
+    period: int = ...,
+    *,
+    checkpoints: Sequence[int],
+    horizon: int,
+    n_futures: int,
+    random_state: int | np.random.Generator | None = ...,
+) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]: ...
+
+
+def make_periodic(
+    n_steps: int,
+    period: int = 20,
+    *,
+    checkpoints: Sequence[int] | None = None,
+    horizon: int | None = None,
+    n_futures: int | None = None,
+    random_state: int | np.random.Generator | None = None,
+) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
+    r"""Draw a stream whose label rule flips every ``period`` steps.
+
+    Each step has one sample, with :math:`x_t` uniform on
+    :math:`[-2, -1] \cup [1, 2]`. The task :math:`k(t) = \lfloor (t - 1) / P
+    \rfloor \bmod 2` switches every :math:`P` steps, starting at 0, and the
+    label is :math:`y_t = \mathbf 1\{x_t > 0\} \oplus k(t)`: the sign of
+    :math:`x_t` in task 0 and its opposite in task 1. The label is a function
+    of :math:`x_t` and :math:`t`, so the Bayes risk is 0 for any weights over
+    the future. A learner that ignores time is right half the time, on average
+    over a full cycle of :math:`2P` steps.
+
+    Parameters
+    ----------
+    n_steps : int
+        The number of steps :math:`T`.
+    period : int, default=20
+        The number of steps :math:`P` between switches.
+    checkpoints : sequence of int, optional
+        The steps from which to draw futures, increasing, in ``0..n_steps``.
+        Futures from step 0 start at step 1, before any data.
+    horizon : int, optional
+        The number of future steps :math:`H` in each future.
+    n_futures : int, optional
+        The number of futures :math:`K` drawn from each checkpoint.
+    random_state : int, numpy.random.Generator or None, default=None
+        The seed. The stream is drawn before the futures, so it does not
+        depend on whether futures are asked for.
+
+    Returns
+    -------
+    X : ndarray of shape (n_steps, 1)
+        The inputs.
+    y : ndarray of shape (n_steps,)
+        The labels, 0 or 1.
+    t : ndarray of shape (n_steps,)
+        The step of each sample, ``1..n_steps``.
+    futures : dict
+        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
+        given. Flat arrays with one row per future sample, ordered by
+        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
+        sample's step, which runs past ``n_steps`` near the end,
+        ``"checkpoint"``, the step it continues from, and ``"future"``, its
+        index in ``0..n_futures - 1``.
+    """
+    n_steps = _check_count("n_steps", n_steps)
+    period = _check_count("period", period)
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
+    rng = np.random.default_rng(random_state)
+
+    def draw(
+        steps: NDArray[np.int64],
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+        sign = np.where(rng.random(steps.shape) < 0.5, -1.0, 1.0)
+        x = sign * (1.0 + rng.random(steps.shape))
+        task = (steps - 1) // period % 2
+        return x[:, None], (x > 0).astype(np.int64) ^ task
+
+    t = np.arange(1, n_steps + 1, dtype=np.int64)
+    X, y = draw(t)
+    if index is None:
+        return X, y, t
+
+    checkpoint, future, future_t = index
+    future_X, future_y = draw(future_t)
+    futures: Futures = {
+        "X": future_X,
+        "y": future_y,
         "t": future_t,
         "checkpoint": checkpoint,
         "future": future,
