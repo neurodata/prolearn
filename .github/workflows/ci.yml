@@ -35,7 +35,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: ${{ matrix.python }}
-      - run: uv sync --locked --extra plot --extra torch --extra energy
+      - run: uv sync --locked --extra plot --extra torch --extra energy --extra benchmarks
       - run: uv run pytest --cov --cov-report=xml
       - if: matrix.python == '3.13'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

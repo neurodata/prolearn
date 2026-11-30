@@ -66,12 +66,15 @@ FAMILY_COLORS: Mapping[str, str] = MappingProxyType(
     {
         "batch MLP": "#0072B2",
         "online MLP": "#56B4E9",
-        "batch GBT": "#009E73",
+        "batch GBT": "#D55E00",
+        "online ARF": "#EE6677",
         "batch CNN": "#CC79A7",
         "online CNN": "#E69F00",
     }
 )
-"""The color of each method family, from the Okabe-Ito palette.
+"""The color of each method family, from the Okabe-Ito palette, except ARF's
+red, from Paul Tol's bright scheme. The MLPs are blues and the trees reds,
+each batch family darker than its online one.
 
 A family not listed here is refused, so each family keeps one color in every
 figure.
