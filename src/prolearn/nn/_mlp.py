@@ -22,7 +22,7 @@ def _import_torch() -> Any:
 
 
 class TorchMLPClassifier:
-    """A multilayer perceptron classifier, trained by SGD with momentum.
+    """A multilayer perceptron classifier, trained by SGD, AdamW or AdaGrad.
 
     The network has ReLU hidden layers and a linear output layer, trained
     with cross-entropy. :meth:`fit` trains from new weights until the
@@ -39,14 +39,24 @@ class TorchMLPClassifier:
     ----------
     hidden_layer_sizes : tuple of int, default=(32, 32)
         The width of each hidden layer.
+    solver : {"sgd", "adamw", "adagrad"}, default="sgd"
+        The optimizer, named as in scikit-learn's ``MLPClassifier``:
+        ``"sgd"`` is SGD with momentum, ``"adamw"`` is PyTorch's ``AdamW``,
+        and ``"adagrad"`` is PyTorch's ``Adagrad``. The adaptive solvers step
+        at the constant rate ``learning_rate_init`` and ignore
+        ``learning_rate``, ``power_t``, ``learning_rate_min``, ``momentum``
+        and ``nesterov``, as scikit-learn's ``"adam"`` ignores its schedule
+        and momentum.
     learning_rate : {"constant", "invscaling"}, default="constant"
         The step-size schedule, named as in scikit-learn's ``MLPClassifier``.
+        Only used when ``solver="sgd"``.
         ``"constant"`` keeps ``learning_rate_init``. ``"invscaling"`` steps
         by ``learning_rate_init / (n + 1) ** power_t``, where ``n`` counts the
         samples seen by earlier SGD steps since the model was set up, and
         never by less than ``learning_rate_min``.
     learning_rate_init : float, default=0.1
-        The starting SGD step size.
+        The starting step size, and the constant step size of the adaptive
+        solvers.
     power_t : float, default=0.5
         The exponent of the ``"invscaling"`` schedule.
     learning_rate_min : float, default=0.0
@@ -55,9 +65,15 @@ class TorchMLPClassifier:
     momentum : float, default=0.9
         The SGD momentum.
     nesterov : bool, default=True
-        Use Nesterov momentum.
+        Use Nesterov momentum with SGD.
+    beta_1, beta_2 : float, default=0.9, 0.999
+        AdamW's decay rates of its first and second moment estimates.
+    epsilon : float, default=1e-8
+        AdamW's offset in its denominator. AdaGrad keeps PyTorch's ``1e-10``.
     weight_decay : float, default=1e-5
-        The L2 penalty passed to SGD.
+        The weight decay of every solver, as PyTorch applies it: SGD and
+        AdaGrad add ``weight_decay * w`` to the gradient, and AdamW shrinks
+        the weights apart from the gradient.
     batch_size : int, default=32
         The minibatch size.
     max_iter : int, default=100
@@ -87,7 +103,7 @@ class TorchMLPClassifier:
         :meth:`partial_fit` holds out ``validation_fraction`` of the samples
         it receives: the latest under ``"prospective"``, drawn at random
         under ``"classical"``. From the current weights it takes up to
-        ``max_partial_fit_steps`` SGD steps on the rest, scoring the held-out
+        ``max_partial_fit_steps`` steps on the rest, scoring the held-out
         mean loss before and after each. It then returns to the starting
         weights and optimizer state, and takes the step count that scored
         best, possibly none, on every sample. With too few samples to hold
@@ -96,7 +112,7 @@ class TorchMLPClassifier:
         The share of steps, or of samples in :meth:`partial_fit`, held out
         when ``early_stopping`` is set.
     max_partial_fit_steps : int, default=10
-        The most SGD steps :meth:`partial_fit` searches when
+        The most steps :meth:`partial_fit` searches when
         ``early_stopping`` is set.
     random_state : int or None, default=None
         Seeds the initial weights and the minibatch order. With an integer
@@ -107,7 +123,7 @@ class TorchMLPClassifier:
     classes_ : ndarray of shape (n_classes,)
         The class labels.
     n_updates_ : int
-        The number of SGD steps taken since the model was last set up: by
+        The number of optimizer steps taken since the model was last set up: by
         the last :meth:`fit`, plus any :meth:`partial_fit` calls after it.
         The steps of an early-stopping search count.
     n_iter_ : int
@@ -115,19 +131,23 @@ class TorchMLPClassifier:
         ``"prospective"`` early stopping, the epochs of its final refit, and
         with ``"classical"``, the epoch whose weights it kept.
     partial_fit_steps_ : int
-        The SGD steps the last :meth:`partial_fit` took on every sample.
+        The steps the last :meth:`partial_fit` took on every sample.
     """
 
     def __init__(
         self,
         hidden_layer_sizes: tuple[int, ...] = (32, 32),
         *,
+        solver: str = "sgd",
         learning_rate: str = "constant",
         learning_rate_init: float = 0.1,
         power_t: float = 0.5,
         learning_rate_min: float = 0.0,
         momentum: float = 0.9,
         nesterov: bool = True,
+        beta_1: float = 0.9,
+        beta_2: float = 0.999,
+        epsilon: float = 1e-8,
         weight_decay: float = 1e-5,
         batch_size: int = 32,
         max_iter: int = 100,
@@ -139,12 +159,16 @@ class TorchMLPClassifier:
         random_state: int | None = None,
     ) -> None:
         self.hidden_layer_sizes = hidden_layer_sizes
+        self.solver = solver
         self.learning_rate = learning_rate
         self.learning_rate_init = learning_rate_init
         self.power_t = power_t
         self.learning_rate_min = learning_rate_min
         self.momentum = momentum
         self.nesterov = nesterov
+        self.beta_1 = beta_1
+        self.beta_2 = beta_2
+        self.epsilon = epsilon
         self.weight_decay = weight_decay
         self.batch_size = batch_size
         self.max_iter = max_iter
@@ -173,13 +197,7 @@ class TorchMLPClassifier:
                 if i < len(sizes) - 2:
                     layers.append(torch.nn.ReLU())
             self._network = torch.nn.Sequential(*layers)
-        self._optimizer = torch.optim.SGD(
-            self._network.parameters(),
-            lr=self.learning_rate_init,
-            momentum=self.momentum,
-            nesterov=self.nesterov,
-            weight_decay=self.weight_decay,
-        )
+        self._optimizer = self._make_optimizer(torch)
         self.classes_ = classes
         self.n_features_in_ = n_inputs
         self.n_time_features_ = n_time
@@ -234,7 +252,7 @@ class TorchMLPClassifier:
         phi: ArrayLike | None = None,
         classes: ArrayLike | None = None,
     ) -> TorchMLPClassifier:
-        """Take one epoch of SGD over the given samples, or stop early.
+        """Take one epoch over the given samples, or stop early.
 
         With at most ``batch_size`` samples, as in online learning on a small
         buffer, the epoch is one step. With ``early_stopping``, the call
@@ -335,7 +353,7 @@ class TorchMLPClassifier:
         return float(loss)
 
     def _choose_steps(self, features: Any, targets: Any, held: Any) -> int:
-        """Search SGD steps on the kept samples, then restore the start.
+        """Search steps on the kept samples, then restore the start.
 
         Returns the step count, from 0 to ``max_partial_fit_steps``, with the
         least held-out loss, the least such count on ties. The network, the
@@ -371,9 +389,37 @@ class TorchMLPClassifier:
             raise ValueError("y has a label outside classes_")
         return index.astype(np.int64)
 
+    def _make_optimizer(self, torch: Any) -> Any:
+        """The optimizer that ``solver`` names, over the network's weights."""
+        params = self._network.parameters()
+        if self.solver == "sgd":
+            return torch.optim.SGD(
+                params,
+                lr=self.learning_rate_init,
+                momentum=self.momentum,
+                nesterov=self.nesterov,
+                weight_decay=self.weight_decay,
+            )
+        if self.solver == "adamw":
+            return torch.optim.AdamW(
+                params,
+                lr=self.learning_rate_init,
+                betas=(self.beta_1, self.beta_2),
+                eps=self.epsilon,
+                weight_decay=self.weight_decay,
+            )
+        if self.solver == "adagrad":
+            return torch.optim.Adagrad(
+                params, lr=self.learning_rate_init, weight_decay=self.weight_decay
+            )
+        raise ValueError(
+            f"solver must be 'sgd', 'adamw' or 'adagrad', not {self.solver!r}"
+        )
+
     def _step_size(self) -> float:
-        """The step size of the next SGD step, from the schedule."""
-        if self.learning_rate == "constant":
+        """The step size of the next step: the schedule's under SGD, else the
+        constant ``learning_rate_init``."""
+        if self.solver != "sgd" or self.learning_rate == "constant":
             return self.learning_rate_init
         if self.learning_rate == "invscaling":
             rate = self.learning_rate_init / (self.samples_seen_ + 1) ** self.power_t
@@ -521,7 +567,7 @@ class TorchMLPClassifier:
         """Train on the kept steps, and score the held-out steps each epoch.
 
         Returns the epoch count with the least held-out loss, the number of
-        SGD steps the search took, and the weights and optimizer state after
+        steps the search took, and the weights and optimizer state after
         that epoch.
         """
         torch = _import_torch()

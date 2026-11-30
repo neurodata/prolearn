@@ -52,8 +52,8 @@ HORIZON = 200
 N_FUTURES = 100
 BUFFER_SIZE = 8
 LEARNING_RATE = 0.1
-ONLINE_RATE_INIT = 0.3
-ONLINE_RATE_MIN = 0.01
+ONLINE_SOLVER = "adagrad"
+ONLINE_RATE = 0.1
 SEEDS = range(3)
 # Each setting's length, period, samples per step and checkpoint spacing.
 # Checkpoints are evenly spaced, since the time axis is linear.
@@ -139,10 +139,10 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
             "early_stopping": model.early_stopping,
             "validation_fraction": model.validation_fraction,
             "max_partial_fit_steps": model.max_partial_fit_steps,
-            "learning_rate": "invscaling",
-            "learning_rate_init": ONLINE_RATE_INIT,
-            "power_t": 0.5,
-            "learning_rate_min": ONLINE_RATE_MIN,
+            "solver": model.solver,
+            "learning_rate": "constant",
+            "learning_rate_init": model.learning_rate_init,
+            "weight_decay": model.weight_decay,
             "hidden_layer_sizes": list(model.hidden_layer_sizes),
         }
     return {
@@ -151,8 +151,10 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
         "n_iter_no_change": model.n_iter_no_change,
         "early_stopping": model.early_stopping,
         "validation_fraction": model.validation_fraction,
+        "solver": model.solver,
         "learning_rate": "constant",
-        "learning_rate_init": LEARNING_RATE,
+        "learning_rate_init": model.learning_rate_init,
+        "weight_decay": model.weight_decay,
         "hidden_layer_sizes": list(model.hidden_layer_sizes),
     }
 
@@ -197,9 +199,8 @@ def run(
         params = arf_params(model)
     else:
         model = TorchMLPClassifier(
-            learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE_INIT,
-            learning_rate="constant" if mode == "batch" else "invscaling",
-            learning_rate_min=0.0 if mode == "batch" else ONLINE_RATE_MIN,
+            solver="sgd" if mode == "batch" else ONLINE_SOLVER,
+            learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE,
             early_stopping=MLP_EARLY_STOPPING[algorithm],
             random_state=seed,
         )
