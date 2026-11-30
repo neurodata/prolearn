@@ -459,3 +459,54 @@ def test_batch_trees_report_their_flops(flops: Any, inference: str) -> None:
     # With 50 samples, the trees can split on time and learn the parity.
     assert later[1]["prospective_risk"] == 0.0
     assert 1 <= later[1]["epochs"] <= 100
+
+
+class LatestLabel:
+    """A toy batch learner with a context: predict the latest label it holds.
+
+    It predicts 0 before it holds a label. ``fit`` and ``update_context``
+    each record the steps they receive.
+    """
+
+    def __init__(self) -> None:
+        self.latest = 0
+        self.fitted: list[list[int]] = []
+        self.updated: list[list[int]] = []
+        self.n_iter_ = 0
+
+    def fit(self, X: Any, y: Any, *, t: Any, classes: Any) -> LatestLabel:
+        """Hold the latest label of the samples."""
+        self.fitted.append([int(s) for s in t])
+        self.latest = int(y[-1]) if len(y) else 0
+        return self
+
+    def update_context(self, X: Any, y: Any, *, t: Any) -> LatestLabel:
+        """Hold the latest label of the new samples."""
+        self.updated.append([int(s) for s in t])
+        self.latest = int(y[-1])
+        return self
+
+    def predict(self, X: Any, *, t: Any) -> np.ndarray:
+        """Predict the held label for every query."""
+        return np.full(len(t), self.latest)
+
+
+def test_batch_infer_moves_the_context_between_checkpoints() -> None:
+    """batch_transformer.infer: the context takes each step between refits."""
+    X, y, t = stream_from([(1, 1), (2, 0), (3, 0), (3, 0), (4, 1), (6, 1)])
+    learner = LatestLabel()
+    series = evaluate_over_time(
+        learner,
+        X,
+        y,
+        t,
+        futures_from([(2, 0, 3, 0), (6, 0, 7, 1)]),
+        UniformWeights(1),
+        mode="batch",
+    )
+    # Steps 1, 3 and 4 have samples and no refit. Step 5 has no samples.
+    assert learner.updated == [[1], [3, 3], [4]]
+    assert learner.fitted == [[], [1, 2], [1, 2, 3, 3, 4, 6]]
+    # Step 2 is predicted from step 1's label, 1, and errs. Step 6 is
+    # predicted from step 4's label, 1, though the last refit was at step 2.
+    assert [r["instantaneous_risk"] for r in series] == [1.0, 0.0]

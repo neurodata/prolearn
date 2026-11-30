@@ -39,7 +39,7 @@ evaluate
 | $\theta_{t} \in \Theta$ | parameters after step $t$ |
 | $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ | predictive distribution of the label, written $f(\cdot \mid \phi(t), x; \theta)$ |
 | $\ell : \mathcal P(\mathcal Y) \times \mathcal Y \to [0, \infty)$ | training loss, such as cross-entropy |
-| $\mathrm{predict} : \Theta \times \Phi \times \mathcal X \to \mathcal Y$ | the predict ($f$) step: the most probable label |
+| $\mathrm{predict} : \Theta \times \Phi \times \mathcal X \to \mathcal Y$ | the predict ($f$) step: $\arg\max_{y} f(y \mid \phi(s), x; \theta)$ |
 | $\mathrm{fit} : (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | training from scratch |
 | $\mathrm{partial\_fit} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | one online update |
 | $\mathcal M_{t} \in (\Phi \times \mathcal X \times \mathcal Y)^*$ | the online learner's buffer after step $t$ |
@@ -47,6 +47,25 @@ evaluate
 | $m \in \mathbb Z_{>0}$ | buffer size, 8 by default |
 | $\eta \in (0, \infty)$ | step size: constant 0.1 for the batch MLP's SGD and the online MLP's AdaGrad |
 | $N_{t} \in \mathbb Z_{\ge 0}$, $n \in \lbrace 1, \ldots, N_{t}\rbrace$ | number of samples at step $t$, and its index, when a step has several or none |
+```
+
+### Batch fit only
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $I \in \mathbb Z_{>0}$, $i \in \lbrace 1, \ldots, I\rbrace$ | the most iterations, 100, and the iteration index. An iteration is an epoch for an MLP and a tree for the trees |
+| $\theta^{(i)} \in \Theta$ | parameters after iteration $i$ of a fit. For the trees, the first $i$ trees |
+| $\theta^{(0)} \in \Theta$ | initialized parameters, before any iteration |
+| $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}}$ | the held-in and held-out samples of a fit |
+| $r \in \mathbb Z_{>0}$ | the number of held-out steps |
+| $\mathrm{update}(\theta, \mathcal S) \in \Theta$ | the parameters one iteration on from $\theta$, on samples $\mathcal S$ |
+| $L_{i} \in [0, \infty)$ | held-out loss after iteration $i$ |
+| $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$, with $m_{0} = \infty$ |
+| $\bar I \in \lbrace 1, \ldots, I\rbrace$ | the last iteration the early stop ran |
+| $i^{\ast} \in \lbrace 1, \ldots, I\rbrace$ | the iteration with the least $L_{i}$ |
+| $Q \in \mathbb Z_{>0}$ | patience: 10 for an MLP, $Q = I$ for the trees |
+| $\delta \in [0, \infty)$ | tolerance: $\delta = 10^{-4}$ for an MLP, $\delta = 0$ for the trees |
 ```
 
 ### Online MLP only
@@ -80,12 +99,14 @@ evaluate
 
 Used by {doc}`the Transformer <transformer>`. The Transformer also uses $H$ and $w_{\Delta}$ from the evaluation table, to choose its training offsets. The symbols $f$ and $\mathcal M_{t}$ keep their roles, with the signatures below.
 
+```{container} notation
 | Symbol | Meaning |
 | --- | --- |
-| $\mathcal S$ | timestamped samples, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ of a step, an input and a label |
+| $\mathcal T$ | timestamped samples, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ of a step, an input and a label |
 | $C \in \mathbb Z_{>0}$ | context length, the number of samples a context holds |
-| $\mathcal K_{r} \in \mathcal S^{\ast}$ | context at step $r$: the latest $C$ samples through $r$, each as $\left(s, x_{s}, y_{s}\right)$ with its raw step $s$ |
-| $f$, to $\mathcal P(\mathcal Y)$ from a step in $\mathbb Z_{>0}$, an input in $\mathcal X$, a context in $\mathcal S^{\ast}$ and $\theta \in \Theta$ | the Transformer's predictive distribution of a query's label at step $s$ with input $x$, given a context, written $f(\cdot \mid s, x, \mathcal K; \theta)$ |
+| $\mathcal K_{r} \in \mathcal T^{\ast}$ | context at step $r$: the latest $C$ samples through $r$, each as $\left(s, x_{s}, y_{s}\right)$ with its raw step $s$ |
+| $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal T^{\ast} \times \Theta \to \mathcal P(\mathcal Y)$ | the Transformer's predictive distribution of a query's label at step $s$ with input $x$, given a context $\mathcal K$, written $f(\cdot \mid s, x, \mathcal K; \theta)$ |
 | $L_{t} : \Theta \to [0, \infty)$ | the batch Transformer's training loss on the samples through step $t$ |
 | $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online Transformer's training query at step $s$ |
-| $\mathcal M_{t} \in \mathcal S^{\ast}$ | the online Transformer's buffer after step $t$ |
+| $\mathcal M_{t} \in \mathcal T^{\ast}$ | the online Transformer's buffer after step $t$ |
+```
