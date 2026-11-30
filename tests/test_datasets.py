@@ -298,3 +298,99 @@ def test_bad_futures_leave_the_generator_untouched() -> None:
             100, checkpoints=[200], horizon=10, n_futures=5, random_state=rng
         )
     assert rng.random() == np.random.default_rng(0).random()
+
+
+class _FloatCounts:
+    """A distribution whose draws are not whole numbers."""
+
+    def rvs(self, size: int, random_state: Any = None) -> Any:
+        return np.full(size, 0.5)
+
+
+class _NegativeCounts:
+    """A distribution whose draws are negative."""
+
+    def rvs(self, size: int, random_state: Any = None) -> Any:
+        return np.full(size, -1)
+
+
+@pytest.mark.parametrize("make", [make_bernoulli, make_periodic])
+def test_fixed_count_per_step(make: Any) -> None:
+    """An int count gives that many samples at every step, in step order."""
+    X, y, t = make(10, samples_per_step=3, random_state=0)
+    assert X.shape == (30, 1)
+    assert y.shape == (30,)
+    np.testing.assert_array_equal(t, np.repeat(np.arange(1, 11), 3))
+
+
+@pytest.mark.parametrize("make", [make_bernoulli, make_periodic])
+def test_one_sample_per_step_is_the_default(make: Any) -> None:
+    """``samples_per_step=1`` draws exactly the default stream."""
+    default = make(50, random_state=4)
+    single = make(50, samples_per_step=1, random_state=4)
+    for a, b in zip(default, single, strict=True):
+        np.testing.assert_array_equal(a, b)
+
+
+def test_poisson_counts_per_step() -> None:
+    """A Poisson count varies by step, leaves some steps empty, and has mean 1."""
+    from scipy.stats import poisson
+
+    X, y, t = make_periodic(4000, 10, samples_per_step=poisson(1), random_state=0)
+    counts = np.bincount(t, minlength=4001)[1:]
+    assert np.all(np.diff(t) >= 0)
+    assert t.min() >= 1
+    assert t.max() <= 4000
+    assert X.shape == (t.size, 1)
+    assert np.any(counts == 0)
+    assert counts.max() >= 3
+    assert abs(counts.mean() - 1) < 0.05
+    assert abs(np.mean(counts == 0) - np.exp(-1)) < 0.03
+    task = (t - 1) // 10 % 2
+    np.testing.assert_array_equal(y, (X[:, 0] > 0).astype(np.int64) ^ task)
+
+
+def test_poisson_futures_and_seed() -> None:
+    """Futures draw their counts the same way, and a seed fixes everything."""
+    from scipy.stats import poisson
+
+    kwargs: dict[str, Any] = {
+        "samples_per_step": poisson(1),
+        "checkpoints": [0, 50],
+        "horizon": 200,
+        "n_futures": 20,
+        "random_state": 7,
+    }
+    first = make_periodic(100, 10, **kwargs)
+    second = make_periodic(100, 10, **kwargs)
+    for a, b in zip(first[:3], second[:3], strict=True):
+        np.testing.assert_array_equal(a, b)
+    futures = first[3]
+    for key in futures:
+        np.testing.assert_array_equal(futures[key], second[3][key])
+    offset = futures["t"] - futures["checkpoint"]
+    assert offset.min() >= 1
+    assert offset.max() <= 200
+    cell = (futures["checkpoint"] // 50 * 20 + futures["future"]) * 200 + offset - 1
+    counts = np.bincount(cell, minlength=2 * 20 * 200)
+    assert np.any(counts == 0)
+    assert abs(counts.mean() - 1) < 0.1
+    stream = make_periodic(100, 10, samples_per_step=poisson(1), random_state=7)
+    for a, b in zip(first[:3], stream, strict=True):
+        np.testing.assert_array_equal(a, b)
+
+
+@pytest.mark.parametrize(
+    ("value", "error"),
+    [
+        (0, ValueError),
+        (1.5, TypeError),
+        (True, TypeError),
+        (_FloatCounts(), ValueError),
+        (_NegativeCounts(), ValueError),
+    ],
+)
+def test_invalid_samples_per_step(value: Any, error: type[Exception]) -> None:
+    """A count below 1, a non-integer, or bad draws are refused."""
+    with pytest.raises(error):
+        make_periodic(10, samples_per_step=value, random_state=0)
