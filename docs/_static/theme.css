@@ -88,3 +88,21 @@ a:hover {
   text-decoration: underline;
   text-decoration-thickness: max(1px, 0.0625rem);
 }
+
+/* Names of functions, classes, parameters and types are always in monospace.
+   In headings, breadcrumbs and the sidebar they drop the inline-code box. */
+:is(h1, h2, h3, h4, .bd-breadcrumbs, nav.bd-links) code {
+  font-size: 0.85em;
+  font-weight: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+:is(h1, h2, h3, h4, .bd-breadcrumbs, nav.bd-links) code .pre {
+  white-space: normal;
+}
+dl.field-list > dd dl > dt {
+  font-family: var(--pst-font-family-monospace);
+}

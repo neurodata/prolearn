@@ -24,6 +24,7 @@ exclude_patterns = ["_build", "auto_examples/*.ipynb", "auto_examples/*.py"]
 myst_enable_extensions = ["dollarmath", "amsmath"]
 
 autosummary_generate = True
+templates_path = ["_templates"]
 autodoc_default_options = {"members": True}
 numpydoc_show_class_members = False
 
