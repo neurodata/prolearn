@@ -676,6 +676,141 @@ def test_legend_fits_the_figure(against: str, resources: dict[str, Any]) -> None
     assert box.x1 <= figure.bbox.width
 
 
+def family_arms(
+    resources: dict[str, Any], families: Sequence[str], **kwargs: Any
+) -> list[dict[str, Any]]:
+    """Two seeds of an arm without and an arm with time features per family.
+
+    The arm without time features comes first in the file, so the legend
+    must reorder it.
+    """
+    return [
+        make(
+            resources,
+            algorithm=f"{family} {kind}",
+            family=family,
+            mode=family.split()[0],
+            time_features="harmonic" if kind == "with" else None,
+            seed=s,
+            **kwargs,
+        )
+        for family in families
+        for kind in ("without", "with")
+        for s in range(2)
+    ]
+
+
+def legend_columns(figure: Figure) -> list[list[str]]:
+    """The legend's entry names, column by column, as drawn.
+
+    Entries are grouped by their drawn left edge, left to right, and each
+    column is read top to bottom.
+    """
+    (legend,) = figure.legends
+    figure.canvas.draw()
+    columns: dict[float, list[tuple[float, str]]] = {}
+    for text in legend.get_texts():
+        box = text.get_window_extent()
+        columns.setdefault(round(box.x0), []).append((-box.y0, text.get_text()))
+    return [[name for _, name in sorted(columns[x])] for x in sorted(columns)]
+
+
+@pytest.mark.parametrize(
+    ("families", "expected"),
+    [
+        (
+            ["batch MLP"],
+            [
+                ["batch MLP with", "batch MLP without"],
+                ["Chance", "Bayes-optimal"],
+            ],
+        ),
+        (
+            ["batch MLP", "online MLP"],
+            [
+                ["batch MLP with", "batch MLP without"],
+                ["online MLP with", "online MLP without"],
+                ["Chance", "Bayes-optimal"],
+            ],
+        ),
+        (
+            ["batch MLP", "online MLP", "batch GBT"],
+            [
+                ["batch MLP with", "batch MLP without"],
+                ["online MLP with", "online MLP without"],
+                ["batch GBT with", "batch GBT without"],
+                ["Chance", "Bayes-optimal"],
+            ],
+        ),
+    ],
+)
+def test_legend_column_per_family(
+    families: list[str], expected: list[list[str]], resources: dict[str, Any]
+) -> None:
+    """Each family has a column, time features on top, references last."""
+    figure, _ = plot_risk(family_arms(resources, families))
+    (legend,) = figure.legends
+    assert legend_columns(figure) == expected
+    box = legend.get_window_extent()
+    assert box.x0 >= 0
+    assert box.x1 <= figure.bbox.width
+
+
+def test_legend_columns_follow_palette(resources: dict[str, Any]) -> None:
+    """Families listed out of palette order still take the palette's columns."""
+    families = ["batch GBT", "online MLP", "batch MLP"]
+    assert [f for f in FAMILY_COLORS if f in families] != families
+    figure, _ = plot_risk(family_arms(resources, families))
+    assert legend_columns(figure) == [
+        ["batch MLP with", "batch MLP without"],
+        ["online MLP with", "online MLP without"],
+        ["batch GBT with", "batch GBT without"],
+        ["Chance", "Bayes-optimal"],
+    ]
+
+
+def test_legend_pads_short_columns(resources: dict[str, Any]) -> None:
+    """A short column is padded with blank entries that draw nothing."""
+    results = family_arms(resources, ["batch MLP"]) + [
+        make(
+            resources,
+            algorithm="polynomial",
+            family="batch MLP",
+            time_features="polynomial",
+            seed=s,
+        )
+        for s in range(2)
+    ]
+    figure, _ = plot_risk(results)
+    assert legend_columns(figure) == [
+        ["batch MLP with", "batch MLP without", "polynomial"],
+        ["Chance", "Bayes-optimal", ""],
+    ]
+    (legend,) = figure.legends
+    handles = legend.legend_handles
+    texts = legend.get_texts()
+    blanks = [
+        (handle, text)
+        for handle, text in zip(handles, texts, strict=True)
+        if not text.get_text()
+    ]
+    assert len(blanks) == 1
+    figure.canvas.draw()
+    for handle, text in blanks:
+        assert handle is not None
+        assert not handle.get_visible()
+        assert text.get_window_extent().width == 0
+    drawn = [h for h, t in zip(handles, texts, strict=True) if t.get_text()]
+    assert all(h is not None and h.get_visible() for h in drawn)
+
+
+def test_legend_without_bayes_pads_references(resources: dict[str, Any]) -> None:
+    """Without a Bayes level, chance alone tops the last column."""
+    results = family_arms(resources, ["batch MLP", "online MLP"], bayes=None)
+    figure, _ = plot_risk(results)
+    assert legend_columns(figure)[-1] == ["Chance", ""]
+
+
 def test_y_axis_ticks_chance_and_bayes(resources: dict[str, Any]) -> None:
     """The risk axis is ticked and labeled at the chance and Bayes levels."""
     for against in ("t", "train_flops"):
@@ -1045,7 +1180,7 @@ def test_labels_tell_families_apart(resources: dict[str, Any]) -> None:
     ]
     figure, _ = plot_risk(results)
     (legend,) = figure.legends
-    texts = [t.get_text() for t in legend.get_texts()]
+    texts = [t.get_text() for t in legend.get_texts() if t.get_text()]
     assert texts[:2] == ["prospective, batch MLP", "prospective, batch GBT"]
 
 
