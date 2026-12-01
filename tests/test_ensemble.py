@@ -360,10 +360,26 @@ def test_one_label_grows_no_trees(rule: str) -> None:
 
 def test_classical_refit_boosts_the_chosen_iterations_on_every_sample() -> None:
     """batch.refit with refit=True: classical refits its count on all samples."""
-    X, y = task(200, seed=6)
+    X, y = task(200, seed=4)
     model = HistGradientBoostingClassifier(
-        max_iter=50, early_stopping="classical", refit=True, random_state=2
-    ).fit(X, y)
+        max_iter=50, early_stopping="classical", refit=True, random_state=1
+    )
+    kept: list[Any] = []
+    original = model._choose_iterations
+
+    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+        kept.append((search, held_X, held_y, held_steps))
+        return original(search, held_X, held_y, held_steps)
+
+    model._choose_iterations = spy  # type: ignore[method-assign]
+    model.fit(X, y)
+    ((search, held_X, held_y, held_steps),) = kept
+    # batch.hold_out, classical: 40 random steps, not the latest 40.
+    assert held_steps.size == 40
+    assert not np.array_equal(held_steps, np.arange(160, 200))
+    risks = held_out_risk(search, held_X, held_y, held_steps)
+    assert model.n_iter_ == int(np.argmin(risks)) + 1
+    assert model.n_iter_ < 50
     again = Boosted(max_iter=model.n_iter_, early_stopping=False).fit(X, y)
     np.testing.assert_allclose(model.predict_proba(X), again.predict_proba(X))
     assert model.n_updates_ == 50 + model.n_iter_
@@ -371,7 +387,7 @@ def test_classical_refit_boosts_the_chosen_iterations_on_every_sample() -> None:
 
 def test_prospective_keep_keeps_the_search_fits_first_trees() -> None:
     """batch.keep_best with refit=False: prospective keeps the search's trees."""
-    X, y = task(200, seed=7)
+    X, y = task(200, seed=3)
     model = HistGradientBoostingClassifier(
         max_iter=50, early_stopping="prospective", refit=False
     )
@@ -379,14 +395,23 @@ def test_prospective_keep_keeps_the_search_fits_first_trees() -> None:
     original = model._choose_iterations
 
     def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
-        kept.append(search)
+        kept.append((search, held_X, held_y, held_steps))
         return original(search, held_X, held_y, held_steps)
 
     model._choose_iterations = spy  # type: ignore[method-assign]
     model.fit(X, y)
-    (search,) = kept
+    ((search, held_X, held_y, held_steps),) = kept
+    # batch.hold_out, prospective: the latest 40 steps.
+    np.testing.assert_array_equal(held_steps, np.arange(160, 200))
+    risks = held_out_risk(search, held_X, held_y, held_steps)
+    assert model.n_iter_ == int(np.argmin(risks)) + 1
+    assert model.n_iter_ < 50
     staged = list(search.staged_predict_proba(X))
     np.testing.assert_allclose(model.predict_proba(X), staged[model.n_iter_ - 1])
+    # The fit without the held-out steps differs from one on every sample.
+    full = Boosted(max_iter=model.n_iter_, early_stopping=False).fit(X, y)
+    assert not np.allclose(model.predict_proba(X), full.predict_proba(X))
+    assert model.n_updates_ == 50 + model.n_iter_
 
 
 @pytest.mark.parametrize("rule", ["prospective", "classical"])

@@ -837,18 +837,39 @@ def test_unknown_solver() -> None:
         model.partial_fit(np.ones((2, 1)), [0, 1], classes=[0, 1])
 
 
-def test_classical_refit_trains_the_chosen_epochs_on_every_sample() -> None:
+def test_classical_refit_trains_the_chosen_epochs_on_every_sample(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """batch.refit with refit=True: classical refits e* epochs on all samples."""
-    rng = np.random.default_rng(8)
-    X, y = rng.normal(size=(30, 2)), rng.integers(0, 2, 30)
-    stopped = TorchMLPClassifier(
-        early_stopping="classical", refit=True, random_state=3
-    ).fit(X, y)
-    plain = TorchMLPClassifier(
-        max_iter=stopped.n_iter_, tol=-np.inf, random_state=3
-    ).fit(X, y)
-    assert plain.n_iter_ == stopped.n_iter_
-    np.testing.assert_allclose(stopped.predict_proba(X), plain.predict_proba(X))
+    scripted_losses(monkeypatch, [[1.0], [0.5], [0.9], [0.9]])
+    X, y = np.arange(5, dtype=float)[:, None], np.array([0, 1, 0, 1, 0])
+    model = TorchMLPClassifier(
+        early_stopping="classical", refit=True, n_iter_no_change=2, random_state=1
+    )
+    held: list[np.ndarray] = []
+    epochs: list[int] = []
+    choose, epoch = model._choose_epochs, model._epoch
+
+    def spy_choose(*args: Any) -> Any:
+        held.append(args[4].copy())
+        return choose(*args)
+
+    def spy_epoch(*args: Any) -> Any:
+        epochs.append(1)
+        return epoch(*args)
+
+    model._choose_epochs = spy_choose  # type: ignore[method-assign]
+    model._epoch = spy_epoch  # type: ignore[method-assign]
+    model.fit(X, y, classes=[0, 1])
+    # batch.hold_out, classical: one random step, not the latest here.
+    assert held[0].sum() == 1
+    assert not held[0][-1]
+    # Four search epochs, then a refit of e* = 2 epochs, each one step.
+    assert model.n_iter_ == 2
+    assert len(epochs) == 4 + 2
+    assert model.n_updates_ == 4 + 2
+    plain = TorchMLPClassifier(max_iter=2, tol=-np.inf, random_state=1).fit(X, y)
+    np.testing.assert_allclose(model.predict_proba(X), plain.predict_proba(X))
 
 
 def test_prospective_keep_keeps_the_best_epoch_weights(
@@ -859,16 +880,24 @@ def test_prospective_keep_keeps_the_best_epoch_weights(
     model = TorchMLPClassifier(
         early_stopping="prospective", refit=False, n_iter_no_change=2, random_state=0
     )
+    held: list[np.ndarray] = []
     states: list[dict[str, Any]] = []
-    original = model._epoch
+    choose, epoch = model._choose_epochs, model._epoch
 
-    def spy(*args: Any) -> Any:
-        loss = original(*args)
+    def spy_choose(*args: Any) -> Any:
+        held.append(args[4].copy())
+        return choose(*args)
+
+    def spy_epoch(*args: Any) -> Any:
+        loss = epoch(*args)
         states.append({k: v.clone() for k, v in model._network.state_dict().items()})
         return loss
 
-    model._epoch = spy  # type: ignore[method-assign]
+    model._choose_epochs = spy_choose  # type: ignore[method-assign]
+    model._epoch = spy_epoch  # type: ignore[method-assign]
     model.fit(np.ones((5, 1)), np.array([0, 1, 0, 1, 0]), classes=[0, 1])
+    # batch.hold_out, prospective: the latest step alone.
+    np.testing.assert_array_equal(held[0], [False, False, False, False, True])
     assert model.n_iter_ == 2
     # Four search epochs of one step each, and no refit.
     assert len(states) == 4
