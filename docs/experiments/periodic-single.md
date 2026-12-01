@@ -18,4 +18,4 @@ Pro-OForest falls slowly. Its 3 seeds are at 0.25, 0.15 and 0.16 at step 500, th
 
 ![Prospective risk against cumulative training FLOPs, for the arms with time features](figures/periodic-single-flops.svg)
 
-By step 500, Pro-MLP has spent 0.86 to 2.2 billion training FLOPs across seeds, and Pro-OMLP 704 to 770 million, including the search of up to 10 AdaGrad steps before each update. Pro-Forest has spent 2.6 to 2.7 billion. The trees' FLOPs are estimated from their node counts, and the MLPs' are measured. OForest and Pro-OForest are absent from this figure, since their training FLOPs are not counted.
+By step 500, Pro-MLP has spent 0.86 to 2.2 billion training FLOPs across seeds, and Pro-OMLP 704 to 770 million, including the search of up to 10 AdaGrad steps before each update. Pro-Forest has spent 2.6 to 2.7 billion, and Pro-OForest 77 to 78 million, the fewest of these arms. The MLPs' FLOPs are measured. The trees' are estimated: Pro-Forest's from its node counts, and Pro-OForest's from River's source and each tree's node snapshot, as {doc}`its Algorithms page <../algorithms/arf-flops>` gives.
