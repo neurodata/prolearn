@@ -1411,3 +1411,21 @@ def test_axes_grid_is_flattened(resources: dict[str, Any]) -> None:
     figure, _ = plot_paired_differences(two_arms(resources), pairs=[pair] * 4, ax=axes)
     assert all(ax.get_title() == "with time minus without time" for ax in axes.ravel())
     assert figure is axes[0, 0].get_figure()
+
+
+def test_arms_that_share_a_style_take_lighter_shades(
+    resources: dict[str, Any],
+) -> None:
+    """Arms alike in family, mode and features differ by shade, lightest last."""
+    names = ("Pro-MLP (mono, fit)", "Pro-MLP (mono)", "Pro-MLP (Legendre)")
+    results = [
+        make(resources, algorithm=name, time_features="polynomial", seed=0)
+        for name in names
+    ]
+    figure, _ = plot_risk(results)
+    lines = curves(figure.axes[0])
+    shades = [to_rgb(lines[name].get_color()) for name in names]
+    assert len(set(shades)) == 3
+    brightness = [sum(shade) for shade in shades]
+    assert brightness == sorted(brightness)
+    assert {lines[name].get_marker() for name in names} == {"s"}

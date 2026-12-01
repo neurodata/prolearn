@@ -104,7 +104,7 @@ def test_writers_are_made_first_and_each_wraps_its_run(
 ) -> None:
     """Every writer is made before any run, and each run enters its own."""
     log = run_main(script, monkeypatch, tmp_path)
-    n_runs = len(script.ARMS) * 2
+    n_runs = len(script.SETTINGS["periodic-poisson"]["arms"]) * 2
     made = [name for event, name in log[:n_runs] if event == "made"]
     assert len(made) == n_runs
     assert made[0] == "periodic-poisson-batch-mlp-harmonic-seed0"
