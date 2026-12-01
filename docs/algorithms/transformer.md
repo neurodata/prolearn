@@ -69,8 +69,4 @@ $$\ell\big(f(\cdot \mid s, x_{s}, \mathcal K_{s - \Delta_{s}}; \theta), \ y_{s}\
 
 Each $\Delta_{s} \le H$ is drawn with probability proportional to $w_{\Delta}$, among the offsets $\mathcal S$ holds. The buffer holds $C + H + B$ steps so that each query can take a context that ends up to $H$ steps before it.
 
-**Edge cases.** With $C$ or fewer samples, $\theta_{t}$ stays at $\theta_{0}$. A batch fit with no held-out step within $H$ of positive weight trains on all of $\mathcal S$ to a plateau in its training loss. An online query with no full context is left out, and with none left the update takes no step.
-
-**Several samples, or none, at a step.** $\mathcal K_{t}$ holds the latest $C$ samples, whatever steps they come from. The batch loss sums over every sample at step $s + \Delta$, and the held-out loss averages the samples of a step before weighting it. Online, the buffer counts samples, and a step with no new samples still takes one update on those held.
-
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier`. Its `fit` takes `early_stopping`, `validation_fraction`, `tol`, `n_iter_no_change` and `max_iter`, and `n_queries` is $B$. Online, its `buffer_size` is $C + H + B$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps.
