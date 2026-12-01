@@ -60,6 +60,10 @@ class _ContextClassifier:
         """The optimizers of the network's parameters."""
         raise NotImplementedError
 
+    def _resolve_device(self, torch: Any) -> str:
+        """The device the network runs on."""
+        return "cpu"
+
     def _sequences(
         self,
         X: NDArray[np.float64],
@@ -99,6 +103,10 @@ class _ContextClassifier:
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(seed)
             self._network = self._build(torch, n_features, classes.size)
+        # The weights are drawn on the CPU and then moved, so a seed gives the
+        # same initial weights on every device.
+        self._device = self._resolve_device(torch)
+        self._network.to(self._device)
         self._optimizers = self._make_optimizers(torch)
         self.classes_ = classes
         self.n_features_in_ = n_features
@@ -215,7 +223,8 @@ class _ContextClassifier:
             optimizer.zero_grad()
         logits = self._query_logits(sequences)
         loss = torch.nn.functional.cross_entropy(
-            logits.reshape(-1, logits.shape[-1]), targets.reshape(-1)
+            logits.reshape(-1, logits.shape[-1]),
+            targets.to(logits.device).reshape(-1),
         )
         loss.backward()
         for optimizer in self._optimizers:
@@ -436,8 +445,12 @@ class _ContextClassifier:
                 logits = self._query_logits(sequences)[0]
                 losses.append(
                     torch.nn.functional.cross_entropy(
-                        logits, torch.from_numpy(labels[rows[0]]), reduction="none"
-                    ).numpy()
+                        logits,
+                        torch.from_numpy(labels[rows[0]]).to(logits.device),
+                        reduction="none",
+                    )
+                    .cpu()
+                    .numpy()
                 )
         return np.concatenate(losses).astype(np.float64)
 
@@ -610,7 +623,7 @@ class _ContextClassifier:
                     known_X, known_y, known_t, np.array([n_context]), rows[None]
                 )
                 logits = self._query_logits(sequences)[0]
-                out.append(torch.softmax(logits.double(), dim=-1).numpy())
+                out.append(torch.softmax(logits.cpu().double(), dim=-1).numpy())
         if not out:
             return np.empty((0, self.classes_.size))
         return np.concatenate(out)

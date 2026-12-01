@@ -1,10 +1,14 @@
 """Run the MLPs, the trees, the Transformers and the GRUs, with and without
-time, on a task that flips.
+time, on a task that changes over time.
 
-The label is the sign of x, flipped in every second block of P steps. Two
-settings, each with P = 10: ``periodic-poisson``, with a Poisson(1) number of
-samples per step as in Fig. 2 of Bai et al. (AGI 2025), and
-``periodic-single``, with one sample per step.
+Three settings, each from Bai et al. (AGI 2025):
+
+- ``periodic-poisson``, Fig. 2: the label is the sign of x, flipped in every
+  second block of P = 10 steps, with a Poisson(1) number of samples per step.
+- ``periodic-single``: the same task, with one sample per step.
+- ``linear-drift``, Fig. 3: two classes whose intervals drift by 0.1 per
+  step and never return, with 20 samples per step. It adds MLP arms with
+  polynomial time features, which can extend a trend.
 
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
@@ -20,6 +24,7 @@ and K - 1 drawn fresh. Run from the repo root, naming the setting:
         --arms batch-gbt-harmonic,batch-gbt
     uv run --extra torch python experiments/run_periodic.py periodic-poisson \
         --arms batch-mlp,online-mlp --replace
+    uv run --extra torch python experiments/run_periodic.py linear-drift
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
         periodic-poisson --arms online-arf-harmonic,online-arf
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
@@ -53,7 +58,7 @@ from prolearn.benchmarks import (
     Chronos2Classifier,
     WorkerClassifier,
 )
-from prolearn.datasets import make_periodic
+from prolearn.datasets import make_linear_drift, make_periodic
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import (
@@ -61,14 +66,13 @@ from prolearn.nn import (
     TorchMLPClassifier,
     TorchTransformerClassifier,
 )
-from prolearn.preprocessing import SinusoidalTimeFeatures
+from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter
 from prolearn.results import read_result, write_result
 from prolearn.weights import UniformWeights
 
 RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
-HORIZON = 200
 N_FUTURES = 100
 BUFFER_SIZE = 8
 LEARNING_RATE = 0.3
@@ -83,20 +87,79 @@ TRANSFORMER_RATE_SCALE = 1.0
 # Queries per online Transformer or GRU step: the latest 64 samples, which span more
 # than one task block, so the model reads the task from the context.
 ONLINE_QUERIES = 64
-# Each setting's length, period, samples per step and checkpoint spacing.
-# Checkpoints are evenly spaced, since the time axis is linear.
+# Each setting's generator and its own arguments, length, samples per step,
+# horizon, checkpoint spacing and arms. Checkpoints are evenly spaced, since
+# the time axis is linear.
 SETTINGS: dict[str, dict[str, Any]] = {
     "periodic-poisson": {
+        "generator": make_periodic,
+        "params": {"period": 10},
         "n_steps": 500,
-        "period": 10,
         "samples_per_step": poisson(1),
+        "horizon": 200,
         "every": 50,
+        "arms": [
+            "batch-mlp-harmonic",
+            "batch-mlp",
+            "online-mlp-harmonic",
+            "online-mlp",
+            "batch-gbt-harmonic",
+            "batch-gbt",
+            "online-arf-harmonic",
+            "online-arf",
+            "batch-transformer-harmonic",
+            "batch-transformer-rotary",
+            "batch-transformer",
+            "online-transformer-harmonic",
+            "online-transformer-rotary",
+            "online-transformer",
+            "batch-gru",
+            "online-gru",
+        ],
+    },
+    "linear-drift": {
+        "generator": make_linear_drift,
+        "params": {"slope": 0.1},
+        "n_steps": 500,
+        "samples_per_step": 20,
+        "horizon": 50,
+        "every": 25,
+        "arms": [
+            "batch-mlp-harmonic",
+            "batch-mlp",
+            "online-mlp-harmonic",
+            "online-mlp",
+            "batch-mlp-monomial-fit",
+            "batch-mlp-monomial",
+            "batch-mlp-legendre",
+        ],
     },
     "periodic-single": {
+        "generator": make_periodic,
+        "params": {"period": 10},
         "n_steps": 500,
-        "period": 10,
         "samples_per_step": 1,
+        "horizon": 200,
         "every": 50,
+        "arms": [
+            "batch-mlp-harmonic",
+            "batch-mlp",
+            "online-mlp-harmonic",
+            "online-mlp",
+            "batch-gbt-harmonic",
+            "batch-gbt",
+            "online-arf-harmonic",
+            "online-arf",
+            "batch-transformer-harmonic",
+            "batch-transformer-rotary",
+            "batch-transformer",
+            "online-transformer-harmonic",
+            "online-transformer-rotary",
+            "online-transformer",
+            "batch-gru",
+            "online-gru",
+            "batch-chronos2",
+        ],
     },
 }
 # Each arm's name, model, mode and time features. A Transformer's "rotary"
@@ -120,6 +183,16 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gru": ("GRU", "GRU", "batch", None),
     "online-gru": ("OGRU", "GRU", "online", None),
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
+    "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
+    "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
+    "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
+}
+# Each polynomial arm's basis, and whether its window is fit to the steps
+# seen or fixed to the setting's steps, 0 to T + H.
+POLYNOMIAL = {
+    "batch-mlp-monomial-fit": ("monomial", False),
+    "batch-mlp-monomial": ("monomial", True),
+    "batch-mlp-legendre": ("legendre", True),
 }
 # The pretrained forecasters: each runs in its own environment through a
 # worker, reads the whole history in context at each checkpoint, and trains
@@ -136,12 +209,31 @@ EARLY_STOPPING = {
     "OMLP": "classical",
     "Pro-Forest": "prospective",
     "Forest": "classical",
+    "Pro-MLP (mono, fit)": "prospective",
+    "Pro-MLP (mono)": "prospective",
+    "Pro-MLP (Legendre)": "prospective",
 }
 
 
 def checkpoints(setting: dict[str, Any]) -> list[int]:
     """Every ``every`` steps from 0 to T."""
     return list(range(0, setting["n_steps"] + 1, setting["every"]))
+
+
+def time_features(slug: str, setting: dict[str, Any]) -> Any:
+    """The arm's time features: harmonic, polynomial or none.
+
+    A fixed polynomial window spans steps 0 to T + H, every step a learner is
+    trained or scored on. It comes from the setting, not from the data.
+    """
+    kind = ARMS[slug][3]
+    if kind == "harmonic":
+        return SinusoidalTimeFeatures()
+    if kind == "polynomial":
+        basis, fixed = POLYNOMIAL[slug]
+        window = (0, setting["n_steps"] + setting["horizon"]) if fixed else None
+        return PolynomialTimeFeatures(basis, window=window)
+    return None
 
 
 def split_stream(
@@ -152,21 +244,22 @@ def split_stream(
     The learner trains on the samples of steps 1 to T. At checkpoint c it is
     scored on K continuations of H steps: future 0 is the stream's own
     samples at steps c + 1 to c + H, and futures 1 to K - 1 are drawn fresh
-    from step c on. The task depends on the step alone, so the stream's state
-    at c is c itself. A step may hold several samples, or none.
+    from step c on. The label rule depends on the step alone, so the stream's
+    state at c is c itself. A step may hold several samples, or none.
     """
     n_steps, grid = setting["n_steps"], checkpoints(setting)
-    X, y, t, fresh = make_periodic(
-        n_steps + HORIZON,
-        setting["period"],
+    horizon = setting["horizon"]
+    X, y, t, fresh = setting["generator"](
+        n_steps + horizon,
+        **setting["params"],
         samples_per_step=setting["samples_per_step"],
         checkpoints=grid,
-        horizon=HORIZON,
+        horizon=horizon,
         n_futures=N_FUTURES - 1,
         random_state=seed,
     )
     starts = np.searchsorted(t, np.asarray(grid), side="right")
-    stops = np.searchsorted(t, np.asarray(grid) + HORIZON, side="right")
+    stops = np.searchsorted(t, np.asarray(grid) + horizon, side="right")
     rows = np.concatenate([np.arange(a, b) for a, b in zip(starts, stops, strict=True)])
     own = {
         "X": X[rows],
@@ -211,9 +304,26 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
     }
 
 
-def transformer_params(model: TorchTransformerClassifier, mode: str) -> dict[str, Any]:
+def transformer_device() -> Literal["cpu", "cuda", "mps"]:
+    """The device a Transformer runs on here: CUDA, then MPS, then the CPU.
+
+    This is the rule of the Transformer's ``device="auto"``. The script picks
+    the device itself, so the meter and the run record the same one.
+    """
+    torch = importlib.import_module("torch")
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def transformer_params(
+    model: TorchTransformerClassifier, mode: str, horizon: int
+) -> dict[str, Any]:
     """The Transformer's settings, as its run records them."""
     params: dict[str, Any] = {
+        "device": model.device,
         "d_model": model.d_model,
         "nhead": model.nhead,
         "num_layers": model.num_layers,
@@ -228,7 +338,7 @@ def transformer_params(model: TorchTransformerClassifier, mode: str) -> dict[str
     if mode == "online":
         return {
             **params,
-            "buffer_size": model.context_length + HORIZON + model.n_queries,
+            "buffer_size": model.context_length + horizon + model.n_queries,
         }
     return {
         **params,
@@ -241,7 +351,7 @@ def transformer_params(model: TorchTransformerClassifier, mode: str) -> dict[str
     }
 
 
-def gru_params(model: TorchGRUClassifier, mode: str) -> dict[str, Any]:
+def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, Any]:
     """The GRU's settings, as its run records them."""
     params: dict[str, Any] = {
         "hidden_size": model.hidden_size,
@@ -254,7 +364,7 @@ def gru_params(model: TorchGRUClassifier, mode: str) -> dict[str, Any]:
     if mode == "online":
         return {
             **params,
-            "buffer_size": model.context_length + HORIZON + model.n_queries,
+            "buffer_size": model.context_length + horizon + model.n_queries,
         }
     return {
         **params,
@@ -313,35 +423,47 @@ def run(
 
     ``callback``, if given, gets one dict per step from `evaluate_over_time`.
     """
-    algorithm, kind, mode, time_features = ARMS[slug]
+    algorithm, kind, mode, feature_kind = ARMS[slug]
+    horizon = setting["horizon"]
     X, y, t, futures = split_stream(setting, seed)
+    grid = checkpoints(setting)
+    if slug in POLYNOMIAL and not POLYNOMIAL[slug][1]:
+        # A window fit to the data has no steps to fit before any data, so
+        # this arm skips checkpoint 0. Its other checkpoints keep the same
+        # futures as every other arm, so their risks still pair by seed.
+        keep = futures["checkpoint"] != 0
+        futures = {key: value[keep] for key, value in futures.items()}
+        grid = [c for c in grid if c != 0]
     model: Any
+    device: Literal["cpu", "cuda", "mps"] = "cpu"
     if kind == "GBT":
         model = HistGradientBoostingClassifier(
             early_stopping=EARLY_STOPPING[algorithm], random_state=seed
         )
         params = gbt_params(model)
     elif kind == "Transformer":
+        device = transformer_device()
         model = TorchTransformerClassifier(
-            positions="step" if time_features == "rotary" else "index",
+            positions="step" if feature_kind == "rotary" else "index",
             time_features=(
-                SinusoidalTimeFeatures() if time_features == "harmonic" else None
+                SinusoidalTimeFeatures() if feature_kind == "harmonic" else None
             ),
-            weights=UniformWeights(HORIZON),
+            weights=UniformWeights(horizon),
             learning_rate_scale=TRANSFORMER_RATE_SCALE,
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",
             random_state=seed,
+            device=device,
         )
-        params = transformer_params(model, mode)
+        params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
         model = TorchGRUClassifier(
-            weights=UniformWeights(HORIZON),
+            weights=UniformWeights(horizon),
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",
             random_state=seed,
         )
-        params = gru_params(model, mode)
+        params = gru_params(model, mode, horizon)
     elif kind in FORECASTERS:
         if setting["samples_per_step"] != 1:
             raise ValueError(f"{algorithm} needs one sample per step")
@@ -363,7 +485,13 @@ def run(
         params = mlp_params(model, mode)
     # The Transformer, the GRU and the forecasters read steps themselves, so
     # they need no wrapper.
-    features = SinusoidalTimeFeatures() if time_features else None
+    features = time_features(slug, setting)
+    if isinstance(features, PolynomialTimeFeatures):
+        params["time_feature_params"] = {
+            "basis": features.basis,
+            "degree": features.degree,
+            "window": None if features.window is None else list(features.window),
+        }
     reads_steps = kind in ("Transformer", "GRU") or kind in FORECASTERS
     learner = model if reads_steps else ProspectiveClassifier(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
@@ -373,14 +501,14 @@ def run(
         else contextlib.nullcontext()
     )
     torch_flops = kind in ("MLP", "Transformer", "GRU")
-    with closing, ResourceMeter(torch_flops=torch_flops) as meter:
+    with closing, ResourceMeter(torch_flops=torch_flops, device=device) as meter:
         series = evaluate_over_time(
             learner,
             X,
             y,
             t,
             futures,
-            UniformWeights(HORIZON),
+            UniformWeights(horizon),
             mode=mode,
             buffer_size=params.get("buffer_size", BUFFER_SIZE),
             meter=meter,
@@ -389,13 +517,13 @@ def run(
     return {
         "algorithm": algorithm,
         "family": f"{mode} {kind}",
-        "time_features": time_features,
+        "time_features": feature_kind,
         "mode": mode,
         "seed": seed,
-        "checkpoints": checkpoints(setting),
+        "checkpoints": grid,
         "checkpoint_spacing": "linear",
         "weights": "uniform",
-        "horizon": HORIZON,
+        "horizon": horizon,
         "n_futures": N_FUTURES,
         **params,
         "git": git,
@@ -491,10 +619,10 @@ def main() -> None:
     check_progress(parser, args.progress)
     name, setting = args.setting, SETTINGS[args.setting]
     path = args.out / f"{name}.json"
-    slugs = args.arms.split(",") if args.arms else list(ARMS)
-    unknown = sorted(set(slugs) - set(ARMS))
+    slugs = args.arms.split(",") if args.arms else list(setting["arms"])
+    unknown = sorted(set(slugs) - set(setting["arms"]))
     if unknown:
-        parser.error(f"unknown arms: {', '.join(unknown)}")
+        parser.error(f"arms not in {name}: {', '.join(unknown)}")
     if args.replace and not args.arms:
         parser.error("--replace needs --arms")
     with ResourceMeter() as meter:
@@ -520,7 +648,7 @@ def main() -> None:
                 "name": name,
                 "params": {
                     "n_steps": setting["n_steps"],
-                    "period": setting["period"],
+                    **setting["params"],
                     "samples_per_step": describe(setting["samples_per_step"]),
                 },
             },

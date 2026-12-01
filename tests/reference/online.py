@@ -89,10 +89,12 @@ def reference_evaluate(
         learner.partial_fit([], [], t=[], classes=[0, 1])
     buffer: list[tuple[int, int]] = []
     records = []
+    # A batch learner has no instantaneous risk until it fits on a sample.
+    fitted = False
     for t in range(last + 1):
         new = [(s, label) for s, label in stream if s == t]
         instantaneous = None
-        if t in checkpoints and new:
+        if t in checkpoints and new and (fitted or mode != "batch"):
             # c_t from theta_{t-1}, before learning on step t
             guesses = learner.predict(None, t=[s for s, _ in new])
             instantaneous = sum(
@@ -109,6 +111,7 @@ def reference_evaluate(
                     t=[s for s, _ in buffer],
                     classes=[0, 1],
                 )
+                fitted = True
         else:
             # perceive (h): keep the latest max(m, N_t) samples
             buffer = (buffer + new)[-max(buffer_size, len(new)) :]

@@ -18,6 +18,8 @@ __all__ = ["ProspectiveClassifier"]
 
 
 class _TimeFeatures(Protocol):
+    def fit(self, t: ArrayLike) -> Any: ...
+
     def transform(self, t: ArrayLike) -> NDArray[np.float64]: ...
 
 
@@ -33,14 +35,19 @@ class ProspectiveClassifier:
         a new copy of it, and the first call to :meth:`partial_fit` makes the
         copy that later calls update. The copy is ``estimator_``.
     time_features : object, optional
-        A transformer whose ``transform(t)`` returns the features of each
-        step, such as :class:`prolearn.preprocessing.SinusoidalTimeFeatures`.
-        Without it, the estimator sees no time.
+        A transformer with ``fit(t)``, whose ``transform(t)`` returns the
+        features of each step, such as
+        :class:`prolearn.preprocessing.SinusoidalTimeFeatures`. :meth:`fit`
+        fits a new copy of it on the training steps, and the first call to
+        :meth:`partial_fit` makes an unfitted copy. The copy is
+        ``time_features_``. Without it, the estimator sees no time.
 
     Attributes
     ----------
     estimator_ : object
         The trained copy of ``estimator``.
+    time_features_ : object or None
+        The copy of ``time_features`` that computes the features.
     classes_ : ndarray of shape (n_classes,)
         The class labels.
     """
@@ -55,9 +62,9 @@ class ProspectiveClassifier:
         steps = np.asarray(t)
         if steps.shape != (n_samples,):
             raise ValueError("t must have one step per row of X")
-        if self.time_features is None:
+        if self.time_features_ is None:
             return None
-        return self.time_features.transform(steps)
+        return self.time_features_.transform(steps)
 
     def fit(
         self,
@@ -86,6 +93,9 @@ class ProspectiveClassifier:
             This learner.
         """
         inputs = np.asarray(X, dtype=np.float64)
+        self.time_features_ = copy.deepcopy(self.time_features)
+        if self.time_features_ is not None:
+            self.time_features_.fit(np.asarray(t))
         phi = self._phi(t, inputs.shape[0])
         self.estimator_ = copy.deepcopy(self.estimator)
         self.estimator_.fit(inputs, y, phi=phi, classes=classes, steps=np.asarray(t))
@@ -121,6 +131,7 @@ class ProspectiveClassifier:
         inputs = np.asarray(X, dtype=np.float64)
         if not hasattr(self, "estimator_"):
             self.estimator_ = copy.deepcopy(self.estimator)
+            self.time_features_ = copy.deepcopy(self.time_features)
         phi = self._phi(t, inputs.shape[0])
         self.estimator_.partial_fit(inputs, y, phi=phi, classes=classes)
         self.classes_ = self.estimator_.classes_

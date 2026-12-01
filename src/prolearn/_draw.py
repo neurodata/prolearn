@@ -83,6 +83,9 @@ SI_PREFIXES: Mapping[int, str] = {
 MEDIAN_WIDTH = 2.0
 SEED_WIDTH = 0.8
 MARKER_SIZE = 5.0
+# How much lighter the last of several arms that share a style is than the
+# first.
+SHARED_TINT_SPAN = 0.3
 REFERENCE_WIDTH = 1.0
 BAND_ALPHA = 0.2
 BAND_FROM = 10
@@ -271,17 +274,25 @@ def colors(arms: Sequence[Arm]) -> dict[Arm, tuple[str, str, str]]:
                 "fixed marker"
             )
     single = len({FAMILY_COLORS[arm.family] for arm in arms}) == 1
-    return {
-        arm: (
-            tint(
-                SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm.family],
-                VARIANT_TINT if arm.time_features not in ("harmonic", None) else 0.0,
-            ),
-            MODE_STYLES[arm.mode],
-            TIME_MARKERS[arm.time_features],
-        )
-        for arm in arms
-    }
+    # Arms that would share color, line and marker, such as polynomial
+    # features on different windows, take lighter shades in turn.
+    shared: dict[tuple[str, str, str | None], list[Arm]] = {}
+    for arm in arms:
+        shared.setdefault((arm.family, arm.mode, arm.time_features), []).append(arm)
+    styles = {}
+    for group_arms in shared.values():
+        for i, arm in enumerate(group_arms):
+            base = VARIANT_TINT if arm.time_features not in ("harmonic", None) else 0.0
+            step = SHARED_TINT_SPAN / max(len(group_arms) - 1, 1)
+            styles[arm] = (
+                tint(
+                    SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm.family],
+                    base + i * step if len(group_arms) > 1 else base,
+                ),
+                MODE_STYLES[arm.mode],
+                TIME_MARKERS[arm.time_features],
+            )
+    return {arm: styles[arm] for arm in arms}
 
 
 def tint(color: str, amount: float) -> str:
@@ -752,7 +763,10 @@ def legend_columns(
     other kind of time features, such as rotary steps, takes a column of its
     own beside it.
     Rows line up across columns, batch above online: harmonic features
-    first, then none. ``None`` marks a row a column has no arm for.
+    first, then none. Arms that share a family, mode and time features, such
+    as polynomial features on different windows, fill their column's free
+    rows in order of appearance, below the first of them. ``None`` marks a
+    row a column has no arm for.
     """
     rank = {"harmonic": 0, None: 1}
     for features in TIME_MARKERS:
@@ -769,10 +783,30 @@ def legend_columns(
         kind = rank[arm.time_features]
         return kind if kind <= 1 else 0, online[arm.family]
 
-    rows = sorted({row(arm) for arm in arms})
-    columns: dict[tuple[int, int], dict[tuple[int, int], str]] = {}
+    # Each arm's place among the arms that would take its legend slot, so
+    # that no arm takes another's.
+    seen: dict[tuple[tuple[int, int], tuple[int, int]], int] = {}
+    place: dict[Arm, int] = {}
     for arm in arms:
+        key = (column(arm), row(arm))
+        place[arm] = seen.get(key, 0)
+        seen[key] = place[arm] + 1
+
+    first = [arm for arm in arms if place[arm] == 0]
+    rows = sorted({row(arm) for arm in first})
+    columns: dict[tuple[int, int], dict[tuple[int, int], str]] = {}
+    for arm in first:
         columns.setdefault(column(arm), {})[row(arm)] = names[arm]
+    for arm in arms:
+        if place[arm] == 0:
+            continue
+        slots = columns[column(arm)]
+        free = [r for r in rows if r > row(arm) and r not in slots]
+        if not free:
+            # A row below every other, which no other column fills.
+            free = [(rows[-1][0] + 1, 0)]
+            rows.append(free[0])
+        slots[free[0]] = names[arm]
     return [[columns[key].get(r) for r in rows] for key in sorted(columns)]
 
 

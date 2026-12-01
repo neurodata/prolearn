@@ -11,4 +11,5 @@ Datasets
    :nosignatures:
 
    make_bernoulli
+   make_linear_drift
    make_periodic

@@ -9,7 +9,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from prolearn.datasets import make_bernoulli, make_periodic
+from prolearn.datasets import make_bernoulli, make_linear_drift, make_periodic
 
 
 def with_futures(**kwargs: Any) -> tuple[Any, ...]:
@@ -314,7 +314,7 @@ class _NegativeCounts:
         return np.full(size, -1)
 
 
-@pytest.mark.parametrize("make", [make_bernoulli, make_periodic])
+@pytest.mark.parametrize("make", [make_bernoulli, make_periodic, make_linear_drift])
 def test_fixed_count_per_step(make: Any) -> None:
     """An int count gives that many samples at every step, in step order."""
     X, y, t = make(10, samples_per_step=3, random_state=0)
@@ -323,7 +323,7 @@ def test_fixed_count_per_step(make: Any) -> None:
     np.testing.assert_array_equal(t, np.repeat(np.arange(1, 11), 3))
 
 
-@pytest.mark.parametrize("make", [make_bernoulli, make_periodic])
+@pytest.mark.parametrize("make", [make_bernoulli, make_periodic, make_linear_drift])
 def test_one_sample_per_step_is_the_default(make: Any) -> None:
     """``samples_per_step=1`` draws exactly the default stream."""
     default = make(50, random_state=4)
@@ -394,3 +394,77 @@ def test_invalid_samples_per_step(value: Any, error: type[Exception]) -> None:
     """A count below 1, a non-integer, or bad draws are refused."""
     with pytest.raises(error):
         make_periodic(10, samples_per_step=value, random_state=0)
+
+
+def test_linear_drift_stream_arrays() -> None:
+    """One row per step, each x in its step's interval, and binary labels."""
+    X, y, t = make_linear_drift(500, random_state=0)
+    assert X.shape == (500, 1)
+    assert X.dtype == np.float64
+    assert y.dtype == np.int64
+    np.testing.assert_array_equal(t, np.arange(1, 501))
+    offset = X[:, 0] - 0.1 * t
+    upper = (offset >= 10) & (offset <= 11)
+    lower = (offset >= -11) & (offset <= -10)
+    assert np.all(upper | lower)
+    np.testing.assert_array_equal(y, lower.astype(np.int64))
+
+
+def test_linear_drift_input_distribution() -> None:
+    """Each interval is drawn half the time, and x is uniform on it."""
+    X, _, _ = make_linear_drift(200_000, slope=0.0, random_state=1)
+    x = X[:, 0]
+    assert (x > 0).mean() == pytest.approx(0.5, abs=0.005)
+    for side in (x[x > 0] - 10, x[x < 0] + 11):
+        quartiles = np.quantile(side, [0.25, 0.5, 0.75])
+        np.testing.assert_allclose(quartiles, [0.25, 0.5, 0.75], atol=0.01)
+
+
+@settings(deadline=None, max_examples=40)
+@given(
+    n_steps=st.integers(1, 120),
+    slope=st.floats(-1, 1),
+    seed=st.integers(0, 2**32 - 1),
+)
+def test_linear_drift_labels_follow_the_rule(
+    n_steps: int, slope: float, seed: int
+) -> None:
+    """Each label, in stream and futures, is 1 exactly below the boundary."""
+    X, y, t, futures = make_linear_drift(
+        n_steps,
+        slope,
+        checkpoints=[0, n_steps],
+        horizon=5,
+        n_futures=2,
+        random_state=seed,
+    )
+    np.testing.assert_array_equal(y, (X[:, 0] < slope * t).astype(np.int64))
+    np.testing.assert_array_equal(
+        futures["y"],
+        (futures["X"][:, 0] < slope * futures["t"]).astype(np.int64),
+    )
+    future_offset = futures["X"][:, 0] - slope * futures["t"]
+    assert np.all(np.abs(np.abs(future_offset) - 10.5) <= 0.5)
+
+
+def test_linear_drift_fixed_seed_and_futures() -> None:
+    """A fixed seed reproduces the stream, which does not depend on futures."""
+    kwargs = {"checkpoints": [0, 25], "horizon": 5, "n_futures": 3}
+    first = make_linear_drift(30, samples_per_step=20, random_state=3, **kwargs)
+    second = make_linear_drift(30, samples_per_step=20, random_state=3, **kwargs)
+    for a, b in zip(first[:3], second[:3], strict=True):
+        np.testing.assert_array_equal(a, b)
+    for key in first[3]:
+        np.testing.assert_array_equal(first[3][key], second[3][key])
+    X, y, t = make_linear_drift(30, samples_per_step=20, random_state=3)
+    np.testing.assert_array_equal(X, first[0])
+    np.testing.assert_array_equal(y, first[1])
+    np.testing.assert_array_equal(t, first[2])
+    assert first[3]["t"].size == 2 * 3 * 5 * 20
+
+
+@pytest.mark.parametrize("slope", [np.nan, np.inf, True])
+def test_linear_drift_invalid_slope(slope: Any) -> None:
+    """A slope that is not a finite number is refused."""
+    with pytest.raises(ValueError, match="slope"):
+        make_linear_drift(10, slope=slope)

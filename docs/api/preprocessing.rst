@@ -10,4 +10,5 @@ Preprocessing
    :toctree: ../generated
    :nosignatures:
 
+   PolynomialTimeFeatures
    SinusoidalTimeFeatures
