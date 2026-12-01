@@ -122,6 +122,19 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 DRIFT_LEFT = ("MLP", "OMLP", "Pro-MLP", "Pro-OMLP")
 DRIFT_RIGHT = ("MLP", "Pro-MLP", "Pro-MLP (mono, fit)", "Pro-MLP (mono)")
 DRIFT_RIGHT += ("Pro-MLP (Legendre)",)
+# One color per drift arm, the same in both panels, since all seven are MLPs
+# and the family's shades of red are hard to tell apart. Mostly Okabe and
+# Ito's palette. Lavender and lime replace its dark blue, faint on the dark
+# background, and its vermilion, close to the orange of Pro-MLP.
+DRIFT_COLORS = {
+    "MLP": "#56B4E9",
+    "OMLP": "#009E73",
+    "Pro-MLP": "#E69F00",
+    "Pro-OMLP": "#F0E442",
+    "Pro-MLP (mono, fit)": "#CC79A7",
+    "Pro-MLP (mono)": "#9BE15D",
+    "Pro-MLP (Legendre)": "#B6A6F5",
+}
 
 
 def only(result: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
@@ -140,10 +153,15 @@ def drift_figure(result: dict[str, Any], against: str) -> tuple[Figure, str]:
     tops = []
     for ax, names in zip(axes, (DRIFT_LEFT, DRIFT_RIGHT), strict=True):
         part = only(result, names)
-        if against == "t":
-            _, caption = plot_risk(part, instantaneous=False, ax=ax)
-        else:
-            _, caption = plot_risk(counted(part), against=against, ax=ax)
+        if against != "t":
+            part = counted(part)
+        _, caption = _draw.plot_risk(
+            part,
+            against=against,
+            instantaneous=False,
+            ax=ax,
+            palette=DRIFT_COLORS,
+        )
         # The panels share the risk axis, and each call bounds it by its
         # own arms, so keep the higher of the two.
         tops.append(ax.get_ylim()[1])

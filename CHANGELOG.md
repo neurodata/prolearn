@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- The linear-drift figures give each of the seven arms its own color, the same in both panels, since all are MLPs and the family's shades of red were hard to tell apart. Line style still marks the mode and markers the time features. The figures' drawing takes a `palette` that maps an arm to its color.
 - `ProspectiveClassifier.fit` fits a copy of its time features on the training steps, kept as `time_features_`, and predicts with it. The harmonic features learn nothing in `fit`, so their arms do not change. `partial_fit` makes an unfitted copy.
 - In batch mode, `evaluate_over_time` records no instantaneous risk until the learner has fit on a sample. Before, a batch learner's first checkpoint after step 0 scored the untrained parameters, which checkpoint 0 already scores. The flipping task's result file is not rerun, so its stored values at step 50 stay.
 - Arms in one figure that share a family, mode and time features, such as polynomial features on different windows, take lighter shades in turn.

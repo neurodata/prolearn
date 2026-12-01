@@ -293,6 +293,31 @@ def test_families_keep_fixed_colors(resources: dict[str, Any]) -> None:
         assert to_hex(lines[family].get_color()) == color.lower()
 
 
+def test_palette_replaces_family_colors_by_algorithm(
+    resources: dict[str, Any],
+) -> None:
+    """A palette colors the arms it names and leaves line and marker alone."""
+    from prolearn import _draw
+
+    results = [
+        make(resources, algorithm="a", mode="batch", time_features=None),
+        make(resources, algorithm="b", mode="online", time_features=None),
+    ]
+    figure, _ = _draw.plot_risk(
+        as_file(results),
+        against="t",
+        instantaneous=False,
+        ax=None,
+        palette={"a": "#123456"},
+    )
+    lines = curves(figure.axes[0])
+    assert to_hex(lines["a"].get_color()) == "#123456"
+    assert to_hex(lines["b"].get_color()) == SINGLE_FAMILY_COLOR.lower()
+    assert lines["a"].get_linestyle() == "--"
+    assert lines["a"].get_marker() == "x"
+    assert lines["b"].get_linestyle() == "-"
+
+
 def test_batch_and_online_share_a_color() -> None:
     """Each online family follows its batch counterpart, in its color.
 
