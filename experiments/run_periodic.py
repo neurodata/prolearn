@@ -21,6 +21,15 @@ the repo root, naming the setting:
         --arms batch-mlp,online-mlp --replace
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
         periodic-poisson --arms online-arf-harmonic,online-arf
+
+``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``,
+when it is set and not empty, and ``--progress ""`` turns it off. If the
+writer it names cannot be imported, the script stops before any run starts.
+For example, to track every run with a tracker installed on its own:
+
+    export PROLEARN_PROGRESS=tracker:writer
+    uv run --extra torch --with /path/to/tracker \
+        python experiments/run_periodic.py periodic-poisson
 """
 
 from __future__ import annotations
@@ -28,6 +37,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import importlib
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -54,6 +64,7 @@ LEARNING_RATE = 0.3
 ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
 SEEDS = range(3)
+PROGRESS_ENV = "PROLEARN_PROGRESS"
 # The factor on nanochat's rates for the Transformers: its rates, unscaled.
 TRANSFORMER_RATE_SCALE = 1.0
 # Queries per online Transformer step: the latest 64 samples, which span more
@@ -323,6 +334,36 @@ def load_writer(spec: str) -> Callable[..., Any]:
     return getattr(importlib.import_module(module), name)
 
 
+def add_progress(parser: argparse.ArgumentParser, help: str) -> None:
+    """Add ``--progress``, which defaults to ``$PROLEARN_PROGRESS``."""
+    parser.add_argument(
+        "--progress",
+        metavar="MODULE:FUNCTION",
+        default=os.environ.get(PROGRESS_ENV) or None,
+        help=f"{help}. By default ${PROGRESS_ENV}, and '' for none",
+    )
+
+
+def check_progress(parser: argparse.ArgumentParser, spec: str | None) -> None:
+    """Stop with a usage error if the writer ``spec`` names cannot be loaded.
+
+    Called before any run starts, so a missing tracker stops the script at
+    once instead of leaving its runs untracked.
+    """
+    if not spec:
+        return
+    try:
+        load_writer(spec)
+    except ModuleNotFoundError as error:
+        parser.error(
+            f"--progress {spec!r}, from the flag or ${PROGRESS_ENV}: "
+            f"package {error.name!r} is not installed. Add it to the run, "
+            f"as in uv run --with /path/to/{error.name}"
+        )
+    except (ImportError, AttributeError, ValueError) as error:
+        parser.error(f"--progress {spec!r}: {error}")
+
+
 def close_unrun(writer: Any) -> None:
     """Enter and leave a run's writer as interrupted, for a run never started."""
     with contextlib.suppress(BaseException), writer:
@@ -350,19 +391,17 @@ def main() -> None:
         action="store_true",
         help="with --arms, drop those arms' earlier runs from the file first",
     )
-    parser.add_argument(
-        "--progress",
-        metavar="MODULE:FUNCTION",
-        help=(
-            "a progress writer to import. It is called once per run, before "
-            "the first run starts, with the run's name and its n_steps, "
-            "setting, arm, seed and git state. Each run enters what it "
-            "returns, and passes the value entered to evaluate_over_time "
-            "as its callback. If a run raises, the writers of the runs not "
-            "yet started are entered and left as interrupted"
-        ),
+    add_progress(
+        parser,
+        "a progress writer to import. It is called once per run, before "
+        "the first run starts, with the run's name and its n_steps, "
+        "setting, arm, seed and git state. Each run enters what it "
+        "returns, and passes the value entered to evaluate_over_time "
+        "as its callback. If a run raises, the writers of the runs not "
+        "yet started are entered and left as interrupted",
     )
     args = parser.parse_args()
+    check_progress(parser, args.progress)
     name, setting = args.setting, SETTINGS[args.setting]
     path = args.out / f"{name}.json"
     slugs = args.arms.split(",") if args.arms else list(ARMS)
