@@ -53,19 +53,19 @@ class HistGradientBoostingClassifier:
         random under ``"classical"``. It boosts ``max_iter`` trees on the
         rest, and scores the held-out steps after each iteration: the mean
         over held-out steps of each step's mean log loss. The iteration count
-        that scored least, the fewest on a tie, is kept. Under
-        default ``refit=True`` it then refits that many trees on every
-        sample, under either rule. With too
-        few steps to hold any out, it boosts ``max_iter`` trees on every
-        sample.
+        that scored least, the fewest on a tie, is kept. With the default
+        ``refit=True`` it then refits that many trees on every sample, under
+        either rule. With too few steps to hold any out, it boosts
+        ``max_iter`` trees on every sample.
     validation_fraction : float, default=0.2
         The share of steps held out when ``early_stopping`` is set.
     refit : bool, default=True
         How :meth:`fit` finishes when ``early_stopping`` is set, named after
         scikit-learn's ``GridSearchCV(refit=True)``. ``True`` refits the
         chosen number of trees on every sample. ``False`` keeps that many
-        trees of the fit without the held-out steps, as scikit-learn's own
-        early stopping does.
+        trees of the fit without the held-out steps. scikit-learn's own
+        early stopping also trains without its held-out samples, but keeps
+        every tree through the stop.
     flops : {"approximate", "exact"}, default="approximate"
         How prediction FLOPs are counted. ``"exact"`` walks each sample's path
         through each tree, labeled measured. ``"approximate"`` uses each

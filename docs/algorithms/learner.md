@@ -57,8 +57,6 @@ The learn ($g$) step of both learners.
 - $I$: the most iterations
 - $Q$: patience
 - $\delta$: tolerance
-- a rule, prospective or classical
-- refit, yes or no. Default: yes. Online: always yes
 
 **Output:**
 
@@ -73,9 +71,8 @@ The learn ($g$) step of both learners.
 <!-- step: online.choose_steps -->
 <!-- step: online.refit -->
 
-> 1. **hold out:** $r \gets \lceil v \vert\mathcal S\vert \rceil$ samples
->     - *prospective:* $\mathcal D^{\mathrm{o}}$ holds the last $r$ samples of $\mathcal S$, and $\mathcal D^{\mathrm{i}}$ holds the rest
->     - *classical:* $\mathcal D^{\mathrm{o}}$ holds $r$ samples of $\mathcal S$ drawn uniformly without replacement, and $\mathcal D^{\mathrm{i}}$ holds the rest
+> 1. **hold out:** $r \gets \lceil v \vert\mathcal S\vert \rceil$ samples `# SL: draws the r samples uniformly without replacement`
+>     - $\mathcal D^{\mathrm{o}}$ holds the last $r$ samples of $\mathcal S$, and $\mathcal D^{\mathrm{i}}$ holds the rest
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
 >         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{update}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch, or one optimizer step online. Boosted trees: one more tree`
@@ -84,12 +81,9 @@ The learn ($g$) step of both learners.
 >         - **if** $i \ge Q$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - Q + 1, \ldots, i$ **then break**
 >     - **end for**, with $\bar I$ the last $i$ the loop ran
 >     - $i^{\ast} \gets \arg\min_{i \le \bar I} L_{i}$, the smallest on ties
-> 3. **finish:**
->     - *refit:* `# trains on every sample, the held-out ones included`
->         - $\theta \gets \theta^{(0)}$
->         - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{update}(\theta, \mathcal S)$ **end for**
->     - *keep:* $\theta \gets \theta^{(i^{\ast})}$, the best trained on $\mathcal D^{\mathrm{i}}$ alone `# SL: scikit-learn's early stopping`
+> 3. **refit:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
+>     - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{update}(\theta, \mathcal S)$ **end for**
 
-The online learner always refits. Its search and its finish both start from the last parameters, and $I$ is its most steps.
+The online learner always refits. Its search and its refit both start from the last parameters, and $I$ is its most steps.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop, with `mode="batch"` or in online mode, and {class}`prolearn.prospective.ProspectiveClassifier` around the model. {class}`prolearn.nn.TorchMLPClassifier` gives $\mathrm{fit}$ as `fit` in batch mode and as `partial_fit` online, each taking `early_stopping` (`"prospective"` or `"classical"`) and `validation_fraction`. {class}`prolearn.ensemble.HistGradientBoostingClassifier` gives it as `fit`. Both take `refit`, default `True`, which refits under either rule in `fit`. `False` keeps the best iteration's fit. `partial_fit` ignores `refit` and always refits. For ARF, the online learner wraps {class}`prolearn.benchmarks.ARFClassifier`, whose own update on each new sample takes the place of $\mathrm{fit}$. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations`, `# step: batch.refit`, `# step: batch.keep_best`, `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop, with `mode="batch"` or in online mode, and {class}`prolearn.prospective.ProspectiveClassifier` around the model. {class}`prolearn.nn.TorchMLPClassifier` gives $\mathrm{fit}$ as `fit` in batch mode and as `partial_fit` online, each taking `early_stopping` and `validation_fraction`. `"prospective"` holds out the last samples, and `"classical"` draws them at random. {class}`prolearn.ensemble.HistGradientBoostingClassifier` gives it as `fit`. Both take `refit`, default `True`, which refits under either rule in `fit`. `False` keeps the best iteration's fit. `partial_fit` ignores `refit` and always refits. For ARF, the online learner wraps {class}`prolearn.benchmarks.ARFClassifier`, whose own update on each new sample takes the place of $\mathrm{fit}$. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations`, `# step: batch.refit`, `# step: batch.keep_best`, `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.
