@@ -237,11 +237,21 @@ class AheadTimeFeatures(PolynomialTimeFeatures):
         self.ahead = ahead
 
     def fit(self, t: Any = None) -> AheadTimeFeatures:
-        """Fit the window to ``t``, then extend it ``ahead`` steps."""
-        super().fit(t)
-        if hasattr(self, "window_"):
-            a, b = self.window_
-            self.window_ = (a, b + self.ahead)
+        """Fit the window to ``t``, then extend it ``ahead`` steps.
+
+        No steps leave no window. One step is enough when ``ahead`` is
+        positive, since the extension gives the window its width.
+        """
+        if t is None:
+            raise ValueError("the window comes from the steps, so pass t")
+        steps = np.asarray(t, dtype=float).ravel()
+        if steps.size == 0:
+            self.__dict__.pop("window_", None)
+            return self
+        a, b = float(steps.min()), float(steps.max()) + self.ahead
+        if not b > a:
+            raise ValueError(f"the window ({a}, {b}) has width 0")
+        self.window_ = (a, b)
         return self
 
 

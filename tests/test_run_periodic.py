@@ -356,8 +356,12 @@ def test_ahead_window_runs_h_steps_past_the_last_step_seen(
     assert features.window_ == (1.0, 150.0)
     # Step 150, the last a forecast from step 100 scores, maps to the edge.
     assert features.transform(np.array([150]))[0, 0] == pytest.approx(1.0)
+    features.fit(np.array([7]))
+    assert features.window_ == (7.0, 57.0)
     features.fit(np.array([], dtype=float))
     assert not hasattr(features, "window_")
+    with pytest.raises(ValueError, match="width 0"):
+        script.AheadTimeFeatures().fit(np.array([3, 3]))
 
 
 def test_ahead_arm_skips_checkpoint_zero_and_records_h(
