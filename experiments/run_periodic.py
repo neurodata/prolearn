@@ -313,6 +313,14 @@ def run(
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
     X, y, t, futures = split_stream(setting, seed)
+    grid = checkpoints(setting)
+    if slug in POLYNOMIAL and not POLYNOMIAL[slug][1]:
+        # A window fit to the data has no steps to fit before any data, so
+        # this arm skips checkpoint 0. Its other checkpoints keep the same
+        # futures as every other arm, so their risks still pair by seed.
+        keep = futures["checkpoint"] != 0
+        futures = {key: value[keep] for key, value in futures.items()}
+        grid = [c for c in grid if c != 0]
     model: Any
     if kind == "GBT":
         model = HistGradientBoostingClassifier(
@@ -374,7 +382,7 @@ def run(
         "time_features": feature_kind,
         "mode": mode,
         "seed": seed,
-        "checkpoints": checkpoints(setting),
+        "checkpoints": grid,
         "checkpoint_spacing": "linear",
         "weights": "uniform",
         "horizon": horizon,

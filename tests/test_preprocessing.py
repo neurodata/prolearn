@@ -128,8 +128,16 @@ def test_fitted_window_needs_fit() -> None:
         PolynomialTimeFeatures().transform(np.array([1, 2]))
     with pytest.raises(ValueError, match="needs the steps"):
         PolynomialTimeFeatures().fit()
-    with pytest.raises(ValueError, match="at least one step"):
-        PolynomialTimeFeatures().fit(np.array([]))
+
+
+def test_no_steps_leave_no_window() -> None:
+    """Fit on no steps sets no window, and only empty steps transform."""
+    features = PolynomialTimeFeatures(degree=3).fit(np.array([1, 5]))
+    features.fit(np.array([]))
+    assert not hasattr(features, "window_")
+    assert features.transform(np.array([])).shape == (0, 3)
+    with pytest.raises(RuntimeError, match="call fit"):
+        features.transform(np.array([2]))
 
 
 def test_one_step_has_no_window() -> None:

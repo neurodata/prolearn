@@ -7,6 +7,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 ### Changed
 
 - `ProspectiveClassifier.fit` fits a copy of its time features on the training steps, kept as `time_features_`, and predicts with it. The harmonic features learn nothing in `fit`, so their arms do not change. `partial_fit` makes an unfitted copy.
+- In batch mode, `evaluate_over_time` records no instantaneous risk until the learner has fit on a sample. Before, a batch learner's first checkpoint after step 0 scored the untrained parameters, which checkpoint 0 already scores. The flipping task's result file is not rerun, so its stored values at step 50 stay.
 - Arms in one figure that share a family, mode and time features, such as polynomial features on different windows, take lighter shades in turn.
 - `experiments/run_periodic.py` takes each setting's generator, horizon and arms from its entry in `SETTINGS`, so one script runs both the flipping task and the linear drift.
 - The docs gallery's example on made-up risks is replaced by one that reads the committed result file of the Experiments page on Poisson sampling and draws that page's first figure, with the same code. The gallery figure changes whenever the page's does.

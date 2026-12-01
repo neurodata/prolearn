@@ -84,7 +84,9 @@ def evaluate_over_time(
     step's new samples between checkpoints into the context it predicts
     from, with no change to its parameters. At each checkpoint, before the
     update, it predicts the step's own samples with the state from step
-    :math:`t - 1`, which gives the instantaneous risk. After the update, it
+    :math:`t - 1`, which gives the instantaneous risk. A batch learner that
+    has not yet fit on any sample has none, since its state is then the one
+    checkpoint 0 scores. After the update, it
     predicts every future
     drawn from :math:`t`, which gives the prospective risk
 
@@ -202,12 +204,16 @@ def evaluate_over_time(
     learn(np.arange(0, dtype=np.int64), refit=batch)
     buffer = np.arange(0, dtype=np.int64)
     series: list[dict[str, Any]] = []
+    # Whether a batch learner has fit on any sample. Before that it holds the
+    # untrained parameters, which checkpoint 0 scores, so it has no
+    # instantaneous risk.
+    fitted = False
     for s in range(n_steps + 1):
         # Step 0 has no samples, and evaluates the untrained parameters.
         new = np.arange(starts[s - 1] if s else 0, starts[s] if s else 0)
         evaluated = bool(np.isin(s, checkpoints))
         instantaneous = None
-        if evaluated and new.size:
+        if evaluated and new.size and (fitted or not batch):
             # step: evaluate.instantaneous
             with meter.measure("predict", n_samples=new.size):
                 guess = estimator.predict(inputs[new], t=steps[new])
@@ -230,6 +236,7 @@ def evaluate_over_time(
                 # step: batch.learn
                 learn(buffer, refit=True)
                 epochs = _epochs(estimator)
+                fitted = True
         elif s:
             # step: evaluate.learn
             with meter.measure("perceive"):

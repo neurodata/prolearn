@@ -179,7 +179,8 @@ class PolynomialTimeFeatures:
         ----------
         t : array-like of shape (n_samples,), optional
             The steps. Required when ``window`` is ``None``, and ignored
-            otherwise.
+            otherwise. With ``window=None`` and no steps, there is no window,
+            and :meth:`transform` takes only empty steps until a later fit.
 
         Returns
         -------
@@ -198,7 +199,10 @@ class PolynomialTimeFeatures:
                 raise ValueError("window=None needs the steps t to fit on")
             steps = _steps(t)
             if steps.size == 0:
-                raise ValueError("window=None needs at least one step to fit on")
+                # Before any data there is no window, as for a model with no
+                # samples to fit.
+                self.__dict__.pop("window_", None)
+                return self
             a, b = float(steps.min()), float(steps.max())
             if a == b:
                 raise ValueError(f"every step is {a:g}, so the window has width 0")
@@ -218,6 +222,9 @@ class PolynomialTimeFeatures:
         ndarray of shape (n_samples, degree)
             :math:`P_1(\tilde t)` through :math:`P_D(\tilde t)`.
         """
+        steps = _steps(t)
+        if steps.size == 0:
+            return np.empty((0, self.degree))
         if not hasattr(self, "window_"):
             if self.window is None:
                 raise RuntimeError(
@@ -225,7 +232,6 @@ class PolynomialTimeFeatures:
                     "before transform"
                 )
             self.fit()
-        steps = _steps(t)
         a, b = self.window_
         scaled = 2.0 * (steps - a) / (b - a) - 1.0
         if self.basis == "legendre":

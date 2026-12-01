@@ -35,6 +35,6 @@ write the result file, with the Bayes and chance levels when they are known
 
 `# SL:` ordinary supervised learning evaluates test error on held-out data from one distribution. Here the held-out data are the future of the same stream.
 
-**Several samples, or none, at a step.** A step's error is the share of its samples predicted wrongly. Prospective risk leaves out future steps with no samples and renormalizes the weights over the rest. Instantaneous risk is null at a step with no samples.
+**Several samples, or none, at a step.** A step's error is the share of its samples predicted wrongly. Prospective risk leaves out future steps with no samples and renormalizes the weights over the rest. Instantaneous risk is null at a step with no samples. It is also null at a batch learner's first checkpoint after step 0, since $\theta_{t-1}$ is then still $\theta_{0}$, which checkpoint 0 scores.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop. It predicts the samples of step $t$ before the learn ($g$) step, so that instantaneous risk uses $\theta_{t-1}$. The futures come from the same call that draws the stream, such as {func}`prolearn.datasets.make_bernoulli`. The comments `# step: evaluate.learn`, `# step: evaluate.prospective`, `# step: evaluate.instantaneous` and `# step: evaluate.record` mark the steps.
