@@ -77,7 +77,7 @@ The learn ($g$) step of both learners.
 >     - *classical:* $\mathcal D^{\mathrm{o}}$ holds $r$ samples of $\mathcal S$ drawn uniformly without replacement, and $\mathcal D^{\mathrm{i}}$ holds the rest
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
->         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{update}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$
+>         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{update}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch, or one optimizer step online. Boosted trees: one more tree`
 >         - $L_{i} \gets \frac{1}{r}$ $\sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\ell(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# batch: L_0 is infinite`
 >         - $m_{i} \gets \min_{i' \le i} L_{i'}$
 >         - **if** $i \ge Q$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - Q + 1, \ldots, i$ **then break**
