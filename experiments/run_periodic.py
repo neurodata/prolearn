@@ -1,19 +1,20 @@
 """Run the MLPs, the trees and the Transformers, with and without time, on a
 task that flips.
 
-The label is the sign of x, flipped in every second block of P steps. One
-setting, ``periodic-poisson``: P = 10 and a Poisson(1) number of samples per
-step, as in Fig. 2 of Bai et al. (AGI 2025).
+The label is the sign of x, flipped in every second block of P steps. Two
+settings, each with P = 10: ``periodic-poisson``, with a Poisson(1) number of
+samples per step as in Fig. 2 of Bai et al. (AGI 2025), and
+``periodic-single``, with one sample per step.
 
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
 second argument. With ``--arms``, it runs only the named arms and appends
-their runs to the setting's file. With ``--replace`` as well, it first drops
-those arms' earlier runs from the file. Every run records the git commit it ran
-at. Each seed draws one stream of T + H steps, the same for every arm, so
-their risks pair by seed. At each checkpoint the arm is scored on K
-continuations: the stream's next H steps, and K - 1 drawn fresh. Run from
-the repo root, naming the setting:
+their runs to the setting's file, or starts the file if it has none. With
+``--replace`` as well, it first drops those arms' earlier runs from the file.
+Every run records the git commit it ran at. Each seed draws one stream of
+T + H steps, the same for every arm, so their risks pair by seed. At each
+checkpoint the arm is scored on K continuations: the stream's next H steps,
+and K - 1 drawn fresh. Run from the repo root, naming the setting:
 
     uv run --extra torch python experiments/run_periodic.py periodic-poisson \
         --arms batch-gbt-harmonic,batch-gbt
@@ -21,6 +22,8 @@ the repo root, naming the setting:
         --arms batch-mlp,online-mlp --replace
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
         periodic-poisson --arms online-arf-harmonic,online-arf
+    uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
+        periodic-single --arms batch-mlp-harmonic,batch-mlp
 
 ``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``,
 when it is set and not empty, and ``--progress ""`` turns it off. If the
@@ -77,6 +80,12 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "n_steps": 500,
         "period": 10,
         "samples_per_step": poisson(1),
+        "every": 50,
+    },
+    "periodic-single": {
+        "n_steps": 500,
+        "period": 10,
+        "samples_per_step": 1,
         "every": 50,
     },
 }
@@ -375,7 +384,8 @@ def main() -> None:
 
     Every run finishes, and the git state is read, before the file is written,
     so a new result file does not mark the checkout dirty. With ``--arms``,
-    the new runs join the existing file. Its earlier runs keep their own git
+    the new runs join the setting's file, or start it if there is none. The
+    file's earlier runs keep their own git
     commit, which a run from before runs recorded one takes from the file.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -413,7 +423,7 @@ def main() -> None:
     with ResourceMeter() as meter:
         resources = meter.resources()
     result: dict[str, Any]
-    if args.arms:
+    if args.arms and path.exists():
         result = read_result(path)
         names = {ARMS[slug][0] for slug in slugs}
         if args.replace:
