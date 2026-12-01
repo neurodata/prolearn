@@ -1,0 +1,171 @@
+"""Run the MLPs with time on periodic-poisson under three optimizers and rates
+each, on 60 seeds, for issue 97.
+
+Pro-MLP runs SGD at 0.1 (the default), SGD at 0.3 and AdaGrad at 0.1.
+Pro-OMLP runs AdaGrad at 0.1 (the default), AdaGrad at 0.03, and SGD with
+``learning_rate="invscaling"`` from 0.1, floored at 0.01. Every other setting
+is ``run_periodic.py``'s. Seeds 3 to 62 skip the tuning seeds 0 to 2. Every
+arm of a learner runs on the same stream per seed, so their risks pair.
+
+Runs go to worker processes, one torch thread each. Training FLOPs are
+counted per run and do not depend on the other runs. Wall-clock times do,
+since the runs share the machine. Writes
+``docs/experiments/results/periodic-poisson-optimizers.json``, or the file
+given as the first argument. Run from the repo root:
+
+    uv run --extra torch python experiments/run_optimizers.py --jobs 10
+"""
+
+from __future__ import annotations
+
+import argparse
+import multiprocessing
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, Literal
+
+from run_periodic import (
+    BUFFER_SIZE,
+    EARLY_STOPPING,
+    HORIZON,
+    N_FUTURES,
+    RESULTS,
+    SETTINGS,
+    checkpoints,
+    describe,
+    mlp_params,
+    split_stream,
+)
+
+from prolearn.model_selection import evaluate_over_time
+from prolearn.nn import TorchMLPClassifier
+from prolearn.preprocessing import SinusoidalTimeFeatures
+from prolearn.prospective import ProspectiveClassifier
+from prolearn.resources import ResourceMeter
+from prolearn.results import write_result
+from prolearn.weights import UniformWeights
+
+SETTING = "periodic-poisson"
+SEEDS = range(3, 63)
+# Each arm's learner, mode, solver, schedule, starting rate and least rate.
+# The first arm of each learner is its default.
+ARMS: dict[str, tuple[str, Literal["batch", "online"], str, str, float, float]] = {
+    "batch-sgd-0.1": ("Pro-MLP", "batch", "sgd", "constant", 0.1, 0.0),
+    "batch-sgd-0.3": ("Pro-MLP", "batch", "sgd", "constant", 0.3, 0.0),
+    "batch-adagrad-0.1": ("Pro-MLP", "batch", "adagrad", "constant", 0.1, 0.0),
+    "online-adagrad-0.1": ("Pro-OMLP", "online", "adagrad", "constant", 0.1, 0.0),
+    "online-adagrad-0.03": ("Pro-OMLP", "online", "adagrad", "constant", 0.03, 0.0),
+    "online-sgd-invscaling": ("Pro-OMLP", "online", "sgd", "invscaling", 0.1, 0.01),
+}
+DEFAULTS = {"Pro-MLP": "batch-sgd-0.1", "Pro-OMLP": "online-adagrad-0.1"}
+
+
+def run(slug: str, seed: int, git: dict[str, Any]) -> dict[str, Any]:
+    """Run one arm on one seed, and return its run for the result file."""
+    import torch
+
+    torch.set_num_threads(1)
+    learner_name, mode, solver, schedule, rate, least = ARMS[slug]
+    setting = SETTINGS[SETTING]
+    X, y, t, futures = split_stream(setting, seed)
+    model = TorchMLPClassifier(
+        solver=solver,
+        learning_rate=schedule,
+        learning_rate_init=rate,
+        learning_rate_min=least,
+        early_stopping=EARLY_STOPPING[learner_name],
+        random_state=seed,
+    )
+    params = {
+        **mlp_params(model, mode),
+        "learning_rate": model.learning_rate,
+        "power_t": model.power_t,
+        "learning_rate_min": model.learning_rate_min,
+    }
+    learner = ProspectiveClassifier(model, SinusoidalTimeFeatures())
+    with ResourceMeter(torch_flops=True) as meter:
+        series = evaluate_over_time(
+            learner,
+            X,
+            y,
+            t,
+            futures,
+            UniformWeights(HORIZON),
+            mode=mode,
+            buffer_size=BUFFER_SIZE,
+            meter=meter,
+        )
+    return {
+        "algorithm": f"{learner_name} {slug.split('-', 1)[1]}",
+        "learner": learner_name,
+        "arm": slug,
+        "default": DEFAULTS[learner_name] == slug,
+        "family": f"{mode} MLP",
+        "time_features": "harmonic",
+        "mode": mode,
+        "seed": seed,
+        "checkpoints": checkpoints(setting),
+        "checkpoint_spacing": "linear",
+        "weights": "uniform",
+        "horizon": HORIZON,
+        "n_futures": N_FUTURES,
+        **params,
+        "git": git,
+        "series": series,
+    }
+
+
+def main() -> None:
+    """Run every arm on every seed, then write one result file."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "out",
+        nargs="?",
+        type=Path,
+        default=RESULTS / f"{SETTING}-optimizers.json",
+    )
+    parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--arms", help="comma-separated arms, by default all")
+    parser.add_argument(
+        "--seeds", help="comma-separated seeds, by default 3 to 62 (for tests)"
+    )
+    args = parser.parse_args()
+    slugs = args.arms.split(",") if args.arms else list(ARMS)
+    unknown = sorted(set(slugs) - set(ARMS))
+    if unknown:
+        parser.error(f"unknown arms: {', '.join(unknown)}")
+    seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else list(SEEDS)
+    with ResourceMeter() as meter:
+        resources = meter.resources()
+    git = resources["git"]
+    setting = SETTINGS[SETTING]
+    plan = [(slug, seed) for slug in slugs for seed in seeds]
+    runs: list[dict[str, Any]] = []
+    with ProcessPoolExecutor(
+        max_workers=args.jobs, mp_context=multiprocessing.get_context("spawn")
+    ) as pool:
+        jobs = {pool.submit(run, slug, seed, git): (slug, seed) for slug, seed in plan}
+        for done, job in enumerate(as_completed(jobs), 1):
+            runs.append(job.result())
+            slug, seed = jobs[job]
+            print(f"{done}/{len(plan)} {slug} seed {seed}", flush=True)
+    runs.sort(key=lambda r: (list(ARMS).index(r["arm"]), r["seed"]))
+    result = {
+        "schema_version": 2,
+        "setting": {
+            "name": SETTING,
+            "params": {
+                "n_steps": setting["n_steps"],
+                "period": setting["period"],
+                "samples_per_step": describe(setting["samples_per_step"]),
+            },
+        },
+        "reference": {"bayes": {"value": 0.0}, "chance": {"value": 0.5}},
+        "resources": resources,
+        "runs": runs,
+    }
+    print(write_result(args.out, result))
+
+
+if __name__ == "__main__":
+    main()
