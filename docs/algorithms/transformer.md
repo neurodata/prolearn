@@ -43,8 +43,8 @@ initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
 >     - $\mathcal K_{t} \gets$ the last $C$ samples of $\mathcal D_{t-m+1:t}$
 > 3. **learn ($g$):**
 >     - **if** $t \in \mathcal U$ **then**
->         - **if** batch **then** $\theta_{t} \gets$ $\mathrm{fit}(\theta_{0}, \mathcal D_{1:t})$ `# the learner's fit, prospective rule, with the update and held-out loss below`
->         - **else** $\theta_{t} \gets$ $\mathrm{update}(\theta_{t-1}, \mathcal D_{t-m+1:t})$ `# one update, with no early stop`
+>         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
+>         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's fit, with the update and held-out loss below. Batch: prospective rule. Online: no hold-out and one iteration, so one update`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
 > 4. **predict ($f$):** `# the learner predicts from its parameters alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$ **end for**
