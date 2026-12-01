@@ -10,6 +10,7 @@ and the comments ``# step: ...`` mark where each of its steps runs.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Literal
 
 import numpy as np
@@ -67,6 +68,7 @@ def evaluate_over_time(
     buffer_size: int = 8,
     classes: ArrayLike | None = None,
     meter: ResourceMeter | None = None,
+    callback: Callable[[dict[str, Any]], object] | None = None,
 ) -> list[dict[str, Any]]:
     r"""Run a learner through a stream, and evaluate it at checkpoints.
 
@@ -123,6 +125,16 @@ def evaluate_over_time(
     meter : ResourceMeter, optional
         The meter for every call. By default, a new one with its default
         switches.
+    callback : callable, optional
+        Called after each step, from step 0, with one flat dict: ``step``,
+        ``progress/n_steps`` (the last step), and the training FLOPs and
+        seconds so far as ``train/flops`` and ``train/seconds``. At a
+        checkpoint it also has ``eval/prospective_risk`` and, at a step with
+        samples, ``eval/instantaneous_risk``. A reading that is absent has
+        no key. It reads :meth:`~prolearn.resources.ResourceMeter.totals`
+        and runs outside every metered call, so it changes no count of
+        FLOPs, seconds or updates. Memory it allocates can raise the peak
+        memory readings. Its return value is ignored.
 
     Returns
     -------
@@ -159,6 +171,21 @@ def evaluate_over_time(
     n_steps = int(max(steps.max(initial=0), checkpoints.max(initial=0)))
     # Each step's rows: [starts[s], starts[s + 1]).
     starts = np.searchsorted(steps, np.arange(1, n_steps + 2))
+
+    def report(
+        s: int, prospective: float | None = None, instantaneous: float | None = None
+    ) -> None:
+        if callback is None:
+            return
+        update: dict[str, Any] = {"step": s, "progress/n_steps": n_steps}
+        for name, reading in meter.totals().items():
+            if reading["status"] != "absent":
+                update["train/" + name.removeprefix("train_")] = reading["value"]
+        if prospective is not None:
+            update["eval/prospective_risk"] = prospective
+        if instantaneous is not None:
+            update["eval/instantaneous_risk"] = instantaneous
+        callback(update)
 
     def learn(rows: NDArray[np.int64], *, refit: bool) -> None:
         # A fit starts its count of updates from zero.
@@ -215,6 +242,7 @@ def evaluate_over_time(
                 # A step with no samples leaves the parameters as they are.
                 learn(buffer, refit=False)
         if not evaluated:
+            report(s)
             continue
         # step: evaluate.prospective
         rows = checkpoint_of == s
@@ -242,6 +270,7 @@ def evaluate_over_time(
                 **({"epochs": epochs} if batch else {}),
             }
         )
+        report(s, risk, instantaneous)
     return series
 
 

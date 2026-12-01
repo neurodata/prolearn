@@ -24,6 +24,7 @@ calls since the previous snapshot, as means per predicted sample.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import functools
 import importlib
 import importlib.metadata
@@ -533,6 +534,28 @@ class ResourceMeter:
             self._device_peak = max(self._device_peak or 0, now)
         elif self.device == "cuda":
             self._device_peak = int(self._torch.cuda.max_memory_allocated())
+
+    def totals(self) -> dict[str, Reading]:
+        """Return the training FLOPs and seconds so far, and change nothing.
+
+        Unlike :meth:`snapshot`, it does not size the learner, start a new
+        count of inference, or close the last call, so a later
+        :meth:`add_flops` still goes to that call. It is cheap enough to
+        call after every step.
+
+        Returns
+        -------
+        dict
+            One reading for each of ``train_flops`` and ``train_seconds``,
+            as :meth:`snapshot` gives them.
+        """
+        train = dataclasses.replace(self._train)
+        if self._finished is not None and self._finished[0] is self._train:
+            train.add(self._finished[1])
+        return {
+            "train_flops": _reading(train.flops, _empty_ok(train.flops_status, train)),
+            "train_seconds": _reading(train.seconds, "measured"),
+        }
 
     def snapshot(self, learner: object | None = None) -> dict[str, Reading]:
         """Return the readings at this checkpoint.

@@ -1028,3 +1028,55 @@ def test_other_load(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resources._other_load("cuda", busy_gpu) is True
     monkeypatch.setattr(resources.os, "getloadavg", _unreadable_load)
     assert resources._other_load("cpu", None) is None
+
+
+def test_totals_match_snapshot_and_change_nothing() -> None:
+    """Totals read the training sums so far, keep the last call open, and
+    leave inference counting as it was."""
+    meter = ResourceMeter()
+    with meter.measure("learn"):
+        meter.add_flops(100)
+    with meter.measure("predict", n_samples=2):
+        meter.add_flops(8)
+    assert meter.totals()["train_flops"] == {"value": 100.0, "status": "estimated"}
+    # The predict call is still the last one, so FLOPs declared now are its.
+    meter.add_flops(2)
+    with meter.measure("learn"):
+        time.sleep(0.01)
+    meter.add_flops(20)
+    totals = meter.totals()
+    assert totals == meter.totals()
+    record = meter.snapshot()
+    assert totals["train_flops"] == record["train_flops"]
+    assert totals["train_seconds"] == record["train_seconds"]
+    assert totals["train_seconds"]["value"] >= 0.01
+    assert record["inference_flops"] == {"value": 5.0, "status": "estimated"}
+
+
+def test_totals_with_no_calls() -> None:
+    """With no calls, training totals are zero and measured."""
+    assert ResourceMeter().totals() == {
+        "train_flops": {"value": 0.0, "status": "measured"},
+        "train_seconds": {"value": 0.0, "status": "measured"},
+    }
+
+
+def test_totals_leave_a_training_call_open_for_later_flops() -> None:
+    """FLOPs declared after totals still reach the last training call, and
+    totals keep updates and perceive time for the snapshot."""
+    meter = ResourceMeter()
+    with meter.measure("perceive"):
+        time.sleep(0.005)
+        meter.add_flops(0, status="measured")
+    with meter.measure("learn"):
+        meter.add_updates(3)
+    # The learn call has declared no FLOPs yet, so the sum is absent.
+    assert meter.totals()["train_flops"]["status"] == "absent"
+    meter.add_flops(20)
+    after = meter.totals()
+    assert after["train_flops"]["value"] == 20.0
+    record = meter.snapshot()
+    assert record["train_flops"] == after["train_flops"]
+    assert record["train_seconds"] == after["train_seconds"]
+    assert record["train_seconds"]["value"] >= 0.005
+    assert record["updates"] == {"value": 3, "status": "measured"}
