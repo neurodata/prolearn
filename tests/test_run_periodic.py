@@ -335,7 +335,7 @@ def test_fitted_window_arm_skips_checkpoint_zero(
 
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     setting = script.SETTINGS["linear-drift"]
-    git = {"sha": None, "dirty": None}
+    git: dict[str, Any] = {"sha": None, "dirty": None}
     fitted = script.run(setting, "batch-mlp-monomial-fit", 0, git)
     fixed = script.run(setting, "batch-mlp", 0, git)
     assert fitted["checkpoints"] == list(range(25, 501, 25))
