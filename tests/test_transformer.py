@@ -430,8 +430,7 @@ def _masked_proba(
     fitted: TorchTransformerClassifier, X: np.ndarray, t: np.ndarray
 ) -> np.ndarray:
     """Predict as before issue 99: one masked sequence per chunk of queries."""
-    import torch
-
+    torch = pytest.importorskip("torch")
     n_context = fitted.context_t_.size
     known_X = np.concatenate([fitted.context_X_, X])
     known_y = np.concatenate([fitted.context_y_, np.zeros(t.size, dtype=np.int64)])
@@ -517,14 +516,14 @@ def test_predict_with_an_empty_context_needs_no_empty_time_features() -> None:
 
 def test_predict_flops_count_only_kept_attention() -> None:
     """Predict: the FLOP meter counts every kept product, and nothing masked."""
-    from torch.utils.flop_counter import FlopCounterMode
+    flop_counter = pytest.importorskip("torch.utils.flop_counter")
 
     d, layers, ff, width, n_in, k = 16, 3, 32, 8, 1, 2
     fitted = model(num_layers=layers, context_length=width)
     X, y, t = stream(20)
     fitted.fit(X, y, t=t)
     n_q = 7
-    with FlopCounterMode(display=False) as counter:
+    with flop_counter.FlopCounterMode(display=False) as counter:
         fitted.predict_proba(np.ones((n_q, 1)), t=np.full(n_q, 21))
     c = width
     context = 2 * c * n_in * d + (layers - 1) * (
