@@ -813,10 +813,11 @@ def add_legend(
         loc="outside lower center",
         ncol=len(groups),
         frameon=False,
-        # Narrower than matplotlib's 2 and 2, so a column per model fits
+        # Narrower than matplotlib's 2, 2 and 0.8, so a column per model fits
         # every family of the palette across the figure.
-        handlelength=1.5,
-        columnspacing=1.0,
+        handlelength=1.2,
+        columnspacing=0.8,
+        handletextpad=0.5,
     )
 
 

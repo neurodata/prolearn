@@ -9,6 +9,7 @@ learner
 transformer
 gru
 evaluate
+forecaster
 arf-flops
 ```
 
@@ -96,6 +97,26 @@ Used by {doc}`the GRU <gru>`, with the Transformer's symbols above. Its $f$ take
 | $\mathrm{GRU}_{\theta}$ | one step of a two-layer GRU, which reads a state and a sample and returns the next state |
 | $\tau \in \mathbb Z_{\ge 0}$ | the step of a context's latest sample, or 0 for an empty context |
 | $v_{\theta}$ | the head: one hidden layer of width 64 with a ReLU, on the final state, the query's input and a learned embedding of $\min(\Delta, H)$ |
+```
+
+### Pretrained forecaster
+
+Used by {doc}`the pretrained forecaster <forecaster>`. Its symbols hold only on that page.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $c_{0}, c_{1} \in \mathcal Y$ | the two labels, $\mathcal Y = \lbrace c_{0}, c_{1}\rbrace$, in sorted order |
+| $u_{r} \in \lbrace 0, 1\rbrace$ | the label series, $u_{r} = \mathbf 1\lbrace y_{r} = c_{1}\rbrace$ |
+| $A \in \mathbb Z_{\ge 0}$, $a \in \lbrace 1, \ldots, A\rbrace$ | rows to predict, and the row index |
+| $s_{a} \in \mathbb Z_{>0}$, $x_{a} \in \mathcal X$ | the step and input of row $a$ |
+| $K \in \mathbb Z_{\ge 0}$, $k \in \lbrace 1, \ldots, K\rbrace$ | continuations among the rows, and the continuation index |
+| $\mathcal R_{k} \subseteq \lbrace 1, \ldots, A\rbrace$ | the rows of continuation $k$ |
+| $h_{k} \in \mathbb Z_{>0}$ | the steps continuation $k$ forecasts, from $t + 1$ |
+| $\tilde x_{r} \in \mathcal X \cup \lbrace \varnothing\rbrace$ | the known input at step $r > t$, or $\varnothing$ when missing |
+| $Q$ | the forecaster's median, from a label series, its past inputs and the known inputs ahead to a forecast in $\mathbb R^{h_{k}}$ |
+| $q^{(k)} \in \mathbb R^{h_{k}}$ | the median forecast of continuation $k$, indexed by offset |
+| $p_{a} \in [0, 1]$ | the probability of $c_{1}$ for row $a$ |
 ```
 
 ### ARF FLOPs

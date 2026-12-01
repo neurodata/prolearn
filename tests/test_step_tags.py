@@ -1,7 +1,8 @@
 """The Algorithms pages and the code name the same steps.
 
-Each page marks its steps with ``<!-- step: id -->`` comments, and the code
-marks where each runs with ``# step: id``. A step on one side only fails.
+Each page marks its steps with ``<!-- step: id -->`` comments. The code, in
+the package or the shared worker under ``benchmarks/worker/``, marks where
+each runs with ``# step: id``. A step on one side only fails.
 """
 
 from __future__ import annotations
@@ -21,8 +22,9 @@ def page_steps() -> set[str]:
 
 
 def code_steps() -> set[str]:
-    """Step ids in the package's code."""
-    files = (ROOT / "src" / "prolearn").rglob("*.py")
+    """Step ids in the package's code and the shared worker's."""
+    roots = (ROOT / "src" / "prolearn", ROOT / "benchmarks" / "worker")
+    files = [path for root in roots for path in root.rglob("*.py")]
     return {tag for path in files for tag in CODE_TAG.findall(path.read_text())}
 
 

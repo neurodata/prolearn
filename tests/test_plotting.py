@@ -294,13 +294,19 @@ def test_families_keep_fixed_colors(resources: dict[str, Any]) -> None:
 
 
 def test_batch_and_online_share_a_color() -> None:
-    """Each batch family is listed just before its online one, in one color."""
+    """Each online family follows its batch counterpart, in its color.
+
+    A model may have a batch family alone, as a pretrained forecaster does,
+    and each model has a color of its own.
+    """
     families = list(FAMILY_COLORS)
-    for batch, online in zip(families[::2], families[1::2], strict=True):
-        assert batch.split()[0] == "batch"
-        assert online.split()[0] == "online"
-        assert FAMILY_COLORS[batch] == FAMILY_COLORS[online]
-    assert len(set(FAMILY_COLORS.values())) == len(families) // 2
+    batches = [f for f in families if f.split()[0] == "batch"]
+    for i, family in enumerate(families):
+        assert family.split()[0] in ("batch", "online")
+        if family.split()[0] == "online":
+            assert families[i - 1].split()[0] == "batch"
+            assert FAMILY_COLORS[family] == FAMILY_COLORS[families[i - 1]]
+    assert len(set(FAMILY_COLORS.values())) == len(batches)
 
 
 @pytest.mark.parametrize(("mode", "style"), [("batch", "--"), ("online", "-")])
@@ -949,7 +955,7 @@ def test_legend_fits_every_family(resources: dict[str, Any]) -> None:
     ]
     figure, _ = plot_risk(results)
     (legend,) = figure.legends
-    assert len(legend_columns(figure)) == len(FAMILY_COLORS) // 2 + 1
+    assert len(legend_columns(figure)) == len(set(FAMILY_COLORS.values())) + 1
     box = legend.get_window_extent()
     assert box.x0 >= 0
     assert box.x1 <= figure.bbox.width

@@ -83,21 +83,33 @@ def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
 
 
 def counted(result: dict[str, Any]) -> dict[str, Any]:
-    """The result without the runs whose FLOPs are absent."""
+    """The result without the runs whose training FLOPs are absent or zero.
+
+    A pretrained forecaster trains on nothing, so it has no place on a log
+    axis of training FLOPs.
+    """
     runs = [
         run
         for run in result["runs"]
         if all(r["train_flops"]["status"] != "absent" for r in run["series"])
+        and any(r["train_flops"]["value"] for r in run["series"])
     ]
     return {**result, "runs": runs}
 
 
 def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """The result's arms with time, by features or rotary steps, and without."""
+    """The result's arms with time, by features or rotary steps, and without.
+
+    The pretrained forecasters are baselines for both, so both include them.
+    """
     runs = result["runs"]
+    shared = [r for r in runs if "worker" in r]
+    learners = [r for r in runs if "worker" not in r]
+    timed = [r for r in learners if r["time_features"] is not None]
+    untimed = [r for r in learners if r["time_features"] is None]
     return {
-        "": {**result, "runs": [r for r in runs if r["time_features"] is not None]},
-        "-no-time": {**result, "runs": [r for r in runs if r["time_features"] is None]},
+        "": {**result, "runs": timed + shared if timed else []},
+        "-no-time": {**result, "runs": untimed + shared if untimed else []},
     }
 
 

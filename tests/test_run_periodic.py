@@ -306,3 +306,21 @@ def test_the_sweep_takes_progress_from_the_environment(
     with pytest.raises(SystemExit):
         sweep.main()
     assert seen == [expected]
+
+
+def test_a_forecaster_needs_one_sample_per_step(script: ModuleType) -> None:
+    """The forecaster arm refuses the Poisson setting before any worker starts."""
+    with pytest.raises(ValueError, match="one sample per step"):
+        script.run(script.SETTINGS["periodic-poisson"], "batch-chronos2", 0, {})
+
+
+def test_a_forecaster_records_its_weights_and_point_forecast(
+    script: ModuleType,
+) -> None:
+    """Its run records the worker, the median and the weights' license."""
+    params = script.forecaster_params(script.Chronos2Classifier(), "Chronos-2")
+    assert params["worker"] == "chronos2"
+    assert params["point_forecast"] == "median"
+    assert params["weights_license"] == "Apache-2.0"
+    assert params["revision"] == script.Chronos2Classifier().revision
+    assert "timeout" not in params
