@@ -27,7 +27,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from matplotlib.axes import Axes
 from matplotlib.collections import PolyCollection
-from matplotlib.colors import to_hex
+from matplotlib.colors import to_hex, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.font_manager import fontManager
 from matplotlib.lines import Line2D
@@ -37,8 +37,10 @@ from numpy.typing import NDArray
 from prolearn import plotting
 from prolearn.plotting import (
     FAMILY_COLORS,
-    LINE_STYLES,
+    MODE_STYLES,
     SINGLE_FAMILY_COLOR,
+    TIME_MARKERS,
+    VARIANT_TINT,
     save_svg,
 )
 from prolearn.plotting import plot_paired_differences as plot_paired_file
@@ -267,14 +269,16 @@ def test_risk_without_instantaneous_has_one_panel(resources: dict[str, Any]) -> 
         plot_risk([run], instantaneous=False, ax=plt.subplots(1, 2)[1])
 
 
-def test_single_family_is_red_and_time_sets_style(resources: dict[str, Any]) -> None:
-    """With one family, both arms are red, solid with time and dashed without."""
+def test_single_model_is_red_and_time_sets_markers(
+    resources: dict[str, Any],
+) -> None:
+    """With one model, both arms are red, and only the arm without time has marks."""
     figure, _ = plot_risk(two_arms(resources))
     lines = curves(figure.axes[0])
     assert to_hex(lines["with time"].get_color()) == SINGLE_FAMILY_COLOR.lower()
     assert to_hex(lines["without time"].get_color()) == SINGLE_FAMILY_COLOR.lower()
-    assert lines["with time"].get_linestyle() == "-"
-    assert lines["without time"].get_linestyle() == "--"
+    assert lines["with time"].get_marker() in ("None", None, "")
+    assert lines["without time"].get_marker() == "x"
 
 
 def test_families_keep_fixed_colors(resources: dict[str, Any]) -> None:
@@ -289,18 +293,51 @@ def test_families_keep_fixed_colors(resources: dict[str, Any]) -> None:
         assert to_hex(lines[family].get_color()) == color.lower()
 
 
-def test_polynomial_is_dash_dot(resources: dict[str, Any]) -> None:
-    """Polynomial is dash dot."""
-    figure, _ = plot_risk([make(resources, time_features="polynomial")])
-    assert curves(figure.axes[0])["with time"].get_linestyle() == "-."
-    assert LINE_STYLES["polynomial"] == "-."
+def test_batch_and_online_share_a_color() -> None:
+    """Each batch family is listed just before its online one, in one color."""
+    families = list(FAMILY_COLORS)
+    for batch, online in zip(families[::2], families[1::2], strict=True):
+        assert batch.split()[0] == "batch"
+        assert online.split()[0] == "online"
+        assert FAMILY_COLORS[batch] == FAMILY_COLORS[online]
+    assert len(set(FAMILY_COLORS.values())) == len(families) // 2
 
 
-def test_rotary_is_dotted(resources: dict[str, Any]) -> None:
-    """Rotary attention on steps, with no time features, is dotted."""
-    figure, _ = plot_risk([make(resources, time_features="rotary")])
-    assert curves(figure.axes[0])["with time"].get_linestyle() == ":"
-    assert LINE_STYLES["rotary"] == ":"
+@pytest.mark.parametrize(("mode", "style"), [("batch", "--"), ("online", "-")])
+def test_mode_sets_line_style(mode: str, style: str, resources: dict[str, Any]) -> None:
+    """Batch arms are dashed and online arms solid, the seeds' lines too."""
+    assert MODE_STYLES[mode] == style
+    figure, _ = plot_risk([make(resources, mode=mode, seed=s) for s in range(2)])
+    ax = figure.axes[0]
+    assert curves(ax)["with time"].get_linestyle() == style
+    seeds = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
+    assert len(seeds) == 2
+    assert {ln.get_linestyle() for ln in seeds} == {style}
+
+
+@pytest.mark.parametrize(
+    ("features", "marker"),
+    [("harmonic", ""), (None, "x"), ("rotary", "o"), ("polynomial", "s")],
+)
+def test_time_features_set_markers(
+    features: str | None, marker: str, resources: dict[str, Any]
+) -> None:
+    """Each kind of time features has its marker on the mean curve alone."""
+    assert TIME_MARKERS[features] == marker
+    results = [make(resources, time_features=features, seed=s) for s in range(2)]
+    figure, _ = plot_risk(results)
+    ax = figure.axes[0]
+    mean = curves(ax)["with time"]
+    assert (mean.get_marker() or "None") == (marker or "None")
+    seeds = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
+    assert len(seeds) == 2
+    assert all(ln.get_marker() in ("None", None, "") for ln in seeds)
+
+
+def test_markers_and_styles_leave_dotted_to_chance() -> None:
+    """No mode is dotted, which the chance line uses, and markers differ."""
+    assert ":" not in MODE_STYLES.values()
+    assert len(set(TIME_MARKERS.values())) == len(TIME_MARKERS)
 
 
 def test_mean_and_interval_from_ten_seeds(resources: dict[str, Any]) -> None:
@@ -349,7 +386,7 @@ def test_mean_and_thin_seed_lines_below_ten(
     seeds = [
         ln
         for ln in unlabeled(ax)
-        if ln.get_color() == median.get_color() and ln.get_linestyle() == "-"
+        if ln.get_color() == median.get_color() and ln.get_linestyle() == "--"
     ]
     assert len(seeds) == n_seeds
     assert all(ln.get_linewidth() < median.get_linewidth() for ln in seeds)
@@ -391,7 +428,8 @@ def test_refuses_without_chance(resources: dict[str, Any]) -> None:
     ("change", "message"),
     [
         ({"family": "forest"}, "no fixed color"),
-        ({"time_features": "wavelet"}, "no fixed line style"),
+        ({"time_features": "wavelet"}, "no fixed marker"),
+        ({"mode": "frozen"}, "no line style"),
     ],
 )
 def test_refusals(
@@ -735,26 +773,42 @@ def legend_columns(figure: Figure) -> list[list[str]]:
         (
             ["batch MLP", "online MLP"],
             [
+                [
+                    "batch MLP with",
+                    "online MLP with",
+                    "batch MLP without",
+                    "online MLP without",
+                ],
+                ["Chance", "Bayes-optimal", "", ""],
+            ],
+        ),
+        (
+            ["batch MLP", "batch GBT"],
+            [
                 ["batch MLP with", "batch MLP without"],
-                ["online MLP with", "online MLP without"],
+                ["batch GBT with", "batch GBT without"],
                 ["Chance", "Bayes-optimal"],
             ],
         ),
         (
             ["batch MLP", "online MLP", "batch GBT"],
             [
-                ["batch MLP with", "batch MLP without"],
-                ["online MLP with", "online MLP without"],
-                ["batch GBT with", "batch GBT without"],
-                ["Chance", "Bayes-optimal"],
+                [
+                    "batch MLP with",
+                    "online MLP with",
+                    "batch MLP without",
+                    "online MLP without",
+                ],
+                ["batch GBT with", "", "batch GBT without", ""],
+                ["Chance", "Bayes-optimal", "", ""],
             ],
         ),
     ],
 )
-def test_legend_column_per_family(
+def test_legend_column_per_family_pair(
     families: list[str], expected: list[list[str]], resources: dict[str, Any]
 ) -> None:
-    """Each family has a column, time features on top, references last."""
+    """Each model has a column, rows aligned by time features then mode."""
     figure, _ = plot_risk(family_arms(resources, families))
     (legend,) = figure.legends
     assert legend_columns(figure) == expected
@@ -763,16 +817,71 @@ def test_legend_column_per_family(
     assert box.x1 <= figure.bbox.width
 
 
+def test_rotary_arms_take_a_lighter_shade(resources: dict[str, Any]) -> None:
+    """A rotary arm is its model's color moved half way toward white."""
+    arms = [
+        ("Pro", "batch Transformer", "harmonic"),
+        ("RoPE", "batch Transformer", "rotary"),
+        ("MLP", "batch MLP", "harmonic"),
+    ]
+    results = [
+        make(
+            resources,
+            algorithm=name,
+            family=family,
+            mode="batch",
+            time_features=features,
+            seed=s,
+        )
+        for name, family, features in arms
+        for s in range(2)
+    ]
+    figure, _ = plot_risk(results)
+    lines = curves(figure.axes[0])
+    r, g, b = to_rgb(FAMILY_COLORS["batch Transformer"])
+    assert VARIANT_TINT == 0.5
+    assert to_hex(lines["Pro"].get_color()) == to_hex((r, g, b))
+    lighter = (r + (1 - r) / 2, g + (1 - g) / 2, b + (1 - b) / 2)
+    assert to_hex(lines["RoPE"].get_color()) == to_hex(lighter)
+
+
+def test_rotary_arms_take_their_own_column(resources: dict[str, Any]) -> None:
+    """Rotary arms sit in a column beside their model's, rows aligned."""
+    results = [
+        make(
+            resources,
+            algorithm=f"{mode} {features}",
+            family=f"{mode} Transformer",
+            mode=mode,
+            time_features=features,
+            seed=s,
+        )
+        for mode in ("batch", "online")
+        for features in ("harmonic", "rotary")
+        for s in range(2)
+    ]
+    figure, _ = plot_risk(results)
+    assert legend_columns(figure) == [
+        ["batch harmonic", "online harmonic"],
+        ["batch rotary", "online rotary"],
+        ["Chance", "Bayes-optimal"],
+    ]
+
+
 def test_legend_columns_follow_palette(resources: dict[str, Any]) -> None:
     """Families listed out of palette order still take the palette's columns."""
     families = ["batch GBT", "online MLP", "batch MLP"]
     assert [f for f in FAMILY_COLORS if f in families] != families
     figure, _ = plot_risk(family_arms(resources, families))
     assert legend_columns(figure) == [
-        ["batch MLP with", "batch MLP without"],
-        ["online MLP with", "online MLP without"],
-        ["batch GBT with", "batch GBT without"],
-        ["Chance", "Bayes-optimal"],
+        [
+            "batch MLP with",
+            "online MLP with",
+            "batch MLP without",
+            "online MLP without",
+        ],
+        ["batch GBT with", "", "batch GBT without", ""],
+        ["Chance", "Bayes-optimal", "", ""],
     ]
 
 
@@ -790,8 +899,9 @@ def test_legend_pads_short_columns(resources: dict[str, Any]) -> None:
     ]
     figure, _ = plot_risk(results)
     assert legend_columns(figure) == [
-        ["batch MLP with", "batch MLP without", "polynomial"],
-        ["Chance", "Bayes-optimal", ""],
+        ["batch MLP with", "batch MLP without"],
+        ["polynomial", ""],
+        ["Chance", "Bayes-optimal"],
     ]
     (legend,) = figure.legends
     handles = legend.legend_handles
@@ -815,7 +925,34 @@ def test_legend_without_bayes_pads_references(resources: dict[str, Any]) -> None
     """Without a Bayes level, chance alone tops the last column."""
     results = family_arms(resources, ["batch MLP", "online MLP"], bayes=None)
     figure, _ = plot_risk(results)
-    assert legend_columns(figure)[-1] == ["Chance", ""]
+    assert legend_columns(figure)[-1] == ["Chance", "", "", ""]
+
+
+def test_legend_fits_every_family(resources: dict[str, Any]) -> None:
+    """Every family of the palette, named as the experiments name arms, fits.
+
+    Names run to eight characters, as long as RoPE-OTF, the longest on the
+    experiments pages.
+    """
+    results = [
+        make(
+            resources,
+            algorithm=f"{prefix}Arm{i}",
+            family=family,
+            mode=family.split()[0],
+            time_features=features,
+            seed=s,
+        )
+        for i, family in enumerate(FAMILY_COLORS)
+        for prefix, features in (("Pro-", "harmonic"), ("", None))
+        for s in range(2)
+    ]
+    figure, _ = plot_risk(results)
+    (legend,) = figure.legends
+    assert len(legend_columns(figure)) == len(FAMILY_COLORS) // 2 + 1
+    box = legend.get_window_extent()
+    assert box.x0 >= 0
+    assert box.x1 <= figure.bbox.width
 
 
 def test_y_axis_ticks_chance_and_bayes(resources: dict[str, Any]) -> None:

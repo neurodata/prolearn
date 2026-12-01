@@ -81,7 +81,7 @@ def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
 
 
 def counted(result: dict[str, Any]) -> dict[str, Any]:
-    """The result without the runs whose FLOPs are absent, such as ARF's."""
+    """The result without the runs whose FLOPs are absent, such as OForest's."""
     runs = [
         run
         for run in result["runs"]
@@ -90,14 +90,30 @@ def counted(result: dict[str, Any]) -> dict[str, Any]:
     return {**result, "runs": runs}
 
 
+def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The result's arms with time, by features or rotary steps, and without."""
+    runs = result["runs"]
+    return {
+        "": {**result, "runs": [r for r in runs if r["time_features"] is not None]},
+        "-no-time": {**result, "runs": [r for r in runs if r["time_features"] is None]},
+    }
+
+
 def main() -> None:
-    """Draw the named setting's risk and FLOPs figures."""
+    """Draw the named setting's risk and FLOPs figures.
+
+    The arms with time and the arms without get figures of their own, as
+    ``{name}-risk.svg`` and ``{name}-risk-no-time.svg``, and the same for
+    FLOPs.
+    """
     name = sys.argv[1] if len(sys.argv) > 1 else "periodic-poisson"
     result = read_result(DOCS / "results" / f"{name}.json")
-    drawn = {
-        f"{name}-risk": risk_figure(result),
-        f"{name}-flops": plot_risk(counted(result), against="train_flops"),
-    }
+    drawn = {}
+    for suffix, part in split(result).items():
+        if not part["runs"]:
+            continue
+        drawn[f"{name}-risk{suffix}"] = risk_figure(part)
+        drawn[f"{name}-flops{suffix}"] = plot_risk(counted(part), against="train_flops")
     for stem, (figure, caption) in drawn.items():
         print(save_svg(figure, DOCS / "figures" / f"{stem}.svg"), caption)
 

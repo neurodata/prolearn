@@ -14,5 +14,7 @@ Plotting
    plot_paired_differences
    save_svg
    FAMILY_COLORS
-   LINE_STYLES
+   MODE_STYLES
+   TIME_MARKERS
+   VARIANT_TINT
    SINGLE_FAMILY_COLOR

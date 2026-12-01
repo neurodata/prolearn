@@ -25,6 +25,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 from matplotlib.axes import Axes
 from matplotlib.axis import Axis as MplAxis
+from matplotlib.colors import to_hex, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties, fontManager
 from matplotlib.layout_engine import ConstrainedLayoutEngine
@@ -40,7 +41,13 @@ from matplotlib.ticker import (
 )
 from numpy.typing import NDArray
 
-from prolearn.plotting import FAMILY_COLORS, LINE_STYLES, SINGLE_FAMILY_COLOR
+from prolearn.plotting import (
+    FAMILY_COLORS,
+    MODE_STYLES,
+    SINGLE_FAMILY_COLOR,
+    TIME_MARKERS,
+    VARIANT_TINT,
+)
 from prolearn.results import _validate
 
 FONTS = Path(__file__).parent / "fonts"
@@ -75,6 +82,7 @@ SI_PREFIXES: Mapping[int, str] = {
 }
 MEDIAN_WIDTH = 2.0
 SEED_WIDTH = 0.8
+MARKER_SIZE = 5.0
 REFERENCE_WIDTH = 1.0
 BAND_ALPHA = 0.2
 BAND_FROM = 10
@@ -247,27 +255,39 @@ def levels(results: Sequence[Mapping[str, Any]]) -> tuple[float, float | None, s
     return chance, bayes, note
 
 
-def colors(arms: Sequence[Arm]) -> dict[Arm, tuple[str, str]]:
-    """Pick each arm's color and line style."""
+def colors(arms: Sequence[Arm]) -> dict[Arm, tuple[str, str, str]]:
+    """Pick each arm's color, line style and marker."""
     for arm in arms:
         if arm.family not in FAMILY_COLORS:
             raise ValueError(
                 f"{arm.name()}: family {arm.family!r} has no fixed color. "
                 f"Known families: {', '.join(FAMILY_COLORS)}"
             )
-        if arm.time_features not in LINE_STYLES:
+        if arm.mode not in MODE_STYLES:
+            raise ValueError(f"{arm.name()}: mode {arm.mode!r} has no line style")
+        if arm.time_features not in TIME_MARKERS:
             raise ValueError(
                 f"{arm.name()}: time features {arm.time_features!r} have no "
-                "fixed line style"
+                "fixed marker"
             )
-    single = len({arm.family for arm in arms}) == 1
+    single = len({FAMILY_COLORS[arm.family] for arm in arms}) == 1
     return {
         arm: (
-            SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm.family],
-            LINE_STYLES[arm.time_features],
+            tint(
+                SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm.family],
+                VARIANT_TINT if arm.time_features not in ("harmonic", None) else 0.0,
+            ),
+            MODE_STYLES[arm.mode],
+            TIME_MARKERS[arm.time_features],
         )
         for arm in arms
     }
+
+
+def tint(color: str, amount: float) -> str:
+    """Move ``color`` toward white by ``amount``, from 0 to 1."""
+    r, g, b = (c + (1.0 - c) * amount for c in to_rgb(color))
+    return to_hex((r, g, b))
 
 
 def labels(arms: Sequence[Arm]) -> dict[Arm, str]:
@@ -348,11 +368,13 @@ def draw_curve(
     color: str,
     linestyle: str,
     label: str | None,
+    marker: str = "",
 ) -> list[float]:
     """Draw a center curve and its spread. Returns the y values drawn.
 
-    The curve is the mean over seeds. From ``BAND_FROM`` seeds a band shows
-    its 95% interval. Below, each seed is a thin line.
+    The curve is the mean over seeds, with ``marker`` at each checkpoint.
+    From ``BAND_FROM`` seeds a band shows its 95% interval. Below, each seed
+    is a thin line without markers.
     """
     x_center = summarize(x)[0]
     center, low, high = summarize(y)
@@ -376,6 +398,8 @@ def draw_curve(
         color=color,
         linestyle=linestyle,
         linewidth=MEDIAN_WIDTH,
+        marker=marker or None,
+        markersize=MARKER_SIZE,
         label=label,
     )
     return [
@@ -715,25 +739,37 @@ def as_axes(ax: Axes | Sequence[Axes], n: int) -> list[Axes]:
     return given
 
 
-def legend_columns(arms: Sequence[Arm], names: Mapping[Arm, str]) -> list[list[str]]:
-    """Group the arms' labels into one legend column per family.
+def legend_columns(
+    arms: Sequence[Arm], names: Mapping[Arm, str]
+) -> list[list[str | None]]:
+    """Lay the arms' labels out in legend columns, one per model and variant.
 
-    Families run in the order of :data:`FAMILY_COLORS`, so a family takes
-    the same column in every figure. Within a family, the arm with
-    harmonic time features comes first, then the arm without, then the
-    other variants in the order of :data:`LINE_STYLES`.
+    :data:`FAMILY_COLORS` lists each batch family before its online
+    counterpart, such as batch MLP and online MLP, or batch GBT and online
+    ARF, and a column holds one such pair. The arms with harmonic features
+    and the arms without share their model's column. Each other kind of time
+    features, such as rotary steps, takes a column of its own beside it.
+    Rows line up across columns, batch above online: harmonic features
+    first, then none. ``None`` marks a row a column has no arm for.
     """
     rank = {"harmonic": 0, None: 1}
-    for features in LINE_STYLES:
+    for features in TIME_MARKERS:
         rank.setdefault(features, len(rank))
-    columns: dict[str, list[Arm]] = {}
-    for arm in arms:
-        columns.setdefault(arm.family, []).append(arm)
     order = {family: i for i, family in enumerate(FAMILY_COLORS)}
-    return [
-        [names[arm] for arm in sorted(columns[f], key=lambda a: rank[a.time_features])]
-        for f in sorted(columns, key=order.__getitem__)
-    ]
+
+    def column(arm: Arm) -> tuple[int, int]:
+        kind = rank[arm.time_features]
+        return order[arm.family] // 2, kind if kind > 1 else 0
+
+    def row(arm: Arm) -> tuple[int, int]:
+        kind = rank[arm.time_features]
+        return kind if kind <= 1 else 0, order[arm.family] % 2
+
+    rows = sorted({row(arm) for arm in arms})
+    columns: dict[tuple[int, int], dict[tuple[int, int], str]] = {}
+    for arm in arms:
+        columns.setdefault(column(arm), {})[row(arm)] = names[arm]
+    return [[columns[key].get(r) for r in rows] for key in sorted(columns)]
 
 
 def blank() -> Rectangle:
@@ -742,11 +778,12 @@ def blank() -> Rectangle:
 
 
 def add_legend(
-    figure: Figure, axes: Sequence[Axes], columns: Sequence[Sequence[str]]
+    figure: Figure, axes: Sequence[Axes], columns: Sequence[Sequence[str | None]]
 ) -> None:
-    """Put one legend below the panels, with a column per family.
+    """Put one legend below the panels, with a column per model.
 
-    ``columns`` lists each family's labels, top to bottom. The reference
+    ``columns`` lists each column's labels, top to bottom, with ``None`` for
+    a blank row. The reference
     lines, and any other labeled artist, share a last column. Matplotlib
     fills a legend column by column, so short columns are padded with
     blank entries.
@@ -757,18 +794,19 @@ def add_legend(
         for handle, name in zip(handles, names, strict=True):
             entries.setdefault(name, handle)
     placed = {name for column in columns for name in column}
-    rest = [name for name in entries if name not in placed]
+    rest: list[str | None] = [name for name in entries if name not in placed]
     groups = [
-        [name for name in column if name in entries] for column in [*columns, rest]
+        [name if name in entries else None for name in column]
+        for column in [*columns, rest]
     ]
-    groups = [column for column in groups if column]
+    groups = [column for column in groups if any(column)]
     height = max(len(column) for column in groups)
     handles: list[Any] = []
     names: list[str] = []
     for column in groups:
-        padding = height - len(column)
-        handles += [entries[name] for name in column] + [blank()] * padding
-        names += list(column) + [""] * padding
+        padded = list(column) + [None] * (height - len(column))
+        handles += [blank() if name is None else entries[name] for name in padded]
+        names += ["" if name is None else name for name in padded]
     figure.legend(
         handles,
         names,
@@ -811,13 +849,14 @@ def plot_risk(
         drawn = [chance] + ([bayes] if bayes is not None else [])
         for panel, key in zip(axes, keys, strict=True):
             for arm in arms:
-                color, linestyle = styles[arm]
+                color, linestyle, marker = styles[arm]
                 drawn += draw_curve(
                     panel,
                     xs[arm],
                     values(arm, key),
                     color=color,
                     linestyle=linestyle,
+                    marker=marker,
                     label=names[arm],
                 )
             panel.axhline(chance, label=CHANCE_LABEL, **CHANCE_STYLE)
