@@ -5,8 +5,7 @@ Each page gives one algorithm as pseudocode, with a link to the code that implem
 ```{toctree}
 :maxdepth: 1
 
-batch
-online
+learner
 transformer
 evaluate
 ```
@@ -40,40 +39,37 @@ evaluate
 | $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ | predictive distribution of the label, written $f(\cdot \mid \phi(t), x; \theta)$ |
 | $\ell : \mathcal P(\mathcal Y) \times \mathcal Y \to [0, \infty)$ | training loss, such as cross-entropy |
 | $\mathrm{predict} : \Theta \times \Phi \times \mathcal X \to \mathcal Y$ | the predict ($f$) step: $\arg\max_{y} f(y \mid \phi(s), x; \theta)$ |
-| $\mathrm{fit} : (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | training from scratch |
-| $\mathrm{partial\_fit} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | one online update |
-| $\mathcal M_{t} \in (\Phi \times \mathcal X \times \mathcal Y)^*$ | the online learner's buffer after step $t$ |
+| $\mathrm{fit} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | training from starting parameters, with early stopping |
 | $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$ | checkpoints, the steps at which the learner is evaluated. Checkpoint 0 evaluates $\theta_{0}$, before any data |
-| $m \in \mathbb Z_{>0}$ | buffer size |
+| $m \in \mathbb Z_{>0}$ | the buffer size, in steps: $m = t$ for a batch learner. A range $\mathcal D_{s:t}$ with $s < 1$ starts at step 1, as for an online learner while $t < m$ |
+| $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$ | the update steps, at which learn ($g$) calls $\mathrm{fit}$ |
 | $\eta \in (0, \infty)$ | an optimizer's step size |
 | $N_{t} \in \mathbb Z_{\ge 0}$, $n \in \lbrace 1, \ldots, N_{t}\rbrace$ | number of samples at step $t$, and its index, when a step has several or none |
 ```
 
-### Fits with early stopping
-
-Used by the batch learner's $\mathrm{fit}$ and the online MLP's $\mathrm{partial\_fit}$. Only the batch fit uses $m_{i}$, $\bar I$, $Q$ and $\delta$.
+### Fit only
 
 ```{container} notation
 | Symbol | Meaning |
 | --- | --- |
-| $I \in \mathbb Z_{>0}$, $i \in \lbrace 1, \ldots, I\rbrace$ | the most iterations, and the iteration index. An iteration is an epoch for a batch MLP, a tree for the boosted trees, and one optimizer step for the online MLP |
+| $\mathcal S \in (\Phi\times\mathcal X\times\mathcal Y)^{\ast}$ | the samples a fit trains on, in step order |
+| $I \in \mathbb Z_{>0}$, $i \in \lbrace 0, \ldots, I\rbrace$ | the most iterations, and the iteration index. An iteration is an epoch for a batch MLP, a tree for the boosted trees, and one optimizer step for the online MLP |
+| $\theta^{(0)} \in \Theta$ | the starting parameters of a fit: $\theta_{0}$ for a batch fit, $\theta_{t-1}$ for the online MLP |
 | $\theta^{(i)} \in \Theta$ | parameters after iteration $i$ of a fit. For the trees, the first $i$ trees |
-| $\theta^{(0)} \in \Theta$ | parameters before any iteration: initialized for a batch fit, $\theta_{t-1}$ for the online MLP |
 | $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}}$ | the held-in and held-out samples of a fit |
-| $r \in \mathbb Z_{>0}$ | the number held out: steps for a batch fit, samples for the online MLP |
-| $B \in \mathbb Z_{>0}$ | the number of samples in the online MLP's buffer |
+| $r \in \mathbb Z_{>0}$ | the number of held-out samples |
 | $\mathrm{update}(\theta, \mathcal S) \in \Theta$ | the parameters one iteration on from $\theta$, on samples $\mathcal S$ |
-| $L_{i} \in [0, \infty)$ | held-out loss after iteration $i$ |
-| $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$, with $m_{0} = \infty$ |
-| $\bar I \in \lbrace 1, \ldots, I\rbrace$ | the last iteration the early stop ran |
-| $i^{\ast} \in \lbrace 0, \ldots, I\rbrace$ | the iteration with the least $L_{i}$. Only the online MLP scores $i = 0$ |
+| $L_{i} \in [0, \infty]$ | held-out loss after iteration $i$. A batch fit sets $L_{0} = \infty$ |
+| $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$ |
+| $\bar I \in \lbrace 0, \ldots, I\rbrace$ | the last iteration the early stop ran |
+| $i^{\ast} \in \lbrace 0, \ldots, I\rbrace$ | the iteration with the least $L_{i}$ |
 | $Q \in \mathbb Z_{>0}$ | patience |
 | $\delta \in [0, \infty)$ | tolerance |
 ```
 
 ### Transformer
 
-Used by {doc}`the Transformer <transformer>`. The Transformer also uses $H$ and $w_{\Delta}$ from the evaluation table, to choose its training offsets. The symbols $f$ and $\mathcal M_{t}$ keep their roles, with the signatures below.
+Used by {doc}`the Transformer <transformer>`. The Transformer also uses $H$ and $w_{\Delta}$ from the evaluation table, to choose its training offsets. The symbol $f$ keeps its role, with the signature below.
 
 ```{container} notation
 | Symbol | Meaning |

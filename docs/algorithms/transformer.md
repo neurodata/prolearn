@@ -2,7 +2,7 @@
 
 The learner predicts each later step's label from a context of its latest samples. Its notation is in the Transformer section of {doc}`the notation <index>`.
 
-The Transformer runs the same cycle as the {doc}`batch <batch>` and {doc}`online <online>` prospective learners: perceive ($h$), learn ($g$), predict ($f$). It adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context. Each step's comment says how it differs from the same step of the batch prospective learner, for the batch Transformer, or of the online prospective learner, for the online one.
+The Transformer runs the same cycle as the {doc}`batch and online prospective learners <learner>`: perceive ($h$), learn ($g$), predict ($f$). It adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context. Each step's comment says how it differs from the same step of the batch prospective learner, for the batch Transformer, or of the online prospective learner, for the online one.
 
 The pseudocode is written for one sample per step.
 
