@@ -14,6 +14,8 @@ MLP, OMLP and GBT stay between 0.49 and 0.51. Pro-MLP falls between steps 150 an
 
 Pro-GBT falls first. Its 3 seeds are at 0.10, 0.04 and 0.38 at step 100, and at 0.06, 0.05 and 0.12 at step 150. From step 250 they stay between 0.02 and 0.05. They end at 0.03, 0.04 and 0.03 at step 500, above Pro-MLP's 0.00.
 
+ARF stays between 0.49 and 0.52. Pro-ARF falls slowly and has not converged by step 500. Its 3 seeds are at 0.42, 0.43 and 0.43 at step 200, and at 0.30, 0.28 and 0.13 at step 500, the highest final risks of the arms with time features.
+
 ![Prospective risk against cumulative training FLOPs](figures/periodic-poisson-flops.svg)
 
-By step 500, Pro-MLP has spent 1.2 to 3.1 billion training FLOPs across seeds, and Pro-OMLP 691 to 769 million, including the search of up to 10 AdaGrad steps before each update. Pro-GBT has spent 2.0 to 2.3 billion. The trees' FLOPs are estimated from their node counts, and the MLPs' are measured.
+By step 500, Pro-MLP has spent 1.2 to 3.1 billion training FLOPs across seeds, and Pro-OMLP 691 to 769 million, including the search of up to 10 AdaGrad steps before each update. Pro-GBT has spent 2.0 to 2.3 billion. The trees' FLOPs are estimated from their node counts, and the MLPs' are measured. ARF and Pro-ARF are absent from this figure, since their training FLOPs are not counted.
