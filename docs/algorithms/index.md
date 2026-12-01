@@ -44,8 +44,8 @@ evaluate
 | $\mathrm{partial\_fit} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | one online update |
 | $\mathcal M_{t} \in (\Phi \times \mathcal X \times \mathcal Y)^*$ | the online learner's buffer after step $t$ |
 | $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$ | checkpoints, the steps at which the learner is evaluated. Checkpoint 0 evaluates $\theta_{0}$, before any data |
-| $m \in \mathbb Z_{>0}$ | buffer size, 8 by default |
-| $\eta \in (0, \infty)$ | step size: constant 0.1 for the batch MLP's SGD and the online MLP's AdaGrad |
+| $m \in \mathbb Z_{>0}$ | buffer size |
+| $\eta \in (0, \infty)$ | an optimizer's step size |
 | $N_{t} \in \mathbb Z_{\ge 0}$, $n \in \lbrace 1, \ldots, N_{t}\rbrace$ | number of samples at step $t$, and its index, when a step has several or none |
 ```
 
@@ -56,7 +56,7 @@ Used by the batch learner's $\mathrm{fit}$ and the online MLP's $\mathrm{partial
 ```{container} notation
 | Symbol | Meaning |
 | --- | --- |
-| $I \in \mathbb Z_{>0}$, $i \in \lbrace 1, \ldots, I\rbrace$ | the most iterations, and the iteration index: 100 epochs for a batch MLP, 100 trees for the boosted trees, and 10 AdaGrad steps for the online MLP |
+| $I \in \mathbb Z_{>0}$, $i \in \lbrace 1, \ldots, I\rbrace$ | the most iterations, and the iteration index. An iteration is an epoch for a batch MLP, a tree for the boosted trees, and one optimizer step for the online MLP |
 | $\theta^{(i)} \in \Theta$ | parameters after iteration $i$ of a fit. For the trees, the first $i$ trees |
 | $\theta^{(0)} \in \Theta$ | parameters before any iteration: initialized for a batch fit, $\theta_{t-1}$ for the online MLP |
 | $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}}$ | the held-in and held-out samples of a fit |
@@ -67,8 +67,8 @@ Used by the batch learner's $\mathrm{fit}$ and the online MLP's $\mathrm{partial
 | $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$, with $m_{0} = \infty$ |
 | $\bar I \in \lbrace 1, \ldots, I\rbrace$ | the last iteration the early stop ran |
 | $i^{\ast} \in \lbrace 0, \ldots, I\rbrace$ | the iteration with the least $L_{i}$. Only the online MLP scores $i = 0$ |
-| $Q \in \mathbb Z_{>0}$ | patience: 10 for a batch MLP, $Q = I$ for the trees |
-| $\delta \in [0, \infty)$ | tolerance: $\delta = 10^{-4}$ for a batch MLP, $\delta = 0$ for the trees |
+| $Q \in \mathbb Z_{>0}$ | patience |
+| $\delta \in [0, \infty)$ | tolerance |
 ```
 
 ### Transformer
