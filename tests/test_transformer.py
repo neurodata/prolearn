@@ -10,11 +10,11 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-pytest.importorskip("torch")
-
 from prolearn.nn import TorchTransformerClassifier
 from prolearn.preprocessing import SinusoidalTimeFeatures
 from prolearn.weights import UniformWeights
+
+torch = pytest.importorskip("torch")
 
 SMALL: dict[str, Any] = {
     "d_model": 16,
@@ -28,9 +28,7 @@ SMALL: dict[str, Any] = {
     "device": "cpu",
 }
 
-MPS = pytest.mark.skipif(
-    not __import__("torch").backends.mps.is_available(), reason="needs MPS"
-)
+MPS = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
 
 
 def model(**kwargs: Any) -> TorchTransformerClassifier:
@@ -543,7 +541,6 @@ def test_predict_flops_count_only_kept_attention() -> None:
 
 def test_auto_device_prefers_cuda_then_mps(monkeypatch: pytest.MonkeyPatch) -> None:
     """Device: "auto" takes CUDA, then MPS, then the CPU."""
-    import torch
 
     def available(cuda: bool, mps: bool) -> str:
         monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda)
@@ -559,8 +556,6 @@ def test_auto_device_runs_on_the_cpu_without_a_gpu(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Device: with no GPU, "auto" fits on the CPU and records it."""
-    import torch
-
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
     X, y, t = stream(20)
