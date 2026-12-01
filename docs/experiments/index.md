@@ -4,12 +4,13 @@ Each page runs learners on one simulated setting and draws its figures from a co
 
 ## A task that flips periodically
 
-The input is one number, and the rule that maps it to a binary label flips every 10 steps. The number of samples at each step is drawn from a Poisson distribution with mean 1.
+The input is one number, and the rule that maps it to a binary label flips every 10 steps. In one setting the number of samples at each step is drawn from a Poisson distribution with mean 1. In the other each step holds one sample.
 
 ```{toctree}
 :maxdepth: 1
 
 periodic-sampling
+periodic-single
 ```
 
 **Learners.** The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD in batch and by AdaGrad online. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, and an adaptive random forest, {class}`prolearn.benchmarks.ARFClassifier`, from River. The figures name them as follows:
@@ -31,4 +32,4 @@ periodic-sampling
 | Pro-OTF | Prospective OTF: the OTF, with time features on each token as for Pro-TF |
 | RoPE-OTF | The OTF, with rotary attention on steps as for RoPE-TF |
 
-**Evaluation** ([evaluating a learner](../algorithms/evaluate.md)). Each run lasts 500 steps. It is evaluated every 50 steps from $t = 0$, 11 points spaced evenly on the linear time axis. The batch learners refit at those steps only. Each seed draws one stream of 700 steps, the same for every learner. The learner trains on its first 500 steps. A step may hold no samples or several. At each checkpoint $t$, prospective risk scores it on $K = 100$ continuations of $H = 200$ steps, with uniform weights over the steps. One is the stream's own steps $t + 1$ to $t + 200$, and the other 99 are drawn fresh from step $t$ on. The setting runs 3 seeds. Curves show the mean over seeds, and thin lines show each seed. The figures leave out instantaneous risk, since each step holds about one sample per seed, so its mean over 3 seeds is coarse, and a step with no samples has none. The result file keeps it.
+**Evaluation** ([evaluating a learner](../algorithms/evaluate.md)). Each run lasts 500 steps. It is evaluated every 50 steps from $t = 0$, 11 points spaced evenly on the linear time axis. The batch learners refit at those steps only. Each seed draws one stream of 700 steps, the same for every learner. The learner trains on its first 500 steps. On the Poisson setting a step may hold no samples or several. At each checkpoint $t$, prospective risk scores it on $K = 100$ continuations of $H = 200$ steps, with uniform weights over the steps. One is the stream's own steps $t + 1$ to $t + 200$, and the other 99 are drawn fresh from step $t$ on. The setting runs 3 seeds. Curves show the mean over seeds, and thin lines show each seed. The figures leave out instantaneous risk, since each step holds about one sample per seed, so its mean over 3 seeds is coarse. On the Poisson setting a step with no samples has none. The result file keeps it.

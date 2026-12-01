@@ -1,0 +1,21 @@
+# A flipping task with one sample per step
+
+The input is $x \sim \mathcal{U}([-2, -1] \cup [1, 2])$. The label is $y = \mathbf{1}\lbrace x > 0 \rbrace$ in the first block of 10 steps and its opposite in the next, alternating every 10 steps, drawn by {func}`prolearn.datasets.make_periodic`. Each step holds exactly one sample: the setting passes `samples_per_step=1`. The continuations that score each checkpoint hold one sample per step too. In every other respect the setting is that of [the Poisson setting](periodic-sampling.md), which holds a Poisson(1) number of samples per step. Both streams hold about 500 training samples, but here every step has one. So the stream is a series with one $x$ and one $y$ per time step, which a learner that reads one value per step can take. The Bayes risk is 0, from the sign of $x$ and the block's parity, and chance is 0.5.
+
+A learner that ignores time has prospective risk 0.5, chance. Its prediction is the same at every future step, and the window of $H = 200$ future steps spans 10 full cycles: half its steps follow each rule.
+
+The evaluation is as on [the Experiments index](index.md). The Transformer arms are not run here yet.
+
+![Left: the label each task gives each input interval. Right: the active task at each step, above prospective risk over time, for the arms with time features](figures/periodic-single-risk.svg)
+
+The arms without time, MLP, OMLP, Forest and OForest, stay between 0.49 and 0.51. They have their own figures, of [risk over time](figures/periodic-single-risk-no-time.svg) and of [risk against training FLOPs](figures/periodic-single-flops-no-time.svg), not shown here.
+
+Pro-MLP stays above 0.41 through step 200, then falls by step 250 on every seed. Its 3 seeds are at 0.07, 0.07 and 0.08 at step 250, and at 0.01, 0.02 and 0.004 at step 500. Seed 0 rises to 0.23 at step 450, and is back at 0.01 at step 500. Pro-OMLP falls steadily from step 50. Its 3 seeds are at 0.34, 0.39 and 0.40 at step 100, and at 0.02, 0.04 and 0.03 at step 500.
+
+Pro-Forest falls first, but not steadily on each seed. Its 3 seeds are at 0.43, 0.11 and 0.51 at step 100, and at 0.10, 0.06 and 0.35 at step 150. Seed 1 rises to 0.31 at step 250 and 0.30 at step 400. They end at 0.03, 0.10 and 0.04 at step 500.
+
+Pro-OForest falls slowly. Its 3 seeds are at 0.25, 0.15 and 0.16 at step 500, the highest final risks of the arms with time features.
+
+![Prospective risk against cumulative training FLOPs, for the arms with time features](figures/periodic-single-flops.svg)
+
+By step 500, Pro-MLP has spent 0.86 to 2.2 billion training FLOPs across seeds, and Pro-OMLP 704 to 770 million, including the search of up to 10 AdaGrad steps before each update. Pro-Forest has spent 2.6 to 2.7 billion. The trees' FLOPs are estimated from their node counts, and the MLPs' are measured. OForest and Pro-OForest are absent from this figure, since their training FLOPs are not counted.
