@@ -144,7 +144,7 @@ def test_it_refuses_bad_input() -> None:
 
 
 def test_it_pickles_and_runs_in_the_online_loop() -> None:
-    """evaluate_over_time runs it with time features, and FLOPs stay absent."""
+    """evaluate_over_time runs it with time features, and FLOPs are estimated."""
     X, y = stream(30)
     t = np.arange(1, 31)
     futures = {
@@ -161,6 +161,7 @@ def test_it_pickles_and_runs_in_the_online_loop() -> None:
         learner, X, y, t, futures, UniformWeights(5), buffer_size=1
     )
     assert [r["t"] for r in series] == [10, 20]
-    assert series[-1]["train_flops"]["status"] == "absent"
+    assert series[-1]["train_flops"]["status"] == "estimated"
+    assert series[-1]["train_flops"]["value"] > 0
     assert series[-1]["updates"]["value"] == 20
     assert pickle.loads(pickle.dumps(learner)).estimator_.n_updates_ == 30
