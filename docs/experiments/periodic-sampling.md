@@ -12,12 +12,12 @@ Task A labels $x \in [1, 2]$ as 1 and $x \in [-2, -1]$ as 0. Task B flips both l
 
 The arms without time, MLP, OMLP, Forest, OForest, TF and OTF, stay between 0.49 and 0.51. They have their own figures, of [risk over time](figures/periodic-poisson-risk-no-time.svg) and of [risk against training FLOPs](figures/periodic-poisson-flops-no-time.svg), not shown here.
 
-Pro-MLP falls between steps 150 and 250, at a step that differs by seed. Its 3 seeds are at 0.03, 0.09 and 0.10 at step 250. It is at 0.00 on all 3 seeds at step 500. Pro-OMLP starts falling before Pro-MLP, at 0.39, 0.40 and 0.32 at step 100, but falls more slowly. Its 3 seeds are at 0.01, 0.07 and 0.08 at step 500.
+Pro-MLP falls between steps 150 and 250, at a step that differs by seed. Its 3 seeds are at 0.04, 0.12 and 0.09 at step 250, and at 0.01, 0.07 and 0.02 at step 500. Pro-OMLP starts falling before Pro-MLP, at 0.39, 0.40 and 0.32 at step 100, but falls more slowly. Its 3 seeds are at 0.01, 0.07 and 0.08 at step 500.
 
-Pro-Forest falls first. Its 3 seeds are at 0.10, 0.04 and 0.38 at step 100, and at 0.06, 0.05 and 0.12 at step 150. From step 250 they stay between 0.02 and 0.05. They end at 0.03, 0.04 and 0.03 at step 500, above Pro-MLP's 0.00.
+Pro-Forest falls first. Its 3 seeds are at 0.10, 0.04 and 0.38 at step 100, and at 0.06, 0.05 and 0.12 at step 150. From step 250 they stay between 0.02 and 0.05. They end at 0.03, 0.04 and 0.03 at step 500, against Pro-MLP's 0.01, 0.07 and 0.02.
 
 Pro-OForest falls slowly, and not steadily on each seed. Its 3 seeds are at 0.39, 0.43 and 0.46 at step 200, and at 0.29, 0.20 and 0.10 at step 500, the highest final risks of the arms with time features.
 
 ![Prospective risk against cumulative training FLOPs, for the arms with time features or rotary steps](figures/periodic-poisson-flops.svg)
 
-By step 500, Pro-MLP has spent 1.2 to 3.1 billion training FLOPs across seeds, and Pro-OMLP 463 to 509 million, including the search of up to 10 AdaGrad steps before each update. Pro-Forest has spent 2.0 to 2.3 billion. The trees' FLOPs are estimated from their node counts, and the MLPs' are measured. OForest and Pro-OForest are absent from this figure, since their training FLOPs are not counted.
+By step 500, Pro-MLP has spent 0.84 to 1.4 billion training FLOPs across seeds, and Pro-OMLP 463 to 509 million, including the search of up to 10 AdaGrad steps before each update. Pro-Forest has spent 2.0 to 2.3 billion. The trees' FLOPs are estimated from their node counts, and the MLPs' are measured. OForest and Pro-OForest are absent from this figure, since their training FLOPs are not counted.
