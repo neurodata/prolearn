@@ -7,6 +7,7 @@ prospective risk, on one time axis. Run from the repo root after ``run_periodic.
 naming the setting:
 
     uv run --extra plot python experiments/draw_periodic.py periodic-poisson
+    uv run --extra plot python experiments/draw_periodic.py periodic-single
 """
 
 from __future__ import annotations
