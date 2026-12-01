@@ -108,12 +108,14 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 # The linear-drift panels: the arms without polynomial features, and the
 # polynomial arms beside the two arms they are read against.
 DRIFT_LEFT = ("MLP", "OMLP", "Pro-MLP", "Pro-OMLP")
-DRIFT_RIGHT = ("MLP", "Pro-MLP", "Pro-MLP (mono, fit)", "Pro-MLP (mono)")
-DRIFT_RIGHT += ("Pro-MLP (Legendre)",)
+DRIFT_RIGHT = ("MLP", "Pro-MLP", "Pro-MLP (mono, fit)", "Pro-MLP (mono, fit + H)")
+DRIFT_RIGHT += ("Pro-MLP (mono)", "Pro-MLP (Legendre)")
+DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
 # One color per drift arm, the same in both panels, since all seven are MLPs
 # and the family's shades of red are hard to tell apart. Mostly Okabe and
 # Ito's palette. Lavender and lime replace its dark blue, faint on the dark
-# background, and its vermilion, close to the orange of Pro-MLP.
+# background, and its vermilion, close to the orange of Pro-MLP. Light gray
+# marks the window fit H steps ahead.
 DRIFT_COLORS = {
     "MLP": "#56B4E9",
     "OMLP": "#009E73",
@@ -122,6 +124,7 @@ DRIFT_COLORS = {
     "Pro-MLP (mono, fit)": "#CC79A7",
     "Pro-MLP (mono)": "#9BE15D",
     "Pro-MLP (Legendre)": "#B6A6F5",
+    "Pro-MLP (mono, fit + H)": "#DDDDDD",
 }
 
 
@@ -173,7 +176,7 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
     without. Each figure is drawn only when reached, so the docs gallery draws
     only the first.
     """
-    if name == "linear-drift":
+    if name in DRIFT_SETTINGS:
         yield f"{name}-risk", *drift_figure(result, "t")
         yield f"{name}-flops", *drift_figure(result, "train_flops")
         return

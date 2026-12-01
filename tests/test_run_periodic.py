@@ -347,6 +347,48 @@ def test_fitted_window_arm_skips_checkpoint_zero(
         assert np.array_equal(ours[key], theirs[key][keep])
 
 
+def test_ahead_window_runs_h_steps_past_the_last_step_seen(
+    script: ModuleType,
+) -> None:
+    """The window fit ahead spans the steps seen and H more, not T."""
+    features = script.AheadTimeFeatures(ahead=50)
+    features.fit(np.arange(1, 101))
+    assert features.window_ == (1.0, 150.0)
+    # Step 150, the last a forecast from step 100 scores, maps to the edge.
+    assert features.transform(np.array([150]))[0, 0] == pytest.approx(1.0)
+    features.fit(np.array([], dtype=float))
+    assert not hasattr(features, "window_")
+
+
+def test_ahead_arm_skips_checkpoint_zero_and_records_h(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ahead arm, like the fitted one, has no window at step 0."""
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    for name in ("linear-drift", "linear-drift-steep"):
+        setting = script.SETTINGS[name]
+        run = script.run(setting, "batch-mlp-monomial-ahead", 0, git)
+        assert run["checkpoints"] == list(range(25, 501, 25))
+        assert run["time_feature_params"] == {
+            "basis": "monomial",
+            "degree": 4,
+            "window": None,
+            "ahead": 50,
+        }
+
+
+def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
+    """On the steep setting the boundary moves 20 over H, the classes' gap."""
+    setting = script.SETTINGS["linear-drift-steep"]
+    assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
+    assert set(setting["arms"]) == set(script.SETTINGS["linear-drift"]["arms"])
+
+
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:
     """A Transformer run records the device it ran on."""
     model = script.TorchTransformerClassifier(device="cpu")
