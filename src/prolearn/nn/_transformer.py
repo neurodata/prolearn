@@ -131,17 +131,22 @@ def _rotation(
 
 
 def _heads(
-    torch: Any, block: Any, x: Any, rotate: Any, nhead: int
+    torch: Any, block: Any, x: Any, rotate: Any, nhead: int, *, queries: bool = True
 ) -> tuple[Any, Any, Any]:
-    """A block's queries, keys and values, each (batch, nhead, tokens, head_dim)."""
+    """A block's queries, keys and values, each (batch, nhead, tokens, head_dim).
+
+    With ``queries=False``, the queries are not computed and come back as
+    ``None``.
+    """
     batch, tokens, d_model = x.shape
     h = _norm(torch, x)
     shape = (batch, tokens, nhead, d_model // nhead)
-    q = block["q"](h).view(shape).transpose(1, 2)
+    q = block["q"](h).view(shape).transpose(1, 2) if queries else None
     k = block["k"](h).view(shape).transpose(1, 2)
     v = block["v"](h).view(shape).transpose(1, 2)
     # Rotary angles first, then QK norm, as nanochat orders them.
-    q = _norm(torch, rotate(q)) * _QK_SCALE
+    if q is not None:
+        q = _norm(torch, rotate(q)) * _QK_SCALE
     k = _norm(torch, rotate(k)) * _QK_SCALE
     return q, k, v
 
@@ -192,16 +197,15 @@ def _predict_forward(
     nhead: int,
     rope_base: float,
 ) -> Any:
-    """Each query's capped logits against one context, computing only what is kept.
+    """Each query's capped logits against one context.
 
     ``context`` and ``queries`` each hold features, labels and places, with a
-    batch of one. Every context token attends to every context token, and
-    each query to the context and to itself, as :func:`_forward` computes
-    them under the mask that :meth:`TorchTransformerClassifier._sequences`
-    builds. The context never attends to a query, so it runs through the
-    blocks once, and each block keeps its keys and values. Each query then
-    attends to those and to its own key and value. Queries go in chunks of
-    ``_PREDICT_CHUNK``.
+    batch of one. Each context token attends to the whole context. Each query
+    attends to the context and to itself. This is the mask that
+    :meth:`TorchTransformerClassifier._sequences` builds for :func:`_forward`,
+    with only the kept entries computed. The context never attends to a
+    query. It runs through the blocks once, and each block keeps its keys and
+    values. Queries go in chunks of ``_PREDICT_CHUNK``.
     """
     scales = network["scales"]
     blocks = network["blocks"]
@@ -213,11 +217,12 @@ def _predict_forward(
     cache = []
     for i, block in enumerate(blocks):
         x = scales["residual"][i] * x + scales["input"][i] * first
-        q, k, v = _heads(torch, block, x, rotate, nhead)
+        # Queries read only the context's keys and values. The last block's
+        # context queries and output are never needed.
+        last = i == len(blocks) - 1
+        q, k, v = _heads(torch, block, x, rotate, nhead, queries=not last)
         cache.append((k, v))
-        # Queries read only the context's keys and values, so the last
-        # block's output for the context is never needed.
-        if i < len(blocks) - 1:
+        if not last:
             weights = torch.softmax(q @ k.transpose(-2, -1) / root, dim=-1)
             x = _block_out(torch, block, x, weights @ v)
     out = []
@@ -1046,11 +1051,17 @@ class TorchTransformerClassifier:
         else:
             places = (np.arange(width - n_context, width), np.full(steps.size, width))
         labels = (self.context_y_, np.full(steps.size, self.classes_.size))
+        query_phi = self._phi(steps)
+        # A time-feature transformer may refuse zero steps.
+        context_phi = (
+            self._phi(self.context_t_)
+            if n_context
+            else np.empty((0, query_phi.shape[1]))
+        )
         tensors = []
-        for i, (X, t) in enumerate(
-            ((self.context_X_, self.context_t_), (inputs, steps))
-        ):
-            features = np.concatenate([self._scaled(X), self._phi(t)], axis=1)
+        rows = ((self.context_X_, context_phi), (inputs, query_phi))
+        for i, (X, phi) in enumerate(rows):
+            features = np.concatenate([self._scaled(X), phi], axis=1)
             tensors.append(
                 (
                     torch.from_numpy(features[None].astype(np.float32)),

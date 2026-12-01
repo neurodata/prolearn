@@ -458,29 +458,79 @@ ARMS = {
 
 @pytest.mark.parametrize("arm", list(ARMS))
 @pytest.mark.parametrize("mode", ["batch", "online"])
-@pytest.mark.parametrize("n_samples", [0, 5, 40])
+@pytest.mark.parametrize("n_context", [0, 5, 16])
 def test_predict_keeps_only_the_masked_attention(
-    arm: str, mode: str, n_samples: int
+    arm: str, mode: str, n_context: int
 ) -> None:
-    """Predict: computing only kept attention matches the masked sequence."""
+    """Predict: computing only kept attention matches the masked sequence.
+
+    The model trains on a full stream, so attention and the MLP are live,
+    and then keeps only its latest ``n_context`` samples, so contexts with
+    empty slots and an empty context are checked too.
+    """
     settings: dict[str, Any] = dict(ARMS[arm])
     if settings.pop("time_features", None):
         settings["time_features"] = SinusoidalTimeFeatures(n_features=4).fit()
-    batch = mode == "batch" and n_samples > 0
+    batch = mode == "batch"
     fitted = model(num_layers=3, context_length=16, early_stopping=batch, **settings)
-    X, y, t = stream(n_samples)
+    X, y, t = stream(40)
     if batch:
         fitted.fit(X, y, t=t)
     else:
         fitted.partial_fit(X[:0], y[:0], t=t[:0], classes=[0, 1])
-        for i in range(n_samples):
+        for i in range(40):
             fitted.partial_fit(X[: i + 1], y[: i + 1], t=t[: i + 1])
+    assert fitted.n_updates_ > 0
+    keep = slice(fitted.context_t_.size - n_context, None)
+    fitted.context_X_ = fitted.context_X_[keep]
+    fitted.context_y_ = fitted.context_y_[keep]
+    fitted.context_t_ = fitted.context_t_[keep]
     rng = np.random.default_rng(1)
     queries = rng.normal(size=(1500, 1))
-    steps = n_samples + 1 + rng.integers(0, 5, size=1500)
+    steps = 41 + rng.integers(0, 5, size=1500)
     np.testing.assert_allclose(
         fitted.predict_proba(queries, t=steps),
         _masked_proba(fitted, queries, steps),
         rtol=1e-5,
         atol=1e-6,
     )
+
+
+class _NoEmptySteps:
+    """Time features that refuse zero steps, as a transformer may."""
+
+    def transform(self, t: Any) -> np.ndarray:
+        steps = np.asarray(t, dtype=np.float64)
+        if steps.size == 0:
+            raise ValueError("no steps")
+        return np.sin(steps)[:, None]
+
+
+def test_predict_with_an_empty_context_needs_no_empty_time_features() -> None:
+    """Predict: an empty context never asks the time features for zero steps."""
+    online = model(time_features=_NoEmptySteps()).partial_fit(
+        np.empty((0, 1)), np.empty(0), t=np.empty(0, dtype=int), classes=[0, 1]
+    )
+    proba = online.predict_proba(np.ones((3, 1)), t=[1, 2, 3])
+    np.testing.assert_allclose(proba.sum(axis=1), 1)
+
+
+def test_predict_flops_count_only_kept_attention() -> None:
+    """Predict: the FLOP meter counts every kept product, and nothing masked."""
+    from torch.utils.flop_counter import FlopCounterMode
+
+    d, layers, ff, width, n_in, k = 16, 3, 32, 8, 1, 2
+    fitted = model(num_layers=layers, context_length=width)
+    X, y, t = stream(20)
+    fitted.fit(X, y, t=t)
+    n_q = 7
+    with FlopCounterMode(display=False) as counter:
+        fitted.predict_proba(np.ones((n_q, 1)), t=np.full(n_q, 21))
+    c = width
+    context = 2 * c * n_in * d + (layers - 1) * (
+        2 * c * d * (4 * d + 2 * ff) + 4 * c * c * d
+    )
+    context += 2 * c * d * 2 * d  # the last block's keys and values
+    per_block = 2 * n_q * d * (4 * d + 2 * ff) + 4 * n_q * c * d + 4 * n_q * d
+    queries = 2 * n_q * n_in * d + layers * per_block + 2 * n_q * d * k
+    assert counter.get_total_flops() == context + queries
