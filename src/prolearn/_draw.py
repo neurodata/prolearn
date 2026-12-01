@@ -258,8 +258,15 @@ def levels(results: Sequence[Mapping[str, Any]]) -> tuple[float, float | None, s
     return chance, bayes, note
 
 
-def colors(arms: Sequence[Arm]) -> dict[Arm, tuple[str, str, str]]:
-    """Pick each arm's color, line style and marker."""
+def colors(
+    arms: Sequence[Arm], palette: Mapping[str, str] | None = None
+) -> dict[Arm, tuple[str, str, str]]:
+    """Pick each arm's color, line style and marker.
+
+    ``palette`` maps an arm's algorithm to a color that replaces its
+    family's. Line style and marker still follow the mode and the time
+    features.
+    """
     for arm in arms:
         if arm.family not in FAMILY_COLORS:
             raise ValueError(
@@ -292,6 +299,11 @@ def colors(arms: Sequence[Arm]) -> dict[Arm, tuple[str, str, str]]:
                 MODE_STYLES[arm.mode],
                 TIME_MARKERS[arm.time_features],
             )
+    if palette:
+        styles = {
+            arm: (palette.get(arm.algorithm, color), line, marker)
+            for arm, (color, line, marker) in styles.items()
+        }
     return {arm: styles[arm] for arm in arms}
 
 
@@ -860,12 +872,16 @@ def plot_risk(
     against: str,
     instantaneous: bool,
     ax: Axes | Sequence[Axes] | None,
+    palette: Mapping[str, str] | None = None,
 ) -> tuple[Figure, str]:
-    """Draw risk; see :func:`prolearn.plotting.plot_risk`."""
+    """Draw risk; see :func:`prolearn.plotting.plot_risk`.
+
+    ``palette`` maps an arm's algorithm to its color, as in :func:`colors`.
+    """
     results = expand(result)
     arms = group(results)
     chance, bayes, note = levels(results)
-    styles = colors(arms)
+    styles = colors(arms, palette)
     names = labels(arms)
     keys = (
         ["prospective_risk", "instantaneous_risk"]
