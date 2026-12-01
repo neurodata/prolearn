@@ -377,3 +377,33 @@ def test_transformer_runs_record_their_device(script: ModuleType) -> None:
     assert script.transformer_params(model, "online", 200)["device"] == "cpu"
     assert script.transformer_device() in ("cpu", "cuda", "mps")
     assert script.transformer_device("cpu") == "cpu"
+
+
+def test_the_sweep_records_its_workers_thread_count(
+    sweep: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The sweep's resources are read on one thread, as each worker runs."""
+    torch = pytest.importorskip("torch")
+    seen: list[int] = []
+
+    class Meter:
+        def __enter__(self) -> Meter:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            pass
+
+        def resources(self) -> Any:
+            seen.append(torch.get_num_threads())
+            raise SystemExit(0)
+
+    before = torch.get_num_threads()
+    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
+    monkeypatch.setattr(sweep, "ResourceMeter", Meter)
+    monkeypatch.setattr(sys, "argv", ["run_optimizers.py", str(tmp_path / "o.json")])
+    try:
+        with pytest.raises(SystemExit):
+            sweep.main()
+    finally:
+        torch.set_num_threads(before)
+    assert seen == [1]
