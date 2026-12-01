@@ -744,26 +744,30 @@ def legend_columns(
 ) -> list[list[str | None]]:
     """Lay the arms' labels out in legend columns, one per model and variant.
 
-    :data:`FAMILY_COLORS` lists each batch family before its online
-    counterpart, such as batch MLP and online MLP, or batch GBT and online
-    ARF, and a column holds one such pair. The arms with harmonic features
-    and the arms without share their model's column. Each other kind of time
-    features, such as rotary steps, takes a column of its own beside it.
+    :data:`FAMILY_COLORS` gives each model one color, shared by its batch
+    family and its online counterpart, such as batch MLP and online MLP, or
+    batch GBT and online ARF, and a column holds one model. A model may have
+    a batch family alone, as a pretrained forecaster does. The arms with
+    harmonic features and the arms without share their model's column. Each
+    other kind of time features, such as rotary steps, takes a column of its
+    own beside it.
     Rows line up across columns, batch above online: harmonic features
     first, then none. ``None`` marks a row a column has no arm for.
     """
     rank = {"harmonic": 0, None: 1}
     for features in TIME_MARKERS:
         rank.setdefault(features, len(rank))
-    order = {family: i for i, family in enumerate(FAMILY_COLORS)}
+    colors = list(dict.fromkeys(FAMILY_COLORS.values()))
+    model = {f: colors.index(c) for f, c in FAMILY_COLORS.items()}
+    online = {f: int(f.split(maxsplit=1)[0] == "online") for f in FAMILY_COLORS}
 
     def column(arm: Arm) -> tuple[int, int]:
         kind = rank[arm.time_features]
-        return order[arm.family] // 2, kind if kind > 1 else 0
+        return model[arm.family], kind if kind > 1 else 0
 
     def row(arm: Arm) -> tuple[int, int]:
         kind = rank[arm.time_features]
-        return kind if kind <= 1 else 0, order[arm.family] % 2
+        return kind if kind <= 1 else 0, online[arm.family]
 
     rows = sorted({row(arm) for arm in arms})
     columns: dict[tuple[int, int], dict[tuple[int, int], str]] = {}

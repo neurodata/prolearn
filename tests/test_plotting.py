@@ -1417,3 +1417,37 @@ def test_axes_grid_is_flattened(resources: dict[str, Any]) -> None:
     figure, _ = plot_paired_differences(two_arms(resources), pairs=[pair] * 4, ax=axes)
     assert all(ax.get_title() == "with time minus without time" for ax in axes.ravel())
     assert figure is axes[0, 0].get_figure()
+
+
+def test_a_batch_only_model_keeps_the_columns_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A model with a batch family alone takes one column, before a pair."""
+    from prolearn import _draw
+
+    palette = {
+        "batch MLP": "#000001",
+        "online MLP": "#000001",
+        "batch Chronos-2": "#000002",
+        "batch GRU": "#000003",
+        "online GRU": "#000003",
+    }
+    monkeypatch.setattr(_draw, "FAMILY_COLORS", palette)
+
+    def arm(name: str, family: str, features: str | None) -> Any:
+        return _draw.Arm(name, family, features, family.split()[0], (), ())
+
+    arms = [
+        arm("Pro-MLP", "batch MLP", "harmonic"),
+        arm("Pro-OMLP", "online MLP", "harmonic"),
+        arm("Chronos-2", "batch Chronos-2", None),
+        arm("GRU", "batch GRU", None),
+        arm("OGRU", "online GRU", None),
+    ]
+    names = {a: a.algorithm for a in arms}
+    columns = _draw.legend_columns(arms, names)
+    assert columns == [
+        ["Pro-MLP", "Pro-OMLP", None, None],
+        [None, None, "Chronos-2", None],
+        [None, None, "GRU", "OGRU"],
+    ]
