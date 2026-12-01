@@ -437,22 +437,35 @@ class _ContextClassifier:
     ) -> NDArray[np.float64]:
         torch = self._import_torch()
         self._network.eval()
-        losses = []
         with torch.no_grad():
-            for start in range(0, held.size, self._predict_chunk):
-                rows = held[None, start : start + self._predict_chunk]
-                sequences = self._sequences(X, labels, steps, np.array([end]), rows)
-                logits = self._query_logits(sequences)[0]
-                losses.append(
-                    torch.nn.functional.cross_entropy(
-                        logits,
-                        torch.from_numpy(labels[rows[0]]).to(logits.device),
-                        reduction="none",
-                    )
-                    .cpu()
-                    .numpy()
-                )
-        return np.concatenate(losses).astype(np.float64)
+            logits = self._held_out_logits(X, labels, steps, end, held)
+            losses = torch.nn.functional.cross_entropy(
+                logits,
+                torch.from_numpy(labels[held]).to(logits.device),
+                reduction="none",
+            )
+        return losses.cpu().numpy().astype(np.float64)
+
+    def _held_out_logits(
+        self,
+        X: NDArray[np.float64],
+        labels: NDArray[np.int64],
+        steps: NDArray[np.int64],
+        end: int,
+        held: NDArray[np.int64],
+    ) -> Any:
+        """Each held-out row's logits, against the context that ends at ``end``.
+
+        Returns a tensor of shape (held rows, classes). Queries go in chunks
+        of ``_predict_chunk``, and each chunk builds the context again.
+        """
+        torch = self._import_torch()
+        out = []
+        for start in range(0, held.size, self._predict_chunk):
+            rows = held[None, start : start + self._predict_chunk]
+            sequences = self._sequences(X, labels, steps, np.array([end]), rows)
+            out.append(self._query_logits(sequences)[0])
+        return torch.cat(out)
 
     def partial_fit(
         self,
