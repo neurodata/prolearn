@@ -510,3 +510,84 @@ def test_batch_infer_moves_the_context_between_checkpoints() -> None:
     # Step 2 is predicted from step 1's label, 1, and errs. Step 6 is
     # predicted from step 4's label, 1, though the last refit was at step 2.
     assert [r["instantaneous_risk"] for r in series] == [1.0, 0.0]
+
+
+class CountingParity(ParityMemory):
+    """ParityMemory that declares FLOPs for each call, as tree learners do."""
+
+    def partial_fit(self, X: Any, y: Any, *, t: Any, classes: Any) -> Any:
+        """Learn, then declare 10 FLOPs per sample."""
+        super().partial_fit(X, y, t=t, classes=classes)
+        self.flops_, self.flops_status_ = 10.0 * len(t), "estimated"
+        return self
+
+    def predict(self, X: Any, *, t: Any) -> Any:
+        """Predict, then declare one FLOP per sample."""
+        guess = super().predict(X, t=t)
+        self.flops_, self.flops_status_ = 1.0 * len(t), "estimated"
+        return guess
+
+
+DETERMINISTIC = (
+    "t",
+    "prospective_risk",
+    "instantaneous_risk",
+    "train_flops",
+    "inference_flops",
+    "updates",
+    "state_bytes",
+)
+
+
+@settings(deadline=None, max_examples=50)
+@given(
+    problems(),
+    st.sampled_from(["online", "batch"]),
+    st.sampled_from([ParityMemory, CountingParity]),
+)
+def test_callback_reports_each_step_and_changes_no_record(
+    problem: dict[str, Any], mode: str, learner: type
+) -> None:
+    """The callback gets one dict per step from 0, with the training totals so
+    far and the checkpoint's risks, and the records match a run without it."""
+
+    def evaluate(callback: Any = None) -> list[dict[str, Any]]:
+        return evaluate_over_time(
+            learner(),
+            *stream_from(problem["stream"]),
+            futures_from(problem["futures"]),
+            ArrayWeights(problem["weights"]),
+            mode=mode,  # type: ignore[arg-type]
+            buffer_size=problem["buffer_size"],
+            classes=[0, 1],
+            callback=callback,
+        )
+
+    reports: list[dict[str, Any]] = []
+    series = evaluate(reports.append)
+    plain = evaluate()
+    n_steps = max(r["step"] for r in reports)
+    assert [r["step"] for r in reports] == list(range(n_steps + 1))
+    assert all(r["progress/n_steps"] == n_steps for r in reports)
+    seconds = [r["train/seconds"] for r in reports]
+    assert seconds == sorted(seconds)
+    if learner is CountingParity:
+        flops = [r["train/flops"] for r in reports]
+        assert flops == sorted(flops)
+    else:
+        assert not any("train/flops" in r for r in reports)
+    by_step = {r["step"]: r for r in reports}
+    for record, other in zip(series, plain, strict=True):
+        report = by_step[record["t"]]
+        assert report["eval/prospective_risk"] == record["prospective_risk"]
+        assert report.get("eval/instantaneous_risk") == record["instantaneous_risk"]
+        assert report["train/seconds"] == record["train_seconds"]["value"]
+        if record["train_flops"]["status"] != "absent":
+            assert report["train/flops"] == record["train_flops"]["value"]
+        for key in DETERMINISTIC:
+            assert record[key] == other[key], key
+        assert record.get("epochs") == other.get("epochs")
+    checkpoints = {record["t"] for record in series}
+    for report in reports:
+        if report["step"] not in checkpoints:
+            assert not any(key.startswith("eval/") for key in report)

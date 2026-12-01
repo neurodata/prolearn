@@ -26,7 +26,9 @@ the repo root, naming the setting:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -226,9 +228,16 @@ def arf_params(model: ARFClassifier) -> dict[str, Any]:
 
 
 def run(
-    setting: dict[str, Any], slug: str, seed: int, git: dict[str, Any]
+    setting: dict[str, Any],
+    slug: str,
+    seed: int,
+    git: dict[str, Any],
+    callback: Callable[[dict[str, Any]], object] | None = None,
 ) -> dict[str, Any]:
-    """Run one arm on one seed, and return its run for the setting's file."""
+    """Run one arm on one seed, and return its run for the setting's file.
+
+    ``callback``, if given, gets one dict per step from `evaluate_over_time`.
+    """
     algorithm, kind, mode, time_features = ARMS[slug]
     X, y, t, futures = split_stream(setting, seed)
     model: Any
@@ -278,6 +287,7 @@ def run(
             mode=mode,
             buffer_size=params.get("buffer_size", BUFFER_SIZE),
             meter=meter,
+            callback=callback,
         )
     return {
         "algorithm": algorithm,
@@ -305,6 +315,20 @@ def describe(samples_per_step: Any) -> int | str:
     return f"{name}({args})"
 
 
+def load_writer(spec: str) -> Callable[..., Any]:
+    """Import the function that ``MODULE:FUNCTION`` names."""
+    module, _, name = spec.partition(":")
+    if not module or not name:
+        raise ValueError(f"--progress takes MODULE:FUNCTION, not {spec!r}")
+    return getattr(importlib.import_module(module), name)
+
+
+def close_unrun(writer: Any) -> None:
+    """Enter and leave a run's writer as interrupted, for a run never started."""
+    with contextlib.suppress(BaseException), writer:
+        raise KeyboardInterrupt
+
+
 def main() -> None:
     """Run the named setting's arms and seeds, then write or extend its file.
 
@@ -325,6 +349,18 @@ def main() -> None:
         "--replace",
         action="store_true",
         help="with --arms, drop those arms' earlier runs from the file first",
+    )
+    parser.add_argument(
+        "--progress",
+        metavar="MODULE:FUNCTION",
+        help=(
+            "a progress writer to import. It is called once per run, before "
+            "the first run starts, with the run's name and its n_steps, "
+            "setting, arm, seed and git state. Each run enters what it "
+            "returns, and passes the value entered to evaluate_over_time "
+            "as its callback. If a run raises, the writers of the runs not "
+            "yet started are entered and left as interrupted"
+        ),
     )
     args = parser.parse_args()
     name, setting = args.setting, SETTINGS[args.setting]
@@ -370,9 +406,38 @@ def main() -> None:
             "runs": [],
         }
     git = resources["git"]
-    result["runs"] += [
-        run(setting, slug, seed, git) for slug in slugs for seed in SEEDS
-    ]
+    plan = [(slug, seed) for slug in slugs for seed in SEEDS]
+    # Every run's writer is made before the first run starts, so a tracker
+    # can show the runs still waiting.
+    writers: list[Any] = []
+    started = 0
+    try:
+        if args.progress:
+            make = load_writer(args.progress)
+            for slug, seed in plan:
+                writers.append(
+                    make(
+                        f"{name}-{slug}-seed{seed}",
+                        n_steps=setting["n_steps"],
+                        setting=name,
+                        arm=slug,
+                        seed=seed,
+                        commit=git["sha"],
+                        dirty=git["dirty"],
+                        curve_metric="eval/prospective_risk",
+                    )
+                )
+        for i, (slug, seed) in enumerate(plan):
+            writer = writers[i] if writers else contextlib.nullcontext()
+            started = i + 1
+            with writer as callback:
+                result["runs"].append(run(setting, slug, seed, git, callback))
+    except BaseException:
+        # The runs that never started are left as interrupted, so no tracker
+        # shows them waiting for good.
+        for writer in writers[started:]:
+            close_unrun(writer)
+        raise
     print(write_result(path, result))
 
 
