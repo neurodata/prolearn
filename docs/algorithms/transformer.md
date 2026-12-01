@@ -60,6 +60,6 @@ initialize $\theta_{0}$, and $\mathcal M_{0} \leftarrow \emptyset$
 
 The buffer holds $C + H + m$ samples so that each of the latest $m$ samples can take a context that ends up to $H$ steps before it. An offset is drawn only among those the buffer holds, with the weights renormalized over them.
 
-**Several samples, or none, at a step.** As for the online prospective learner: the buffer counts samples, and a step with no new samples still takes one update on those held.
+**Several samples, or none, at a step.** As for the online prospective learner: the buffer counts samples, and a step with no new samples takes no update: $\theta_{t} \leftarrow \theta_{t-1}$.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier`. Online, its `buffer_size` is $C + H + m$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps.
