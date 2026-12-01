@@ -173,9 +173,9 @@ def test_batch_learns_only_at_checkpoints() -> None:
         UniformWeights(1),
         mode="batch",
     )
-    # No fit before step 3, so step 3 is predicted by the empty memory, 0,
-    # and errs. Online, step 1's label would have taught it 1 for odd steps.
-    assert series[0]["instantaneous_risk"] == 1.0
+    # No fit before step 3, so step 3 has no instantaneous risk: the learner
+    # still holds the parameters from before any data.
+    assert series[0]["instantaneous_risk"] is None
     assert series[0]["epochs"] == 1
 
 
@@ -507,9 +507,10 @@ def test_batch_infer_moves_the_context_between_checkpoints() -> None:
     # Steps 1, 3 and 4 have samples and no refit. Step 5 has no samples.
     assert learner.updated == [[1], [3, 3], [4]]
     assert learner.fitted == [[], [1, 2], [1, 2, 3, 3, 4, 6]]
-    # Step 2 is predicted from step 1's label, 1, and errs. Step 6 is
-    # predicted from step 4's label, 1, though the last refit was at step 2.
-    assert [r["instantaneous_risk"] for r in series] == [1.0, 0.0]
+    # Step 2 comes before the first refit, so it has no instantaneous risk.
+    # Step 6 is predicted from step 4's label, 1, though the last refit was at
+    # step 2.
+    assert [r["instantaneous_risk"] for r in series] == [None, 0.0]
 
 
 class CountingParity(ParityMemory):

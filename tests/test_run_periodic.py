@@ -112,7 +112,7 @@ def test_writers_are_made_first_and_each_wraps_its_run(
 ) -> None:
     """Every writer is made before any run, and each run enters its own."""
     log = run_main(script, monkeypatch, tmp_path)
-    n_runs = len(script.ARMS) * 2
+    n_runs = len(script.SETTINGS["periodic-poisson"]["arms"]) * 2
     made = [name for event, name in log[:n_runs] if event == "made"]
     assert len(made) == n_runs
     assert made[0] == "periodic-poisson-batch-mlp-harmonic-seed0"
@@ -175,13 +175,12 @@ def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
     _, _, t, futures = script.split_stream(setting, seed=0)
     assert np.array_equal(t, np.arange(1, setting["n_steps"] + 1))
     grid = script.checkpoints(setting)
-    assert len(futures["t"]) == len(grid) * script.N_FUTURES * script.HORIZON
+    horizon = setting["horizon"]
+    assert len(futures["t"]) == len(grid) * script.N_FUTURES * horizon
     for c in grid:
         for k in (0, script.N_FUTURES - 1):
             mask = (futures["checkpoint"] == c) & (futures["future"] == k)
-            assert np.array_equal(
-                futures["t"][mask], np.arange(c + 1, c + script.HORIZON + 1)
-            )
+            assert np.array_equal(futures["t"][mask], np.arange(c + 1, c + horizon + 1))
 
 
 def test_progress_defaults_to_the_environment(
@@ -190,7 +189,8 @@ def test_progress_defaults_to_the_environment(
     """With $PROLEARN_PROGRESS set, every run gets a writer, with no flag."""
     monkeypatch.setenv("PROLEARN_PROGRESS", "any:writer")
     log = run_main(script, monkeypatch, tmp_path, flag=False)
-    assert sum(event == "made" for event, _ in log) == len(script.ARMS) * 2
+    n_arms = len(script.SETTINGS["periodic-poisson"]["arms"])
+    assert sum(event == "made" for event, _ in log) == n_arms * 2
 
 
 def test_an_empty_flag_turns_the_environment_off(
@@ -308,8 +308,47 @@ def test_the_sweep_takes_progress_from_the_environment(
     assert seen == [expected]
 
 
+def test_linear_drift_stream(script: ModuleType) -> None:
+    """A linear-drift stream holds 20 samples per step, and its futures run H
+    steps from every checkpoint, the stream's own first."""
+    setting = script.SETTINGS["linear-drift"]
+    _, _, t, futures = script.split_stream(setting, seed=0)
+    assert np.array_equal(t, np.repeat(np.arange(1, setting["n_steps"] + 1), 20))
+    grid = script.checkpoints(setting)
+    assert grid == list(range(0, 501, 25))
+    horizon = setting["horizon"]
+    assert len(futures["t"]) == len(grid) * script.N_FUTURES * horizon * 20
+
+
+def test_fitted_window_arm_skips_checkpoint_zero(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fitted-window arm is scored from its first checkpoint after 0, on
+    the same futures as every other arm there."""
+    seen: dict[str, Any] = {}
+
+    def evaluate(
+        learner: Any, X: Any, y: Any, t: Any, futures: Any, *a: Any, **k: Any
+    ) -> Any:
+        seen[type(getattr(learner, "time_features", None)).__name__] = futures
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    setting = script.SETTINGS["linear-drift"]
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    fitted = script.run(setting, "batch-mlp-monomial-fit", 0, git)
+    fixed = script.run(setting, "batch-mlp", 0, git)
+    assert fitted["checkpoints"] == list(range(25, 501, 25))
+    assert fixed["checkpoints"] == list(range(0, 501, 25))
+    assert fitted["time_feature_params"]["window"] is None
+    ours, theirs = seen["PolynomialTimeFeatures"], seen["NoneType"]
+    keep = theirs["checkpoint"] != 0
+    for key in ours:
+        assert np.array_equal(ours[key], theirs[key][keep])
+
+
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:
     """A Transformer run records the device it ran on."""
     model = script.TorchTransformerClassifier(device="cpu")
-    assert script.transformer_params(model, "online")["device"] == "cpu"
+    assert script.transformer_params(model, "online", 200)["device"] == "cpu"
     assert script.transformer_device() in ("cpu", "cuda", "mps")

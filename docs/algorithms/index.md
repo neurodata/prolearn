@@ -32,7 +32,9 @@ arf-flops
 | $\hat y_{t} \in \mathcal Y$ | predicted label for step $t$ |
 | $d \in \mathbb Z_{\ge 0}$ | number of time features |
 | $\Phi$ | time embeddings, the set $\lbrace \phi(t) : t \in \mathbb Z_{>0}\rbrace \subset \mathbb R^{d}$ |
-| $\phi : \mathbb Z_{>0} \to \Phi$ | time features: harmonic $(\sin \omega_{j} t, \cos \omega_{j} t)$ for $j = 1, \ldots, J$, or empty, with $d = 0$ |
+| $\phi : \mathbb Z_{>0} \to \Phi$ | time features: harmonic $(\sin \omega_{j} t, \cos \omega_{j} t)$ for $j = 1, \ldots, J$, polynomial $(P_{1}(\tilde t), \ldots, P_{D}(\tilde t))$, or empty, with $d = 0$ |
+| $D \in \mathbb Z_{>0}$, $P_{k}$ | the degree of polynomial features, and the polynomial of degree $k$: the power $\tilde t^{k}$, or the Legendre polynomial |
+| $\tilde t \in \mathbb R$ | the step scaled by a window $(a, b)$: $\tilde t = 2 (t - a) / (b - a) - 1$, so the window maps to $[-1, 1]$ |
 | $J = d/2 \in \mathbb Z_{>0}$, $j \in \lbrace 1, \ldots, J\rbrace$ | number of harmonic frequencies, and its index |
 | $\omega_{j} \in (0, \pi]$ | harmonic frequency, $\omega_{j} = \pi / j$ |
 | $\mathcal D_{s:t} \in (\Phi \times \mathcal X \times \mathcal Y)^*$ | the samples of steps $s$ through $t$, with their time features: $(\phi(r), x_{r}, y_{r})$ for $r = s, \ldots, t$ |

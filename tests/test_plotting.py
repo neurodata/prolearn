@@ -1411,3 +1411,98 @@ def test_axes_grid_is_flattened(resources: dict[str, Any]) -> None:
     figure, _ = plot_paired_differences(two_arms(resources), pairs=[pair] * 4, ax=axes)
     assert all(ax.get_title() == "with time minus without time" for ax in axes.ravel())
     assert figure is axes[0, 0].get_figure()
+
+
+def test_arms_that_share_a_style_take_lighter_shades(
+    resources: dict[str, Any],
+) -> None:
+    """Arms alike in family, mode and features differ by shade, lightest last."""
+    names = ("Pro-MLP (mono, fit)", "Pro-MLP (mono)", "Pro-MLP (Legendre)")
+    results = [
+        make(resources, algorithm=name, time_features="polynomial", seed=0)
+        for name in names
+    ]
+    figure, _ = plot_risk(results)
+    lines = curves(figure.axes[0])
+    shades = [to_rgb(lines[name].get_color()) for name in names]
+    assert len(set(shades)) == 3
+    brightness = [sum(shade) for shade in shades]
+    assert brightness == sorted(brightness)
+    assert {lines[name].get_marker() for name in names} == {"s"}
+
+
+def test_arms_that_share_a_style_each_keep_a_legend_row(
+    resources: dict[str, Any],
+) -> None:
+    """Arms alike in family, mode and features each keep their own legend
+    entry, in their column, above none of the reference lines."""
+    names = ("Pro-MLP (mono, fit)", "Pro-MLP (mono)", "Pro-MLP (Legendre)")
+    results = [
+        make(resources, algorithm=name, time_features="polynomial", seed=0)
+        for name in names
+    ]
+    figure, _ = plot_risk(results)
+    (legend,) = figure.legends
+    texts = [text.get_text() for text in legend.get_texts()]
+    for name in names:
+        assert texts.count(name) == 1
+    # The three fill their one column from the top, before the references.
+    assert texts[:3] == list(names)
+
+
+def test_shared_arms_fill_free_rows_of_their_column() -> None:
+    """A variant's extra arms take its column's free rows, so the other
+    columns keep their rows aligned, with no blank rows between."""
+    from prolearn._draw import Arm, legend_columns
+
+    def arm(name: str, mode: str, features: str | None) -> Arm:
+        return Arm(name, f"{mode} MLP", features, mode, (0,), ())
+
+    arms = [
+        arm("Pro-MLP", "batch", "harmonic"),
+        arm("Pro-OMLP", "online", "harmonic"),
+        arm("MLP", "batch", None),
+        arm("OMLP", "online", None),
+        arm("fit", "batch", "polynomial"),
+        arm("mono", "batch", "polynomial"),
+        arm("legendre", "batch", "polynomial"),
+    ]
+    columns = legend_columns(arms, {a: a.algorithm for a in arms})
+    assert columns == [
+        ["Pro-MLP", "Pro-OMLP", "MLP", "OMLP"],
+        ["fit", "mono", "legendre", None],
+    ]
+
+
+def test_shared_arms_go_below_their_first() -> None:
+    """Extra arms take free rows below their slot's first arm, never above."""
+    from prolearn._draw import Arm, legend_columns
+
+    def arm(name: str, family: str, mode: str, features: str | None) -> Arm:
+        return Arm(name, family, features, mode, (0,), ())
+
+    arms = [
+        arm("Pro-MLP", "batch MLP", "batch", "harmonic"),
+        arm("Pro-OMLP", "online MLP", "online", "harmonic"),
+        arm("MLP", "batch MLP", "batch", None),
+        arm("OMLP", "online MLP", "online", None),
+        arm("fit", "online MLP", "online", "polynomial"),
+        arm("mono", "online MLP", "online", "polynomial"),
+        arm("legendre", "online MLP", "online", "polynomial"),
+    ]
+    columns = legend_columns(arms, {a: a.algorithm for a in arms})
+    assert columns == [
+        ["Pro-MLP", "Pro-OMLP", "MLP", "OMLP"],
+        [None, "fit", "mono", "legendre"],
+    ]
+
+
+def test_arms_that_differ_only_in_mode_keep_both_entries() -> None:
+    """Two arms that map to one slot both stay in their column."""
+    from prolearn._draw import Arm, legend_columns
+
+    arms = [
+        Arm("a", "batch MLP", "harmonic", "batch", (0,), ()),
+        Arm("b", "batch MLP", "harmonic", "online", (0,), ()),
+    ]
+    assert legend_columns(arms, {a: a.algorithm for a in arms}) == [["a", "b"]]

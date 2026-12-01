@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from prolearn.preprocessing import SinusoidalTimeFeatures
+from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 
 
@@ -99,3 +99,29 @@ def test_t_must_match_rows() -> None:
     learner = ProspectiveClassifier(Recorder())
     with pytest.raises(ValueError, match="one step per row"):
         learner.partial_fit(np.ones((2, 1)), [0, 1], t=[1], classes=[0, 1])
+
+
+def test_fit_fits_a_copy_of_the_time_features() -> None:
+    """Each fit takes the window from its own steps, and predict uses it."""
+    features = PolynomialTimeFeatures(degree=2)
+    learner = ProspectiveClassifier(Recorder(), features)
+    learner.fit(np.ones((2, 1)), [0, 1], t=[1, 11])
+    assert not hasattr(features, "window_")
+    fitted = learner.time_features_
+    assert isinstance(fitted, PolynomialTimeFeatures)
+    assert fitted.window_ == (1.0, 11.0)
+    learner.predict(np.ones((1, 1)), t=[21])
+    fit, predict = learner.estimator_.calls
+    np.testing.assert_allclose(fit["phi"], [[-1, 1], [1, 1]])
+    np.testing.assert_allclose(predict["phi"], [[3, 9]])
+    learner.fit(np.ones((2, 1)), [0, 1], t=[1, 21])
+    fitted = learner.time_features_
+    assert isinstance(fitted, PolynomialTimeFeatures)
+    assert fitted.window_ == (1.0, 21.0)
+
+
+def test_partial_fit_cannot_fit_a_window() -> None:
+    """Online, a window taken from the steps is refused."""
+    learner = ProspectiveClassifier(Recorder(), PolynomialTimeFeatures())
+    with pytest.raises(RuntimeError, match="call fit"):
+        learner.partial_fit(np.ones((2, 1)), [0, 1], t=[1, 2], classes=[0, 1])
