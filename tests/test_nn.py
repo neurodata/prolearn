@@ -685,6 +685,28 @@ def test_online_refit_takes_k_steps_on_every_sample(
     np.testing.assert_allclose(model.predict_proba(X), twin.predict_proba(X))
 
 
+def test_partial_fit_steps_count_optimizer_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """partial_fit_steps_ counts optimizer steps, not epochs, with early stopping.
+
+    Eight samples in batches of two make four steps an epoch. The search runs
+    three epochs on the six kept samples, three steps each, and k* = 2.
+    """
+    model = TorchMLPClassifier(
+        batch_size=2,
+        early_stopping="prospective",
+        max_partial_fit_steps=3,
+        random_state=0,
+    )
+    X, y = buffer()
+    model.partial_fit(*empty(2), classes=[0, 1])
+    scripted_held_losses(monkeypatch, model, [1.0, 0.9, 0.5, 0.7])
+    model.partial_fit(X, y)
+    assert model.partial_fit_steps_ == 2 * 4
+    assert model.n_updates_ == 3 * 3 + 2 * 4
+
+
 def test_online_too_few_samples_take_one_step() -> None:
     """With one sample nothing is left to train on, so partial_fit takes a step."""
     model = TorchMLPClassifier(early_stopping="prospective", random_state=0)
