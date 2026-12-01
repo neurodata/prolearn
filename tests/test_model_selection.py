@@ -510,3 +510,47 @@ def test_batch_infer_moves_the_context_between_checkpoints() -> None:
     # Step 2 is predicted from step 1's label, 1, and errs. Step 6 is
     # predicted from step 4's label, 1, though the last refit was at step 2.
     assert [r["instantaneous_risk"] for r in series] == [1.0, 0.0]
+
+
+@settings(deadline=None, max_examples=50)
+@given(problems(), st.sampled_from(["online", "batch"]))
+def test_callback_reports_each_step_and_changes_no_record(
+    problem: dict[str, Any], mode: str
+) -> None:
+    """The callback gets one dict per step from 0, with the checkpoint's risks,
+    and the records match a run without it."""
+
+    def evaluate(callback: Any = None) -> list[dict[str, Any]]:
+        return evaluate_over_time(
+            ParityMemory(),
+            *stream_from(problem["stream"]),
+            futures_from(problem["futures"]),
+            ArrayWeights(problem["weights"]),
+            mode=mode,  # type: ignore[arg-type]
+            buffer_size=problem["buffer_size"],
+            classes=[0, 1],
+            callback=callback,
+        )
+
+    reports: list[dict[str, Any]] = []
+    series = evaluate(reports.append)
+    plain = evaluate()
+    n_steps = max(r["step"] for r in reports)
+    assert [r["step"] for r in reports] == list(range(n_steps + 1))
+    assert all(r["progress/n_steps"] == n_steps for r in reports)
+    by_step = {r["step"]: r for r in reports}
+    for record, other in zip(series, plain, strict=True):
+        report = by_step[record["t"]]
+        assert report["eval/prospective_risk"] == record["prospective_risk"]
+        assert report.get("eval/instantaneous_risk") == record["instantaneous_risk"]
+        flops = record["train_flops"]
+        if flops["status"] == "absent":
+            assert "train/flops" not in report
+        else:
+            assert report["train/flops"] == flops["value"]
+        assert record["prospective_risk"] == other["prospective_risk"]
+        assert record["train_flops"] == other["train_flops"]
+    checkpoints = {record["t"] for record in series}
+    for report in reports:
+        if report["step"] not in checkpoints:
+            assert not any(key.startswith("eval/") for key in report)

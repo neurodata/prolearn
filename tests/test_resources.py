@@ -1028,3 +1028,34 @@ def test_other_load(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resources._other_load("cuda", busy_gpu) is True
     monkeypatch.setattr(resources.os, "getloadavg", _unreadable_load)
     assert resources._other_load("cpu", None) is None
+
+
+def test_totals_match_snapshot_and_change_nothing() -> None:
+    """Totals read the training sums so far, keep the last call open, and
+    leave inference counting as it was."""
+    meter = ResourceMeter()
+    with meter.measure("learn"):
+        meter.add_flops(100)
+    with meter.measure("predict", n_samples=2):
+        meter.add_flops(8)
+    assert meter.totals()["train_flops"] == {"value": 100.0, "status": "estimated"}
+    # The predict call is still the last one, so FLOPs declared now are its.
+    meter.add_flops(2)
+    with meter.measure("learn"):
+        time.sleep(0.01)
+    meter.add_flops(20)
+    totals = meter.totals()
+    assert totals == meter.totals()
+    record = meter.snapshot()
+    assert totals["train_flops"] == record["train_flops"]
+    assert totals["train_seconds"] == record["train_seconds"]
+    assert totals["train_seconds"]["value"] >= 0.01
+    assert record["inference_flops"] == {"value": 5.0, "status": "estimated"}
+
+
+def test_totals_with_no_calls() -> None:
+    """With no calls, training totals are zero and measured."""
+    assert ResourceMeter().totals() == {
+        "train_flops": {"value": 0.0, "status": "measured"},
+        "train_seconds": {"value": 0.0, "status": "measured"},
+    }
