@@ -119,11 +119,11 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 # The linear-drift panels: the arms without polynomial features, and the
 # polynomial arms beside the two arms they are read against.
-DRIFT_LEFT = ("MLP", "OMLP", "Pro-MLP", "Pro-OMLP")
+DRIFT_LEFT = ("MLP", "OMLP", "Pro-MLP", "Pro-OMLP", "RoPE-TF")
 DRIFT_RIGHT = ("MLP", "Pro-MLP", "Pro-MLP (mono, fit)", "Pro-MLP (mono)")
 DRIFT_RIGHT += ("Pro-MLP (Legendre)",)
-# One color per drift arm, the same in both panels, since all seven are MLPs
-# and the family's shades of red are hard to tell apart. Mostly Okabe and
+# One color per drift arm, the same in both panels, since seven of the eight
+# are MLPs and the family's shades of red are hard to tell apart. Mostly Okabe and
 # Ito's palette. Lavender and lime replace its dark blue, faint on the dark
 # background, and its vermilion, close to the orange of Pro-MLP.
 DRIFT_COLORS = {
@@ -134,6 +134,7 @@ DRIFT_COLORS = {
     "Pro-MLP (mono, fit)": "#CC79A7",
     "Pro-MLP (mono)": "#9BE15D",
     "Pro-MLP (Legendre)": "#B6A6F5",
+    "RoPE-TF": "#FF5C8A",
 }
 
 

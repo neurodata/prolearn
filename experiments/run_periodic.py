@@ -132,6 +132,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-monomial-fit",
             "batch-mlp-monomial",
             "batch-mlp-legendre",
+            # Rotary steps give relative position without a trend feature.
+            "batch-transformer-rotary",
         ],
     },
     "periodic-single": {
