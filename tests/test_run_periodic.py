@@ -166,6 +166,8 @@ def test_arms_start_a_file_when_there_is_none(
     }
     algorithms = [(run["algorithm"], run["seed"]) for run in result["runs"]]
     assert algorithms == [("MLP", 0), ("MLP", 1), ("OMLP", 0), ("OMLP", 1)]
+    environment = result["resources"]["environment"]
+    assert all(run["environment"] == environment for run in result["runs"])
 
 
 def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:

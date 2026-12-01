@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import pickle
 import sys
 import time
@@ -637,6 +638,52 @@ def test_resources_block() -> None:
     }
     assert block["energy"]["other_load"] in (True, False, None)
     assert "flops" not in block
+    assert set(block["environment"]) == {"torch_threads", "uv_lock_sha256"}
+
+
+def test_environment_records_torch_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With torch importable, its CPU thread count is recorded."""
+    fake = types.SimpleNamespace(get_num_threads=lambda: 3)
+    monkeypatch.setitem(sys.modules, "torch", fake)
+    assert resources._environment()["torch_threads"] == 3
+
+
+def test_environment_without_torch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without torch, the thread count is null."""
+    monkeypatch.setitem(sys.modules, "torch", None)
+    assert resources._environment()["torch_threads"] is None
+
+
+def test_lock_hash_of_this_checkout() -> None:
+    """Imported from a git checkout, the hash is that of its uv.lock."""
+    digest = resources._lock_hash()
+    if digest is None:
+        pytest.skip("prolearn is not imported from a git checkout")
+    lock = Path(resources.__file__).resolve().parents[2] / "uv.lock"
+    assert digest == hashlib.sha256(lock.read_bytes()).hexdigest()
+
+
+def test_lock_hash_outside_a_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When git cannot place the module, the hash is absent."""
+    monkeypatch.setattr(resources, "_run", _no_output)
+    assert resources._lock_hash() is None
+
+
+def test_lock_hash_without_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without git, the hash is absent."""
+    monkeypatch.setattr(resources.shutil, "which", _no_output)
+    assert resources._lock_hash() is None
+
+
+def test_lock_hash_without_a_lock(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A checkout with no uv.lock has no hash, and one with a lock has its hash."""
+    replies = iter(["__init__.py", str(tmp_path), "__init__.py", str(tmp_path)])
+    monkeypatch.setattr(resources, "_run", _next_of(replies))
+    assert resources._lock_hash() is None
+    (tmp_path / "uv.lock").write_bytes(b"lock")
+    assert resources._lock_hash() == hashlib.sha256(b"lock").hexdigest()
 
 
 def test_git_state_of_this_checkout() -> None:

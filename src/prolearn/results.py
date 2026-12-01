@@ -3,11 +3,13 @@
 A result file is JSON that records every run on one setting, every arm and
 seed. ``setting`` names the setting and its parameters, ``reference`` gives
 the Bayes and chance levels or why they are missing, ``resources`` holds the
-energy source, the hardware, library versions and git commit of the file's
-first runs, and ``runs`` lists the runs. Each run names its algorithm,
-family, time features, mode, seed and checkpoints, and its ``series`` holds
-one record per checkpoint. Arms added later append their runs, and a run may
-record its own ``git`` commit, in the shape of ``resources``' ``git``. The
+energy source, the hardware, library versions, git commit and environment of
+the file's first runs, and ``runs`` lists the runs. The environment gives
+torch's thread count and the hash of ``uv.lock``. Each run names its
+algorithm, family, time features, mode, seed and checkpoints, and its
+``series`` holds one record per checkpoint. Arms added later append their
+runs, and a run may record its own ``git`` commit and ``environment``, in
+the shape of those in ``resources``. The
 file stores no summaries over seeds: plotting computes them. The JSON Schema
 ``result.schema.json``, shipped with the package, fixes the fields.
 
