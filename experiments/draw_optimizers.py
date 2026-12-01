@@ -190,7 +190,7 @@ def main() -> None:
     folder. With no arguments, they are the committed file and the docs'
     figures. A result file given alone gets its figure beside it.
     """
-    default = DOCS / "results" / f"{NAME}.json"
+    default = DOCS / "sweeps" / f"{NAME}.json"
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else default
     if len(sys.argv) > 2:
         out = Path(sys.argv[2])
