@@ -424,3 +424,63 @@ def test_update_context_checks_its_inputs() -> None:
         fitted.update_context(X[:1], y[:1], t=[3])
     with pytest.raises(ValueError, match="never decrease"):
         fitted.update_context(X[:2], y[:2], t=[22, 21])
+
+
+def _masked_proba(
+    fitted: TorchTransformerClassifier, X: np.ndarray, t: np.ndarray
+) -> np.ndarray:
+    """Predict as before issue 99: one masked sequence per chunk of queries."""
+    import torch
+
+    n_context = fitted.context_t_.size
+    known_X = np.concatenate([fitted.context_X_, X])
+    known_y = np.concatenate([fitted.context_y_, np.zeros(t.size, dtype=np.int64)])
+    known_t = np.concatenate([fitted.context_t_, t])
+    fitted._network.eval()
+    out = []
+    with torch.no_grad():
+        for start in range(0, t.size, 1024):
+            rows = n_context + np.arange(start, min(start + 1024, t.size))
+            sequences = fitted._sequences(
+                known_X, known_y, known_t, np.array([n_context]), rows[None]
+            )
+            logits = fitted._query_logits(sequences)[0]
+            out.append(torch.softmax(logits.double(), dim=-1).numpy())
+    return np.concatenate(out)
+
+
+ARMS = {
+    "TF": {"positions": "index"},
+    "RoPE-TF": {"positions": "step"},
+    "Pro-TF": {"positions": "index", "time_features": "harmonic"},
+}
+
+
+@pytest.mark.parametrize("arm", list(ARMS))
+@pytest.mark.parametrize("mode", ["batch", "online"])
+@pytest.mark.parametrize("n_samples", [0, 5, 40])
+def test_predict_keeps_only_the_masked_attention(
+    arm: str, mode: str, n_samples: int
+) -> None:
+    """Predict: computing only kept attention matches the masked sequence."""
+    settings: dict[str, Any] = dict(ARMS[arm])
+    if settings.pop("time_features", None):
+        settings["time_features"] = SinusoidalTimeFeatures(n_features=4).fit()
+    batch = mode == "batch" and n_samples > 0
+    fitted = model(num_layers=3, context_length=16, early_stopping=batch, **settings)
+    X, y, t = stream(n_samples)
+    if batch:
+        fitted.fit(X, y, t=t)
+    else:
+        fitted.partial_fit(X[:0], y[:0], t=t[:0], classes=[0, 1])
+        for i in range(n_samples):
+            fitted.partial_fit(X[: i + 1], y[: i + 1], t=t[: i + 1])
+    rng = np.random.default_rng(1)
+    queries = rng.normal(size=(1500, 1))
+    steps = n_samples + 1 + rng.integers(0, 5, size=1500)
+    np.testing.assert_allclose(
+        fitted.predict_proba(queries, t=steps),
+        _masked_proba(fitted, queries, steps),
+        rtol=1e-5,
+        atol=1e-6,
+    )
