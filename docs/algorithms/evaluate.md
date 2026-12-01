@@ -6,7 +6,7 @@
 
 draw the stream $\left(x_{t}, y_{t}\right)$, for $t \le T$, with the seed
 
-**if** $0 \in \mathcal C$ **then** record the prospective risk of $\theta_{0}$, as in step 2 with $t = 0$, and a null instantaneous risk, since step 0 has no samples
+**if** $\mathcal C \ni 0$ **then** record the prospective risk of $\theta_{0}$, as in step 2 with $t = 0$, and a null instantaneous risk, since step 0 has no samples
 
 **for** $t = 1, 2, \ldots, T$ **do**
 
@@ -19,8 +19,12 @@ draw the stream $\left(x_{t}, y_{t}\right)$, for $t \le T$, with the seed
 >
 > **if** $t \in \mathcal C$ **then**
 >
-> > 2. **prospective risk:** draw $K$ futures, $x_{t+\Delta}^{(k)}$ and $y_{t+\Delta}^{(k)}$ for $\Delta \le H$ and $k = 1, \ldots, K$, each continued from the same past. Then $\hat R_{t} = \frac{1}{K} \sum_{k=1}^{K} \sum_{\Delta = 1}^{H} w_{\Delta} \  \mathbf 1\lbrace \hat y_{t+\Delta}^{(k)} \ne y_{t+\Delta}^{(k)}\rbrace$, where $\hat y_{t+\Delta}^{(k)} \leftarrow \mathrm{predict}(\theta_{t}, \phi(t+\Delta), x_{t+\Delta}^{(k)})$, metering predict ($f$)
-> > 3. **instantaneous risk:** $c_{t} \leftarrow \mathbf 1\lbrace \hat y_{t} \ne y_{t}\rbrace$, where $\hat y_{t} \leftarrow \mathrm{predict}(\theta_{t-1}, \phi(t), x_{t})$
+> > 2. **prospective risk:** draw $K$ futures, $x_{t+\Delta}^{(k)}$ and $y_{t+\Delta}^{(k)}$ for $\Delta \le H$ and $k = 1, \ldots, K$, each continued from the same past. Then, metering predict ($f$):
+> >     - $\hat y_{t+\Delta}^{(k)} = \arg\max_{y}$ $f(y \mid \phi(t+\Delta), x_{t+\Delta}^{(k)}; \theta_{t})$ for each $k$ and $\Delta$
+> >     - $\hat R_{t} \gets \frac{1}{K} \sum_{k=1}^{K}$ $\sum_{\Delta = 1}^{H} w_{\Delta}$ $\mathbf 1\lbrace \hat y_{t+\Delta}^{(k)}$ $\ne y_{t+\Delta}^{(k)}\rbrace$
+> > 3. **instantaneous risk:**
+> >     - $\hat y_{t} = \arg\max_{y} f(y \mid \phi(t), x_{t}; \theta_{t-1})$
+> >     - $c_{t} \gets \mathbf 1\lbrace \hat y_{t} \ne y_{t}\rbrace$
 > > 4. record the risks, and the learn ($g$), predict ($f$) and memory readings at $t$
 >
 > **end if**
@@ -33,4 +37,4 @@ write the result file, with the Bayes and chance levels when they are known
 
 **Several samples, or none, at a step.** A step's error is the share of its samples predicted wrongly. Prospective risk leaves out future steps with no samples and renormalizes the weights over the rest. Instantaneous risk is null at a step with no samples.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop. It predicts step $t$'s samples before the learn ($g$) step, so that instantaneous risk uses $\theta_{t-1}$. The futures come from the same call that draws the stream, such as {func}`prolearn.datasets.make_bernoulli`. The comments `# step: evaluate.learn`, `# step: evaluate.prospective`, `# step: evaluate.instantaneous` and `# step: evaluate.record` mark the steps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop. It predicts the samples of step $t$ before the learn ($g$) step, so that instantaneous risk uses $\theta_{t-1}$. The futures come from the same call that draws the stream, such as {func}`prolearn.datasets.make_bernoulli`. The comments `# step: evaluate.learn`, `# step: evaluate.prospective`, `# step: evaluate.instantaneous` and `# step: evaluate.record` mark the steps.
