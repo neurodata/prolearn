@@ -182,5 +182,9 @@ class ForecasterModel:
         return self._last_flops if call in ("predict", "predict_proba") else 0.0
 
     def state_bytes(self) -> int:
-        """Return the size of the history, the only state that changes."""
+        """Return the size of the history.
+
+        A baseline adds the size of its weights, which stay fixed, so its
+        state counts what a learner's pickle would.
+        """
         return self.history_X.nbytes + self.history_y.nbytes + self.history_t.nbytes

@@ -52,6 +52,16 @@ class Chronos2Model(ForecasterModel):
         self.pipeline = Chronos2Pipeline.from_pretrained(
             model_id, revision=revision, device_map=device
         )
+        # The weights and buffers, each storage counted once, as a pickle would.
+        tensors = [*self.pipeline.model.parameters(), *self.pipeline.model.buffers()]
+        storages = {
+            t.untyped_storage().data_ptr(): t.untyped_storage() for t in tensors
+        }
+        self.weight_bytes = sum(s.nbytes() for s in storages.values())
+
+    def state_bytes(self) -> int:
+        """Return the size of the weights and the history the model holds."""
+        return self.weight_bytes + super().state_bytes()
 
     def forecast(
         self,

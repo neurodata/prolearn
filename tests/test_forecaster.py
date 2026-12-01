@@ -216,3 +216,8 @@ def test_each_pretrained_forecaster_predicts_a_short_stream(
         assert np.allclose(proba.sum(axis=1), 1.0)
         assert model.flops_ is not None
         assert model.flops_ > 0
+        # The state counts the weights, not the history alone.
+        assert model.state_bytes_ is not None
+        assert model.state_bytes_ > 100_000_000
+        assert model.worker_peak_memory_bytes_ is not None
+        assert model.worker_peak_memory_bytes_ > model.state_bytes_ // 2
