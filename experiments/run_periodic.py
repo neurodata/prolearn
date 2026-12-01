@@ -1,5 +1,5 @@
-"""Run the MLPs, the trees and the Transformers, with and without time, on a
-task that flips.
+"""Run the MLPs, the trees, the Transformers and the GRUs, with and without
+time, on a task that flips.
 
 The label is the sign of x, flipped in every second block of P steps. One
 setting, ``periodic-poisson``: P = 10 and a Poisson(1) number of samples per
@@ -39,7 +39,11 @@ from prolearn.benchmarks import ARFClassifier
 from prolearn.datasets import make_periodic
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
-from prolearn.nn import TorchMLPClassifier, TorchTransformerClassifier
+from prolearn.nn import (
+    TorchGRUClassifier,
+    TorchMLPClassifier,
+    TorchTransformerClassifier,
+)
 from prolearn.preprocessing import SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter
@@ -56,7 +60,7 @@ ONLINE_RATE = 0.1
 SEEDS = range(3)
 # The factor on nanochat's rates for the Transformers: its rates, unscaled.
 TRANSFORMER_RATE_SCALE = 1.0
-# Queries per online Transformer step: the latest 64 samples, which span more
+# Queries per online Transformer or GRU step: the latest 64 samples, which span more
 # than one task block, so the model reads the task from the context.
 ONLINE_QUERIES = 64
 # Each setting's length, period, samples per step and checkpoint spacing.
@@ -87,6 +91,8 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-transformer-harmonic": ("Pro-OTF", "Transformer", "online", "harmonic"),
     "online-transformer-rotary": ("RoPE-OTF", "Transformer", "online", "rotary"),
     "online-transformer": ("OTF", "Transformer", "online", None),
+    "batch-gru": ("GRU", "GRU", "batch", None),
+    "online-gru": ("OGRU", "GRU", "online", None),
 }
 # How each MLP and tree arm stops early: by the latest data with time
 # features, and by data drawn at random without.
@@ -202,6 +208,32 @@ def transformer_params(model: TorchTransformerClassifier, mode: str) -> dict[str
     }
 
 
+def gru_params(model: TorchGRUClassifier, mode: str) -> dict[str, Any]:
+    """The GRU's settings, as its run records them."""
+    params: dict[str, Any] = {
+        "hidden_size": model.hidden_size,
+        "num_layers": model.num_layers,
+        "context_length": model.context_length,
+        "n_queries": model.n_queries,
+        "learning_rate": model.learning_rate,
+        "optimizer": "AdamW, weight decay 0.01",
+    }
+    if mode == "online":
+        return {
+            **params,
+            "buffer_size": model.context_length + HORIZON + model.n_queries,
+        }
+    return {
+        **params,
+        "batch_size": model.batch_size,
+        "max_iter": model.max_iter,
+        "tol": model.tol,
+        "n_iter_no_change": model.n_iter_no_change,
+        "early_stopping": "prospective",
+        "validation_fraction": model.validation_fraction,
+    }
+
+
 def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
     """The trees' settings, as their run records them."""
     return {
@@ -259,6 +291,14 @@ def run(
             random_state=seed,
         )
         params = transformer_params(model, mode)
+    elif kind == "GRU":
+        model = TorchGRUClassifier(
+            weights=UniformWeights(HORIZON),
+            n_queries=ONLINE_QUERIES if mode == "online" else 8,
+            early_stopping=mode == "batch",
+            random_state=seed,
+        )
+        params = gru_params(model, mode)
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training
         # time includes the import.
@@ -273,10 +313,11 @@ def run(
             random_state=seed,
         )
         params = mlp_params(model, mode)
-    # The Transformer reads steps itself, so it needs no wrapper.
+    # The Transformer and the GRU read steps themselves, so they need no wrapper.
     features = SinusoidalTimeFeatures() if time_features else None
-    learner = model if kind == "Transformer" else ProspectiveClassifier(model, features)
-    with ResourceMeter(torch_flops=kind in ("MLP", "Transformer")) as meter:
+    reads_steps = kind in ("Transformer", "GRU")
+    learner = model if reads_steps else ProspectiveClassifier(model, features)
+    with ResourceMeter(torch_flops=kind in ("MLP", "Transformer", "GRU")) as meter:
         series = evaluate_over_time(
             learner,
             X,
