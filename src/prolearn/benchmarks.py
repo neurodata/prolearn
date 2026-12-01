@@ -1,4 +1,4 @@
-"""Streaming baselines from other libraries, behind the learners' interface.
+"""Baselines from other libraries, behind the learners' interface.
 
 :class:`ARFClassifier` wraps River's adaptive random forest (Gomes et al.,
 Machine Learning 2017). It takes time features beside the inputs, as the
@@ -6,19 +6,37 @@ learners in :mod:`prolearn.nn` and :mod:`prolearn.ensemble` do, so
 :class:`prolearn.prospective.ProspectiveClassifier` and
 :func:`prolearn.model_selection.evaluate_over_time` run it unchanged. River
 installs with the ``benchmarks`` extra: ``pip install prolearn[benchmarks]``.
+
+:class:`WorkerClassifier` runs a baseline that cannot share this package's
+environment, such as one with heavy dependencies or weights under their own
+license. The baseline runs as a worker process in its own pinned ``uv``
+environment under ``benchmarks/<name>/`` of a checkout, outside the wheel,
+and the estimator talks to it over a pipe. Each baseline subclasses it.
 """
 
 from __future__ import annotations
 
+import concurrent.futures
+import contextlib
+import inspect
+import io
+import json
+import os
+import shutil
+import signal
+import subprocess
+import weakref
 from collections.abc import Callable
-from typing import Any
+from pathlib import Path
+from typing import IO, Any, ClassVar
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn import _arf_flops
+from prolearn.resources import _run
 
-__all__ = ["ARFClassifier"]
+__all__ = ["ARFClassifier", "WorkerClassifier", "WorkerError"]
 
 
 def _import_river_forest() -> Any:
@@ -267,3 +285,740 @@ class ARFClassifier:
         """
         proba = self.predict_proba(X, phi=phi)
         return self.classes_[np.argmax(proba, axis=1)]
+
+
+# The calls a worker answers, besides "close" (the protocol of WorkerClassifier).
+_CALLS = ("fit", "partial_fit", "predict", "predict_proba")
+# The parameters that start a worker, kept out of the worker's own.
+_LAUNCH_PARAMS = ("benchmarks_dir", "timeout", "log_file")
+# Exceptions that mean the pipe or the worker's reply is broken.
+_BROKEN = (EOFError, OSError, ValueError, KeyError, TypeError, AttributeError)
+# Variables that would point the worker's uv or Python at the caller's setup.
+_CALLER_VARIABLES = (
+    "VIRTUAL_ENV",
+    "UV_PROJECT_ENVIRONMENT",
+    "PYTHONPATH",
+    "PYTHONHOME",
+)
+# How long close waits for a worker to exit before it is killed.
+_CLOSE_SECONDS = 10.0
+
+
+class WorkerError(RuntimeError):
+    """An error raised in a worker, or the loss of a worker.
+
+    Parameters
+    ----------
+    message : str
+        What went wrong.
+    worker_type : str, optional
+        The name of the exception's class in the worker.
+    worker_traceback : str, optional
+        The worker's traceback.
+    returncode : int, optional
+        The worker's exit code, when it exited.
+
+    Attributes
+    ----------
+    worker_type : str or None
+        The name of the exception's class in the worker.
+    worker_traceback : str or None
+        The worker's traceback.
+    returncode : int or None
+        The worker's exit code, when it exited.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        worker_type: str | None = None,
+        worker_traceback: str | None = None,
+        returncode: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.worker_type = worker_type
+        self.worker_traceback = worker_traceback
+        self.returncode = returncode
+
+
+def _encode_message(call: str, arrays: dict[str, NDArray[Any]]) -> bytes:
+    """Encode one JSON line naming the call and each array's bytes, then the arrays.
+
+    The same format as ``prolearn_worker.write_message`` in
+    ``benchmarks/worker/``, which the workers use. An object array raises
+    ``ValueError``, since it cannot be saved without pickle.
+    """
+    blobs = {}
+    for name, array in arrays.items():
+        buffer = io.BytesIO()
+        np.save(buffer, array, allow_pickle=False)
+        blobs[name] = buffer.getvalue()
+    header = {"call": call, "arrays": {n: len(b) for n, b in blobs.items()}}
+    return json.dumps(header).encode() + b"\n" + b"".join(blobs.values())
+
+
+def _write_message(
+    stream: IO[bytes], call: str, arrays: dict[str, NDArray[Any]]
+) -> None:
+    """Write one message, as :func:`_encode_message` encodes it."""
+    stream.write(_encode_message(call, arrays))
+    stream.flush()
+
+
+def _read_exact(stream: IO[bytes], n: int) -> bytes:
+    chunks = []
+    while n > 0:
+        chunk = stream.read(n)
+        if not chunk:
+            raise EOFError("the stream ended inside a message")
+        chunks.append(chunk)
+        n -= len(chunk)
+    return b"".join(chunks)
+
+
+def _read_message(
+    stream: IO[bytes],
+) -> tuple[dict[str, Any], dict[str, NDArray[Any]]]:
+    """Read one message: its JSON line, then the arrays it names."""
+    line = stream.readline()
+    if not line:
+        raise EOFError("the stream ended")
+    header = json.loads(line)
+    if not isinstance(header, dict) or not isinstance(header.get("arrays"), dict):
+        raise ValueError("a message's line must be an object with an 'arrays' object")
+    arrays = {}
+    for name, n in header["arrays"].items():
+        size = int(n)
+        if size < 0:
+            raise ValueError(f"array {name!r} has a negative byte length")
+        blob = _read_exact(stream, size)
+        arrays[name] = np.load(io.BytesIO(blob), allow_pickle=False)
+    return header, arrays
+
+
+def _signal_group(worker: subprocess.Popen[bytes]) -> None:
+    """Kill a worker's process group, which holds uv and its child."""
+    if worker.poll() is not None:
+        return
+    try:
+        os.killpg(worker.pid, signal.SIGKILL)
+    except OSError:
+        with contextlib.suppress(OSError):
+            worker.kill()
+
+
+def _reap(worker: subprocess.Popen[bytes]) -> int:
+    """Wait for a worker that is exiting, close its pipes, and return its code."""
+    code = worker.wait()
+    for stream in (worker.stdin, worker.stdout):
+        if stream is not None:
+            # A pipe whose reader is gone raises on the flush before closing.
+            with contextlib.suppress(OSError, ValueError):
+                stream.close()
+    return code
+
+
+def _shut(worker: subprocess.Popen[bytes], wait: float) -> None:
+    """End a worker: close its input, which ends its loop, then kill it."""
+    try:
+        if worker.stdin is not None:
+            with contextlib.suppress(OSError, ValueError):
+                worker.stdin.close()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            worker.wait(timeout=wait)
+    finally:
+        # Even on an interrupt, the worker is not left running.
+        _signal_group(worker)
+        _reap(worker)
+
+
+def _checkout_benchmarks() -> Path | None:
+    """The ``benchmarks/`` folder of the checkout the package is imported from.
+
+    None when the package is not tracked by a git checkout, as for an
+    installed wheel, or the checkout has no such folder.
+    """
+    source = Path(__file__).resolve().parent
+    if _run(["git", "ls-files", "--error-unmatch", "__init__.py"], source) is None:
+        return None
+    top = _run(["git", "rev-parse", "--show-toplevel"], source)
+    if top is None:
+        return None
+    folder = Path(top) / "benchmarks"
+    return folder if folder.is_dir() else None
+
+
+class WorkerClassifier:
+    """A classifier that runs in a worker process, in its own environment.
+
+    Each baseline subclasses it, names its folder in ``worker_name``, and
+    takes its own hyperparameters in ``__init__`` beside the three below.
+    The first :meth:`fit` or :meth:`partial_fit` starts the worker::
+
+        uv run --project <benchmarks_dir>/<worker_name> --locked \\
+            python worker.py '<hyperparameters as JSON>'
+
+    ``--locked`` makes ``uv`` refuse a lock file that does not match the
+    project, so the worker runs in the pinned environment. The worker lives
+    until :meth:`close`, the end of a ``with`` block, garbage collection, or
+    the end of the Python process.
+
+    Each call sends one JSON line naming the call and the byte length of
+    each array, then the arrays in NumPy's ``.npy`` format, and reads a
+    reply of the same form. Nothing is pickled, so the two environments need
+    not share versions. ``benchmarks/worker/`` holds the worker's side.
+
+    Parameters
+    ----------
+    benchmarks_dir : str or path, optional
+        The folder that holds the worker's folder. By default, the
+        ``benchmarks/`` folder of the git checkout this package is imported
+        from.
+    timeout : float, optional
+        The seconds each call may take. On expiry the worker is killed, the
+        call raises :class:`WorkerError`, and the estimator is unfitted. By
+        default a call waits as long as the worker runs.
+    log_file : str or path, optional
+        A file the worker's standard error is appended to. By default the
+        worker writes to this process's standard error.
+
+    Attributes
+    ----------
+    classes_ : ndarray of shape (n_classes,)
+        The class labels.
+    n_features_in_ : int
+        The number of input columns.
+    flops_ : float or None
+        The FLOPs the worker counted for the last call, from its profiling
+        run.
+    flops_status_ : {"estimated"} or None
+        ``"estimated"`` when the worker counted the last call's FLOPs.
+        :func:`prolearn.model_selection.evaluate_over_time` reads both
+        after each call.
+    worker_peak_memory_bytes_ : int or None
+        The largest peak RSS the worker reported, which the meter records
+        as ``worker_peak_memory_bytes``.
+    state_bytes_ : int or None
+        The size of the worker's model after the last training call, as the
+        worker measured it, which the meter records as ``state_bytes``.
+    n_updates_ : int
+        The parameter updates since the last :meth:`fit`, when the worker
+        reports them.
+    n_iter_ : int
+        The epochs of the last :meth:`fit`, when the worker reports them.
+
+    Notes
+    -----
+    The worker's wall-clock time and energy fall inside the parent's
+    metered call, since each call waits for the reply. If the worker raises,
+    it replies with the exception, keeps its process, and the call raises
+    :class:`WorkerError`. If the worker exits, the call raises
+    :class:`WorkerError` with its exit code, and the estimator is unfitted
+    until the next :meth:`fit`, or a :meth:`partial_fit` given ``classes``,
+    starts a new worker. Changing a hyperparameter with :meth:`set_params`
+    restarts the worker at the next :meth:`fit`, as does a changed
+    ``benchmarks_dir`` or ``log_file``. An estimator with a live worker
+    cannot be pickled. An interrupt during a call ends the worker, since its
+    reply is half read.
+    """
+
+    #: The worker's folder under ``benchmarks_dir``.
+    worker_name: ClassVar[str] = ""
+    #: The worker's script, in its folder.
+    worker_script: ClassVar[str] = "worker.py"
+
+    # Defaults the meter reads before the worker reports. As class
+    # attributes, they do not mark an instance as fitted.
+    flops_: float | None = None
+    flops_status_: str | None = None
+    worker_peak_memory_bytes_: int | None = None
+    state_bytes_: int | None = None
+
+    def __init__(
+        self,
+        *,
+        benchmarks_dir: str | os.PathLike[str] | None = None,
+        timeout: float | None = None,
+        log_file: str | os.PathLike[str] | None = None,
+    ) -> None:
+        self.benchmarks_dir = benchmarks_dir
+        self.timeout = timeout
+        self.log_file = log_file
+
+    @classmethod
+    def _get_param_names(cls) -> list[str]:
+        signature = inspect.signature(cls.__init__)
+        return sorted(
+            p.name
+            for p in signature.parameters.values()
+            if p.name != "self" and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)
+        )
+
+    def get_params(self, deep: bool = True) -> dict[str, Any]:
+        """Return the estimator's parameters, as scikit-learn does.
+
+        Parameters
+        ----------
+        deep : bool, default=True
+            Unused, as no parameter is an estimator.
+
+        Returns
+        -------
+        dict
+            Each parameter of ``__init__`` and its value.
+        """
+        return {name: getattr(self, name) for name in self._get_param_names()}
+
+    def set_params(self, **params: Any) -> WorkerClassifier:
+        """Set parameters, as scikit-learn does.
+
+        A changed hyperparameter restarts the worker at the next
+        :meth:`fit`.
+
+        Parameters
+        ----------
+        **params
+            The parameters to set.
+
+        Returns
+        -------
+        WorkerClassifier
+            This estimator.
+        """
+        valid = self._get_param_names()
+        for name, value in params.items():
+            if name not in valid:
+                raise ValueError(f"invalid parameter {name!r} for {self!r}")
+            setattr(self, name, value)
+        return self
+
+    def __repr__(self) -> str:
+        """Show the class and its parameters."""
+        params = ", ".join(f"{k}={v!r}" for k, v in self.get_params().items())
+        return f"{type(self).__name__}({params})"
+
+    def _worker_params(self) -> dict[str, Any]:
+        return {k: v for k, v in self.get_params().items() if k not in _LAUNCH_PARAMS}
+
+    @property
+    def _process(self) -> subprocess.Popen[bytes] | None:
+        return self.__dict__.get("_worker")
+
+    def _launch_key(self) -> tuple[str, str, str]:
+        """What a running worker was started with, except the timeout."""
+        return (
+            json.dumps(self._worker_params(), sort_keys=True),
+            str(self.benchmarks_dir),
+            str(self.log_file),
+        )
+
+    def _start(self) -> None:
+        """Start the worker in its own environment."""
+        if not self.worker_name:
+            raise TypeError(f"{type(self).__name__} must set worker_name")
+        if self.benchmarks_dir is not None:
+            folder: Path | None = Path(self.benchmarks_dir)
+        else:
+            folder = _checkout_benchmarks()
+        if folder is None:
+            raise ValueError(
+                "set benchmarks_dir: this package is not imported from a "
+                "checkout with a benchmarks/ folder"
+            )
+        # Absolute, since uv reads --project after moving to cwd.
+        project = (folder / self.worker_name).resolve()
+        if not (project / self.worker_script).is_file():
+            raise FileNotFoundError(
+                f"no worker script at {project / self.worker_script}"
+            )
+        uv = shutil.which("uv")
+        if uv is None:
+            raise FileNotFoundError("a worker needs uv on the PATH")
+        launch = self._launch_key()
+        command = [
+            uv,
+            "run",
+            "--project",
+            str(project),
+            "--locked",
+            "python",
+            self.worker_script,
+            launch[0],
+        ]
+        # The worker runs in its own environment, not the caller's.
+        environment = {
+            k: v for k, v in os.environ.items() if k not in _CALLER_VARIABLES
+        }
+        log = open(self.log_file, "ab") if self.log_file is not None else None  # noqa: SIM115
+        try:
+            worker = subprocess.Popen(
+                command,
+                cwd=project,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=log,
+                env=environment,
+                # Its own process group, so a kill reaches uv's child too.
+                start_new_session=True,
+            )
+        finally:
+            if log is not None:
+                log.close()
+        self.__dict__["_worker"] = worker
+        self.__dict__["_launched"] = launch
+        # Ends the worker when the estimator is collected or Python exits.
+        self.__dict__["_finalizer"] = weakref.finalize(self, _shut, worker, 1.0)
+
+    def _forget(self) -> None:
+        """Drop the fitted state, after the worker is gone."""
+        for name in (
+            "classes_",
+            "n_features_in_",
+            "n_updates_",
+            "n_iter_",
+            "flops_",
+            "flops_status_",
+            "state_bytes_",
+        ):
+            self.__dict__.pop(name, None)
+
+    def _detach(self) -> subprocess.Popen[bytes] | None:
+        """Take the worker off the estimator, and return it."""
+        finalizer = self.__dict__.pop("_finalizer", None)
+        if finalizer is not None:
+            finalizer.detach()
+        self.__dict__.pop("_launched", None)
+        return self.__dict__.pop("_worker", None)
+
+    def _kill(self) -> int | None:
+        """Kill the worker's process group, and return its exit code."""
+        worker = self._detach()
+        if worker is None:
+            return None
+        _signal_group(worker)
+        return _reap(worker)
+
+    def _lost(self, reason: str, *, wait: bool = True) -> WorkerError:
+        """Clean up after a worker that is gone or hung, and describe it.
+
+        With ``wait``, a worker that is exiting gets a second to report its
+        own exit code before it is killed.
+        """
+        worker = self._detach()
+        code = None
+        if worker is not None:
+            if wait:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    worker.wait(timeout=1.0)
+            exited = worker.poll()
+            _signal_group(worker)
+            killed = _reap(worker)
+            code = exited if exited is not None else killed
+        self._forget()
+        return WorkerError(f"{reason} (exit code {code})", returncode=code)
+
+    def _call(
+        self, call: str, arrays: dict[str, NDArray[Any]]
+    ) -> dict[str, NDArray[Any]]:
+        """Send one call, wait for its reply, and keep what it reports."""
+        worker = self._process
+        if worker is None or worker.stdin is None or worker.stdout is None:
+            raise WorkerError("the worker is not running")
+        stdin, stdout = worker.stdin, worker.stdout
+        # Encode first, so an array that cannot be sent leaves the worker as it is.
+        message = _encode_message(call, arrays)
+
+        def talk() -> tuple[dict[str, Any], dict[str, NDArray[Any]]]:
+            stdin.write(message)
+            stdin.flush()
+            return _read_message(stdout)
+
+        self.flops_status_ = None
+        self.flops_ = None
+        if call in ("fit", "partial_fit"):
+            self.state_bytes_ = None
+        lost = f"the worker was lost during {call}"
+        if self.timeout is None:
+            try:
+                header, out = talk()
+            except _BROKEN as error:
+                raise self._lost(f"{lost}: {error}") from error
+            except BaseException:
+                # An interrupt leaves a reply half read, so the worker goes.
+                self._lost(f"{call} was interrupted", wait=False)
+                raise
+        else:
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            future = pool.submit(talk)
+            try:
+                header, out = future.result(timeout=self.timeout)
+            except TimeoutError:
+                # The kill ends the thread's read, which then lets go of the pipes.
+                _signal_group(worker)
+                pool.shutdown(wait=True)
+                raise self._lost(
+                    f"the worker took more than {self.timeout} s on {call}", wait=False
+                ) from None
+            except _BROKEN as error:
+                pool.shutdown(wait=True)
+                raise self._lost(f"{lost}: {error}") from error
+            except BaseException:
+                _signal_group(worker)
+                pool.shutdown(wait=True)
+                self._lost(f"{call} was interrupted", wait=False)
+                raise
+            pool.shutdown(wait=True)
+        if header.get("call") == "error":
+            self._keep(header)
+            raise WorkerError(
+                f"the worker raised {header.get('type')} in {call}: "
+                f"{header.get('message')}\n\nWorker traceback:\n"
+                f"{header.get('traceback')}",
+                worker_type=header.get("type"),
+                worker_traceback=header.get("traceback"),
+            )
+        if header.get("call") != "ok":
+            raise self._lost(f"the worker sent {header.get('call')!r} for {call}")
+        self._keep(header)
+        return out
+
+    def _keep(self, header: dict[str, Any]) -> None:
+        """Keep the counts a reply reports."""
+        if "flops" in header:
+            self.flops_ = float(header["flops"])
+            self.flops_status_ = "estimated"
+        if "peak_rss_bytes" in header:
+            peak = int(header["peak_rss_bytes"])
+            self.worker_peak_memory_bytes_ = max(
+                self.worker_peak_memory_bytes_ or 0, peak
+            )
+        if "state_bytes" in header:
+            self.state_bytes_ = int(header["state_bytes"])
+        if "n_updates" in header:
+            self.n_updates_ = int(header["n_updates"])
+        if "n_iter" in header:
+            self.n_iter_ = int(header["n_iter"])
+
+    def _check(
+        self,
+        X: ArrayLike,
+        t: ArrayLike,
+        y: ArrayLike | None = None,
+        *,
+        features: bool = True,
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[Any] | None]:
+        inputs = np.asarray(X, dtype=np.float64)
+        if inputs.ndim != 2:
+            raise ValueError("X must be two-dimensional")
+        steps = np.asarray(t, dtype=np.int64)
+        if steps.shape != (inputs.shape[0],):
+            raise ValueError("t must have one step per row of X")
+        labels = None
+        if y is not None:
+            labels = np.asarray(y)
+            if labels.shape != (inputs.shape[0],):
+                raise ValueError("y must have one label per row of X")
+        if (
+            features
+            and hasattr(self, "n_features_in_")
+            and inputs.shape[1] != self.n_features_in_
+        ):
+            raise ValueError(f"X must have {self.n_features_in_} columns")
+        return inputs, steps, labels
+
+    @staticmethod
+    def _check_labels(labels: NDArray[Any], classes: NDArray[Any]) -> None:
+        if not np.all(np.isin(labels, classes)):
+            raise ValueError("y has a label outside classes")
+
+    def fit(
+        self,
+        X: ArrayLike,
+        y: ArrayLike,
+        *,
+        t: ArrayLike,
+        classes: ArrayLike | None = None,
+    ) -> WorkerClassifier:
+        """Train the worker's model from scratch on these samples.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        y : array-like of shape (n_samples,)
+            The labels.
+        t : array-like of shape (n_samples,)
+            The step of each sample.
+        classes : array-like of shape (n_classes,), optional
+            Every label. By default, the labels in ``y``.
+
+        Returns
+        -------
+        WorkerClassifier
+            This estimator.
+        """
+        # A fit with bad inputs leaves the estimator as it was.
+        inputs, steps, labels = self._check(X, t, y, features=False)
+        assert labels is not None
+        found = np.unique(labels if classes is None else np.asarray(classes))
+        self._check_labels(labels, found)
+        self._forget()
+        if (
+            self._process is not None
+            and self.__dict__.get("_launched") != self._launch_key()
+        ):
+            self.close()
+        if self._process is None:
+            self._start()
+        self._call("fit", {"X": inputs, "y": labels, "t": steps, "classes": found})
+        self.classes_ = found
+        self.n_features_in_ = inputs.shape[1]
+        return self
+
+    def partial_fit(
+        self,
+        X: ArrayLike,
+        y: ArrayLike,
+        *,
+        t: ArrayLike,
+        classes: ArrayLike | None = None,
+    ) -> WorkerClassifier:
+        """Update the worker's model with these samples.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        y : array-like of shape (n_samples,)
+            The labels.
+        t : array-like of shape (n_samples,)
+            The step of each sample.
+        classes : array-like of shape (n_classes,), optional
+            Every label. Required on the first call, and on later calls
+            equal to ``classes_`` if given.
+
+        Returns
+        -------
+        WorkerClassifier
+            This estimator.
+        """
+        inputs, steps, labels = self._check(X, t, y)
+        assert labels is not None
+        first = not hasattr(self, "classes_")
+        if first:
+            if classes is None:
+                raise ValueError("classes must be given on the first call")
+            found = np.unique(np.asarray(classes))
+        else:
+            found = self.classes_
+            if classes is not None and not np.array_equal(np.unique(classes), found):
+                raise ValueError("classes must equal classes_ after the first call")
+        self._check_labels(labels, found)
+        if first and self._process is not None:
+            # A worker left by a failed fit holds a model to forget.
+            self.close()
+        if self._process is None:
+            self._start()
+        self._call(
+            "partial_fit", {"X": inputs, "y": labels, "t": steps, "classes": found}
+        )
+        if first:
+            self.classes_ = found
+            self.n_features_in_ = inputs.shape[1]
+        return self
+
+    def _check_fitted(self) -> None:
+        if not hasattr(self, "classes_") or self._process is None:
+            from sklearn.exceptions import NotFittedError
+
+            raise NotFittedError(
+                f"this {type(self).__name__} is not fitted: call fit or partial_fit"
+            )
+
+    def predict_proba(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[np.float64]:
+        """Return the worker's probability of each class.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        t : array-like of shape (n_samples,)
+            The step of each sample.
+
+        Returns
+        -------
+        ndarray of shape (n_samples, n_classes)
+            The probabilities, in the order of ``classes_``.
+        """
+        self._check_fitted()
+        inputs, steps, _ = self._check(X, t)
+        out = self._call("predict_proba", {"X": inputs, "t": steps})
+        proba = np.asarray(out.get("proba"), dtype=np.float64)
+        if proba.shape != (inputs.shape[0], self.classes_.size):
+            raise WorkerError(
+                f"the worker's probabilities have shape {proba.shape}, "
+                f"not {(inputs.shape[0], self.classes_.size)}"
+            )
+        return proba
+
+    def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
+        """Return the worker's predicted label of each sample.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        t : array-like of shape (n_samples,)
+            The step of each sample.
+
+        Returns
+        -------
+        ndarray of shape (n_samples,)
+            The predicted labels, from ``classes_``.
+        """
+        self._check_fitted()
+        inputs, steps, _ = self._check(X, t)
+        out = self._call("predict", {"X": inputs, "t": steps})
+        labels = np.asarray(out.get("y"))
+        if labels.shape != (inputs.shape[0],):
+            raise WorkerError(
+                f"the worker's labels have shape {labels.shape}, "
+                f"not {(inputs.shape[0],)}"
+            )
+        if not np.all(np.isin(labels, self.classes_)):
+            raise WorkerError("the worker predicted a label outside classes_")
+        return labels
+
+    def close(self) -> None:
+        """Ask the worker to exit, and wait for it.
+
+        A worker that has not exited after 10 seconds is killed. The
+        estimator is then unfitted. Closing twice does nothing.
+        """
+        worker = self._detach()
+        try:
+            if worker is not None:
+                if worker.stdin is not None:
+                    with contextlib.suppress(OSError, ValueError):
+                        _write_message(worker.stdin, "close", {})
+                _shut(worker, _CLOSE_SECONDS)
+        finally:
+            self._forget()
+
+    def __enter__(self) -> WorkerClassifier:
+        """Return the estimator, whose worker closes on exit."""
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        """Close the worker, even when the block raised."""
+        self.close()
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Return the state to pickle, which a live worker cannot be part of."""
+        if self._process is not None:
+            raise TypeError(
+                f"a {type(self).__name__} with a live worker cannot be pickled: "
+                "close it first"
+            )
+        return dict(self.__dict__)

@@ -11,3 +11,5 @@ Benchmarks
    :nosignatures:
 
    ARFClassifier
+   WorkerClassifier
+   WorkerError
