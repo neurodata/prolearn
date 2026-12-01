@@ -10,10 +10,13 @@ installs with the ``benchmarks`` extra: ``pip install prolearn[benchmarks]``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+
+from prolearn import _arf_flops
 
 __all__ = ["ARFClassifier"]
 
@@ -62,10 +65,19 @@ class ARFClassifier:
         The number of time features.
     n_updates_ : int
         The samples learned: one update per sample.
+    flops_ : float
+        The estimated FLOPs of the last :meth:`partial_fit` or
+        :meth:`predict_proba`, counted when first read.
+    flops_status_ : {"estimated"}
+        The label of ``flops_``.
 
     Notes
     -----
-    The model counts no FLOPs, so a meter reports them as absent.
+    The FLOPs follow River 0.27.0's source, from each tree's node snapshot
+    after the call. They count each tree's paths, its leaves' naive Bayes
+    work and statistics, its split checks, its background tree, both ADWINs,
+    the accuracy metric, the Poisson draws and the weighted vote. The count
+    is read after the call, so its time stays out of the call's.
     """
 
     def __init__(
@@ -82,6 +94,33 @@ class ARFClassifier:
         self.lambda_value = lambda_value
         self.grace_period = grace_period
         self.random_state = random_state
+
+    def _set_flops(self, count: Callable[[], float]) -> None:
+        self._count = count
+        self._counted: float | None = None
+        self.flops_status_ = "estimated"
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Pickle the model with its FLOP count, not the pending counter.
+
+        The counter holds the trees from before the call until it is read.
+        Counting first keeps them out of the pickle, so ``state_bytes``
+        measures the model, and the copy keeps ``flops_``.
+        """
+        if hasattr(self, "_count"):
+            _ = self.flops_
+        return self.__dict__.copy()
+
+    @property
+    def flops_(self) -> float:
+        """The estimated FLOPs of the last call, counted on first read."""
+        if hasattr(self, "_count"):
+            self._counted = float(self._count())
+            del self._count
+        counted = getattr(self, "_counted", None)
+        if counted is None:
+            raise AttributeError("flops_ is set by the first call")
+        return counted
 
     def _check(
         self, X: ArrayLike, phi: ArrayLike | None
@@ -164,9 +203,13 @@ class ARFClassifier:
             self.classes_[np.minimum(index, self.classes_.size - 1)] != labels
         ):
             raise ValueError("y has a label outside classes_")
+        forest = self._forest
+        start = _arf_flops.before(forest)
+        n, n_classes = inputs.shape[0], self.classes_.size
         for row, label in zip(self._rows(inputs, time), index.tolist(), strict=True):
-            self._forest.learn_one(row, label)
+            forest.learn_one(row, label)
             self.n_updates_ += 1
+        self._set_flops(lambda: _arf_flops.learn_flops(forest, start, n, n_classes))
         return self
 
     def predict_proba(
@@ -191,15 +234,20 @@ class ARFClassifier:
             raise RuntimeError("call partial_fit before predicting")
         inputs, time = self._check(X, phi)
         n_classes = self.classes_.size
-        proba = np.zeros((inputs.shape[0], n_classes))
+        forest, n = self._forest, inputs.shape[0]
+        built = len(forest) > 0
+        proba = np.zeros((n, n_classes))
         for i, row in enumerate(self._rows(inputs, time)):
-            votes = self._forest.predict_proba_one(row)
+            votes = forest.predict_proba_one(row)
             for label, p in votes.items():
                 proba[i, label] = p
         total = proba.sum(axis=1, keepdims=True)
         empty = total[:, 0] <= 0
         proba[empty] = 1.0 / n_classes
         total[empty] = 1.0
+        self._set_flops(
+            lambda: _arf_flops.predict_flops(forest, n, n_classes, built=built)
+        )
         return proba / total
 
     def predict(self, X: ArrayLike, *, phi: ArrayLike | None = None) -> NDArray[Any]:
