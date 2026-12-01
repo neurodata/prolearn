@@ -6,13 +6,14 @@ The two classes sit 20 apart, and the boundary moves 0.1 per step. A boundary fi
 
 **Evaluation.** As on [the Experiments index](index.md), with three changes. Each run lasts $T = 500$ steps, the horizon is $H = 50$, and checkpoints fall every 25 steps from $t = 0$. Each seed draws one stream of 550 steps. The setting runs 3 seeds.
 
-**Learners.** MLP, OMLP, Pro-MLP and Pro-OMLP are those of [the Experiments index](index.md), with the same settings. Three more batch arms read polynomial time features, {class}`prolearn.preprocessing.PolynomialTimeFeatures`, of degree 4 and no constant. Each maps $t$ to $\tilde t = 2(t - a)/(b - a) - 1$, from a window $(a, b)$, then reads $P_1(\tilde t), \ldots, P_4(\tilde t)$. They train as Pro-MLP does.
+**Learners.** MLP, OMLP, Pro-MLP and Pro-OMLP are those of [the Experiments index](index.md), with the same settings. Four more batch arms read polynomial time features, {class}`prolearn.preprocessing.PolynomialTimeFeatures`, of degree 4 and no constant. Each maps $t$ to $\tilde t = 2(t - a)/(b - a) - 1$, from a window $(a, b)$, then reads $P_1(\tilde t), \ldots, P_4(\tilde t)$. They train as Pro-MLP does.
 
 | Name | Features |
 | --- | --- |
 | Pro-MLP (mono) | Monomials, $P_k(\tilde t) = \tilde t^k$, on the fixed window $(0, T + H) = (0, 550)$ |
 | Pro-MLP (Legendre) | Legendre polynomials on the same fixed window |
 | Pro-MLP (mono, fit) | Monomials on a window refitted at each checkpoint to the first and last training step. It has no window at $t = 0$, so it skips that checkpoint |
+| Pro-MLP (mono, fit + H) | Monomials on a window refitted at each checkpoint from the first training step to $H$ steps past the last. It uses $H$ but not $T$. It skips $t = 0$ too |
 
 A batch learner has no instantaneous risk at its first checkpoint, since it has not fitted yet. The result file records it as null.
 
@@ -26,6 +27,8 @@ The two arms with a fixed window stay near 0. From step 100 on, Pro-MLP (mono) h
 
 Pro-MLP (mono, fit) is less stable. Its seeds have mean risk 0.065, 0.039 and 0.115 from step 100 on, and exceed 0.05 at 6, 5 and 11 of the 17 checkpoints. Its window ends at the last training step, so each forecast evaluates the polynomials at $\tilde t$ from 1 to about $1 + 2H/t$, outside the range the MLP trained on. A fixed window that covers $T + H$ keeps every forecast inside it.
 
+The fixed window uses $T$, the run's length, which a learner running indefinitely would not know. Pro-MLP (mono, fit + H) needs only the steps it has seen and $H$, and its window still covers every step it forecasts. It matches the fixed-window arms. Its seeds have mean risk 0.008, 0.023 and 0.009 from step 100 on, and exceed 0.05 at 1, 4 and 2 of the 17 checkpoints, with a highest risk of 0.13. So the fixed window's edge over the fitted one does not need $T$.
+
 ![Prospective risk against cumulative training FLOPs, for the same arms](figures/linear-drift-flops.svg)
 
-By step 500, OMLP has spent 0.80 to 1.1 billion training FLOPs across seeds, and Pro-OMLP 2.3 to 2.4 billion. The batch arms refit from new weights at each checkpoint and spend more. MLP has spent 13 to 21 billion, Pro-MLP (mono, fit) 29 to 31 billion, Pro-MLP (Legendre) 42 to 57 billion, Pro-MLP (mono) 48 to 64 billion, and Pro-MLP 86 to 167 billion. All are measured.
+By step 500, OMLP has spent 0.80 to 1.1 billion training FLOPs across seeds, and Pro-OMLP 2.3 to 2.4 billion. The batch arms refit from new weights at each checkpoint and spend more. MLP has spent 13 to 21 billion, Pro-MLP (mono, fit) 29 to 31 billion, Pro-MLP (mono, fit + H) 29 to 42 billion, Pro-MLP (Legendre) 42 to 57 billion, Pro-MLP (mono) 48 to 64 billion, and Pro-MLP 86 to 167 billion. All are measured.
