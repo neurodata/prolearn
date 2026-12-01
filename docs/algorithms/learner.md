@@ -1,0 +1,92 @@
+# Prospective learner, batch or online
+
+## Algorithm: the learner
+
+Keeps the samples of its latest $m$ steps, updates its parameters on them at its update steps, and predicts every later step from the latest parameters. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and updates from its last parameters at every step.
+
+**Input:**
+
+- $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
+- $f(\cdot \mid \phi(t), x; \theta)$: a predictive distribution, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
+- $\phi$: time features
+- a mode: batch or online
+- $m$: the buffer size. Batch: $m = t$
+- $\mathcal U$: the update steps. Batch: the checkpoints $\mathcal C$. Online: every step
+
+**Output:**
+
+- $\theta_{t}$ for each $t = 1, \ldots, T$: parameters
+- $\hat y_{s}$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\theta_{t}$
+
+initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
+
+**for** $t = 1, 2, \ldots, T$ **do**
+
+<!-- step: batch.perceive -->
+<!-- step: batch.learn -->
+<!-- step: batch.predict -->
+<!-- step: online.perceive -->
+<!-- step: online.learn -->
+<!-- step: online.predict -->
+
+> 1. **perceive ($h$):** `# SL: store (x_t, y_t), without t`
+>     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(\phi(t), x_{t}, y_{t}\right)$ `# drops step t - m`
+> 2. **learn ($g$):** `# SL: same fit, with x alone`
+>     - **if** $t \in \mathcal U$ **then**
+>         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
+>         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$
+>     - **else** $\theta_{t} \gets \theta_{t-1}$
+> 3. **predict ($f$):** `# SL: predict from x alone`
+>     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s),x_{s};\theta_{t})$ **end for**
+
+**end for**
+
+With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$.
+
+## Algorithm: $\mathrm{fit}$
+
+The learn ($g$) step of both learners.
+
+**Input:**
+
+- $\theta^{(0)}$: starting parameters
+- $\mathcal S$: samples, in step order
+- $v$: the held-out share
+- $I$: the most iterations
+- $Q$: patience
+- $\delta$: tolerance
+- a rule, prospective or classical
+
+**Output:**
+
+- $\theta$: parameters
+
+<!-- step: batch.hold_out -->
+<!-- step: batch.choose_epochs -->
+<!-- step: batch.choose_iterations -->
+<!-- step: batch.refit -->
+<!-- step: batch.keep_best -->
+<!-- step: online.hold_out -->
+<!-- step: online.choose_steps -->
+<!-- step: online.refit -->
+
+> 1. **hold out:** $r \gets \lceil v \vert\mathcal S\vert \rceil$ samples
+>     - *prospective:* $\mathcal D^{\mathrm{o}}$ holds the last $r$ samples of $\mathcal S$, and $\mathcal D^{\mathrm{i}}$ holds the rest
+>     - *classical:* $\mathcal D^{\mathrm{o}}$ holds $r$ samples of $\mathcal S$ drawn uniformly without replacement, and $\mathcal D^{\mathrm{i}}$ holds the rest
+> 2. **early stop:** `# SL: keep every iteration through the stop`
+>     - **for** $i = 0, 1, \ldots, I$ **do**
+>         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{update}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$
+>         - $L_{i} \gets \frac{1}{r}$ $\sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\ell(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# batch: L_0 is infinite`
+>         - $m_{i} \gets \min_{i' \le i} L_{i'}$
+>         - **if** $i \ge Q$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - Q + 1, \ldots, i$ **then break**
+>     - **end for**, with $\bar I$ the last $i$ the loop ran
+>     - $i^{\ast} \gets \arg\min_{i \le \bar I} L_{i}$, the smallest on ties
+> 3. **finish:**
+>     - *prospective:* `# the held-out samples are the latest data`
+>         - $\theta \gets \theta^{(0)}$
+>         - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{update}(\theta, \mathcal S)$ **end for**
+>     - *classical:*
+>         - batch: $\theta \gets \theta^{(i^{\ast})}$, the best trained on $\mathcal D^{\mathrm{i}}$
+>         - online: as prospective
+
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop, with `mode="batch"` or in online mode, and {class}`prolearn.prospective.ProspectiveClassifier` around the model. {class}`prolearn.nn.TorchMLPClassifier` gives $\mathrm{fit}$ as `fit` in batch mode and as `partial_fit` online, each taking `early_stopping` (`"prospective"` or `"classical"`) and `validation_fraction`. {class}`prolearn.ensemble.HistGradientBoostingClassifier` gives it as `fit`. For ARF, the online learner wraps {class}`prolearn.benchmarks.ARFClassifier`, whose own update on the newest sample takes the place of $\mathrm{fit}$. At a step with no new samples, it updates again on its latest sample. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations`, `# step: batch.refit`, `# step: batch.keep_best`, `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.
