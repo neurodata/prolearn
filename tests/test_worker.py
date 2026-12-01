@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import io
+import os
 import pickle
 import shutil
+import signal
 import subprocess
 from pathlib import Path
 from typing import Any, Literal
@@ -186,6 +188,9 @@ def test_inputs_are_checked_before_sending(model: MajorityWorker) -> None:
     with pytest.raises(ValueError, match="outside classes"):
         model.fit(X, y, t=t, classes=[0])
     model.fit(X, y, t=t)
+    with pytest.raises(ValueError, match="outside classes"):
+        model.fit(X, y, t=t, classes=[5])
+    np.testing.assert_array_equal(model.classes_, [0, 1])
     with pytest.raises(ValueError, match="2 columns"):
         model.predict(np.zeros((1, 3)), t=[1])
     with pytest.raises(ValueError, match="one step per row"):
@@ -245,6 +250,7 @@ def test_an_error_in_the_worker_is_raised_here(tmp_path: Path) -> None:
         ) as info:
             model.predict_proba(X, t=t)
         assert info.value.worker_type == "ValueError"
+        assert model.worker_peak_memory_bytes_ is not None
         assert info.value.worker_traceback is not None
         assert "failed in predict_proba on purpose" in info.value.worker_traceback
         assert info.value.returncode is None
@@ -297,6 +303,7 @@ def test_missing_worker_or_uv_raises(
     monkeypatch.setattr(benchmarks, "_checkout_benchmarks", lambda: None)
     with pytest.raises(ValueError, match="set benchmarks_dir"):
         MajorityWorker(benchmarks_dir=None).fit(X, y, t=t)
+
     def no_uv(_name: str) -> None:
         return None
 
@@ -328,6 +335,10 @@ def test_set_params_restarts_the_worker_at_the_next_fit(model: MajorityWorker) -
     model.fit(X, y, t=t)
     assert pid(model) != first
     np.testing.assert_allclose(model.predict_proba(X[:1], t=t[:1]), [[1 / 3, 2 / 3]])
+    second = pid(model)
+    model.set_params(log_file=os.devnull)
+    model.fit(X, y, t=t)
+    assert pid(model) != second
     with pytest.raises(ValueError, match="invalid parameter"):
         model.set_params(width=3)
     assert repr(model).startswith("MajorityWorker(benchmarks_dir=")
@@ -365,24 +376,131 @@ def test_a_with_block_and_garbage_collection_close_the_worker() -> None:
 
 
 def test_a_live_worker_cannot_be_pickled(model: MajorityWorker) -> None:
-    """Pickling raises, so nothing tries to send a process."""
-    with pytest.raises(TypeError, match="cannot be pickled"):
-        pickle.dumps(model)
-
-
-def test_a_worker_killed_from_outside_is_lost(model: MajorityWorker) -> None:
-    """A worker that disappears raises WorkerError and unfits."""
+    """Pickling a live worker raises. An estimator without one pickles."""
+    copy = pickle.loads(pickle.dumps(model))
+    assert copy.get_params() == model.get_params()
     X, y, t = data([0, 1])
     model.fit(X, y, t=t)
+    with pytest.raises(TypeError, match="live worker cannot be pickled"):
+        pickle.dumps(model)
+    model.close()
+    pickle.dumps(model)
+
+
+def test_a_worker_killed_from_outside_is_lost() -> None:
+    """A worker killed by a signal raises WorkerError, unfits, and closes."""
+    X, y, t = data([0, 1])
+    model = MajorityWorker().fit(X, y, t=t)
     worker = model._process
     assert worker is not None
-    model._kill()
-    model.__dict__["_worker"] = worker
+    os.killpg(worker.pid, signal.SIGKILL)
+    worker.wait()
     with pytest.raises(WorkerError, match="lost during predict"):
         model.predict(X, t=t)
     assert model._process is None
+    assert worker.stdout is not None
+    assert worker.stdout.closed
     with pytest.raises(WorkerError, match="not running"):
         model._call("predict", {})
+    model.fit(X, y, t=t)
+    dead = model._process
+    assert dead is not None
+    os.killpg(dead.pid, signal.SIGKILL)
+    dead.wait()
+    model.close()
+    assert model._process is None
+    assert not hasattr(model, "classes_")
+
+
+def test_a_worker_that_fails_to_start_is_lost(tmp_path: Path) -> None:
+    """A worker script that exits at once raises WorkerError with its code."""
+    project = tmp_path / "broken"
+    project.mkdir()
+    (project / "pyproject.toml").write_text(
+        '[project]\nname = "broken"\nversion = "0"\nrequires-python = ">=3.11"\n'
+        "dependencies = []\n\n[tool.uv]\npackage = false\n"
+    )
+    (project / "worker.py").write_text("raise SystemExit(5)\n")
+    subprocess.run(["uv", "lock", "-q"], cwd=project, check=True)
+
+    class Broken(WorkerClassifier):
+        worker_name = "broken"
+
+    X, y, t = data([0, 1])
+    with pytest.raises(WorkerError, match="exit code 5") as info:
+        Broken(benchmarks_dir=tmp_path).fit(X, y, t=t)
+    assert info.value.returncode == 5
+
+
+def test_a_relative_benchmarks_dir_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A relative folder is read from the caller's working directory."""
+    monkeypatch.chdir(TESTS.parent)
+    X, y, t = data([0, 1, 1])
+    with MajorityWorker(benchmarks_dir="tests") as model:
+        np.testing.assert_array_equal(model.fit(X, y, t=t).predict(X, t=t), [1] * 3)
+
+
+def test_a_reply_that_cannot_be_sent_is_an_error(model: MajorityWorker) -> None:
+    """An object array from the model comes back as an error, not a crash."""
+    X, y, t = data([0, 1])
+    model.set_params(fail_on="reply")
+    model.fit(X, y, t=t)
+    first = pid(model)
+    with pytest.raises(WorkerError, match="raised ValueError in predict"):
+        model.predict(X, t=t)
+    assert pid(model) == first
+    assert model.predict_proba(X, t=t).shape == (2, 2)
+
+
+@pytest.mark.parametrize("timeout", [None, 30.0])
+def test_an_interrupt_ends_the_worker(
+    timeout: float | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An interrupt mid-call leaves a reply half read, so the worker goes."""
+    X, y, t = data([0, 1])
+    with MajorityWorker(timeout=timeout) as model:
+        model.fit(X, y, t=t)
+        worker = model._process
+        assert worker is not None
+
+        def interrupted(_stream: Any) -> Any:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(benchmarks, "_read_message", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            model.predict(X, t=t)
+        assert worker.poll() is not None
+        assert model._process is None
+        assert not hasattr(model, "classes_")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [b"0\n", b"[1]\n", b'{"arrays": null}\n', b'{"arrays": {"X": -1}}\n'],
+)
+def test_malformed_lines_are_refused(line: bytes) -> None:
+    """A line that is not a message raises ValueError on both sides."""
+    with pytest.raises(ValueError, match=r"arrays|negative"):
+        benchmarks._read_message(io.BytesIO(line))
+    with pytest.raises(ValueError, match=r"arrays|negative"):
+        read_message(io.BytesIO(line))
+
+
+def test_a_malformed_reply_loses_the_worker(
+    model: MajorityWorker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reply that is not a message, or not ok or error, ends the worker."""
+    X, y, t = data([0, 1])
+    model.fit(X, y, t=t)
+
+    def odd(_stream: Any) -> Any:
+        arrays: dict[str, int] = {}
+        return {"call": "maybe", "arrays": arrays}, dict(arrays)
+
+    monkeypatch.setattr(benchmarks, "_read_message", odd)
+    with pytest.raises(WorkerError, match="sent 'maybe'"):
+        model.predict(X, t=t)
+    assert model._process is None
 
 
 # The meter
@@ -438,6 +556,14 @@ def test_snapshot_reads_a_learners_own_size() -> None:
     assert record["worker_peak_memory_bytes"] == {"value": 7, "status": "measured"}
     learner.state_bytes_ = 5
     assert ResourceMeter().snapshot(learner)["state_bytes"]["value"] == 5
+
+    class Wrapper:
+        def __init__(self) -> None:
+            self.estimator_ = learner
+
+    record = ResourceMeter().snapshot(Wrapper())
+    assert record["state_bytes"]["value"] == 5
+    assert record["worker_peak_memory_bytes"]["value"] == 7
     assert ResourceMeter().snapshot([1])["worker_peak_memory_bytes"]["status"] == (
         "absent"
     )

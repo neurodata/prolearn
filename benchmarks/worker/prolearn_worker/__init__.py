@@ -15,11 +15,15 @@ arrays follow in NumPy's ``.npy`` format, written and read with
 ``allow_pickle=False``, so nothing is pickled. A reply has the same form,
 with ``"call": "ok"`` or ``"call": "error"``.
 
-A worker script builds its model from the JSON object on its command line
-and hands it to :func:`serve`::
+A worker script claims standard output first, before it imports anything
+that might print, then builds its model from the JSON object on its command
+line and hands it to :func:`serve`::
 
-    import sys, json
-    from prolearn_worker import serve
+    import json, sys
+    from prolearn_worker import claim_stdout, serve
+
+    claim_stdout()
+    import heavy_library
 
     serve(MyModel(**json.loads(sys.argv[1])))
 """
@@ -36,16 +40,74 @@ from typing import IO, Any
 
 import numpy as np
 
-__all__ = ["CALLS", "read_message", "serve", "write_message"]
+__all__ = [
+    "CALLS",
+    "claim_stdout",
+    "encode_message",
+    "peak_rss_bytes",
+    "read_message",
+    "serve",
+    "write_message",
+]
 
 #: The calls a worker answers, besides ``"close"``.
 CALLS = ("fit", "partial_fit", "predict", "predict_proba")
+
+_channel: IO[bytes] | None = None
+
+
+def claim_stdout() -> IO[bytes]:
+    """Keep standard output for the protocol, and send all else to stderr.
+
+    File descriptor 1 and ``sys.stdout`` then point at standard error, so a
+    library that prints, from Python or from C, cannot corrupt a message.
+    Call it before importing anything that might print. Later calls return
+    the same stream.
+
+    Returns
+    -------
+    binary file
+        A private copy of the original standard output.
+    """
+    global _channel
+    if _channel is None:
+        sys.stdout.flush()
+        _channel = os.fdopen(os.dup(1), "wb")
+        os.dup2(2, 1)
+        sys.stdout = sys.stderr
+    return _channel
+
+
+def encode_message(call: str, arrays: dict[str, Any], **fields: Any) -> bytes:
+    """Encode one message: its JSON line, then its arrays as ``.npy``.
+
+    Parameters
+    ----------
+    call : str
+        The call, or ``"ok"`` or ``"error"`` for a reply.
+    arrays : dict of str to array-like
+        The arrays, in this order. An object array raises ``ValueError``.
+    **fields
+        Other JSON fields of the line, such as ``flops``.
+
+    Returns
+    -------
+    bytes
+        The message.
+    """
+    blobs = {}
+    for name, array in arrays.items():
+        buffer = io.BytesIO()
+        np.save(buffer, np.asarray(array), allow_pickle=False)
+        blobs[name] = buffer.getvalue()
+    header = {"call": call, **fields, "arrays": {n: len(b) for n, b in blobs.items()}}
+    return json.dumps(header).encode() + b"\n" + b"".join(blobs.values())
 
 
 def write_message(
     stream: IO[bytes], call: str, arrays: dict[str, Any], **fields: Any
 ) -> None:
-    """Write one message: its JSON line, then its arrays as ``.npy``.
+    """Write one message, as :func:`encode_message` encodes it.
 
     Parameters
     ----------
@@ -54,19 +116,11 @@ def write_message(
     call : str
         The call, or ``"ok"`` or ``"error"`` for a reply.
     arrays : dict of str to array-like
-        The arrays, written in this order. Object arrays are refused.
+        The arrays, in this order.
     **fields
-        Other JSON fields of the line, such as ``flops``.
+        Other JSON fields of the line.
     """
-    blobs = {}
-    for name, array in arrays.items():
-        buffer = io.BytesIO()
-        np.save(buffer, np.asarray(array), allow_pickle=False)
-        blobs[name] = buffer.getvalue()
-    header = {"call": call, **fields, "arrays": {n: len(b) for n, b in blobs.items()}}
-    stream.write(json.dumps(header).encode() + b"\n")
-    for blob in blobs.values():
-        stream.write(blob)
+    stream.write(encode_message(call, arrays, **fields))
     stream.flush()
 
 
@@ -100,14 +154,22 @@ def read_message(stream: IO[bytes]) -> tuple[dict[str, Any], dict[str, np.ndarra
     ------
     EOFError
         If the stream ends before or inside a message.
+    ValueError
+        If the line is not an object with an ``arrays`` object, or an array
+        cannot be read without pickle.
     """
     line = stream.readline()
     if not line:
         raise EOFError("the stream ended")
     header = json.loads(line)
+    if not isinstance(header, dict) or not isinstance(header.get("arrays"), dict):
+        raise ValueError("a message's line must be an object with an 'arrays' object")
     arrays = {}
     for name, n in header["arrays"].items():
-        blob = _read_exact(stream, int(n))
+        size = int(n)
+        if size < 0:
+            raise ValueError(f"array {name!r} has a negative byte length")
+        blob = _read_exact(stream, size)
         arrays[name] = np.load(io.BytesIO(blob), allow_pickle=False)
     return header, arrays
 
@@ -167,12 +229,13 @@ def serve(
     - ``n_updates`` and ``n_iter`` give the parameter updates and epochs
       after a training call.
 
-    Every reply carries the worker's peak RSS. An exception in a call is
-    sent back as an ``"error"`` reply with its type, message and traceback,
-    and the worker keeps serving.
+    Every reply carries the worker's peak RSS. An exception in a call, or
+    a result that cannot be sent without pickle, is sent back as an
+    ``"error"`` reply with its type, message and traceback, and the worker
+    keeps serving.
 
-    While it serves, the process's file descriptor 1 points at its standard
-    error, so a library that prints cannot corrupt the protocol.
+    It calls :func:`claim_stdout`, if the script has not, so a library that
+    prints cannot corrupt the protocol.
 
     Parameters
     ----------
@@ -183,9 +246,7 @@ def serve(
         a private copy of its standard output.
     """
     if stdout is None:
-        stdout = os.fdopen(os.dup(1), "wb")
-        os.dup2(2, 1)
-        sys.stdout = sys.stderr
+        stdout = claim_stdout()
     if stdin is None:
         stdin = sys.stdin.buffer
     while True:
@@ -201,14 +262,16 @@ def serve(
             if call not in CALLS:
                 raise ValueError(f"unknown call {call!r}")
             out, fields = _answer(model, call, arrays)
+            # Encoded here, so a result that cannot be sent is an error reply.
+            reply = encode_message("ok", out, **fields)
         except Exception as error:
-            write_message(
-                stdout,
+            reply = encode_message(
                 "error",
                 {},
                 type=type(error).__name__,
                 message=str(error),
                 traceback=traceback.format_exc(),
+                peak_rss_bytes=peak_rss_bytes(),
             )
-            continue
-        write_message(stdout, "ok", out, **fields)
+        stdout.write(reply)
+        stdout.flush()

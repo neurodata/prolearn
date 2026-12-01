@@ -603,7 +603,7 @@ class ResourceMeter:
             self._device_peak, "absent" if self._device_peak is None else "measured"
         )
         readings["python_peak_memory_bytes"] = self._python_peak()
-        inner = getattr(learner, "estimator_", learner)
+        inner = _reporter(learner)
         worker_peak = getattr(inner, "worker_peak_memory_bytes_", None)
         readings["worker_peak_memory_bytes"] = _reading(
             worker_peak, "absent" if worker_peak is None else "measured"
@@ -655,6 +655,13 @@ class ResourceMeter:
     def __exit__(self, *exc: object) -> None:
         """Close the meter, even when the block raised."""
         self.close()
+
+
+def _reporter(learner: object | None) -> object | None:
+    """The learner that reports its own readings: itself, or what it wraps."""
+    if hasattr(learner, "state_bytes_"):
+        return learner
+    return getattr(learner, "estimator_", learner)
 
 
 def _state_bytes(learner: object | None, inner: object) -> Reading:

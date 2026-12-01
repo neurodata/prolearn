@@ -13,8 +13,13 @@ import sys
 import time
 from typing import Any
 
-import numpy as np
-from prolearn_worker import serve
+from prolearn_worker import claim_stdout, serve
+
+claim_stdout()
+# Printed after the claim, so it goes to standard error.
+print("the test worker is starting")
+
+import numpy as np  # noqa: E402
 
 
 class MajorityModel:
@@ -27,7 +32,8 @@ class MajorityModel:
     noise : bool, default=False
         Print to standard output in every call.
     fail_on : str or None, default=None
-        Raise ``ValueError`` in this call.
+        Raise ``ValueError`` in this call. ``"reply"`` makes ``predict``
+        return an object array, which cannot be sent.
     exit_on : str or None, default=None
         Exit with code 3 in this call.
     sleep : float, default=0.0
@@ -92,6 +98,8 @@ class MajorityModel:
     def predict(self, X: Any, t: Any) -> np.ndarray:
         """Return the most frequent label for every row."""
         self._misbehave("predict")
+        if self.fail_on == "reply":
+            return np.array([object()] * len(X))
         p = self.counts + self.smoothing
         return np.full(len(X), self.classes[int(np.argmax(p))])
 

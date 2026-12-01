@@ -25,6 +25,7 @@ import os
 import shutil
 import signal
 import subprocess
+import weakref
 from pathlib import Path
 from typing import IO, Any, ClassVar
 
@@ -243,6 +244,15 @@ class ARFClassifier:
 _CALLS = ("fit", "partial_fit", "predict", "predict_proba")
 # The parameters that start a worker, kept out of the worker's own.
 _LAUNCH_PARAMS = ("benchmarks_dir", "timeout", "log_file")
+# Exceptions that mean the pipe or the worker's reply is broken.
+_BROKEN = (EOFError, OSError, ValueError, KeyError, TypeError, AttributeError)
+# Variables that would point the worker's uv or Python at the caller's setup.
+_CALLER_VARIABLES = (
+    "VIRTUAL_ENV",
+    "UV_PROJECT_ENVIRONMENT",
+    "PYTHONPATH",
+    "PYTHONHOME",
+)
 # How long close waits for a worker to exit before it is killed.
 _CLOSE_SECONDS = 10.0
 
@@ -328,11 +338,49 @@ def _read_message(
     if not line:
         raise EOFError("the stream ended")
     header = json.loads(line)
+    if not isinstance(header, dict) or not isinstance(header.get("arrays"), dict):
+        raise ValueError("a message's line must be an object with an 'arrays' object")
     arrays = {}
     for name, n in header["arrays"].items():
-        blob = _read_exact(stream, int(n))
+        size = int(n)
+        if size < 0:
+            raise ValueError(f"array {name!r} has a negative byte length")
+        blob = _read_exact(stream, size)
         arrays[name] = np.load(io.BytesIO(blob), allow_pickle=False)
     return header, arrays
+
+
+def _signal_group(worker: subprocess.Popen[bytes]) -> None:
+    """Kill a worker's process group, which holds uv and its child."""
+    if worker.poll() is not None:
+        return
+    try:
+        os.killpg(worker.pid, signal.SIGKILL)
+    except OSError:
+        with contextlib.suppress(OSError):
+            worker.kill()
+
+
+def _reap(worker: subprocess.Popen[bytes]) -> int:
+    """Wait for a worker that is exiting, close its pipes, and return its code."""
+    code = worker.wait()
+    for stream in (worker.stdin, worker.stdout):
+        if stream is not None:
+            # A pipe whose reader is gone raises on the flush before closing.
+            with contextlib.suppress(OSError, ValueError):
+                stream.close()
+    return code
+
+
+def _shut(worker: subprocess.Popen[bytes], wait: float) -> None:
+    """End a worker: close its input, which ends its loop, then kill it."""
+    if worker.stdin is not None:
+        with contextlib.suppress(OSError, ValueError):
+            worker.stdin.close()
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        worker.wait(timeout=wait)
+    _signal_group(worker)
+    _reap(worker)
 
 
 def _checkout_benchmarks() -> Path | None:
@@ -363,7 +411,8 @@ class WorkerClassifier:
 
     ``--locked`` makes ``uv`` refuse a lock file that does not match the
     project, so the worker runs in the pinned environment. The worker lives
-    until :meth:`close`, the end of a ``with`` block, or garbage collection.
+    until :meth:`close`, the end of a ``with`` block, garbage collection, or
+    the end of the Python process.
 
     Each call sends one JSON line naming the call and the byte length of
     each array, then the arrays in NumPy's ``.npy`` format, and reads a
@@ -418,8 +467,10 @@ class WorkerClassifier:
     :class:`WorkerError` with its exit code, and the estimator is unfitted
     until the next :meth:`fit`, or a :meth:`partial_fit` given ``classes``,
     starts a new worker. Changing a hyperparameter with :meth:`set_params`
-    restarts the worker at the next :meth:`fit`. A live worker cannot be
-    pickled.
+    restarts the worker at the next :meth:`fit`, as does a changed
+    ``benchmarks_dir`` or ``log_file``. An estimator with a live worker
+    cannot be pickled. An interrupt during a call ends the worker, since its
+    reply is half read.
     """
 
     #: The worker's folder under ``benchmarks_dir``.
@@ -504,6 +555,14 @@ class WorkerClassifier:
     def _process(self) -> subprocess.Popen[bytes] | None:
         return self.__dict__.get("_worker")
 
+    def _launch_key(self) -> tuple[str, str, str]:
+        """What a running worker was started with, except the timeout."""
+        return (
+            json.dumps(self._worker_params(), sort_keys=True),
+            str(self.benchmarks_dir),
+            str(self.log_file),
+        )
+
     def _start(self) -> None:
         """Start the worker in its own environment."""
         if not self.worker_name:
@@ -517,7 +576,8 @@ class WorkerClassifier:
                 "set benchmarks_dir: this package is not imported from a "
                 "checkout with a benchmarks/ folder"
             )
-        project = folder / self.worker_name
+        # Absolute, since uv reads --project after moving to cwd.
+        project = (folder / self.worker_name).resolve()
         if not (project / self.worker_script).is_file():
             raise FileNotFoundError(
                 f"no worker script at {project / self.worker_script}"
@@ -525,7 +585,7 @@ class WorkerClassifier:
         uv = shutil.which("uv")
         if uv is None:
             raise FileNotFoundError("a worker needs uv on the PATH")
-        params = self._worker_params()
+        launch = self._launch_key()
         command = [
             uv,
             "run",
@@ -534,11 +594,12 @@ class WorkerClassifier:
             "--locked",
             "python",
             self.worker_script,
-            json.dumps(params),
+            launch[0],
         ]
-        environment = dict(os.environ)
         # The worker runs in its own environment, not the caller's.
-        environment.pop("VIRTUAL_ENV", None)
+        environment = {
+            k: v for k, v in os.environ.items() if k not in _CALLER_VARIABLES
+        }
         log = open(self.log_file, "ab") if self.log_file is not None else None  # noqa: SIM115
         try:
             worker = subprocess.Popen(
@@ -555,7 +616,9 @@ class WorkerClassifier:
             if log is not None:
                 log.close()
         self.__dict__["_worker"] = worker
-        self.__dict__["_worker_params_started"] = params
+        self.__dict__["_launched"] = launch
+        # Ends the worker when the estimator is collected or Python exits.
+        self.__dict__["_finalizer"] = weakref.finalize(self, _shut, worker, 1.0)
 
     def _forget(self) -> None:
         """Drop the fitted state, after the worker is gone."""
@@ -570,33 +633,38 @@ class WorkerClassifier:
         ):
             self.__dict__.pop(name, None)
 
+    def _detach(self) -> subprocess.Popen[bytes] | None:
+        """Take the worker off the estimator, and return it."""
+        finalizer = self.__dict__.pop("_finalizer", None)
+        if finalizer is not None:
+            finalizer.detach()
+        self.__dict__.pop("_launched", None)
+        return self.__dict__.pop("_worker", None)
+
     def _kill(self) -> int | None:
         """Kill the worker's process group, and return its exit code."""
-        worker = self.__dict__.pop("_worker", None)
+        worker = self._detach()
         if worker is None:
             return None
-        if worker.poll() is None:
-            try:
-                os.killpg(worker.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                worker.kill()
-        code = worker.wait()
-        for stream in (worker.stdin, worker.stdout):
-            if stream is not None:
-                stream.close()
-        return code
+        _signal_group(worker)
+        return _reap(worker)
 
-    def _lost(self, reason: str) -> WorkerError:
-        """Clean up after a worker that is gone or hung, and describe it."""
-        worker = self._process
+    def _lost(self, reason: str, *, wait: bool = True) -> WorkerError:
+        """Clean up after a worker that is gone or hung, and describe it.
+
+        With ``wait``, a worker that is exiting gets a second to report its
+        own exit code before it is killed.
+        """
+        worker = self._detach()
         code = None
         if worker is not None:
-            try:
-                code = worker.wait(timeout=1.0)
-            except subprocess.TimeoutExpired:
-                code = None
-            killed = self._kill()
-            code = code if code is not None else killed
+            if wait:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    worker.wait(timeout=1.0)
+            exited = worker.poll()
+            _signal_group(worker)
+            killed = _reap(worker)
+            code = exited if exited is not None else killed
         self._forget()
         return WorkerError(f"{reason} (exit code {code})", returncode=code)
 
@@ -618,25 +686,41 @@ class WorkerClassifier:
 
         self.flops_status_ = None
         self.flops_ = None
-        try:
-            if self.timeout is None:
+        if call in ("fit", "partial_fit"):
+            self.state_bytes_ = None
+        lost = f"the worker was lost during {call}"
+        if self.timeout is None:
+            try:
                 header, out = talk()
-            else:
-                pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-                try:
-                    future = pool.submit(talk)
-                    try:
-                        header, out = future.result(timeout=self.timeout)
-                    except concurrent.futures.TimeoutError:
-                        raise self._lost(
-                            f"the worker took more than {self.timeout} s on {call}"
-                        ) from None
-                finally:
-                    # The kill above ends the thread's read.
-                    pool.shutdown(wait=True)
-        except (EOFError, OSError, ValueError, KeyError) as error:
-            raise self._lost(f"the worker was lost during {call}: {error}") from error
+            except _BROKEN as error:
+                raise self._lost(f"{lost}: {error}") from error
+            except BaseException:
+                # An interrupt leaves a reply half read, so the worker goes.
+                self._lost(f"{call} was interrupted", wait=False)
+                raise
+        else:
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            future = pool.submit(talk)
+            try:
+                header, out = future.result(timeout=self.timeout)
+            except TimeoutError:
+                # The kill ends the thread's read, which then lets go of the pipes.
+                _signal_group(worker)
+                pool.shutdown(wait=True)
+                raise self._lost(
+                    f"the worker took more than {self.timeout} s on {call}", wait=False
+                ) from None
+            except _BROKEN as error:
+                pool.shutdown(wait=True)
+                raise self._lost(f"{lost}: {error}") from error
+            except BaseException:
+                _signal_group(worker)
+                pool.shutdown(wait=True)
+                self._lost(f"{call} was interrupted", wait=False)
+                raise
+            pool.shutdown(wait=True)
         if header.get("call") == "error":
+            self._keep(header)
             raise WorkerError(
                 f"the worker raised {header.get('type')} in {call}: "
                 f"{header.get('message')}\n\nWorker traceback:\n"
@@ -667,7 +751,12 @@ class WorkerClassifier:
             self.n_iter_ = int(header["n_iter"])
 
     def _check(
-        self, X: ArrayLike, t: ArrayLike, y: ArrayLike | None = None
+        self,
+        X: ArrayLike,
+        t: ArrayLike,
+        y: ArrayLike | None = None,
+        *,
+        features: bool = True,
     ) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[Any] | None]:
         inputs = np.asarray(X, dtype=np.float64)
         if inputs.ndim != 2:
@@ -680,7 +769,11 @@ class WorkerClassifier:
             labels = np.asarray(y)
             if labels.shape != (inputs.shape[0],):
                 raise ValueError("y must have one label per row of X")
-        if hasattr(self, "n_features_in_") and inputs.shape[1] != self.n_features_in_:
+        if (
+            features
+            and hasattr(self, "n_features_in_")
+            and inputs.shape[1] != self.n_features_in_
+        ):
             raise ValueError(f"X must have {self.n_features_in_} columns")
         return inputs, steps, labels
 
@@ -715,14 +808,15 @@ class WorkerClassifier:
         WorkerClassifier
             This estimator.
         """
-        self._forget()
-        inputs, steps, labels = self._check(X, t, y)
+        # A fit with bad inputs leaves the estimator as it was.
+        inputs, steps, labels = self._check(X, t, y, features=False)
         assert labels is not None
         found = np.unique(labels if classes is None else np.asarray(classes))
         self._check_labels(labels, found)
+        self._forget()
         if (
             self._process is not None
-            and self.__dict__.get("_worker_params_started") != self._worker_params()
+            and self.__dict__.get("_launched") != self._launch_key()
         ):
             self.close()
         if self._process is None:
@@ -771,6 +865,9 @@ class WorkerClassifier:
             if classes is not None and not np.array_equal(np.unique(classes), found):
                 raise ValueError("classes must equal classes_ after the first call")
         self._check_labels(labels, found)
+        if first and self._process is not None:
+            # A worker left by a failed fit holds a model to forget.
+            self.close()
         if self._process is None:
             self._start()
         self._call(
@@ -846,19 +943,15 @@ class WorkerClassifier:
     def close(self) -> None:
         """Ask the worker to exit, and wait for it.
 
-        The estimator is then unfitted. Closing twice does nothing.
+        A worker that has not exited after 10 seconds is killed. The
+        estimator is then unfitted. Closing twice does nothing.
         """
-        worker = self._process
-        if worker is None:
-            return
-        try:
+        worker = self._detach()
+        if worker is not None:
             if worker.stdin is not None:
-                _write_message(worker.stdin, "close", {})
-                worker.stdin.close()
-            worker.wait(timeout=_CLOSE_SECONDS)
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            pass
-        self._kill()
+                with contextlib.suppress(OSError, ValueError):
+                    _write_message(worker.stdin, "close", {})
+            _shut(worker, _CLOSE_SECONDS)
         self._forget()
 
     def __enter__(self) -> WorkerClassifier:
@@ -869,12 +962,11 @@ class WorkerClassifier:
         """Close the worker, even when the block raised."""
         self.close()
 
-    def __del__(self) -> None:
-        """Close a worker left open."""
-        # At garbage collection there is no caller to report an error to.
-        with contextlib.suppress(Exception):
-            self.close()
-
     def __getstate__(self) -> dict[str, Any]:
-        """Refuse to pickle, since a live process cannot be pickled."""
-        raise TypeError(f"a {type(self).__name__} cannot be pickled")
+        """Return the state to pickle, which a live worker cannot be part of."""
+        if self._process is not None:
+            raise TypeError(
+                f"a {type(self).__name__} with a live worker cannot be pickled: "
+                "close it first"
+            )
+        return dict(self.__dict__)
