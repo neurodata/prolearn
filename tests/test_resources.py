@@ -28,6 +28,7 @@ READING_KEYS = {
     "peak_memory_bytes",
     "device_peak_memory_bytes",
     "python_peak_memory_bytes",
+    "worker_peak_memory_bytes",
     "state_bytes",
 }
 

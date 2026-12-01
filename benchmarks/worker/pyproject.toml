@@ -1,0 +1,14 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "prolearn-worker"
+version = "0.1.0"
+description = "The worker's side of prolearn's subprocess protocol"
+license = "BSD-3-Clause"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["prolearn_worker"]

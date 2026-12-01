@@ -1,0 +1,12 @@
+[project]
+name = "prolearn-test-worker"
+version = "0.1.0"
+description = "A minimal worker that tests prolearn's subprocess protocol"
+requires-python = ">=3.11"
+dependencies = ["prolearn-worker"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+prolearn-worker = { path = "../../benchmarks/worker", editable = true }
