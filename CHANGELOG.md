@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- The docs gallery's example on made-up risks is replaced by one that reads the committed result file of the Experiments page on Poisson sampling and draws that page's first figure, with the same code. The gallery figure changes whenever the page's does.
 - The flipping task's Transformers with rotary attention on steps are now RoPE-TF and RoPE-OTF, drawn dotted. Pro-TF and Pro-OTF are new arms that add the harmonic time features to each token, as Pro-MLP does, with rotary attention on token places, built by `TorchTransformerClassifier(positions="index", time_features=SinusoidalTimeFeatures())`.
 - In online mode, `evaluate_over_time` makes no update at a step with no samples. Before, it called `partial_fit` again on the unchanged buffer, so ARF learned its latest sample again at each such step. The learner page says so in a note under the algorithm. On the Poisson setting of the flipping task, OMLP, Pro-OMLP, ARF and Pro-ARF are rerun and the figures redrawn.
 - `TorchTransformerClassifier.fit` now draws each (context end, query) pair with probability proportional to its weight in the batch loss on the Transformer page. A context end that reaches few offsets no longer counts as much as one that reaches all of them, every sample at a step can be a query, and a step with no samples can end a context. Seeded fits give different weights than before.

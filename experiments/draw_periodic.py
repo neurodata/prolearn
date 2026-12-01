@@ -12,6 +12,7 @@ naming the setting:
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -90,15 +91,20 @@ def counted(result: dict[str, Any]) -> dict[str, Any]:
     return {**result, "runs": runs}
 
 
+def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
+    """Each figure and its caption, with its file stem, in page order.
+
+    Each is drawn only when reached, so the docs gallery draws only the first.
+    """
+    yield f"{name}-risk", *risk_figure(result)
+    yield f"{name}-flops", *plot_risk(counted(result), against="train_flops")
+
+
 def main() -> None:
     """Draw the named setting's risk and FLOPs figures."""
     name = sys.argv[1] if len(sys.argv) > 1 else "periodic-poisson"
     result = read_result(DOCS / "results" / f"{name}.json")
-    drawn = {
-        f"{name}-risk": risk_figure(result),
-        f"{name}-flops": plot_risk(counted(result), against="train_flops"),
-    }
-    for stem, (figure, caption) in drawn.items():
+    for stem, figure, caption in figures(name, result):
         print(save_svg(figure, DOCS / "figures" / f"{stem}.svg"), caption)
 
 
