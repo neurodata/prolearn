@@ -14,6 +14,10 @@ since the runs share the machine. Writes
 given as the first argument. Run from the repo root:
 
     uv run --extra torch python experiments/run_optimizers.py --jobs 10
+
+``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``, as
+in ``run_periodic.py``, and ``--progress ""`` turns it off. If the writer it
+names cannot be imported, the sweep stops before any run is submitted.
 """
 
 from __future__ import annotations
@@ -33,6 +37,8 @@ from run_periodic import (
     HORIZON,
     N_FUTURES,
     SETTINGS,
+    add_progress,
+    check_progress,
     checkpoints,
     close_unrun,
     describe,
@@ -172,17 +178,15 @@ def main() -> None:
     parser.add_argument(
         "--seeds", help="comma-separated seeds, by default 3 to 62 (for tests)"
     )
-    parser.add_argument(
-        "--progress",
-        metavar="MODULE:FUNCTION",
-        help=(
-            "a progress writer to import, as in run_periodic.py. Every run "
-            "is submitted before the first starts. "
-            "If the sweep fails, the runs not yet started are left as "
-            "interrupted"
-        ),
+    add_progress(
+        parser,
+        "a progress writer to import, as in run_periodic.py. Every run "
+        "is submitted before the first starts. "
+        "If the sweep fails, the runs not yet started are left as "
+        "interrupted",
     )
     args = parser.parse_args()
+    check_progress(parser, args.progress)
     slugs = args.arms.split(",") if args.arms else list(ARMS)
     unknown = sorted(set(slugs) - set(ARMS))
     if unknown:
