@@ -125,13 +125,26 @@ def drift_figure(result: dict[str, Any], against: str) -> tuple[Figure, str]:
             1, 2, figsize=(WIDTH, 3.6), sharey=True, layout="constrained"
         )
     caption = ""
+    tops = []
     for ax, names in zip(axes, (DRIFT_LEFT, DRIFT_RIGHT), strict=True):
         part = only(result, names)
         if against == "t":
             _, caption = plot_risk(part, instantaneous=False, ax=ax)
         else:
             _, caption = plot_risk(counted(part), against=against, ax=ax)
+        # The panels share the risk axis, and each call bounds it by its
+        # own arms, so keep the higher of the two.
+        tops.append(ax.get_ylim()[1])
+    axes[0].set_ylim(top=max(tops))
     axes[1].set_ylabel("")
+    # Each call adds a legend. Replace them with one for both panels.
+    for legend in list(figure.legends):
+        legend.remove()
+    both = only(result, tuple(dict.fromkeys(DRIFT_LEFT + DRIFT_RIGHT)))
+    arms = _draw.group(_draw.expand(both if against == "t" else counted(both)))
+    with _draw.style():
+        columns = _draw.legend_columns(arms, _draw.labels(arms))
+        _draw.add_legend(figure, axes, columns)
     return figure, caption
 
 

@@ -761,7 +761,10 @@ def legend_columns(
     and the arms without share their model's column. Each other kind of time
     features, such as rotary steps, takes a column of its own beside it.
     Rows line up across columns, batch above online: harmonic features
-    first, then none. ``None`` marks a row a column has no arm for.
+    first, then none. Arms that share a family, mode and time features, such
+    as polynomial features on different windows, fill their column's free
+    rows in order of appearance, below the first of them. ``None`` marks a
+    row a column has no arm for.
     """
     rank = {"harmonic": 0, None: 1}
     for features in TIME_MARKERS:
@@ -772,14 +775,34 @@ def legend_columns(
         kind = rank[arm.time_features]
         return order[arm.family] // 2, kind if kind > 1 else 0
 
+    # Each arm's place among the arms that share its family, mode and
+    # features, so that no arm takes another's slot.
+    seen: dict[tuple[str, str, str | None], int] = {}
+    place: dict[Arm, int] = {}
+    for arm in arms:
+        key = (arm.family, arm.mode, arm.time_features)
+        place[arm] = seen.get(key, 0)
+        seen[key] = place[arm] + 1
+
     def row(arm: Arm) -> tuple[int, int]:
         kind = rank[arm.time_features]
         return kind if kind <= 1 else 0, order[arm.family] % 2
 
-    rows = sorted({row(arm) for arm in arms})
+    first = [arm for arm in arms if place[arm] == 0]
+    rows = sorted({row(arm) for arm in first})
     columns: dict[tuple[int, int], dict[tuple[int, int], str]] = {}
-    for arm in arms:
+    for arm in first:
         columns.setdefault(column(arm), {})[row(arm)] = names[arm]
+    for arm in arms:
+        if place[arm] == 0:
+            continue
+        slots = columns[column(arm)]
+        free = [r for r in rows if r not in slots]
+        if not free:
+            # A row below every other, which no other column fills.
+            free = [(len(rows) + 1, len(rows))]
+            rows.append(free[0])
+        slots[free[0]] = names[arm]
     return [[columns[key].get(r) for r in rows] for key in sorted(columns)]
 
 

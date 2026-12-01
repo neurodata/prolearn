@@ -1429,3 +1429,46 @@ def test_arms_that_share_a_style_take_lighter_shades(
     brightness = [sum(shade) for shade in shades]
     assert brightness == sorted(brightness)
     assert {lines[name].get_marker() for name in names} == {"s"}
+
+
+def test_arms_that_share_a_style_each_keep_a_legend_row(
+    resources: dict[str, Any],
+) -> None:
+    """Arms alike in family, mode and features each keep their own legend
+    entry, in their column, above none of the reference lines."""
+    names = ("Pro-MLP (mono, fit)", "Pro-MLP (mono)", "Pro-MLP (Legendre)")
+    results = [
+        make(resources, algorithm=name, time_features="polynomial", seed=0)
+        for name in names
+    ]
+    figure, _ = plot_risk(results)
+    (legend,) = figure.legends
+    texts = [text.get_text() for text in legend.get_texts()]
+    for name in names:
+        assert texts.count(name) == 1
+    # The three fill their one column from the top, before the references.
+    assert texts[:3] == list(names)
+
+
+def test_shared_arms_fill_free_rows_of_their_column() -> None:
+    """A variant's extra arms take its column's free rows, so the other
+    columns keep their rows aligned, with no blank rows between."""
+    from prolearn._draw import Arm, legend_columns
+
+    def arm(name: str, mode: str, features: str | None) -> Arm:
+        return Arm(name, f"{mode} MLP", features, mode, (0,), ())
+
+    arms = [
+        arm("Pro-MLP", "batch", "harmonic"),
+        arm("Pro-OMLP", "online", "harmonic"),
+        arm("MLP", "batch", None),
+        arm("OMLP", "online", None),
+        arm("fit", "batch", "polynomial"),
+        arm("mono", "batch", "polynomial"),
+        arm("legendre", "batch", "polynomial"),
+    ]
+    columns = legend_columns(arms, {a: a.algorithm for a in arms})
+    assert columns == [
+        ["Pro-MLP", "Pro-OMLP", "MLP", "OMLP"],
+        ["fit", "mono", "legendre", None],
+    ]
