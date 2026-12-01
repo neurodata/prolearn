@@ -1472,3 +1472,37 @@ def test_shared_arms_fill_free_rows_of_their_column() -> None:
         ["Pro-MLP", "Pro-OMLP", "MLP", "OMLP"],
         ["fit", "mono", "legendre", None],
     ]
+
+
+def test_shared_arms_go_below_their_first() -> None:
+    """Extra arms take free rows below their slot's first arm, never above."""
+    from prolearn._draw import Arm, legend_columns
+
+    def arm(name: str, family: str, mode: str, features: str | None) -> Arm:
+        return Arm(name, family, features, mode, (0,), ())
+
+    arms = [
+        arm("Pro-MLP", "batch MLP", "batch", "harmonic"),
+        arm("Pro-OMLP", "online MLP", "online", "harmonic"),
+        arm("MLP", "batch MLP", "batch", None),
+        arm("OMLP", "online MLP", "online", None),
+        arm("fit", "online MLP", "online", "polynomial"),
+        arm("mono", "online MLP", "online", "polynomial"),
+        arm("legendre", "online MLP", "online", "polynomial"),
+    ]
+    columns = legend_columns(arms, {a: a.algorithm for a in arms})
+    assert columns == [
+        ["Pro-MLP", "Pro-OMLP", "MLP", "OMLP"],
+        [None, "fit", "mono", "legendre"],
+    ]
+
+
+def test_arms_that_differ_only_in_mode_keep_both_entries() -> None:
+    """Two arms that map to one slot both stay in their column."""
+    from prolearn._draw import Arm, legend_columns
+
+    arms = [
+        Arm("a", "batch MLP", "harmonic", "batch", (0,), ()),
+        Arm("b", "batch MLP", "harmonic", "online", (0,), ()),
+    ]
+    assert legend_columns(arms, {a: a.algorithm for a in arms}) == [["a", "b"]]

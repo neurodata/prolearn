@@ -775,18 +775,18 @@ def legend_columns(
         kind = rank[arm.time_features]
         return order[arm.family] // 2, kind if kind > 1 else 0
 
-    # Each arm's place among the arms that share its family, mode and
-    # features, so that no arm takes another's slot.
-    seen: dict[tuple[str, str, str | None], int] = {}
-    place: dict[Arm, int] = {}
-    for arm in arms:
-        key = (arm.family, arm.mode, arm.time_features)
-        place[arm] = seen.get(key, 0)
-        seen[key] = place[arm] + 1
-
     def row(arm: Arm) -> tuple[int, int]:
         kind = rank[arm.time_features]
         return kind if kind <= 1 else 0, order[arm.family] % 2
+
+    # Each arm's place among the arms that would take its legend slot, so
+    # that no arm takes another's.
+    seen: dict[tuple[tuple[int, int], tuple[int, int]], int] = {}
+    place: dict[Arm, int] = {}
+    for arm in arms:
+        key = (column(arm), row(arm))
+        place[arm] = seen.get(key, 0)
+        seen[key] = place[arm] + 1
 
     first = [arm for arm in arms if place[arm] == 0]
     rows = sorted({row(arm) for arm in first})
@@ -797,10 +797,10 @@ def legend_columns(
         if place[arm] == 0:
             continue
         slots = columns[column(arm)]
-        free = [r for r in rows if r not in slots]
+        free = [r for r in rows if r > row(arm) and r not in slots]
         if not free:
             # A row below every other, which no other column fills.
-            free = [(len(rows) + 1, len(rows))]
+            free = [(rows[-1][0] + 1, 0)]
             rows.append(free[0])
         slots[free[0]] = names[arm]
     return [[columns[key].get(r) for r in rows] for key in sorted(columns)]
