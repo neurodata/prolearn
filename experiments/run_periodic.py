@@ -337,9 +337,7 @@ def transformer_params(
     }
 
 
-def gru_params(
-    model: TorchGRUClassifier, mode: str, horizon: int
-) -> dict[str, Any]:
+def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, Any]:
     """The GRU's settings, as its run records them."""
     params: dict[str, Any] = {
         "hidden_size": model.hidden_size,
