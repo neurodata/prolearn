@@ -125,4 +125,4 @@ show_missing = true
 skip_covered = false
 
 [tool.codespell]
-skip = "uv.lock,.git,docs/_build,docs/auto_examples,docs/generated"
+skip = "uv.lock,.git,docs/_build,docs/auto_examples,docs/generated,*.svg"

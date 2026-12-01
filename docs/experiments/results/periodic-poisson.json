@@ -1820,7 +1820,7 @@
       }
     },
     {
-      "algorithm": "Pro-GBT",
+      "algorithm": "Pro-Forest",
       "family": "batch GBT",
       "time_features": "harmonic",
       "mode": "batch",
@@ -2407,7 +2407,7 @@
       ]
     },
     {
-      "algorithm": "Pro-GBT",
+      "algorithm": "Pro-Forest",
       "family": "batch GBT",
       "time_features": "harmonic",
       "mode": "batch",
@@ -2994,7 +2994,7 @@
       ]
     },
     {
-      "algorithm": "Pro-GBT",
+      "algorithm": "Pro-Forest",
       "family": "batch GBT",
       "time_features": "harmonic",
       "mode": "batch",
@@ -5360,7 +5360,7 @@
       ]
     },
     {
-      "algorithm": "GBT",
+      "algorithm": "Forest",
       "family": "batch GBT",
       "time_features": null,
       "mode": "batch",
@@ -5947,7 +5947,7 @@
       ]
     },
     {
-      "algorithm": "GBT",
+      "algorithm": "Forest",
       "family": "batch GBT",
       "time_features": null,
       "mode": "batch",
@@ -6534,7 +6534,7 @@
       ]
     },
     {
-      "algorithm": "GBT",
+      "algorithm": "Forest",
       "family": "batch GBT",
       "time_features": null,
       "mode": "batch",
@@ -10607,7 +10607,7 @@
       ]
     },
     {
-      "algorithm": "Pro-ARF",
+      "algorithm": "Pro-OForest",
       "family": "online ARF",
       "time_features": "harmonic",
       "mode": "online",
@@ -11181,7 +11181,7 @@
       ]
     },
     {
-      "algorithm": "Pro-ARF",
+      "algorithm": "Pro-OForest",
       "family": "online ARF",
       "time_features": "harmonic",
       "mode": "online",
@@ -11755,7 +11755,7 @@
       ]
     },
     {
-      "algorithm": "Pro-ARF",
+      "algorithm": "Pro-OForest",
       "family": "online ARF",
       "time_features": "harmonic",
       "mode": "online",
@@ -12329,7 +12329,7 @@
       ]
     },
     {
-      "algorithm": "ARF",
+      "algorithm": "OForest",
       "family": "online ARF",
       "time_features": null,
       "mode": "online",
@@ -12903,7 +12903,7 @@
       ]
     },
     {
-      "algorithm": "ARF",
+      "algorithm": "OForest",
       "family": "online ARF",
       "time_features": null,
       "mode": "online",
@@ -13477,7 +13477,7 @@
       ]
     },
     {
-      "algorithm": "ARF",
+      "algorithm": "OForest",
       "family": "online ARF",
       "time_features": null,
       "mode": "online",
