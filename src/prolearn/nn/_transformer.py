@@ -197,8 +197,9 @@ class TorchTransformerClassifier:
     positions : {"step", "index"}, default="step"
         What the rotary angles count. ``"step"`` uses each token's step.
         ``"index"`` uses each context token's place in the context, oldest
-        first, and gives every query the next place, so the model sees the
-        order of the samples but not their steps or a query's offset.
+        first, and gives every query the next place, so attention sees the
+        order of the samples but not their steps. The model then sees steps
+        only through ``time_features``.
     rope_base : float, default=10000.0
         The base of the rotary frequencies.
     time_features : object, optional

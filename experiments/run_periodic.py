@@ -67,7 +67,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "every": 50,
     },
 }
-# Each arm's name, model, mode and time features.
+# Each arm's name, model, mode and time features. A Transformer's "rotary"
+# rotates attention by each token's step, and its "harmonic" adds the harmonic
+# features of each token's step to that token, with attention on places.
 ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-mlp-harmonic": ("Pro-MLP", "MLP", "batch", "harmonic"),
     "batch-mlp": ("MLP", "MLP", "batch", None),
@@ -77,9 +79,11 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gbt": ("GBT", "GBT", "batch", None),
     "online-arf-harmonic": ("Pro-ARF", "ARF", "online", "harmonic"),
     "online-arf": ("ARF", "ARF", "online", None),
-    "batch-transformer-rotary": ("Pro-TF", "Transformer", "batch", "rotary"),
+    "batch-transformer-harmonic": ("Pro-TF", "Transformer", "batch", "harmonic"),
+    "batch-transformer-rotary": ("RoPE-TF", "Transformer", "batch", "rotary"),
     "batch-transformer": ("TF", "Transformer", "batch", None),
-    "online-transformer-rotary": ("Pro-OTF", "Transformer", "online", "rotary"),
+    "online-transformer-harmonic": ("Pro-OTF", "Transformer", "online", "harmonic"),
+    "online-transformer-rotary": ("RoPE-OTF", "Transformer", "online", "rotary"),
     "online-transformer": ("OTF", "Transformer", "online", None),
 }
 # How each MLP and tree arm stops early: by the latest data with time
@@ -235,7 +239,10 @@ def run(
         params = gbt_params(model)
     elif kind == "Transformer":
         model = TorchTransformerClassifier(
-            positions="index" if time_features is None else "step",
+            positions="step" if time_features == "rotary" else "index",
+            time_features=(
+                SinusoidalTimeFeatures() if time_features == "harmonic" else None
+            ),
             weights=UniformWeights(HORIZON),
             learning_rate_scale=TRANSFORMER_RATE_SCALE,
             n_queries=ONLINE_QUERIES if mode == "online" else 8,

@@ -296,6 +296,13 @@ def test_polynomial_is_dash_dot(resources: dict[str, Any]) -> None:
     assert LINE_STYLES["polynomial"] == "-."
 
 
+def test_rotary_is_dotted(resources: dict[str, Any]) -> None:
+    """Rotary attention on steps, with no time features, is dotted."""
+    figure, _ = plot_risk([make(resources, time_features="rotary")])
+    assert curves(figure.axes[0])["with time"].get_linestyle() == ":"
+    assert LINE_STYLES["rotary"] == ":"
+
+
 def test_mean_and_interval_from_ten_seeds(resources: dict[str, Any]) -> None:
     """From 10 seeds, each curve is the mean with its 95% interval as a band."""
     rng = np.random.default_rng(0)

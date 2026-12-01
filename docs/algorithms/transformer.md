@@ -2,7 +2,13 @@
 
 The Transformer learner runs the cycle of {doc}`the learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context. Each step's comment says how it differs from the same step of the learner. Its notation is in the Transformer section of {doc}`the notation <index>`.
 
-The model inside $f$ is a Transformer. Each context sample is one token, and the query is one more token whose label is replaced by a learned embedding. Rotary attention sees each step $s$ as a timestamp, so the query sees its offset to every context sample. Two arms differ only in how time enters $f$: no time, with tokens in order alone, and rotary attention on the steps.
+The model inside $f$ is a Transformer. Each context sample is one token, and the query is one more token whose label is replaced by a learned embedding. Three arms differ only in how time enters $f$:
+
+- **TF:** no time. Rotary attention sees each token's place in the context.
+- **RoPE-TF:** rotary attention sees each token's step, so the query sees its offset to every context sample.
+- **Pro-TF:** each token carries the time features $\phi(s)$ of its step, as in the MLP. Rotary attention sees places, as in TF.
+
+Each runs in batch and online modes. OTF, RoPE-OTF and Pro-OTF are the online versions.
 
 ## Algorithm: the Transformer learner
 
