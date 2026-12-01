@@ -28,8 +28,10 @@ The second page runs the task for 500 steps with a period of 10 and a Poisson(1)
 | ARF | Online, an adaptive random forest of 100 Hoeffding trees (Gomes et al. 2017). It learns each sample once, as it arrives, and replaces a tree whose errors drift. It reads $x$ alone |
 | Pro-ARF | Prospective ARF: the ARF, also reading the same time features |
 | TF | Batch, as the MLP. Each token holds one sample's $x$ and label, and a query token hides its label. At each checkpoint it trains from new weights on contexts of 64 samples, each paired with later samples up to 200 steps ahead. Prospective early stopping chooses the epoch count, as for Pro-MLP, though TF reads no time. It predicts from its latest 64 samples. Its attention sees only the order of the tokens |
-| Pro-TF | Prospective TF: the TF, with rotary attention on each sample's step, so a query sees its offset to every context sample |
+| Pro-TF | Prospective TF: the TF, with the same time features as Pro-MLP added to each token. Its attention still sees only the order of the tokens |
+| RoPE-TF | The TF, with rotary attention on each sample's step, so a query sees its offset to every context sample |
 | OTF | Online, the same Transformer. At each step it takes one gradient step on its latest 64 samples as queries. Each query's context ends at an offset drawn from the evaluation's weights |
-| Pro-OTF | Prospective OTF: the OTF, with rotary attention on steps as for Pro-TF |
+| Pro-OTF | Prospective OTF: the OTF, with time features on each token as for Pro-TF |
+| RoPE-OTF | The OTF, with rotary attention on steps as for RoPE-TF |
 
 **Evaluation** ([evaluating a learner](../algorithms/evaluate.md)). Each run lasts 1200 steps. It is evaluated every 50 steps from $t = 0$, 25 points spaced evenly on the linear time axis. The batch learners refit at those steps only. Each seed draws one stream of 1400 steps, the same for every learner. The learner trains on its first 1200 steps. At each checkpoint $t$, prospective risk scores it on $K = 100$ continuations of $H = 200$ steps, with uniform weights over the steps. One is the stream's own steps $t + 1$ to $t + 200$, and the other 99 are drawn fresh from step $t$ on. The setting runs 3 seeds. Curves show the mean over seeds, and thin lines show each seed. The figures leave out instantaneous risk, since at 3 seeds each step's mean takes only the values 0, 1/3, 2/3 and 1. The result file keeps it.

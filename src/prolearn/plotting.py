@@ -89,13 +89,13 @@ SINGLE_FAMILY_COLOR = "#CC3311"
 """The red of a figure with one family, from Paul Tol's vibrant scheme."""
 
 LINE_STYLES: Mapping[str | None, str] = MappingProxyType(
-    {None: "--", "harmonic": "-", "polynomial": "-.", "rotary": "-"}
+    {None: "--", "harmonic": "-", "polynomial": "-.", "rotary": ":"}
 )
 """The line style for each value of ``run.time_features``.
 
 Without time features an arm is dashed, with harmonic features solid, with
-polynomial features dash-dot. A Transformer with rotary attention on steps is
-solid, as it reads time.
+polynomial features dash-dot. A Transformer with rotary attention on steps, and
+no time features, is dotted.
 """
 
 AGAINST = ("t", "train_flops", "train_joules")

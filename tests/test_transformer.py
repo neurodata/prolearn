@@ -126,6 +126,19 @@ def test_time_features_join_the_tokens() -> None:
     assert fitted._network["inputs"].in_features == 5
 
 
+def test_time_features_on_places_see_the_query_step() -> None:
+    """Predict: with harmonic features and attention on places, the step counts."""
+    X, y, t = stream(30)
+    features = SinusoidalTimeFeatures(n_features=4)
+    fitted = model(positions="index", time_features=features).fit(X, y, t=t)
+    queries = np.linspace(-1, 1, 5)[:, None]
+    # Steps 31 and 32 differ in phase. Steps 31 and 35 would not, since the
+    # slowest of these features has period 4.
+    odd = fitted.predict_proba(queries, t=np.full(5, 31))
+    even = fitted.predict_proba(queries, t=np.full(5, 32))
+    assert not np.allclose(odd, even)
+
+
 def test_predictions_are_distributions() -> None:
     """Predict: probabilities sum to 1, and labels come from classes_."""
     X, y, t = stream(30)
