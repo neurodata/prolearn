@@ -23,7 +23,7 @@ draw the stream $\left(x_{t}, y_{t}\right)$, for $t \le T$, with the seed
 > >     - $\hat y_{t+\Delta}^{(k)} = \arg\max_{y}$ $f(y \mid \phi(t+\Delta), x_{t+\Delta}^{(k)}; \theta_{t})$ for each $k$ and $\Delta$
 > >     - $\hat R_{t} \gets \frac{1}{K} \sum_{k=1}^{K}$ $\sum_{\Delta = 1}^{H} w_{\Delta}$ $\mathbf 1\lbrace \hat y_{t+\Delta}^{(k)}$ $\ne y_{t+\Delta}^{(k)}\rbrace$
 > > 3. **instantaneous risk:**
-> >     - $\hat y_{t} = \arg\max_{y} f(y \mid \phi(t), x_{t}; \theta_{t-1})$
+> >     - $\hat y_{t} = \arg\max_{y}$ $f(y \mid \phi(t), x_{t}; \theta_{t-1})$
 > >     - $c_{t} \gets \mathbf 1\lbrace \hat y_{t} \ne y_{t}\rbrace$
 > > 4. record the risks, and the learn ($g$), predict ($f$) and memory readings at $t$
 >
