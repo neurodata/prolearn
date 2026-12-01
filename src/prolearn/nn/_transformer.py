@@ -204,7 +204,7 @@ def _predict_forward(
     attends to the context and to itself. This is the mask that
     :meth:`TorchTransformerClassifier._sequences` builds for :func:`_forward`,
     with only the kept entries computed. The context never attends to a
-    query. It runs through the blocks once, and each block keeps its keys and
+    query. It runs through the blocks once. Each block keeps its keys and
     values. Queries go in chunks of ``_PREDICT_CHUNK``.
     """
     scales = network["scales"]
