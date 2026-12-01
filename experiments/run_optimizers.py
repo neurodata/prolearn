@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib
 import multiprocessing
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
@@ -103,9 +104,9 @@ def run_one(
     slug: str, seed: int, git: dict[str, Any], callback: Any = None
 ) -> dict[str, Any]:
     """Run one arm on one seed, passing each step's record to ``callback``."""
-    import torch
-
-    torch.set_num_threads(1)
+    # One thread per worker. Imported by name, as run_periodic.py imports
+    # River, so the type check needs no torch.
+    importlib.import_module("torch").set_num_threads(1)
     learner_name, mode, solver, schedule, rate, least = ARMS[slug]
     setting = SETTINGS[SETTING]
     X, y, t, futures = split_stream(setting, seed)
