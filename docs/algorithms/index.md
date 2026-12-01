@@ -9,6 +9,7 @@ learner
 transformer
 gru
 evaluate
+arf-flops
 ```
 
 ## Notation
@@ -95,4 +96,30 @@ Used by {doc}`the GRU <gru>`, with the Transformer's symbols above. Its $f$ take
 | $\mathrm{GRU}_{\theta}$ | one step of a two-layer GRU, which reads a state and a sample and returns the next state |
 | $\tau \in \mathbb Z_{\ge 0}$ | the step of a context's latest sample, or 0 for an empty context |
 | $v_{\theta}$ | the head: one hidden layer of width 64 with a ReLU, on the final state, the query's input and a learned embedding of $\min(\Delta, H)$ |
+```
+
+### ARF FLOPs
+
+Used by {doc}`the FLOPs of the adaptive random forest <arf-flops>`. Its symbols hold only on that page.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $N \in \mathbb Z_{>0}$, $n \in \lbrace 1, \ldots, N \rbrace$ | number of trees, and the tree index |
+| $C \in \mathbb Z_{>1}$ | number of classes |
+| $D \in \mathbb Z_{>0}$ | number of features, inputs and time features together |
+| $M \in \lbrace 1, \ldots, D \rbrace$ | features each leaf reads, $M = \mathrm{round}(\sqrt{D})$ |
+| $\lambda \in \mathbb R_{>0}$ | rate of the Poisson weight |
+| $G \in \mathbb R_{>0}$ | grace weight between a leaf's split checks |
+| $B \in \mathbb Z_{>0}$ | candidate thresholds per feature in a split check |
+| $R \in \mathbb Z_{\ge 0}$ | samples in a call |
+| $w_{n} \in \mathbb Z_{\ge 0}$ | the Poisson weight tree $n$ gave the sample |
+| $L_{n} \in \mathbb R_{\ge 0}$ | branches on the path of tree $n$ to its leaf |
+| $a_{n} \in [0, 1]$ | whether that leaf is active, or its expected value |
+| $b_{n} \in \lbrace 0, 1 \rbrace$ | whether tree $n$ has a background tree |
+| $\tilde L_{n}, \tilde a_{n}$ | the same for the background tree |
+| $Q \in \mathbb Z_{>0}$ | ADWIN's clock, the updates between scans |
+| $K \in \mathbb Z_{>0}$ | ADWIN's maximum buckets per level |
+| $W_{n} \in \mathbb R_{\ge 0}$ | width of the ADWIN window of tree $n$ |
+| $J_{n} \in \mathbb R_{\ge 0}$ | bucket entries a scan visits |
 ```
