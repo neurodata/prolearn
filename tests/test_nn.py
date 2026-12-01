@@ -835,3 +835,78 @@ def test_unknown_solver() -> None:
     model = TorchMLPClassifier(solver="lbfgs")
     with pytest.raises(ValueError, match="solver"):
         model.partial_fit(np.ones((2, 1)), [0, 1], classes=[0, 1])
+
+
+def test_classical_refit_trains_the_chosen_epochs_on_every_sample() -> None:
+    """batch.refit with refit=True: classical refits e* epochs on all samples."""
+    rng = np.random.default_rng(8)
+    X, y = rng.normal(size=(30, 2)), rng.integers(0, 2, 30)
+    stopped = TorchMLPClassifier(
+        early_stopping="classical", refit=True, random_state=3
+    ).fit(X, y)
+    plain = TorchMLPClassifier(
+        max_iter=stopped.n_iter_, tol=-np.inf, random_state=3
+    ).fit(X, y)
+    assert plain.n_iter_ == stopped.n_iter_
+    np.testing.assert_allclose(stopped.predict_proba(X), plain.predict_proba(X))
+
+
+def test_prospective_keep_keeps_the_best_epoch_weights(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.keep_best with refit=False: prospective keeps epoch e*, no refit."""
+    scripted_losses(monkeypatch, [[1.0], [0.5], [0.9], [0.9]])
+    model = TorchMLPClassifier(
+        early_stopping="prospective", refit=False, n_iter_no_change=2, random_state=0
+    )
+    states: list[dict[str, Any]] = []
+    original = model._epoch
+
+    def spy(*args: Any) -> Any:
+        loss = original(*args)
+        states.append({k: v.clone() for k, v in model._network.state_dict().items()})
+        return loss
+
+    model._epoch = spy  # type: ignore[method-assign]
+    model.fit(np.ones((5, 1)), np.array([0, 1, 0, 1, 0]), classes=[0, 1])
+    assert model.n_iter_ == 2
+    # Four search epochs of one step each, and no refit.
+    assert len(states) == 4
+    assert model.n_updates_ == 4
+    for key, value in model._network.state_dict().items():
+        np.testing.assert_array_equal(value.numpy(), states[1][key].numpy())
+
+
+@pytest.mark.parametrize("rule", ["prospective", "classical"])
+def test_refit_none_keeps_each_rules_finish(rule: str) -> None:
+    """refit=None refits under prospective and keeps under classical."""
+    rng = np.random.default_rng(9)
+    X, y = rng.normal(size=(30, 2)), rng.integers(0, 2, 30)
+    default = TorchMLPClassifier(early_stopping=rule, random_state=4).fit(X, y)
+    explicit = TorchMLPClassifier(
+        early_stopping=rule, refit=rule == "prospective", random_state=4
+    ).fit(X, y)
+    assert default.n_iter_ == explicit.n_iter_
+    assert default.n_updates_ == explicit.n_updates_
+    np.testing.assert_allclose(default.predict_proba(X), explicit.predict_proba(X))
+
+
+@pytest.mark.parametrize("refit", [True, False])
+def test_partial_fit_ignores_refit(refit: bool) -> None:
+    """online.refit: partial_fit takes the chosen steps on every sample anyway."""
+    rng = np.random.default_rng(10)
+    X, y = rng.normal(size=(8, 2)), rng.integers(0, 2, 8)
+    a = TorchMLPClassifier(early_stopping="classical", refit=refit, random_state=5)
+    b = TorchMLPClassifier(early_stopping="classical", random_state=5)
+    a.partial_fit(X, y, classes=[0, 1])
+    b.partial_fit(X, y, classes=[0, 1])
+    assert a.partial_fit_steps_ == b.partial_fit_steps_
+    np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
+
+
+@pytest.mark.parametrize("refit", [1, "yes", np.bool_(True)])
+def test_invalid_refit(refit: Any) -> None:
+    """refit must be None, True or False."""
+    model = TorchMLPClassifier(early_stopping=True, refit=refit)
+    with pytest.raises(ValueError, match="refit"):
+        model.fit(np.ones((10, 1)), np.arange(10) % 2)

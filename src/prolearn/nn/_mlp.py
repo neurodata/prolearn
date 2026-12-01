@@ -97,8 +97,9 @@ class TorchMLPClassifier:
         loss. Under ``"prospective"`` it then refits from new weights on
         every sample for the epoch count that scored best. Under
         ``"classical"`` it keeps the weights of that epoch, as
-        scikit-learn's ``MLPClassifier(early_stopping=True)`` does. With too
-        few steps to hold out, it falls back to the training-loss rule.
+        scikit-learn's ``MLPClassifier(early_stopping=True)`` does.
+        ``refit`` overrides how :meth:`fit` finishes. With too few steps to
+        hold out, it falls back to the training-loss rule.
 
         :meth:`partial_fit` holds out ``validation_fraction`` of the samples
         it receives: the latest under ``"prospective"``, drawn at random
@@ -111,6 +112,15 @@ class TorchMLPClassifier:
     validation_fraction : float, default=0.2
         The share of steps, or of samples in :meth:`partial_fit`, held out
         when ``early_stopping`` is set.
+    refit : bool or None, default=None
+        How :meth:`fit` finishes when ``early_stopping`` is set, named after
+        scikit-learn's ``GridSearchCV(refit=True)``. ``True`` refits from new
+        weights on every sample for the epoch count that scored best.
+        ``False`` keeps the weights of that epoch, trained without the
+        held-out steps. ``None`` refits under ``"prospective"`` and keeps
+        under ``"classical"``. :meth:`partial_fit` ignores it and always
+        takes the chosen steps on every sample, as scikit-learn's
+        ``partial_fit`` ignores ``early_stopping``.
     max_partial_fit_steps : int, default=10
         The most steps :meth:`partial_fit` searches when
         ``early_stopping`` is set.
@@ -127,9 +137,9 @@ class TorchMLPClassifier:
         the last :meth:`fit`, plus any :meth:`partial_fit` calls after it.
         The steps of an early-stopping search count.
     n_iter_ : int
-        The number of epochs of the last call to :meth:`fit`: with
-        ``"prospective"`` early stopping, the epochs of its final refit, and
-        with ``"classical"``, the epoch whose weights it kept.
+        The number of epochs of the last call to :meth:`fit`: with early
+        stopping, the epochs of its final refit, or the epoch whose weights
+        it kept.
     partial_fit_steps_ : int
         The steps the last :meth:`partial_fit` took on every sample.
     """
@@ -155,6 +165,7 @@ class TorchMLPClassifier:
         n_iter_no_change: int = 10,
         early_stopping: bool | str = False,
         validation_fraction: float = 0.2,
+        refit: bool | None = None,
         max_partial_fit_steps: int = 10,
         random_state: int | None = None,
     ) -> None:
@@ -176,6 +187,7 @@ class TorchMLPClassifier:
         self.n_iter_no_change = n_iter_no_change
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
+        self.refit = refit
         self.max_partial_fit_steps = max_partial_fit_steps
         self.random_state = random_state
 
@@ -340,7 +352,13 @@ class TorchMLPClassifier:
             or self.max_partial_fit_steps < 0
         ):
             raise ValueError("max_partial_fit_steps must be an integer >= 0")
+        if self.refit is not None and not isinstance(self.refit, bool):
+            raise ValueError(f"refit must be None, True or False, not {self.refit!r}")
         return str(rule)
+
+    def _refits(self, rule: str) -> bool:
+        """Whether :meth:`fit` finishes by refitting on every sample."""
+        return rule == "prospective" if self.refit is None else bool(self.refit)
 
     def _held_loss(self, features: Any, targets: Any, held: Any) -> float:
         """The mean cross-entropy over the held-out samples."""
@@ -524,7 +542,7 @@ class TorchMLPClassifier:
             held = np.isin(order, self._rng.choice(distinct, size=r, replace=False))
         # step: batch.choose_epochs
         chosen, searched, best = self._choose_epochs(inputs, time, index, order, held)
-        if rule == "classical":
+        if not self._refits(rule):
             # step: batch.keep_best
             self._network.load_state_dict(best[0])
             self._optimizer.load_state_dict(best[1])

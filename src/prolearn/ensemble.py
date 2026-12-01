@@ -57,10 +57,17 @@ class HistGradientBoostingClassifier:
         ``"prospective"`` it then refits that many trees on every sample.
         Under ``"classical"`` it keeps that many trees of the fit on the
         rest, which scikit-learn's own early stopping also trains without
-        its held-out samples. With too few steps to hold any out, it boosts
-        ``max_iter`` trees on every sample.
+        its held-out samples. ``refit`` overrides how it finishes. With too
+        few steps to hold any out, it boosts ``max_iter`` trees on every
+        sample.
     validation_fraction : float, default=0.2
         The share of steps held out when ``early_stopping`` is set.
+    refit : bool or None, default=None
+        How :meth:`fit` finishes when ``early_stopping`` is set, named after
+        scikit-learn's ``GridSearchCV(refit=True)``. ``True`` refits the
+        chosen number of trees on every sample. ``False`` keeps that many
+        trees of the fit without the held-out steps. ``None`` refits under
+        ``"prospective"`` and keeps under ``"classical"``.
     flops : {"approximate", "exact"}, default="approximate"
         How prediction FLOPs are counted. ``"exact"`` walks each sample's path
         through each tree, labeled measured. ``"approximate"`` uses each
@@ -107,6 +114,7 @@ class HistGradientBoostingClassifier:
         max_bins: int = 255,
         early_stopping: bool | str = False,
         validation_fraction: float = 0.2,
+        refit: bool | None = None,
         flops: Literal["approximate", "exact"] = "approximate",
         random_state: int | None = None,
     ) -> None:
@@ -119,6 +127,7 @@ class HistGradientBoostingClassifier:
         self.max_bins = max_bins
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
+        self.refit = refit
         self.flops = flops
         self.random_state = random_state
 
@@ -260,7 +269,7 @@ class HistGradientBoostingClassifier:
                 search, features[held], labels[held], order[held]
             )
         )
-        if rule == "classical":
+        if not self._refits(rule):
             # step: batch.keep_best
             # Boosting is deterministic, so a fit of the chosen count on the
             # kept steps is the search fit's first trees.
@@ -299,7 +308,13 @@ class HistGradientBoostingClassifier:
             )
         if not 0 < self.validation_fraction < 1:
             raise ValueError("validation_fraction must lie strictly between 0 and 1")
+        if self.refit is not None and not isinstance(self.refit, bool):
+            raise ValueError(f"refit must be None, True or False, not {self.refit!r}")
         return str(rule)
+
+    def _refits(self, rule: str) -> bool:
+        """Whether :meth:`fit` finishes by refitting on every sample."""
+        return rule == "prospective" if self.refit is None else bool(self.refit)
 
     def _grow(
         self, features: NDArray[np.float64], labels: NDArray[Any], n_iter: int
