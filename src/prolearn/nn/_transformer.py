@@ -19,6 +19,8 @@ _EMBEDDING_RATE = 0.2
 _SCALAR_RATE = 0.5
 _LOGIT_CAP = 15.0
 _QK_SCALE = 1.2
+# The most queries prediction scores at once.
+_PREDICT_CHUNK = 1024
 
 
 class _TimeFeatures(Protocol):
@@ -91,6 +93,68 @@ def _network(
     return network
 
 
+def _norm(torch: Any, x: Any) -> Any:
+    """RMSNorm with no learned scale."""
+    return torch.nn.functional.rms_norm(x, (x.shape[-1],))
+
+
+def _embed(torch: Any, network: Any, features: Any, labels: Any) -> Any:
+    """Each token's first residual stream, from its features and label."""
+    return _norm(torch, network["inputs"](features) + network["labels"](labels))
+
+
+def _rotation(
+    torch: Any, places: Any, head_dim: int, rope_base: float, dtype: Any
+) -> Any:
+    """The rotary rotation of heads of shape (batch, nhead, tokens, head_dim)."""
+    half = head_dim // 2
+    inverse = rope_base ** (-torch.arange(0, head_dim, 2).double() / head_dim)
+    angles = places.double()[:, None, :, None] * inverse
+    cos, sin = angles.cos().to(dtype), angles.sin().to(dtype)
+
+    def rotate(z: Any) -> Any:
+        z1, z2 = z[..., :half], z[..., half:]
+        return torch.cat([z1 * cos + z2 * sin, z2 * cos - z1 * sin], dim=-1)
+
+    return rotate
+
+
+def _heads(
+    torch: Any, block: Any, x: Any, rotate: Any, nhead: int, *, queries: bool = True
+) -> tuple[Any, Any, Any]:
+    """A block's queries, keys and values, each (batch, nhead, tokens, head_dim).
+
+    With ``queries=False``, the queries are not computed and come back as
+    ``None``.
+    """
+    batch, tokens, d_model = x.shape
+    h = _norm(torch, x)
+    shape = (batch, tokens, nhead, d_model // nhead)
+    q = block["q"](h).view(shape).transpose(1, 2) if queries else None
+    k = block["k"](h).view(shape).transpose(1, 2)
+    v = block["v"](h).view(shape).transpose(1, 2)
+    # Rotary angles first, then QK norm, as nanochat orders them.
+    if q is not None:
+        q = _norm(torch, rotate(q)) * _QK_SCALE
+    k = _norm(torch, rotate(k)) * _QK_SCALE
+    return q, k, v
+
+
+def _block_out(torch: Any, block: Any, x: Any, mixed: Any) -> Any:
+    """The residual stream after a block, from its attention's mixed values."""
+    batch, tokens, d_model = x.shape
+    x = x + block["attention_out"](
+        mixed.transpose(1, 2).reshape(batch, tokens, d_model)
+    )
+    mlp = torch.nn.functional.relu(block["fc"](_norm(torch, x))).square()
+    return x + block["mlp_out"](mlp)
+
+
+def _capped_logits(torch: Any, network: Any, x: Any) -> Any:
+    logits = network["head"](_norm(torch, x))
+    return _LOGIT_CAP * torch.tanh(logits / _LOGIT_CAP)
+
+
 def _forward(
     torch: Any,
     network: Any,
@@ -99,46 +163,77 @@ def _forward(
     rope_base: float,
 ) -> Any:
     """Every token's capped logits, from features, labels, places and a mask."""
-    functional = torch.nn.functional
     features, labels, places, allowed = sequences
-
-    def norm(x: Any) -> Any:
-        # RMSNorm with no learned scale.
-        return functional.rms_norm(x, (x.shape[-1],))
-
-    x = norm(network["inputs"](features) + network["labels"](labels))
-    batch, tokens, d_model = x.shape
-    head_dim = d_model // nhead
-    half = head_dim // 2
-    inverse = rope_base ** (-torch.arange(0, head_dim, 2).double() / head_dim)
-    angles = places.double()[:, None, :, None] * inverse
-    cos, sin = angles.cos().to(x.dtype), angles.sin().to(x.dtype)
-
-    def rotate(z: Any) -> Any:
-        z1, z2 = z[..., :half], z[..., half:]
-        return torch.cat([z1 * cos + z2 * sin, z2 * cos - z1 * sin], dim=-1)
-
+    x = _embed(torch, network, features, labels)
+    head_dim = x.shape[-1] // nhead
+    rotate = _rotation(torch, places, head_dim, rope_base, x.dtype)
     first = x
     scales = network["scales"]
     for i, block in enumerate(network["blocks"]):
         x = scales["residual"][i] * x + scales["input"][i] * first
-        h = norm(x)
-        shape = (batch, tokens, nhead, head_dim)
-        q = block["q"](h).view(shape).transpose(1, 2)
-        k = block["k"](h).view(shape).transpose(1, 2)
-        v = block["v"](h).view(shape).transpose(1, 2)
-        # Rotary angles first, then QK norm, as nanochat orders them.
-        q = norm(rotate(q)) * _QK_SCALE
-        k = norm(rotate(k)) * _QK_SCALE
+        q, k, v = _heads(torch, block, x, rotate, nhead)
         scores = q @ k.transpose(-2, -1) / math.sqrt(head_dim)
         scores = scores.masked_fill(~allowed[:, None], float("-inf"))
-        mixed = torch.softmax(scores, dim=-1) @ v
-        x = x + block["attention_out"](
-            mixed.transpose(1, 2).reshape(batch, tokens, d_model)
-        )
-        x = x + block["mlp_out"](functional.relu(block["fc"](norm(x))).square())
-    logits = network["head"](norm(x))
-    return _LOGIT_CAP * torch.tanh(logits / _LOGIT_CAP)
+        x = _block_out(torch, block, x, torch.softmax(scores, dim=-1) @ v)
+    return _capped_logits(torch, network, x)
+
+
+def _predict_forward(
+    torch: Any,
+    network: Any,
+    context: tuple[Any, Any, Any],
+    queries: tuple[Any, Any, Any],
+    nhead: int,
+    rope_base: float,
+) -> Any:
+    """Each query's capped logits against one context.
+
+    ``context`` and ``queries`` each hold features, labels and places, with a
+    batch of one. Each context token attends to the whole context. Each query
+    attends to the context and to itself. This is the mask that
+    :meth:`TorchTransformerClassifier._sequences` builds for :func:`_forward`,
+    with only the kept entries computed. The context never attends to a
+    query. It runs through the blocks once. Each block keeps its keys and
+    values. Queries go in chunks of ``_PREDICT_CHUNK``.
+    """
+    scales = network["scales"]
+    blocks = network["blocks"]
+    x = _embed(torch, network, context[0], context[1])
+    head_dim = x.shape[-1] // nhead
+    root = math.sqrt(head_dim)
+    rotate = _rotation(torch, context[2], head_dim, rope_base, x.dtype)
+    first = x
+    cache = []
+    for i, block in enumerate(blocks):
+        x = scales["residual"][i] * x + scales["input"][i] * first
+        # Queries read only the context's keys and values. The last block's
+        # context queries and output are never needed.
+        last = i == len(blocks) - 1
+        q, k, v = _heads(torch, block, x, rotate, nhead, queries=not last)
+        cache.append((k, v))
+        if not last:
+            weights = torch.softmax(q @ k.transpose(-2, -1) / root, dim=-1)
+            x = _block_out(torch, block, x, weights @ v)
+    out = []
+    for start in range(0, queries[0].shape[1], _PREDICT_CHUNK):
+        chunk = slice(start, start + _PREDICT_CHUNK)
+        y = _embed(torch, network, queries[0][:, chunk], queries[1][:, chunk])
+        rotate = _rotation(torch, queries[2][:, chunk], head_dim, rope_base, y.dtype)
+        first = y
+        for i, block in enumerate(blocks):
+            y = scales["residual"][i] * y + scales["input"][i] * first
+            q, k, v = _heads(torch, block, y, rotate, nhead)
+            context_k, context_v = cache[i]
+            # Products, not elementwise sums, so the FLOP meter counts them.
+            own = (q.unsqueeze(-2) @ k.unsqueeze(-1)).squeeze(-1)
+            scores = torch.cat([q @ context_k.transpose(-2, -1), own], dim=-1)
+            weights = torch.softmax(scores / root, dim=-1)
+            mixed = weights[..., :-1] @ context_v + (
+                weights[..., -1:].unsqueeze(-1) @ v.unsqueeze(-2)
+            ).squeeze(-2)
+            y = _block_out(torch, block, y, mixed)
+        out.append(_capped_logits(torch, network, y))
+    return torch.cat(out, dim=1)
 
 
 class TorchTransformerClassifier(_ContextClassifier):
@@ -419,3 +514,79 @@ class TorchTransformerClassifier(_ContextClassifier):
         torch = self._import_torch()
         logits = _forward(torch, self._network, sequences, self.nhead, self.rope_base)
         return logits[:, self.context_length :]
+
+    # Predicting.
+
+    def predict_proba(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[np.float64]:
+        """Return each query's predicted probability of each class.
+
+        Each row of ``X`` is a query at its step in ``t``, against the
+        context: the latest ``context_length`` samples of the last training
+        call and of any :meth:`update_context` calls since.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The queries' inputs.
+        t : array-like of shape (n_samples,)
+            The queries' steps.
+
+        Returns
+        -------
+        ndarray of shape (n_samples, n_classes)
+            The probabilities, in the order of ``classes_``.
+        """
+        torch = self._import_torch()
+        if not hasattr(self, "classes_"):
+            raise RuntimeError("call fit or partial_fit before predicting")
+        inputs, _, steps = self._check(X, None, t)
+        if steps.size == 0:
+            return np.empty((0, self.classes_.size))
+        self._network.eval()
+        with torch.no_grad():
+            logits = _predict_forward(
+                torch,
+                self._network,
+                *self._prediction_tensors(inputs, steps),
+                self.nhead,
+                self.rope_base,
+            )[0]
+        return torch.softmax(logits.double(), dim=-1).numpy()
+
+    def _prediction_tensors(
+        self, inputs: NDArray[np.float64], steps: NDArray[np.int64]
+    ) -> tuple[tuple[Any, Any, Any], tuple[Any, Any, Any]]:
+        """Features, labels and places of the context and of the queries.
+
+        They match what :meth:`_sequences` builds for one context and its
+        queries, less the context's empty slots, which nothing reads. With
+        ``positions="index"``, each context sample keeps its place in the
+        full window.
+        """
+        torch = self._import_torch()
+        n_context = self.context_t_.size
+        width = self.context_length
+        if self.positions == "step":
+            places = (self.context_t_, steps)
+        else:
+            places = (np.arange(width - n_context, width), np.full(steps.size, width))
+        labels = (self.context_y_, np.full(steps.size, self.classes_.size))
+        query_phi = self._phi(steps)
+        # A time-feature transformer may refuse zero steps.
+        context_phi = (
+            self._phi(self.context_t_)
+            if n_context
+            else np.empty((0, query_phi.shape[1]))
+        )
+        tensors = []
+        rows = ((self.context_X_, context_phi), (inputs, query_phi))
+        for i, (X, phi) in enumerate(rows):
+            features = np.concatenate([self._scaled(X), phi], axis=1)
+            tensors.append(
+                (
+                    torch.from_numpy(features[None].astype(np.float32)),
+                    torch.from_numpy(labels[i][None].astype(np.int64)),
+                    torch.from_numpy(places[i][None].astype(np.float64)),
+                )
+            )
+        return tensors[0], tensors[1]
