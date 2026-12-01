@@ -565,7 +565,12 @@ class ResourceMeter:
         learner : object, optional
             The learner whose state size to record, as the byte length of its
             pickle. That covers its parameters, its retained data and any
-            optimizer state. Without it, ``state_bytes`` is absent.
+            optimizer state. A learner, or the ``estimator_`` it wraps, that
+            has a ``state_bytes_`` attribute reports its own size and is not
+            pickled, as :class:`prolearn.benchmarks.WorkerClassifier` reports
+            its worker's model. A ``worker_peak_memory_bytes_`` attribute
+            gives the worker's peak memory. Without a learner,
+            ``state_bytes`` is absent.
 
         Returns
         -------
@@ -574,7 +579,10 @@ class ResourceMeter:
             ``train_joules``, ``updates``, ``inference_flops``,
             ``inference_seconds``, ``inference_joules``,
             ``peak_memory_bytes``, ``device_peak_memory_bytes``,
-            ``python_peak_memory_bytes`` and ``state_bytes``.
+            ``python_peak_memory_bytes``, ``worker_peak_memory_bytes`` and
+            ``state_bytes``. ``peak_memory_bytes`` is this process's own.
+            ``worker_peak_memory_bytes`` is the peak a worker process
+            reported, and absent for a learner without one.
         """
         self._flush()
         train, infer = self._train, self._infer
@@ -595,11 +603,12 @@ class ResourceMeter:
             self._device_peak, "absent" if self._device_peak is None else "measured"
         )
         readings["python_peak_memory_bytes"] = self._python_peak()
-        readings["state_bytes"] = (
-            _reading(len(pickle.dumps(learner)), "measured")
-            if learner is not None
-            else _reading(None, "absent")
+        inner = getattr(learner, "estimator_", learner)
+        worker_peak = getattr(inner, "worker_peak_memory_bytes_", None)
+        readings["worker_peak_memory_bytes"] = _reading(
+            worker_peak, "absent" if worker_peak is None else "measured"
         )
+        readings["state_bytes"] = _state_bytes(learner, inner)
         return readings
 
     def _python_peak(self) -> Reading:
@@ -646,6 +655,16 @@ class ResourceMeter:
     def __exit__(self, *exc: object) -> None:
         """Close the meter, even when the block raised."""
         self.close()
+
+
+def _state_bytes(learner: object | None, inner: object) -> Reading:
+    """The learner's own report of its size, or the length of its pickle."""
+    if learner is None:
+        return _reading(None, "absent")
+    if hasattr(inner, "state_bytes_"):
+        size = inner.state_bytes_
+        return _reading(size, "absent" if size is None else "measured")
+    return _reading(len(pickle.dumps(learner)), "measured")
 
 
 def _empty_ok(status: Status, totals: _Totals) -> Status:
