@@ -11,5 +11,6 @@ Benchmarks
    :nosignatures:
 
    ARFClassifier
+   Chronos2Classifier
    WorkerClassifier
    WorkerError
