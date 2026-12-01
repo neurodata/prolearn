@@ -8,6 +8,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -132,6 +133,55 @@ def test_a_failed_run_leaves_later_runs_interrupted(
     assert ends[names[0]] == "ok"
     assert ends[names[1]] == "RuntimeError"
     assert all(ends[name] == "KeyboardInterrupt" for name in names[2:])
+
+
+def test_arms_start_a_file_when_there_is_none(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With --arms and no file yet, the runs start a new file for the setting,
+    which records one sample per step for periodic-single."""
+    written: dict[str, Any] = {}
+
+    def fake_run(setting: Any, slug: str, seed: int, git: Any, callback: Any) -> Any:
+        return {"algorithm": script.ARMS[slug][0], "seed": seed}
+
+    def write_result(path: Path, result: Any) -> str:
+        written.update(path=path, result=result)
+        return str(path)
+
+    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
+    monkeypatch.setattr(script, "run", fake_run)
+    monkeypatch.setattr(script, "write_result", write_result)
+    monkeypatch.setattr(script, "SEEDS", range(2))
+    argv = ["run_periodic.py", "periodic-single", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--arms", "batch-mlp,online-mlp"])
+    script.main()
+    result = written["result"]
+    assert written["path"] == tmp_path / "periodic-single.json"
+    assert result["setting"]["name"] == "periodic-single"
+    assert result["setting"]["params"] == {
+        "n_steps": 500,
+        "period": 10,
+        "samples_per_step": 1,
+    }
+    algorithms = [(run["algorithm"], run["seed"]) for run in result["runs"]]
+    assert algorithms == [("MLP", 0), ("MLP", 1), ("OMLP", 0), ("OMLP", 1)]
+
+
+def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
+    """Each of the T + H steps of a periodic-single stream holds one sample,
+    and each continuation of H steps holds H."""
+    setting = script.SETTINGS["periodic-single"]
+    _, _, t, futures = script.split_stream(setting, seed=0)
+    assert np.array_equal(t, np.arange(1, setting["n_steps"] + 1))
+    grid = script.checkpoints(setting)
+    assert len(futures["t"]) == len(grid) * script.N_FUTURES * script.HORIZON
+    for c in grid:
+        for k in (0, script.N_FUTURES - 1):
+            mask = (futures["checkpoint"] == c) & (futures["future"] == k)
+            assert np.array_equal(
+                futures["t"][mask], np.arange(c + 1, c + script.HORIZON + 1)
+            )
 
 
 def test_progress_defaults_to_the_environment(
