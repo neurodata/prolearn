@@ -131,8 +131,10 @@ def evaluate_over_time(
         seconds so far as ``train/flops`` and ``train/seconds``. At a
         checkpoint it also has ``eval/prospective_risk`` and, at a step with
         samples, ``eval/instantaneous_risk``. A reading that is absent has
-        no key. It reads :meth:`~prolearn.resources.ResourceMeter.totals`,
-        so it changes no reading. Its return value is ignored.
+        no key. It reads :meth:`~prolearn.resources.ResourceMeter.totals`
+        and runs outside every metered call, so it changes no count of
+        FLOPs, seconds or updates. Memory it allocates can raise the peak
+        memory readings. Its return value is ignored.
 
     Returns
     -------

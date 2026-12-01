@@ -1059,3 +1059,24 @@ def test_totals_with_no_calls() -> None:
         "train_flops": {"value": 0.0, "status": "measured"},
         "train_seconds": {"value": 0.0, "status": "measured"},
     }
+
+
+def test_totals_leave_a_training_call_open_for_later_flops() -> None:
+    """FLOPs declared after totals still reach the last training call, and
+    totals keep updates and perceive time for the snapshot."""
+    meter = ResourceMeter()
+    with meter.measure("perceive"):
+        time.sleep(0.005)
+        meter.add_flops(0, status="measured")
+    with meter.measure("learn"):
+        meter.add_updates(3)
+    # The learn call has declared no FLOPs yet, so the sum is absent.
+    assert meter.totals()["train_flops"]["status"] == "absent"
+    meter.add_flops(20)
+    after = meter.totals()
+    assert after["train_flops"]["value"] == 20.0
+    record = meter.snapshot()
+    assert record["train_flops"] == after["train_flops"]
+    assert record["train_seconds"] == after["train_seconds"]
+    assert record["train_seconds"]["value"] >= 0.005
+    assert record["updates"] == {"value": 3, "status": "measured"}

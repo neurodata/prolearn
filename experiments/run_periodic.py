@@ -323,6 +323,12 @@ def load_writer(spec: str) -> Callable[..., Any]:
     return getattr(importlib.import_module(module), name)
 
 
+def close_unrun(writer: Any) -> None:
+    """Enter and leave a run's writer as interrupted, for a run never started."""
+    with contextlib.suppress(BaseException), writer:
+        raise KeyboardInterrupt
+
+
 def main() -> None:
     """Run the named setting's arms and seeds, then write or extend its file.
 
@@ -352,7 +358,8 @@ def main() -> None:
             "the first run starts, with the run's name and its n_steps, "
             "setting, arm, seed and git state. Each run enters what it "
             "returns, and passes the value entered to evaluate_over_time "
-            "as its callback"
+            "as its callback. If a run raises, the writers of the runs not "
+            "yet started are entered and left as interrupted"
         ),
     )
     args = parser.parse_args()
@@ -402,25 +409,35 @@ def main() -> None:
     plan = [(slug, seed) for slug in slugs for seed in SEEDS]
     # Every run's writer is made before the first run starts, so a tracker
     # can show the runs still waiting.
-    writers: list[Any] = [None] * len(plan)
-    if args.progress:
-        make = load_writer(args.progress)
-        writers = [
-            make(
-                f"{name}-{slug}-seed{seed}",
-                n_steps=setting["n_steps"],
-                setting=name,
-                arm=slug,
-                seed=seed,
-                commit=git["sha"],
-                dirty=git["dirty"],
-                curve_metric="eval/prospective_risk",
-            )
-            for slug, seed in plan
-        ]
-    for (slug, seed), writer in zip(plan, writers, strict=True):
-        with writer if writer is not None else contextlib.nullcontext() as callback:
-            result["runs"].append(run(setting, slug, seed, git, callback))
+    writers: list[Any] = []
+    started = 0
+    try:
+        if args.progress:
+            make = load_writer(args.progress)
+            for slug, seed in plan:
+                writers.append(
+                    make(
+                        f"{name}-{slug}-seed{seed}",
+                        n_steps=setting["n_steps"],
+                        setting=name,
+                        arm=slug,
+                        seed=seed,
+                        commit=git["sha"],
+                        dirty=git["dirty"],
+                        curve_metric="eval/prospective_risk",
+                    )
+                )
+        for i, (slug, seed) in enumerate(plan):
+            writer = writers[i] if writers else contextlib.nullcontext()
+            started = i + 1
+            with writer as callback:
+                result["runs"].append(run(setting, slug, seed, git, callback))
+    except BaseException:
+        # The runs that never started are left as interrupted, so no tracker
+        # shows them waiting for good.
+        for writer in writers[started:]:
+            close_unrun(writer)
+        raise
     print(write_result(path, result))
 
 
