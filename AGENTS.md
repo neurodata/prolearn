@@ -5,7 +5,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 ## Design
 
 - The package design and its decisions are kept by the maintainer and are not in this repo.
-- Ask the maintainer about every design decision a task needs, in the task's issue. Do not settle a choice yourself, even one with a conventional default.
+- Ask the maintainer about every design decision a task needs, in the issue that holds the task. Do not settle a choice yourself, even one with a conventional default.
 - Write code only after every question the task needs is answered.
 - Before writing an algorithm's code, write its pseudocode for its page in the docs' Algorithms section, and get the maintainer's confirmation.
 
@@ -18,9 +18,14 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 ## Workflow
 
-- One task gets one GitHub issue, one branch, one worktree and one pull request.
+- One research question gets one GitHub issue, labeled `question`. Its body states the question and the figure that answers it.
+- When that figure merges, the issue's body gets the result and a short conclusion that links the next question. Then the issue closes.
+- One task gets one branch, one worktree and one pull request. The pull request names its task and refers to the question's issue with `Refs #N`.
+- A task gets its own issue only when it needs design questions of its own. Make it a sub-issue of the question's issue, with `gh issue create --parent N`.
 - Branch from the latest `origin/main`. Do not edit the main checkout.
-- Claim a task by assigning its issue before starting. Leave tasks another agent has claimed.
+- Claim a task before starting: assign its sub-issue, or open a draft pull request for it. Leave tasks another agent has claimed.
+- At most two questions are open at once. Do not start a task while three agent pull requests wait on review.
+- Label an issue `needs-decision` while it waits on the maintainer. Label it `blocked` while it waits on another issue, and link that issue.
 - Keep each pull request to one purpose, and add its user-facing changes to `CHANGELOG.md` under "Unreleased".
 - Before asking to merge, update the branch from `main` and rerun the checks.
 - Before running code for results, have a model from a different lab review it, and fix what it finds. Results from unreviewed code are not committed or reported.
