@@ -10,5 +10,6 @@ Neural networks
    :toctree: ../generated
    :nosignatures:
 
+   TorchGRUClassifier
    TorchMLPClassifier
    TorchTransformerClassifier

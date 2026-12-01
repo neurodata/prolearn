@@ -7,6 +7,7 @@ Each page gives one algorithm as pseudocode, with a link to the code that implem
 
 learner
 transformer
+gru
 evaluate
 arf-flops
 ```
@@ -80,6 +81,21 @@ Used by {doc}`the Transformer <transformer>`. The Transformer also uses $H$ and 
 | $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal T^{\ast} \times \Theta \to \mathcal P(\mathcal Y)$ | the Transformer's predictive distribution of a query's label at step $s$ with input $x$, given a context $\mathcal K$, written $f(\cdot \mid s, x, \mathcal K; \theta)$ |
 | $B \in \mathbb Z_{>0}$ | the number of queries in an online update |
 | $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online Transformer's training query at step $s$ |
+```
+
+### GRU
+
+Used by {doc}`the GRU <gru>`, with the Transformer's symbols above. Its $f$ takes the same arguments as the Transformer's.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $\left(x_{(i)}, y_{(i)}\right)$ | the $i$th sample of a context, oldest first, for $i = 1, \ldots, C$ |
+| $e(y) \in \lbrace 0, 1\rbrace^{\lvert \mathcal Y \rvert}$ | the one-hot vector of label $y$ |
+| $\mathbf h_{i}$ | the GRU's state after it reads the $i$th sample, of width `hidden_size`. $\mathbf h_{0} = 0$ |
+| $\mathrm{GRU}_{\theta}$ | one step of a two-layer GRU, which reads a state and a sample and returns the next state |
+| $\tau \in \mathbb Z_{\ge 0}$ | the step of a context's latest sample, or 0 for an empty context |
+| $v_{\theta}$ | the head: one hidden layer of width 64 with a ReLU, on the final state, the query's input and a learned embedding of $\min(\Delta, H)$ |
 ```
 
 ### ARF FLOPs

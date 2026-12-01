@@ -34,3 +34,15 @@ def test_pages_have_steps() -> None:
 def test_every_step_is_tagged_on_both_sides() -> None:
     """Every page step appears in the code, and every code step on a page."""
     assert page_steps() == code_steps()
+
+
+def test_gru_page_names_its_steps() -> None:
+    """The GRU page marks perceive to predict in both modes, all in the code."""
+    page = (ROOT / "docs" / "algorithms" / "gru.md").read_text()
+    expected = {
+        f"{mode}_gru.{step}"
+        for mode in ("batch", "online")
+        for step in ("perceive", "infer", "learn", "predict")
+    }
+    assert set(PAGE_TAG.findall(page)) == expected
+    assert expected <= code_steps()

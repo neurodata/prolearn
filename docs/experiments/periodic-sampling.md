@@ -10,7 +10,7 @@ The evaluation is as on [the Experiments index](index.md).
 
 Task A labels $x \in [1, 2]$ as 1 and $x \in [-2, -1]$ as 0. Task B flips both labels. The strip above the risk panel marks the active task: A for steps 1 to 10, B for steps 11 to 20, and so on.
 
-The arms without time, MLP, OMLP, Forest, OForest, TF and OTF, stay between 0.49 and 0.51. They have their own figures, of [risk over time](figures/periodic-poisson-risk-no-time.svg) and of [risk against training FLOPs](figures/periodic-poisson-flops-no-time.svg), not shown here.
+The arms without time, MLP, OMLP, Forest, OForest, TF and OTF, stay between 0.49 and 0.51. GRU and OGRU read the order of their context and each query's offset from its latest sample, but no step. Their means over seeds stay between 0.47 and 0.52, and their seeds between 0.46 and 0.53, so they stay at chance too. The arms without time have their own figures, of [risk over time](figures/periodic-poisson-risk-no-time.svg) and of [risk against training FLOPs](figures/periodic-poisson-flops-no-time.svg), not shown here.
 
 Pro-MLP falls between steps 150 and 250, at a step that differs by seed. Its 3 seeds are at 0.04, 0.12 and 0.09 at step 250, and at 0.01, 0.07 and 0.02 at step 500. Pro-OMLP starts falling before Pro-MLP, at 0.39, 0.40 and 0.32 at step 100, but falls more slowly. Its 3 seeds are at 0.01, 0.07 and 0.08 at step 500.
 
