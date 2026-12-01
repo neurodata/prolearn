@@ -479,10 +479,10 @@ def test_classical_hold_out_is_not_always_the_latest() -> None:
 def test_keep_best_keeps_the_best_epoch_weights(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """batch.keep_best: classical returns the weights after epoch e*, no refit."""
+    """batch.keep_best with refit=False: classical keeps epoch e*, no refit."""
     scripted_losses(monkeypatch, [[1.0], [0.5], [0.9], [0.9]])
     model = TorchMLPClassifier(
-        early_stopping="classical", n_iter_no_change=2, random_state=0
+        early_stopping="classical", refit=False, n_iter_no_change=2, random_state=0
     )
     states: list[dict[str, Any]] = []
     momenta: list[list[Any]] = []
@@ -835,3 +835,107 @@ def test_unknown_solver() -> None:
     model = TorchMLPClassifier(solver="lbfgs")
     with pytest.raises(ValueError, match="solver"):
         model.partial_fit(np.ones((2, 1)), [0, 1], classes=[0, 1])
+
+
+def test_classical_refit_trains_the_chosen_epochs_on_every_sample(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.refit with refit=True: classical refits e* epochs on all samples."""
+    scripted_losses(monkeypatch, [[1.0], [0.5], [0.9], [0.9]])
+    X, y = np.arange(5, dtype=float)[:, None], np.array([0, 1, 0, 1, 0])
+    model = TorchMLPClassifier(
+        early_stopping="classical", refit=True, n_iter_no_change=2, random_state=1
+    )
+    held: list[np.ndarray] = []
+    epochs: list[int] = []
+    choose, epoch = model._choose_epochs, model._epoch
+
+    def spy_choose(*args: Any) -> Any:
+        held.append(args[4].copy())
+        return choose(*args)
+
+    def spy_epoch(*args: Any) -> Any:
+        epochs.append(1)
+        return epoch(*args)
+
+    model._choose_epochs = spy_choose  # type: ignore[method-assign]
+    model._epoch = spy_epoch  # type: ignore[method-assign]
+    model.fit(X, y, classes=[0, 1])
+    # batch.hold_out, classical: one random step, not the latest here.
+    assert held[0].sum() == 1
+    assert not held[0][-1]
+    # Four search epochs, then a refit of e* = 2 epochs, each one step.
+    assert model.n_iter_ == 2
+    assert len(epochs) == 4 + 2
+    assert model.n_updates_ == 4 + 2
+    plain = TorchMLPClassifier(max_iter=2, tol=-np.inf, random_state=1).fit(X, y)
+    np.testing.assert_allclose(model.predict_proba(X), plain.predict_proba(X))
+
+
+def test_prospective_keep_keeps_the_best_epoch_weights(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """batch.keep_best with refit=False: prospective keeps epoch e*, no refit."""
+    scripted_losses(monkeypatch, [[1.0], [0.5], [0.9], [0.9]])
+    model = TorchMLPClassifier(
+        early_stopping="prospective", refit=False, n_iter_no_change=2, random_state=0
+    )
+    held: list[np.ndarray] = []
+    states: list[dict[str, Any]] = []
+    choose, epoch = model._choose_epochs, model._epoch
+
+    def spy_choose(*args: Any) -> Any:
+        held.append(args[4].copy())
+        return choose(*args)
+
+    def spy_epoch(*args: Any) -> Any:
+        loss = epoch(*args)
+        states.append({k: v.clone() for k, v in model._network.state_dict().items()})
+        return loss
+
+    model._choose_epochs = spy_choose  # type: ignore[method-assign]
+    model._epoch = spy_epoch  # type: ignore[method-assign]
+    model.fit(np.ones((5, 1)), np.array([0, 1, 0, 1, 0]), classes=[0, 1])
+    # batch.hold_out, prospective: the latest step alone.
+    np.testing.assert_array_equal(held[0], [False, False, False, False, True])
+    assert model.n_iter_ == 2
+    # Four search epochs of one step each, and no refit.
+    assert len(states) == 4
+    assert model.n_updates_ == 4
+    for key, value in model._network.state_dict().items():
+        np.testing.assert_array_equal(value.numpy(), states[1][key].numpy())
+
+
+@pytest.mark.parametrize("rule", ["prospective", "classical"])
+def test_default_refits_under_each_rule(rule: str) -> None:
+    """refit defaults to True: both rules refit, as GridSearchCV(refit=True)."""
+    rng = np.random.default_rng(9)
+    X, y = rng.normal(size=(30, 2)), rng.integers(0, 2, 30)
+    default = TorchMLPClassifier(early_stopping=rule, random_state=4).fit(X, y)
+    explicit = TorchMLPClassifier(early_stopping=rule, refit=True, random_state=4).fit(
+        X, y
+    )
+    assert default.n_iter_ == explicit.n_iter_
+    assert default.n_updates_ == explicit.n_updates_
+    np.testing.assert_allclose(default.predict_proba(X), explicit.predict_proba(X))
+
+
+@pytest.mark.parametrize("refit", [True, False])
+def test_partial_fit_ignores_refit(refit: bool) -> None:
+    """online.refit: partial_fit takes the chosen steps on every sample anyway."""
+    rng = np.random.default_rng(10)
+    X, y = rng.normal(size=(8, 2)), rng.integers(0, 2, 8)
+    a = TorchMLPClassifier(early_stopping="classical", refit=refit, random_state=5)
+    b = TorchMLPClassifier(early_stopping="classical", random_state=5)
+    a.partial_fit(X, y, classes=[0, 1])
+    b.partial_fit(X, y, classes=[0, 1])
+    assert a.partial_fit_steps_ == b.partial_fit_steps_
+    np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
+
+
+@pytest.mark.parametrize("refit", [None, 1, "yes", np.bool_(True)])
+def test_invalid_refit(refit: Any) -> None:
+    """refit must be True or False."""
+    model = TorchMLPClassifier(early_stopping=True, refit=refit)
+    with pytest.raises(ValueError, match="refit"):
+        model.fit(np.ones((10, 1)), np.arange(10) % 2)
