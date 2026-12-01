@@ -96,8 +96,8 @@ class TorchMLPClassifier:
         the held-out steps: the mean over held-out steps of each step's mean
         loss. With the default ``refit=True`` it then refits from new
         weights on every sample for the epoch count that scored best, under
-        either rule. With too few steps to
-        hold out, it falls back to the training-loss rule.
+        either rule. With too few steps to hold out, it falls back to the
+        training-loss rule.
 
         :meth:`partial_fit` holds out ``validation_fraction`` of the samples
         it receives: the latest under ``"prospective"``, drawn at random
@@ -117,9 +117,8 @@ class TorchMLPClassifier:
         ``False`` keeps the weights of that epoch, trained without the
         held-out steps, as scikit-learn's
         ``MLPClassifier(early_stopping=True)`` does. :meth:`partial_fit`
-        ignores it and always
-        takes the chosen steps on every sample, as scikit-learn's
-        ``partial_fit`` ignores ``early_stopping``.
+        ignores it and always takes the chosen steps on every sample, as
+        scikit-learn's ``partial_fit`` ignores ``early_stopping``.
     max_partial_fit_steps : int, default=10
         The most steps :meth:`partial_fit` searches when
         ``early_stopping`` is set.
