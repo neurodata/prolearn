@@ -33,8 +33,8 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Every result file is JSON with a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
 - Draw figures from the result files, never from a live run.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
-- Color marks the method family. Every arm of a family shares its color, which is the same in every figure.
-- Line style marks the variant within a family: solid with time features, dashed without. Further variants take further line styles.
+- Color marks the model, such as the MLPs, the trees or the Transformers. Batch and online arms of a model share its color, which is the same in every figure. Arms with time features other than harmonic or none, such as rotary steps, take a lighter shade and a legend column of their own.
+- Line style marks the mode: batch dashed, online solid. Markers mark the time features: none with harmonic features, crosses without time, circles for rotary steps, squares for polynomial features.
 - On a plot with one family, that family is red. Across families, the palette in `prolearn.plotting` fixes each family's color.
 
 ## Tooling

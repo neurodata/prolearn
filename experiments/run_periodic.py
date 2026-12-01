@@ -75,10 +75,10 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-mlp": ("MLP", "MLP", "batch", None),
     "online-mlp-harmonic": ("Pro-OMLP", "MLP", "online", "harmonic"),
     "online-mlp": ("OMLP", "MLP", "online", None),
-    "batch-gbt-harmonic": ("Pro-GBT", "GBT", "batch", "harmonic"),
-    "batch-gbt": ("GBT", "GBT", "batch", None),
-    "online-arf-harmonic": ("Pro-ARF", "ARF", "online", "harmonic"),
-    "online-arf": ("ARF", "ARF", "online", None),
+    "batch-gbt-harmonic": ("Pro-Forest", "GBT", "batch", "harmonic"),
+    "batch-gbt": ("Forest", "GBT", "batch", None),
+    "online-arf-harmonic": ("Pro-OForest", "ARF", "online", "harmonic"),
+    "online-arf": ("OForest", "ARF", "online", None),
     "batch-transformer-harmonic": ("Pro-TF", "Transformer", "batch", "harmonic"),
     "batch-transformer-rotary": ("RoPE-TF", "Transformer", "batch", "rotary"),
     "batch-transformer": ("TF", "Transformer", "batch", None),
@@ -93,8 +93,8 @@ EARLY_STOPPING = {
     "MLP": "classical",
     "Pro-OMLP": "prospective",
     "OMLP": "classical",
-    "Pro-GBT": "prospective",
-    "GBT": "classical",
+    "Pro-Forest": "prospective",
+    "Forest": "classical",
 }
 
 

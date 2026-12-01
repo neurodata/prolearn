@@ -11,9 +11,11 @@ The rules each figure follows:
 - A file holds one setting. Its runs that share ``algorithm``, ``family``,
   ``time_features`` and ``mode`` form one arm, one run per seed, and every
   seed of an arm has the same checkpoints.
-- Color marks the method family, from :data:`FAMILY_COLORS`. A figure with one
-  family draws it in :data:`SINGLE_FAMILY_COLOR`. Line style marks the time
-  features, from :data:`LINE_STYLES`.
+- Color marks the model, from :data:`FAMILY_COLORS`, which gives a batch
+  family and its online counterpart one color. A figure of one model draws
+  it in :data:`SINGLE_FAMILY_COLOR`. Line style marks the mode, from
+  :data:`MODE_STYLES`, and markers the time features, from
+  :data:`TIME_MARKERS`.
 - Each curve is the mean over seeds. From 10 seeds a band shows the mean's
   95% interval, 1.96 standard errors either side. Below 10, each seed is a
   thin line.
@@ -29,9 +31,10 @@ The rules each figure follows:
   FLOPs and joules are on log axes, and time on a linear axis, whatever the
   checkpoints' spacing. A log axis draws 0, such as the FLOPs at
   ``t = 0``, left of an axis break marked ``//``, ticked and labeled 0.
-- Every figure is 7.2 inches wide. Its legend gives each method family a
-  column, the arm with time features above the arm without, and the chance
-  and Bayes-optimal levels share a last column.
+- Every figure is 7.2 inches wide. Its legend gives each batch family a
+  column with its online counterpart below it, such as batch MLP above
+  online MLP. Within a family the arm with time features comes above the arm
+  without, and the chance and Bayes-optimal levels share a last column.
 - Figures are drawn for a dark page: an opaque near-black background,
   ``#05070b``, with light ink, ``#f4f7fb``. The same figure shows on a light
   page as a dark panel.
@@ -57,8 +60,10 @@ if TYPE_CHECKING:
 
 __all__ = [
     "FAMILY_COLORS",
-    "LINE_STYLES",
+    "MODE_STYLES",
     "SINGLE_FAMILY_COLOR",
+    "TIME_MARKERS",
+    "VARIANT_TINT",
     "plot_paired_differences",
     "plot_risk",
     "save_svg",
@@ -66,36 +71,49 @@ __all__ = [
 
 FAMILY_COLORS: Mapping[str, str] = MappingProxyType(
     {
-        "batch MLP": "#0072B2",
+        "batch MLP": "#56B4E9",
         "online MLP": "#56B4E9",
-        "batch GBT": "#D55E00",
+        "batch GBT": "#EE6677",
         "online ARF": "#EE6677",
         "batch Transformer": "#009E73",
-        "online Transformer": "#44BB99",
+        "online Transformer": "#009E73",
         "batch CNN": "#CC79A7",
-        "online CNN": "#E69F00",
+        "online CNN": "#CC79A7",
     }
 )
-"""The color of each method family, from the Okabe-Ito palette, except ARF's
-red, from Paul Tol's bright scheme, and the online Transformer's mint, from his
-light scheme. The MLPs are blues, the trees reds and the Transformers greens,
-each batch family darker than its online one.
+"""The color of each method family, one per model: the MLPs blue, the trees
+red, the Transformers green and the CNNs pink. Each batch family is listed
+just before its online counterpart, and the two share a color. The blue,
+green and pink are from the Okabe-Ito palette, and the red from Paul Tol's
+bright scheme.
 
 A family not listed here is refused, so each family keeps one color in every
 figure.
 """
 
+VARIANT_TINT = 0.5
+"""How far toward white an arm's color moves when its time features are
+neither harmonic nor absent, such as rotary steps: half way. Such arms take a
+legend column of their own, and the lighter shade tells them apart from the
+arms with harmonic features in the same mode."""
+
 SINGLE_FAMILY_COLOR = "#CC3311"
-"""The red of a figure with one family, from Paul Tol's vibrant scheme."""
+"""The red of a figure with one model, from Paul Tol's vibrant scheme."""
 
-LINE_STYLES: Mapping[str | None, str] = MappingProxyType(
-    {None: "--", "harmonic": "-", "polynomial": "-.", "rotary": ":"}
+MODE_STYLES: Mapping[str, str] = MappingProxyType({"batch": "--", "online": "-"})
+"""The line style for each value of ``run.mode``: batch dashed, online solid.
+
+Dotted is left to the chance line.
+"""
+
+TIME_MARKERS: Mapping[str | None, str] = MappingProxyType(
+    {"harmonic": "", None: "x", "rotary": "o", "polynomial": "s"}
 )
-"""The line style for each value of ``run.time_features``.
+"""The marker on each checkpoint for each value of ``run.time_features``.
 
-Without time features an arm is dashed, with harmonic features solid, with
-polynomial features dash-dot. A Transformer with rotary attention on steps, and
-no time features, is dotted.
+With harmonic features an arm has no markers. Without time features it has
+crosses, with rotary attention on steps circles, and with polynomial
+features squares.
 """
 
 AGAINST = ("t", "train_flops", "train_joules")
