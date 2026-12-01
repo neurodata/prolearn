@@ -43,6 +43,8 @@ initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
 
 With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$.
 
+A step may hold several samples or none. The online buffer then counts samples, not steps. Perceive ($h$) keeps the latest $m$ samples, or every sample of step $t$ when it holds more than $m$. At a step with no samples, an online learner skips learn ($g$): $\theta_{t} \gets \theta_{t-1}$. A batch learner still fits at each checkpoint, since its data may have grown since the last one.
+
 ## Algorithm: $\mathrm{fit}$
 
 The learn ($g$) step of both learners.
@@ -89,4 +91,4 @@ The learn ($g$) step of both learners.
 >         - batch: $\theta \gets \theta^{(i^{\ast})}$, the best trained on $\mathcal D^{\mathrm{i}}$
 >         - online: as prospective
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop, with `mode="batch"` or in online mode, and {class}`prolearn.prospective.ProspectiveClassifier` around the model. {class}`prolearn.nn.TorchMLPClassifier` gives $\mathrm{fit}$ as `fit` in batch mode and as `partial_fit` online, each taking `early_stopping` (`"prospective"` or `"classical"`) and `validation_fraction`. {class}`prolearn.ensemble.HistGradientBoostingClassifier` gives it as `fit`. For ARF, the online learner wraps {class}`prolearn.benchmarks.ARFClassifier`, whose own update on the newest sample takes the place of $\mathrm{fit}$. At a step with no new samples, it updates again on its latest sample. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations`, `# step: batch.refit`, `# step: batch.keep_best`, `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop, with `mode="batch"` or in online mode, and {class}`prolearn.prospective.ProspectiveClassifier` around the model. {class}`prolearn.nn.TorchMLPClassifier` gives $\mathrm{fit}$ as `fit` in batch mode and as `partial_fit` online, each taking `early_stopping` (`"prospective"` or `"classical"`) and `validation_fraction`. {class}`prolearn.ensemble.HistGradientBoostingClassifier` gives it as `fit`. For ARF, the online learner wraps {class}`prolearn.benchmarks.ARFClassifier`, whose own update on each new sample takes the place of $\mathrm{fit}$. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations`, `# step: batch.refit`, `# step: batch.keep_best`, `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.

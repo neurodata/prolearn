@@ -26,6 +26,7 @@ the repo root, naming the setting:
 from __future__ import annotations
 
 import argparse
+import importlib
 from pathlib import Path
 from typing import Any, Literal
 
@@ -210,8 +211,7 @@ def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
 
 def arf_params(model: ARFClassifier) -> dict[str, Any]:
     """The forest's settings, as its run records them. Its buffer holds one
-    sample: it learns each new sample as it arrives, and its latest sample
-    again at a step with no new samples."""
+    sample: it learns each new sample once, as it arrives."""
     return {
         "buffer_size": 1,
         "n_models": model.n_models,
@@ -244,6 +244,9 @@ def run(
         )
         params = transformer_params(model, mode)
     elif kind == "ARF":
+        # Import River before the meter starts, so that no run's training
+        # time includes the import.
+        importlib.import_module("river.forest")
         model = ARFClassifier(random_state=seed)
         params = arf_params(model)
     else:

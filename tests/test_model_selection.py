@@ -114,7 +114,8 @@ def test_matches_reference(problem: dict[str, Any], mode: str) -> None:
 @settings(deadline=None, max_examples=100)
 @given(problems())
 def test_perceive_keeps_latest_samples(problem: dict[str, Any]) -> None:
-    """online.perceive: each update gets the latest max(m, N_t) samples."""
+    """online.perceive and online.learn: each step with samples updates on
+    the latest max(m, N_t) samples, and a step with none makes no update."""
     learner = ParityMemory()
     m = problem["buffer_size"]
     evaluate_over_time(
@@ -131,10 +132,9 @@ def test_perceive_keeps_latest_samples(problem: dict[str, Any]) -> None:
     seen: list[int] = []
     for t in range(1, last + 1):
         new = [s for s in steps if s == t]
-        seen = seen + new
-        if seen:
-            expected.append(seen[-max(m, len(new)) :])
-            seen = expected[-1]
+        seen = (seen + new)[-max(m, len(new)) :]
+        if new:
+            expected.append(seen)
     assert learner.received == expected
 
 
@@ -229,8 +229,8 @@ def test_online_records_have_no_epochs() -> None:
     assert "epochs" not in series[0]
 
 
-def test_learn_counts_one_update_per_step() -> None:
-    """online.learn: one update per step once the buffer holds a sample."""
+def test_learn_counts_one_update_per_step_with_samples() -> None:
+    """online.learn: one update per step with samples, none without."""
     X, y, t = stream_from([(1, 0), (3, 1), (3, 0)])
     with ResourceMeter() as meter:
         series = evaluate_over_time(
@@ -242,8 +242,8 @@ def test_learn_counts_one_update_per_step() -> None:
             UniformWeights(1),
             meter=meter,
         )
-    # Steps 1 to 4 each update. Step 2 and step 4 have no new samples.
-    assert series[0]["updates"] == {"value": 4, "status": "measured"}
+    # Steps 1 and 3 each update. Steps 2 and 4 have no samples.
+    assert series[0]["updates"] == {"value": 2, "status": "measured"}
 
 
 def test_instantaneous_uses_the_previous_parameters() -> None:

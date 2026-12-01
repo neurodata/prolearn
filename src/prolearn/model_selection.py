@@ -73,7 +73,8 @@ def evaluate_over_time(
     A checkpoint at :math:`t = 0` scores the untrained learner, before any
     data. In online mode, at each step :math:`t \ge 1` the learner keeps the
     latest ``buffer_size`` samples, or all of the step's new samples if there
-    are more, and takes one ``partial_fit`` call on them. In batch mode, it
+    are more, and takes one ``partial_fit`` call on them. At a step with no
+    samples it makes no update. In batch mode, it
     keeps every sample, and at each checkpoint it calls ``fit`` on all of
     them, which trains from new weights. Between checkpoints its parameters
     stay as they are. A batch learner with ``update_context(X, y, *, t)``,
@@ -209,8 +210,9 @@ def evaluate_over_time(
                 # step: online_transformer.perceive
                 buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
                 meter.add_flops(0, status="measured")
-            if buffer.size:
+            if new.size:
                 # step: online.learn
+                # A step with no samples leaves the parameters as they are.
                 learn(buffer, refit=False)
         if not evaluated:
             continue
