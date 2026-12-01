@@ -28,7 +28,9 @@ class TorchMLPClassifier:
     with cross-entropy. :meth:`fit` trains from new weights until the
     training loss stops falling, and :meth:`partial_fit` takes one epoch
     from the current weights. Inputs ``X`` are standardized inside the model.
-    :meth:`fit` uses the mean and variance of the samples it receives.
+    :meth:`fit` uses the mean and variance of the samples it receives. With
+    ``early_stopping`` set and ``refit=False``, it uses only the samples it
+    does not hold out.
     :meth:`partial_fit` keeps running means and variances, updated from the
     samples each call receives, as scikit-learn's ``StandardScaler`` does in
     its ``partial_fit``. A column with zero variance is centered and
@@ -84,7 +86,7 @@ class TorchMLPClassifier:
         counts, as in scikit-learn.
     n_iter_no_change : int, default=10
         :meth:`fit` stops after this many epochs in a row without an
-        improvement.
+        improvement. :meth:`partial_fit` ignores it and ``tol``.
     early_stopping : {False, "prospective", "classical"}, default=False
         How :meth:`fit` and :meth:`partial_fit` stop early. ``True`` means
         ``"prospective"``. With ``False``, :meth:`fit` stops by the training
@@ -101,12 +103,12 @@ class TorchMLPClassifier:
 
         :meth:`partial_fit` holds out ``validation_fraction`` of the samples
         it receives: the latest under ``"prospective"``, drawn at random
-        under ``"classical"``. From the current weights it takes up to
-        ``max_partial_fit_steps`` steps on the rest, scoring the held-out
-        mean loss before and after each. It then returns to the starting
-        weights and optimizer state, and takes the step count that scored
-        best, possibly none, on every sample. With too few samples to hold
-        out, it takes one epoch.
+        under ``"classical"``. From the current weights it takes all
+        ``max_partial_fit_steps`` epochs on the rest, with no patience,
+        scoring the held-out mean loss before and after each. It then
+        returns to the starting weights and optimizer state, and takes the
+        epoch count that scored best, possibly none, on every sample. With
+        too few samples to hold out, it takes one epoch.
     validation_fraction : float, default=0.2
         The share of steps, or of samples in :meth:`partial_fit`, held out
         when ``early_stopping`` is set.
@@ -120,8 +122,9 @@ class TorchMLPClassifier:
         ignores it and always takes the chosen steps on every sample, as
         scikit-learn's ``partial_fit`` ignores ``early_stopping``.
     max_partial_fit_steps : int, default=10
-        The most steps :meth:`partial_fit` searches when
-        ``early_stopping`` is set.
+        The epochs :meth:`partial_fit` searches when ``early_stopping`` is
+        set. An epoch is one optimizer step when the samples fit in one
+        batch.
     random_state : int or None, default=None
         Seeds the initial weights and the minibatch order. With an integer
         seed, each call to :meth:`fit` starts from the same initial weights.
@@ -139,7 +142,8 @@ class TorchMLPClassifier:
         stopping, the epochs of its final refit, or the epoch whose weights
         it kept.
     partial_fit_steps_ : int
-        The steps the last :meth:`partial_fit` took on every sample.
+        The optimizer steps the last :meth:`partial_fit` took on every
+        sample. The steps of an early-stopping search do not count.
     """
 
     def __init__(
@@ -266,7 +270,7 @@ class TorchMLPClassifier:
 
         With at most ``batch_size`` samples, as in online learning on a small
         buffer, the epoch is one step. With ``early_stopping``, the call
-        instead searches how many steps to take, as the class describes. The
+        instead searches how many epochs to take, as the class describes. The
         samples are taken to be ordered by step. With no samples, the call
         only sets up the model, so its first predictions come from the
         initial weights.
@@ -325,9 +329,10 @@ class TorchMLPClassifier:
         # step: online.choose_steps
         chosen = self._choose_steps(features, targets, torch.from_numpy(held))
         # step: online.refit
+        before = self.n_updates_
         for _ in range(chosen):
             self._epoch(features, targets)
-        self.partial_fit_steps_ = chosen
+        self.partial_fit_steps_ = self.n_updates_ - before
         return self
 
     def _rule(self) -> str | None:
@@ -365,9 +370,9 @@ class TorchMLPClassifier:
         return float(loss)
 
     def _choose_steps(self, features: Any, targets: Any, held: Any) -> int:
-        """Search steps on the kept samples, then restore the start.
+        """Search epochs on the kept samples, then restore the start.
 
-        Returns the step count, from 0 to ``max_partial_fit_steps``, with the
+        Returns the epoch count, from 0 to ``max_partial_fit_steps``, with the
         least held-out loss, the least such count on ties. The network, the
         optimizer state and the sample count return to where they started,
         and the search's steps stay counted in ``n_updates_``.

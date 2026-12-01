@@ -55,7 +55,7 @@ The learn ($g$) step of both learners.
 - $\mathcal S$: samples, in step order
 - $v$: the held-out share
 - $I$: the most iterations
-- $Q$: patience
+- $Q$: patience. $Q = \infty$ searches all $I$ iterations
 - $\delta$: tolerance
 
 **Output:**
@@ -75,7 +75,7 @@ The learn ($g$) step of both learners.
 >     - $\mathcal D^{\mathrm{o}}$ holds the last $r$ samples of $\mathcal S$, and $\mathcal D^{\mathrm{i}}$ holds the rest
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
->         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{update}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch, or one optimizer step online. Boosted trees: one more tree`
+>         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{update}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch. Boosted trees: one more tree`
 >         - $L_{i} \gets \frac{1}{r}$ $\sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\ell(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# batch: L_0 is infinite`
 >         - $m_{i} \gets \min_{i' \le i} L_{i'}$
 >         - **if** $i \ge Q$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - Q + 1, \ldots, i$ **then break**
@@ -84,6 +84,8 @@ The learn ($g$) step of both learners.
 > 3. **refit:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
 >     - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{update}(\theta, \mathcal S)$ **end for**
 
-The online learner always refits. Its search and its refit both start from the last parameters, and $I$ is its most steps.
+The online learner always refits. Its search and its refit both start from the last parameters, and $I$ is its most epochs. An epoch over the buffer is one optimizer step when the buffer fits in one batch.
+
+Only the batch MLP stops by patience, with $Q$ as `n_iter_no_change` and $\delta$ as `tol`. The boosted trees and the online MLP take $Q = \infty$: they search all $I$ iterations and keep the best. Patience saves compute but never finds a lower $L_{i^{\ast}}$, since the loop without it searches a superset of the iterations.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop, with `mode="batch"` or in online mode, and {class}`prolearn.prospective.ProspectiveClassifier` around the model. {class}`prolearn.nn.TorchMLPClassifier` gives $\mathrm{fit}$ as `fit` in batch mode and as `partial_fit` online, each taking `early_stopping` and `validation_fraction`. `"prospective"` holds out the last samples, and `"classical"` draws them at random. {class}`prolearn.ensemble.HistGradientBoostingClassifier` gives it as `fit`. Both take `refit`, default `True`, which refits under either rule in `fit`. `False` keeps the best iteration's fit. `partial_fit` ignores `refit` and always refits. For ARF, the online learner wraps {class}`prolearn.benchmarks.ARFClassifier`, whose own update on each new sample takes the place of $\mathrm{fit}$. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations`, `# step: batch.refit`, `# step: batch.keep_best`, `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.

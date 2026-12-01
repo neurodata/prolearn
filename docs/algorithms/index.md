@@ -53,7 +53,7 @@ evaluate
 | Symbol | Meaning |
 | --- | --- |
 | $\mathcal S \in (\Phi\times\mathcal X\times\mathcal Y)^{\ast}$ | the samples a fit trains on, in step order |
-| $I \in \mathbb Z_{>0}$, $i \in \lbrace 0, \ldots, I\rbrace$ | the most iterations, and the iteration index. An iteration is an epoch for a batch MLP, a tree for the boosted trees, and one optimizer step for the online MLP |
+| $I \in \mathbb Z_{>0}$, $i \in \lbrace 0, \ldots, I\rbrace$ | the most iterations, and the iteration index. An iteration is an epoch for a batch MLP, a tree for the boosted trees, and one epoch over the buffer for the online MLP, one optimizer step when the buffer fits in one batch |
 | $\theta^{(0)} \in \Theta$ | the starting parameters of a fit: $\theta_{0}$ for a batch fit, $\theta_{t-1}$ for the online MLP |
 | $\theta^{(i)} \in \Theta$ | parameters after iteration $i$ of a fit. For the trees, the first $i$ trees |
 | $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}}$ | the held-in and held-out samples of a fit |
@@ -63,7 +63,7 @@ evaluate
 | $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$ |
 | $\bar I \in \lbrace 0, \ldots, I\rbrace$ | the last iteration the early stop ran |
 | $i^{\ast} \in \lbrace 0, \ldots, I\rbrace$ | the iteration with the least $L_{i}$ |
-| $Q \in \mathbb Z_{>0}$ | patience |
+| $Q \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$ | patience. $Q = \infty$ searches all $I$ iterations |
 | $\delta \in [0, \infty)$ | tolerance |
 ```
 
