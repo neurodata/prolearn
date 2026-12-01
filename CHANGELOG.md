@@ -7,6 +7,8 @@ Each pull request adds its user-facing changes under "Unreleased".
 ### Changed
 
 - The flipping task's Transformers with rotary attention on steps are now RoPE-TF and RoPE-OTF, drawn dotted. Pro-TF and Pro-OTF are new arms that add the harmonic time features to each token, as Pro-MLP does, with rotary attention on token places, built by `TorchTransformerClassifier(positions="index", time_features=SinusoidalTimeFeatures())`.
+- In online mode, `evaluate_over_time` makes no update at a step with no samples. Before, it called `partial_fit` again on the unchanged buffer, so ARF learned its latest sample again at each such step. The learner page says so in a note under the algorithm. On the Poisson setting of the flipping task, OMLP, Pro-OMLP, ARF and Pro-ARF are rerun and the figures redrawn.
+- `TorchTransformerClassifier.fit` now draws each (context end, query) pair with probability proportional to its weight in the batch loss on the Transformer page. A context end that reaches few offsets no longer counts as much as one that reaches all of them, every sample at a step can be a query, and a step with no samples can end a context. Seeded fits give different weights than before.
 - In batch mode, `evaluate_over_time` passes each step's new samples between checkpoints to a learner with `update_context`, which takes them into the context it predicts from, with no change to its parameters or input scaler. `TorchTransformerClassifier.update_context` does this, so the batch Transformer's predictions read its latest samples between refits, as its Algorithms page states. Its cost is recorded under perceive. Prospective risk, scored right after each refit, is unchanged. Instantaneous risk at a checkpoint now reads the samples since the last refit.
 - `prolearn.ensemble.HistGradientBoostingClassifier(early_stopping=...)` takes `False`, `"prospective"` or `"classical"`, with `True` meaning `"prospective"`. Under `"classical"`, `fit` holds out random whole steps, chooses the tree count with the least held-out loss, and keeps those trees of the fit on the rest, with no refit. The flipping task's GBT stops early by the classical rule, and Pro-GBT by the prospective rule. GBT's runs and the figures are redone.
 - The flipping task's online MLPs, OMLP and Pro-OMLP, now train with AdaGrad at 0.1 in place of SGD with a decaying step size. Their runs and figures are redone, and the online Algorithms page writes out AdaGrad's step.
@@ -28,6 +30,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- `TorchMLPClassifier` and `prolearn.ensemble.HistGradientBoostingClassifier` take `refit`, after scikit-learn's `GridSearchCV(refit=True)`, which sets how an early-stopped `fit` finishes apart from which steps it holds out. `True` refits the chosen number of epochs or trees on every sample, and `False` keeps the best fit without the held-out steps. The default is `True`, so the classical rule now refits too, and the flipping task's MLP and GBT runs are redone. `partial_fit` ignores it.
 - `TorchMLPClassifier(solver=...)` takes `"sgd"`, `"adamw"` or `"adagrad"`, as scikit-learn's `MLPClassifier` names its solvers, with `"sgd"` the default. AdamW's settings take scikit-learn's names `beta_1`, `beta_2` and `epsilon`. The adaptive solvers step at the constant `learning_rate_init` and ignore the SGD schedule and momentum. `weight_decay` applies to every solver.
 - `prolearn.nn.TorchTransformerClassifier`, a Transformer that predicts each query's label from a context of its latest training samples, with `fit`, `partial_fit` and `predict` over arrays and steps. Rotary attention reads each sample's step, so a query sees its offset to every context sample. Training pairs a context with a later sample as its query, at an offset drawn from the evaluation's weights. Its batch and online arms, with rotary steps and with token order alone, run on the flipping task. The Algorithms section gains its page, and the palette gives the Transformers greens.
 - `prolearn.benchmarks.ARFClassifier` wraps River's adaptive random forest, learning each sample once, with time features as the other learners take them. River installs with the new `benchmarks` extra. The page for the 20-step flipping task runs ARF and Pro-ARF beside the MLPs and the batch trees.
@@ -51,6 +54,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Removed
 
+- The flipping task's 20-step setting, with one sample per step: its Experiments page, result file, figures, and its entry in `experiments/run_periodic.py`. The task runs on one setting, with a period of 10 and a Poisson(1) number of samples per step, for 500 steps. The Experiments index describes that setting's evaluation, and its page describes the task.
 - The Experiments pages, result files and scripts for the IID and alternating binary label streams. The periodic task covers the same learners. `prolearn.datasets.make_bernoulli` stays.
 
 ### Fixed

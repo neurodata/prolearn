@@ -112,8 +112,9 @@ def reference_evaluate(
         else:
             # perceive (h): keep the latest max(m, N_t) samples
             buffer = (buffer + new)[-max(buffer_size, len(new)) :]
-            # learn (g): one partial_fit on the buffer, none if it is empty
-            if buffer:
+            # learn (g): one partial_fit on the buffer, none at a step with no
+            # samples
+            if new:
                 learner.partial_fit(
                     None,
                     [label for _, label in buffer],

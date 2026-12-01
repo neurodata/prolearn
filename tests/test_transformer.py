@@ -61,6 +61,30 @@ def test_learn_needs_a_full_context() -> None:
     assert model().fit(X, y, t=t).n_updates_ > 0
 
 
+class _Decaying:
+    """Offset weights that fall with the offset, to tell offsets apart."""
+
+    def __init__(self, horizon: int) -> None:
+        self.horizon = horizon
+
+    def to_array(self) -> np.ndarray:
+        return 1.0 / np.arange(1, self.horizon + 1)
+
+
+def _pair_weights(
+    steps: np.ndarray, context: int, weights: np.ndarray
+) -> dict[tuple[int, int], float]:
+    """Every (context end step, query row) term of the loss, by brute force."""
+    last = int(steps[-1])
+    pairs = {}
+    for end in range(int(steps[context - 1]), last):
+        for row, step in enumerate(steps):
+            offset = int(step) - end
+            if 1 <= offset <= weights.size:
+                pairs[(end, row)] = float(weights[offset - 1])
+    return pairs
+
+
 @settings(deadline=None, max_examples=25)
 @given(
     counts=st.lists(st.integers(0, 3), min_size=10, max_size=40),
@@ -73,14 +97,49 @@ def test_learn_draws_valid_pairs(counts: list[int], horizon: int) -> None:
         return
     fitted = model(weights=UniformWeights(horizon))
     fitted.fit(np.zeros((steps.size, 1)), np.zeros(steps.size, dtype=int), t=steps)
-    ends = fitted._context_ends(steps, int(steps[-1]))
-    assert np.all(ends >= 8)
+    ends, totals = fitted._context_weights(steps, int(steps[-1]))
+    ends = ends[totals > 0]
+    assert np.all(np.searchsorted(steps, ends, side="right") >= 8)
     queries = fitted._draw_pairs(steps, ends, int(steps[-1]))
-    for end, rows in zip(ends, queries, strict=True):
-        if rows[0] < 0:
-            continue
-        gap = steps[rows] - steps[end - 1]
-        assert np.all((gap >= 1) & (gap <= horizon))
+    gap = steps[queries] - ends[:, None]
+    assert np.all((gap >= 1) & (gap <= horizon))
+
+
+@settings(deadline=None, max_examples=25)
+@given(
+    counts=st.lists(st.integers(0, 3), min_size=10, max_size=40),
+    horizon=st.integers(1, 8),
+)
+def test_learn_context_weights_sum_the_loss(counts: list[int], horizon: int) -> None:
+    """Learn: each context end's weight is its terms' sum in the loss."""
+    steps = np.repeat(np.arange(1, len(counts) + 1), counts)
+    if steps.size < 8:
+        return
+    fitted = model(weights=_Decaying(horizon))
+    ends, totals = fitted._context_weights(steps, int(steps[-1]))
+    pairs = _pair_weights(steps, 8, _Decaying(horizon).to_array())
+    expected = dict.fromkeys(ends.tolist(), 0.0)
+    for (end, _), weight in pairs.items():
+        expected[end] += weight
+    np.testing.assert_allclose(totals, [expected[end] for end in ends.tolist()])
+
+
+def test_learn_draws_queries_by_their_weight() -> None:
+    """Learn: given a context end, each query row is drawn by its weight."""
+    steps = np.repeat(np.arange(1, 21), [1, 0, 2, 1, 3, 0, 1, 2, 1, 1] * 2)
+    weights = _Decaying(5).to_array()
+    fitted = model(weights=_Decaying(5), n_queries=200_000)
+    fitted._rng = np.random.default_rng(0)
+    end = 12
+    rows = fitted._draw_pairs(steps, np.array([end]), int(steps[-1]))[0]
+    pairs = _pair_weights(steps, 8, weights)
+    expected = {row: w for (e, row), w in pairs.items() if e == end}
+    total = sum(expected.values())
+    found = np.bincount(rows, minlength=steps.size)
+    for row in range(steps.size):
+        np.testing.assert_allclose(
+            found[row] / rows.size, expected.get(row, 0.0) / total, atol=0.005
+        )
 
 
 def test_queries_do_not_see_each_other() -> None:

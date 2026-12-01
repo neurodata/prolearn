@@ -1,13 +1,9 @@
 """Run the MLPs, the trees and the Transformers, with and without time, on a
 task that flips.
 
-The label is the sign of x, flipped in every second block of P steps. Two
-settings:
-
-- ``periodic``: P = 20 and one sample per step, as in the synthetic panel of
-  Fig. 2 in De Silva et al. (NeurIPS 2024), and
-- ``periodic-poisson``: P = 10 and a Poisson(1) number of samples per step,
-  as in Fig. 2 of Bai et al. (AGI 2025).
+The label is the sign of x, flipped in every second block of P steps. One
+setting, ``periodic-poisson``: P = 10 and a Poisson(1) number of samples per
+step, as in Fig. 2 of Bai et al. (AGI 2025).
 
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
@@ -19,18 +15,18 @@ their risks pair by seed. At each checkpoint the arm is scored on K
 continuations: the stream's next H steps, and K - 1 drawn fresh. Run from
 the repo root, naming the setting:
 
-    uv run --extra torch python experiments/run_periodic.py periodic-poisson
-    uv run --extra torch python experiments/run_periodic.py periodic \
+    uv run --extra torch python experiments/run_periodic.py periodic-poisson \
         --arms batch-gbt-harmonic,batch-gbt
-    uv run --extra torch python experiments/run_periodic.py periodic \
+    uv run --extra torch python experiments/run_periodic.py periodic-poisson \
         --arms batch-mlp,online-mlp --replace
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
-        periodic --arms online-arf-harmonic,online-arf
+        periodic-poisson --arms online-arf-harmonic,online-arf
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 from pathlib import Path
 from typing import Any, Literal
 
@@ -64,7 +60,6 @@ ONLINE_QUERIES = 64
 # Each setting's length, period, samples per step and checkpoint spacing.
 # Checkpoints are evenly spaced, since the time axis is linear.
 SETTINGS: dict[str, dict[str, Any]] = {
-    "periodic": {"n_steps": 1200, "period": 20, "samples_per_step": 1, "every": 50},
     "periodic-poisson": {
         "n_steps": 500,
         "period": 10,
@@ -219,8 +214,8 @@ def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
 
 
 def arf_params(model: ARFClassifier) -> dict[str, Any]:
-    """The forest's settings, as its run records them. It learns each sample
-    once, so its buffer holds one sample."""
+    """The forest's settings, as its run records them. Its buffer holds one
+    sample: it learns each new sample once, as it arrives."""
     return {
         "buffer_size": 1,
         "n_models": model.n_models,
@@ -256,6 +251,9 @@ def run(
         )
         params = transformer_params(model, mode)
     elif kind == "ARF":
+        # Import River before the meter starts, so that no run's training
+        # time includes the import.
+        importlib.import_module("river.forest")
         model = ARFClassifier(random_state=seed)
         params = arf_params(model)
     else:
@@ -316,7 +314,9 @@ def main() -> None:
     commit, which a run from before runs recorded one takes from the file.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("setting", nargs="?", default="periodic", choices=SETTINGS)
+    parser.add_argument(
+        "setting", nargs="?", default="periodic-poisson", choices=SETTINGS
+    )
     parser.add_argument("out", nargs="?", type=Path, default=RESULTS)
     parser.add_argument(
         "--arms", help="comma-separated arms to run and append to the file"

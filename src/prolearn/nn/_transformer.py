@@ -514,35 +514,34 @@ class TorchTransformerClassifier:
     def _draw_pairs(
         self,
         steps: NDArray[np.int64],
-        context_ends: NDArray[np.int64],
+        end_steps: NDArray[np.int64],
         last_step: int,
     ) -> NDArray[np.int64]:
-        """Draw ``n_queries`` query rows after each context's last step.
+        """Draw ``n_queries`` query rows for each context end step.
 
-        Offsets are drawn by the weights, among those that reach a step with
-        samples no later than ``last_step``. A context with no such offset
-        gets query rows of -1.
+        For the context that ends at step ``s``, each row at a step in
+        ``s + 1`` to ``min(s + H, last_step)`` is drawn with probability
+        proportional to the weight of its offset, so every sample at a step
+        counts. Each context end must reach a row of positive weight.
         """
         w = self._offset_weights()
-        horizon = w.size
-        queries = np.full((context_ends.size, self.n_queries), -1, dtype=np.int64)
-        for b, end in enumerate(context_ends):
-            r = int(steps[end - 1])
-            reach = np.arange(r + 1, min(r + horizon, last_step) + 1)
-            first = np.searchsorted(steps, reach, side="left")
-            stop = np.searchsorted(steps, reach, side="right")
-            held = stop > first
-            if not held.any():
-                continue
-            p = w[reach[held] - r - 1]
-            if p.sum() <= 0:
-                continue
-            picks = self._rng.choice(held.sum(), size=self.n_queries, p=p / p.sum())
-            lo, hi = first[held][picks], stop[held][picks]
-            queries[b] = lo + (self._rng.random(self.n_queries) * (hi - lo)).astype(
-                np.int64
+        queries = np.empty((end_steps.size, self.n_queries), dtype=np.int64)
+        for b, end in enumerate(end_steps):
+            lo, hi = self._reach(steps, int(end), last_step, w.size)
+            p = w[steps[lo:hi] - end - 1]
+            queries[b] = lo + self._rng.choice(
+                hi - lo, size=self.n_queries, p=p / p.sum()
             )
         return queries
+
+    @staticmethod
+    def _reach(
+        steps: NDArray[np.int64], end: int, last_step: int, horizon: int
+    ) -> tuple[int, int]:
+        """The rows at steps ``end + 1`` to ``min(end + horizon, last_step)``."""
+        lo = int(np.searchsorted(steps, end, side="right"))
+        hi = int(np.searchsorted(steps, min(end + horizon, last_step), side="right"))
+        return lo, hi
 
     def _step(self, sequences: tuple[Any, Any, Any, Any], targets: Any) -> float:
         torch = _import_torch()
@@ -559,11 +558,29 @@ class TorchTransformerClassifier:
         self.n_updates_ += 1
         return float(loss.detach())
 
-    def _context_ends(self, steps: NDArray[np.int64], last_step: int) -> NDArray[Any]:
-        """One past the last row of each full context ending before last_step."""
-        distinct = np.unique(steps[steps < last_step])
-        ends = np.searchsorted(steps, distinct, side="right")
-        return ends[ends >= self.context_length]
+    def _context_weights(
+        self, steps: NDArray[np.int64], last_step: int
+    ) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
+        """Each context end step of the loss, and its pairs' total weight.
+
+        The context ends are every step from the first with a full context
+        to ``last_step - 1``, including steps with no samples. A context
+        end's weight is the sum of ``w`` over the offsets of the rows it
+        reaches, one term per row.
+        """
+        w = self._offset_weights()
+        if steps.size < self.context_length:
+            return np.empty(0, dtype=np.int64), np.empty(0)
+        first = int(steps[self.context_length - 1])
+        ends = np.arange(first, last_step, dtype=np.int64)
+        totals = np.zeros(ends.size)
+        for offset in range(1, w.size + 1):
+            target = ends + offset
+            count = np.searchsorted(steps, target, side="right") - np.searchsorted(
+                steps, target, side="left"
+            )
+            totals += w[offset - 1] * np.where(target <= last_step, count, 0)
+        return ends, totals
 
     def _epoch(
         self,
@@ -572,22 +589,30 @@ class TorchTransformerClassifier:
         steps: NDArray[np.int64],
         last_step: int,
     ) -> float | None:
-        """One pass over the context ends, in shuffled minibatches.
+        """One epoch of minibatches, with pairs drawn by their weight in the loss.
 
-        Returns the mean training loss, or None when no pair exists.
+        An epoch draws as many contexts as the loss has context ends, each
+        with probability proportional to its pairs' total weight, and then
+        ``n_queries`` queries for each by :meth:`_draw_pairs`. Each (context
+        end, query) pair is then drawn with probability proportional to its
+        weight in the loss. Returns the mean training loss, or None when no
+        pair has positive weight.
         """
         torch = _import_torch()
-        ends = self._context_ends(steps, last_step)
-        ends = ends[self._rng.permutation(ends.size)]
+        ends, totals = self._context_weights(steps, last_step)
+        positive = totals > 0
+        ends, totals = ends[positive], totals[positive]
+        if ends.size == 0:
+            return None
+        drawn = ends[
+            self._rng.choice(ends.size, size=ends.size, p=totals / totals.sum())
+        ]
         total, count = 0.0, 0
-        for start in range(0, ends.size, self.batch_size):
-            batch = ends[start : start + self.batch_size]
+        for start in range(0, drawn.size, self.batch_size):
+            batch = drawn[start : start + self.batch_size]
             queries = self._draw_pairs(steps, batch, last_step)
-            keep = queries[:, 0] >= 0
-            if not keep.any():
-                continue
-            batch, queries = batch[keep], queries[keep]
-            sequences = self._sequences(X, labels, steps, batch, queries)
+            rows = np.searchsorted(steps, batch, side="right")
+            sequences = self._sequences(X, labels, steps, rows, queries)
             loss = self._step(sequences, torch.from_numpy(labels[queries]))
             total += loss * queries.size
             count += queries.size
@@ -605,8 +630,11 @@ class TorchTransformerClassifier:
     ) -> TorchTransformerClassifier:
         """Train from new weights on samples and their steps.
 
-        Each epoch takes each context end once, in shuffled minibatches of
-        ``batch_size`` contexts, each with ``n_queries`` drawn queries.
+        Each epoch draws as many contexts as there are context ends, in
+        minibatches of ``batch_size`` contexts, each with ``n_queries``
+        queries. Each (context end, query) pair is drawn with probability
+        proportional to its weight in the loss: the weight of its offset,
+        with every sample of a step a query, and every step a context end.
         Training stops as :class:`prolearn.nn.TorchMLPClassifier` stops, by
         the training loss or, with ``early_stopping``, by prospective risk on
         the latest steps. The latest ``context_length`` samples become the

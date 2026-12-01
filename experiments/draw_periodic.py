@@ -6,7 +6,6 @@ are on the left. On the right, a strip of the active task sits above
 prospective risk, on one time axis. Run from the repo root after ``run_periodic.py``,
 naming the setting:
 
-    uv run --extra plot python experiments/draw_periodic.py periodic
     uv run --extra plot python experiments/draw_periodic.py periodic-poisson
 """
 
@@ -93,7 +92,7 @@ def counted(result: dict[str, Any]) -> dict[str, Any]:
 
 def main() -> None:
     """Draw the named setting's risk and FLOPs figures."""
-    name = sys.argv[1] if len(sys.argv) > 1 else "periodic"
+    name = sys.argv[1] if len(sys.argv) > 1 else "periodic-poisson"
     result = read_result(DOCS / "results" / f"{name}.json")
     drawn = {
         f"{name}-risk": risk_figure(result),
