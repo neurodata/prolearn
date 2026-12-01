@@ -306,3 +306,10 @@ def test_the_sweep_takes_progress_from_the_environment(
     with pytest.raises(SystemExit):
         sweep.main()
     assert seen == [expected]
+
+
+def test_transformer_runs_record_their_device(script: ModuleType) -> None:
+    """A Transformer run records the device it ran on."""
+    model = script.TorchTransformerClassifier(device="cpu")
+    assert script.transformer_params(model, "online")["device"] == "cpu"
+    assert script.transformer_device() in ("cpu", "cuda", "mps")

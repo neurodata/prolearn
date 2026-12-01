@@ -108,8 +108,10 @@ def _rotation(
 ) -> Any:
     """The rotary rotation of heads of shape (batch, nhead, tokens, head_dim)."""
     half = head_dim // 2
-    inverse = rope_base ** (-torch.arange(0, head_dim, 2).double() / head_dim)
-    angles = places.double()[:, None, :, None] * inverse
+    work = torch.float32 if places.device.type == "mps" else torch.float64
+    steps = torch.arange(0, head_dim, 2, dtype=work, device=places.device)
+    inverse = rope_base ** (-steps / head_dim)
+    angles = places.to(work)[:, None, :, None] * inverse
     cos, sin = angles.cos().to(dtype), angles.sin().to(dtype)
 
     def rotate(z: Any) -> Any:
@@ -318,11 +320,20 @@ class TorchTransformerClassifier(_ContextClassifier):
     random_state : int or None, default=None
         Seeds the initial weights and the drawn pairs. With an integer seed,
         each call to :meth:`fit` starts from the same initial weights.
+    device : str, default="auto"
+        The torch device the network trains and predicts on, such as
+        ``"cpu"``, ``"cuda"`` or ``"mps"``. ``"auto"`` takes CUDA when it is
+        available, then MPS, then the CPU. The initial weights are drawn on
+        the CPU, so a seed gives the same ones on every device. Training
+        still differs between devices, from the order of float32 sums. On
+        MPS, which has no float64, the rotary angles are float32.
 
     Attributes
     ----------
     classes_ : ndarray of shape (n_classes,)
         The class labels.
+    device_ : str
+        The device the network runs on, set when the model is set up.
     n_updates_ : int
         The number of gradient steps since the model was last set up.
     n_iter_ : int
@@ -351,6 +362,7 @@ class TorchTransformerClassifier(_ContextClassifier):
         early_stopping: bool = False,
         validation_fraction: float = 0.2,
         random_state: int | None = None,
+        device: str = "auto",
     ) -> None:
         self.d_model = d_model
         self.nhead = nhead
@@ -370,8 +382,39 @@ class TorchTransformerClassifier(_ContextClassifier):
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
         self.random_state = random_state
+        self.device = device
 
     # The network.
+
+    @property
+    def device_(self) -> str:
+        """The device the network runs on, set when the model is set up."""
+        try:
+            return self._device
+        except AttributeError:
+            raise AttributeError("device_ is set by fit or partial_fit") from None
+
+    def _resolve_device(self, torch: Any) -> str:
+        if self.device == "auto":
+            if torch.cuda.is_available():
+                return "cuda"
+            if torch.backends.mps.is_available():
+                return "mps"
+            return "cpu"
+        try:
+            return str(torch.device(self.device))
+        except RuntimeError as error:
+            raise ValueError(
+                f"device must be 'auto' or a torch device, not {self.device!r}"
+            ) from error
+
+    def _tensor(self, torch: Any, array: NDArray[Any]) -> Any:
+        """``array`` as a tensor on the network's device."""
+        return torch.from_numpy(array).to(self._device)
+
+    def _place_dtype(self) -> type[np.floating[Any]]:
+        """float64 places, except on MPS, which has no float64."""
+        return np.float32 if self._device.startswith("mps") else np.float64
 
     def _check_params(self) -> None:
         if self.positions not in ("step", "index"):
@@ -504,10 +547,10 @@ class TorchTransformerClassifier(_ContextClassifier):
         diagonal = np.arange(tokens)
         allowed[:, diagonal, diagonal] = True
         return (
-            torch.from_numpy(features.astype(np.float32)),
-            torch.from_numpy(token_labels.astype(np.int64)),
-            torch.from_numpy(places.astype(np.float64)),
-            torch.from_numpy(allowed),
+            self._tensor(torch, features.astype(np.float32)),
+            self._tensor(torch, token_labels.astype(np.int64)),
+            self._tensor(torch, places.astype(self._place_dtype())),
+            self._tensor(torch, allowed),
         )
 
     def _query_logits(self, sequences: tuple[Any, Any, Any, Any]) -> Any:
@@ -551,7 +594,7 @@ class TorchTransformerClassifier(_ContextClassifier):
                 self.nhead,
                 self.rope_base,
             )[0]
-        return torch.softmax(logits.double(), dim=-1).numpy()
+        return torch.softmax(logits.cpu().double(), dim=-1).numpy()
 
     def _prediction_tensors(
         self, inputs: NDArray[np.float64], steps: NDArray[np.int64]
@@ -584,9 +627,9 @@ class TorchTransformerClassifier(_ContextClassifier):
             features = np.concatenate([self._scaled(X), phi], axis=1)
             tensors.append(
                 (
-                    torch.from_numpy(features[None].astype(np.float32)),
-                    torch.from_numpy(labels[i][None].astype(np.int64)),
-                    torch.from_numpy(places[i][None].astype(np.float64)),
+                    self._tensor(torch, features[None].astype(np.float32)),
+                    self._tensor(torch, labels[i][None].astype(np.int64)),
+                    self._tensor(torch, places[i][None].astype(self._place_dtype())),
                 )
             )
         return tensors[0], tensors[1]

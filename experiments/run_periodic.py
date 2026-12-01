@@ -198,9 +198,24 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
     }
 
 
+def transformer_device() -> Literal["cpu", "cuda", "mps"]:
+    """The device a Transformer runs on here: CUDA, then MPS, then the CPU.
+
+    This is the rule of the Transformer's ``device="auto"``. The script picks
+    the device itself, so the meter and the run record the same one.
+    """
+    torch = importlib.import_module("torch")
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 def transformer_params(model: TorchTransformerClassifier, mode: str) -> dict[str, Any]:
     """The Transformer's settings, as its run records them."""
     params: dict[str, Any] = {
+        "device": model.device,
         "d_model": model.d_model,
         "nhead": model.nhead,
         "num_layers": model.num_layers,
@@ -293,12 +308,14 @@ def run(
     algorithm, kind, mode, time_features = ARMS[slug]
     X, y, t, futures = split_stream(setting, seed)
     model: Any
+    device: Literal["cpu", "cuda", "mps"] = "cpu"
     if kind == "GBT":
         model = HistGradientBoostingClassifier(
             early_stopping=EARLY_STOPPING[algorithm], random_state=seed
         )
         params = gbt_params(model)
     elif kind == "Transformer":
+        device = transformer_device()
         model = TorchTransformerClassifier(
             positions="step" if time_features == "rotary" else "index",
             time_features=(
@@ -309,6 +326,7 @@ def run(
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",
             random_state=seed,
+            device=device,
         )
         params = transformer_params(model, mode)
     elif kind == "GRU":
@@ -337,7 +355,9 @@ def run(
     features = SinusoidalTimeFeatures() if time_features else None
     reads_steps = kind in ("Transformer", "GRU")
     learner = model if reads_steps else ProspectiveClassifier(model, features)
-    with ResourceMeter(torch_flops=kind in ("MLP", "Transformer", "GRU")) as meter:
+    with ResourceMeter(
+        torch_flops=kind in ("MLP", "Transformer", "GRU"), device=device
+    ) as meter:
         series = evaluate_over_time(
             learner,
             X,

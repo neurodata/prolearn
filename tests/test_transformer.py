@@ -24,7 +24,13 @@ SMALL: dict[str, Any] = {
     "context_length": 8,
     "n_queries": 4,
     "max_iter": 3,
+    # Exact results, whatever GPU the test machine has.
+    "device": "cpu",
 }
+
+MPS = pytest.mark.skipif(
+    not __import__("torch").backends.mps.is_available(), reason="needs MPS"
+)
 
 
 def model(**kwargs: Any) -> TorchTransformerClassifier:
@@ -533,3 +539,86 @@ def test_predict_flops_count_only_kept_attention() -> None:
     per_block = 2 * n_q * d * (4 * d + 2 * ff) + 4 * n_q * c * d + 4 * n_q * d
     queries = 2 * n_q * n_in * d + layers * per_block + 2 * n_q * d * k
     assert counter.get_total_flops() == context + queries
+
+
+def test_auto_device_prefers_cuda_then_mps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Device: "auto" takes CUDA, then MPS, then the CPU."""
+    import torch
+
+    def available(cuda: bool, mps: bool) -> str:
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda)
+        monkeypatch.setattr(torch.backends.mps, "is_available", lambda: mps)
+        return model(device="auto")._resolve_device(torch)
+
+    assert available(cuda=True, mps=True) == "cuda"
+    assert available(cuda=False, mps=True) == "mps"
+    assert available(cuda=False, mps=False) == "cpu"
+
+
+def test_auto_device_runs_on_the_cpu_without_a_gpu(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Device: with no GPU, "auto" fits on the CPU and records it."""
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+    X, y, t = stream(20)
+    fitted = model(device="auto", max_iter=1).fit(X, y, t=t)
+    assert fitted.device_ == "cpu"
+
+
+def test_device_must_be_a_torch_device() -> None:
+    """Device: a name torch does not know is refused."""
+    X, y, t = stream(20)
+    with pytest.raises(ValueError, match="device"):
+        model(device="abacus").fit(X, y, t=t)
+
+
+def test_device_is_set_by_fitting() -> None:
+    """Device: device_ exists once the model is set up."""
+    with pytest.raises(AttributeError, match="device_"):
+        _ = model().device_
+
+
+@MPS
+def test_mps_starts_from_the_cpu_weights() -> None:
+    """Device: a seed draws the same initial weights on MPS as on the CPU."""
+    X, y, t = stream(8)
+    cpu = model().fit(X, y, t=t)
+    mps = model(device="mps").fit(X, y, t=t)
+    assert mps.device_ == "mps"
+    assert cpu.n_updates_ == mps.n_updates_ == 0
+    queries, steps = np.ones((5, 1)), np.arange(9, 14)
+    np.testing.assert_allclose(
+        mps.predict_proba(queries, t=steps),
+        cpu.predict_proba(queries, t=steps),
+        atol=1e-5,
+    )
+
+
+@MPS
+@pytest.mark.parametrize("positions", ["step", "index"])
+def test_mps_predicts_as_the_cpu_does(positions: str) -> None:
+    """Device: the same trained weights predict the same on MPS and the CPU."""
+    X, y, t = stream(40)
+    fitted = model(positions=positions).fit(X, y, t=t)
+    queries, steps = X[:6], np.arange(41, 47)
+    on_cpu = fitted.predict_proba(queries, t=steps)
+    fitted._device = "mps"
+    fitted._network.to("mps")
+    np.testing.assert_allclose(
+        fitted.predict_proba(queries, t=steps), on_cpu, atol=1e-5
+    )
+
+
+@MPS
+def test_mps_trains_online_and_in_batch() -> None:
+    """Device: fit, partial_fit and early stopping run on MPS."""
+    X, y, t = stream(40)
+    batch = model(device="mps", early_stopping=True).fit(X, y, t=t)
+    online = model(device="mps").partial_fit(X, y, t=t, classes=[0, 1])
+    for fitted in (batch, online):
+        assert fitted.n_updates_ > 0
+        proba = fitted.predict_proba(X[:3], t=[41, 42, 43])
+        np.testing.assert_allclose(proba.sum(axis=1), 1, rtol=1e-6)
