@@ -191,6 +191,9 @@ def main() -> None:
     if unknown:
         parser.error(f"unknown arms: {', '.join(unknown)}")
     seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else list(SEEDS)
+    # The workers run on one thread each, so the environment the file
+    # records has the same count.
+    importlib.import_module("torch").set_num_threads(1)
     with ResourceMeter() as meter:
         resources = meter.resources()
     git = resources["git"]
