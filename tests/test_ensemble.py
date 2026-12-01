@@ -318,7 +318,7 @@ def test_keep_best_keeps_the_search_fits_first_trees() -> None:
     """batch.keep_best: the model is the search fit cut to the chosen count."""
     X, y = task(200, seed=4)
     model = HistGradientBoostingClassifier(
-        max_iter=50, early_stopping="classical", random_state=1
+        max_iter=50, early_stopping="classical", refit=False, random_state=1
     )
     kept: list[Any] = []
     original = model._choose_iterations
@@ -356,3 +356,81 @@ def test_one_label_grows_no_trees(rule: str) -> None:
     model.fit(np.arange(10.0)[:, None], np.ones(10, dtype=int), classes=[0, 1])
     assert model.n_iter_ == 0
     np.testing.assert_allclose(model.predict_proba(np.ones((2, 1))), [[0, 1], [0, 1]])
+
+
+def test_classical_refit_boosts_the_chosen_iterations_on_every_sample() -> None:
+    """batch.refit with refit=True: classical refits its count on all samples."""
+    X, y = task(200, seed=4)
+    model = HistGradientBoostingClassifier(
+        max_iter=50, early_stopping="classical", refit=True, random_state=1
+    )
+    kept: list[Any] = []
+    original = model._choose_iterations
+
+    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+        kept.append((search, held_X, held_y, held_steps))
+        return original(search, held_X, held_y, held_steps)
+
+    model._choose_iterations = spy  # type: ignore[method-assign]
+    model.fit(X, y)
+    ((search, held_X, held_y, held_steps),) = kept
+    # batch.hold_out, classical: 40 random steps, not the latest 40.
+    assert held_steps.size == 40
+    assert not np.array_equal(held_steps, np.arange(160, 200))
+    risks = held_out_risk(search, held_X, held_y, held_steps)
+    assert model.n_iter_ == int(np.argmin(risks)) + 1
+    assert model.n_iter_ < 50
+    again = Boosted(max_iter=model.n_iter_, early_stopping=False).fit(X, y)
+    np.testing.assert_allclose(model.predict_proba(X), again.predict_proba(X))
+    assert model.n_updates_ == 50 + model.n_iter_
+
+
+def test_prospective_keep_keeps_the_search_fits_first_trees() -> None:
+    """batch.keep_best with refit=False: prospective keeps the search's trees."""
+    X, y = task(200, seed=3)
+    model = HistGradientBoostingClassifier(
+        max_iter=50, early_stopping="prospective", refit=False
+    )
+    kept: list[Any] = []
+    original = model._choose_iterations
+
+    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+        kept.append((search, held_X, held_y, held_steps))
+        return original(search, held_X, held_y, held_steps)
+
+    model._choose_iterations = spy  # type: ignore[method-assign]
+    model.fit(X, y)
+    ((search, held_X, held_y, held_steps),) = kept
+    # batch.hold_out, prospective: the latest 40 steps.
+    np.testing.assert_array_equal(held_steps, np.arange(160, 200))
+    risks = held_out_risk(search, held_X, held_y, held_steps)
+    assert model.n_iter_ == int(np.argmin(risks)) + 1
+    assert model.n_iter_ < 50
+    staged = list(search.staged_predict_proba(X))
+    np.testing.assert_allclose(model.predict_proba(X), staged[model.n_iter_ - 1])
+    # The fit without the held-out steps differs from one on every sample.
+    full = Boosted(max_iter=model.n_iter_, early_stopping=False).fit(X, y)
+    assert not np.allclose(model.predict_proba(X), full.predict_proba(X))
+    assert model.n_updates_ == 50 + model.n_iter_
+
+
+@pytest.mark.parametrize("rule", ["prospective", "classical"])
+def test_default_refits_under_each_rule(rule: str) -> None:
+    """refit defaults to True: both rules refit, as GridSearchCV(refit=True)."""
+    X, y = task(150, seed=8)
+    default = HistGradientBoostingClassifier(
+        max_iter=30, early_stopping=rule, random_state=3
+    ).fit(X, y)
+    explicit = HistGradientBoostingClassifier(
+        max_iter=30, early_stopping=rule, refit=True, random_state=3
+    ).fit(X, y)
+    assert default.n_iter_ == explicit.n_iter_
+    np.testing.assert_allclose(default.predict_proba(X), explicit.predict_proba(X))
+
+
+@pytest.mark.parametrize("refit", [None, 1, "yes", np.bool_(True)])
+def test_invalid_refit(refit: Any) -> None:
+    """refit must be True or False."""
+    model = HistGradientBoostingClassifier(early_stopping=True, refit=refit)
+    with pytest.raises(ValueError, match="refit"):
+        model.fit(*task(50))
