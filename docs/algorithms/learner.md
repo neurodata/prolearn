@@ -56,7 +56,7 @@ The learn ($g$) step of both learners.
 - $Q$: patience
 - $\delta$: tolerance
 - a rule, prospective or classical
-- refit, yes or no. Default: yes under the prospective rule, no under the classical rule. Online: always yes
+- refit, yes or no. Default: yes. Online: always yes
 
 **Output:**
 

@@ -479,10 +479,10 @@ def test_classical_hold_out_is_not_always_the_latest() -> None:
 def test_keep_best_keeps_the_best_epoch_weights(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """batch.keep_best: classical returns the weights after epoch e*, no refit."""
+    """batch.keep_best with refit=False: classical keeps epoch e*, no refit."""
     scripted_losses(monkeypatch, [[1.0], [0.5], [0.9], [0.9]])
     model = TorchMLPClassifier(
-        early_stopping="classical", n_iter_no_change=2, random_state=0
+        early_stopping="classical", refit=False, n_iter_no_change=2, random_state=0
     )
     states: list[dict[str, Any]] = []
     momenta: list[list[Any]] = []
@@ -907,14 +907,14 @@ def test_prospective_keep_keeps_the_best_epoch_weights(
 
 
 @pytest.mark.parametrize("rule", ["prospective", "classical"])
-def test_refit_none_keeps_each_rules_finish(rule: str) -> None:
-    """refit=None refits under prospective and keeps under classical."""
+def test_default_refits_under_each_rule(rule: str) -> None:
+    """refit defaults to True: both rules refit, as GridSearchCV(refit=True)."""
     rng = np.random.default_rng(9)
     X, y = rng.normal(size=(30, 2)), rng.integers(0, 2, 30)
     default = TorchMLPClassifier(early_stopping=rule, random_state=4).fit(X, y)
-    explicit = TorchMLPClassifier(
-        early_stopping=rule, refit=rule == "prospective", random_state=4
-    ).fit(X, y)
+    explicit = TorchMLPClassifier(early_stopping=rule, refit=True, random_state=4).fit(
+        X, y
+    )
     assert default.n_iter_ == explicit.n_iter_
     assert default.n_updates_ == explicit.n_updates_
     np.testing.assert_allclose(default.predict_proba(X), explicit.predict_proba(X))
@@ -933,9 +933,9 @@ def test_partial_fit_ignores_refit(refit: bool) -> None:
     np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
 
 
-@pytest.mark.parametrize("refit", [1, "yes", np.bool_(True)])
+@pytest.mark.parametrize("refit", [None, 1, "yes", np.bool_(True)])
 def test_invalid_refit(refit: Any) -> None:
-    """refit must be None, True or False."""
+    """refit must be True or False."""
     model = TorchMLPClassifier(early_stopping=True, refit=refit)
     with pytest.raises(ValueError, match="refit"):
         model.fit(np.ones((10, 1)), np.arange(10) % 2)

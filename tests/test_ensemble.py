@@ -318,7 +318,7 @@ def test_keep_best_keeps_the_search_fits_first_trees() -> None:
     """batch.keep_best: the model is the search fit cut to the chosen count."""
     X, y = task(200, seed=4)
     model = HistGradientBoostingClassifier(
-        max_iter=50, early_stopping="classical", random_state=1
+        max_iter=50, early_stopping="classical", refit=False, random_state=1
     )
     kept: list[Any] = []
     original = model._choose_iterations
@@ -415,22 +415,22 @@ def test_prospective_keep_keeps_the_search_fits_first_trees() -> None:
 
 
 @pytest.mark.parametrize("rule", ["prospective", "classical"])
-def test_refit_none_keeps_each_rules_finish(rule: str) -> None:
-    """refit=None refits under prospective and keeps under classical."""
+def test_default_refits_under_each_rule(rule: str) -> None:
+    """refit defaults to True: both rules refit, as GridSearchCV(refit=True)."""
     X, y = task(150, seed=8)
     default = HistGradientBoostingClassifier(
         max_iter=30, early_stopping=rule, random_state=3
     ).fit(X, y)
     explicit = HistGradientBoostingClassifier(
-        max_iter=30, early_stopping=rule, refit=rule == "prospective", random_state=3
+        max_iter=30, early_stopping=rule, refit=True, random_state=3
     ).fit(X, y)
     assert default.n_iter_ == explicit.n_iter_
     np.testing.assert_allclose(default.predict_proba(X), explicit.predict_proba(X))
 
 
-@pytest.mark.parametrize("refit", [1, "yes", np.bool_(True)])
+@pytest.mark.parametrize("refit", [None, 1, "yes", np.bool_(True)])
 def test_invalid_refit(refit: Any) -> None:
-    """refit must be None, True or False."""
+    """refit must be True or False."""
     model = HistGradientBoostingClassifier(early_stopping=True, refit=refit)
     with pytest.raises(ValueError, match="refit"):
         model.fit(*task(50))
