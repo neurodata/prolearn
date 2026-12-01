@@ -1,10 +1,11 @@
 """Run the MLPs, the trees and the Transformers, with and without time, on a
 task that changes over time.
 
-Two settings, each from Bai et al. (AGI 2025):
+Three settings, each from Bai et al. (AGI 2025):
 
 - ``periodic-poisson``, Fig. 2: the label is the sign of x, flipped in every
   second block of P = 10 steps, with a Poisson(1) number of samples per step.
+- ``periodic-single``: the same task, with one sample per step.
 - ``linear-drift``, Fig. 3: two classes whose intervals drift by 0.1 per
   step and never return, with 20 samples per step. It adds MLP arms with
   polynomial time features, which can extend a trend.
@@ -12,12 +13,12 @@ Two settings, each from Bai et al. (AGI 2025):
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
 second argument. With ``--arms``, it runs only the named arms and appends
-their runs to the setting's file. With ``--replace`` as well, it first drops
-those arms' earlier runs from the file. Every run records the git commit it ran
-at. Each seed draws one stream of T + H steps, the same for every arm, so
-their risks pair by seed. At each checkpoint the arm is scored on K
-continuations: the stream's next H steps, and K - 1 drawn fresh. Run from
-the repo root, naming the setting:
+their runs to the setting's file, or starts the file if it has none. With
+``--replace`` as well, it first drops those arms' earlier runs from the file.
+Every run records the git commit it ran at. Each seed draws one stream of
+T + H steps, the same for every arm, so their risks pair by seed. At each
+checkpoint the arm is scored on K continuations: the stream's next H steps,
+and K - 1 drawn fresh. Run from the repo root, naming the setting:
 
     uv run --extra torch python experiments/run_periodic.py periodic-poisson \
         --arms batch-gbt-harmonic,batch-gbt
@@ -26,6 +27,17 @@ the repo root, naming the setting:
     uv run --extra torch python experiments/run_periodic.py linear-drift
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
         periodic-poisson --arms online-arf-harmonic,online-arf
+    uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
+        periodic-single --arms batch-mlp-harmonic,batch-mlp
+
+``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``,
+when it is set and not empty, and ``--progress ""`` turns it off. If the
+writer it names cannot be imported, the script stops before any run starts.
+For example, to track every run with a tracker installed on its own:
+
+    export PROLEARN_PROGRESS=tracker:writer
+    uv run --extra torch --with /path/to/tracker \
+        python experiments/run_periodic.py periodic-poisson
 """
 
 from __future__ import annotations
@@ -33,6 +45,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import importlib
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -58,6 +71,7 @@ LEARNING_RATE = 0.3
 ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
 SEEDS = range(3)
+PROGRESS_ENV = "PROLEARN_PROGRESS"
 # The factor on nanochat's rates for the Transformers: its rates, unscaled.
 TRANSFORMER_RATE_SCALE = 1.0
 # Queries per online Transformer step: the latest 64 samples, which span more
@@ -106,6 +120,30 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-monomial-fit",
             "batch-mlp-monomial",
             "batch-mlp-legendre",
+        ],
+    },
+    "periodic-single": {
+        "generator": make_periodic,
+        "params": {"period": 10},
+        "n_steps": 500,
+        "samples_per_step": 1,
+        "horizon": 200,
+        "every": 50,
+        "arms": [
+            "batch-mlp-harmonic",
+            "batch-mlp",
+            "online-mlp-harmonic",
+            "online-mlp",
+            "batch-gbt-harmonic",
+            "batch-gbt",
+            "online-arf-harmonic",
+            "online-arf",
+            "batch-transformer-harmonic",
+            "batch-transformer-rotary",
+            "batch-transformer",
+            "online-transformer-harmonic",
+            "online-transformer-rotary",
+            "online-transformer",
         ],
     },
 }
@@ -410,6 +448,36 @@ def load_writer(spec: str) -> Callable[..., Any]:
     return getattr(importlib.import_module(module), name)
 
 
+def add_progress(parser: argparse.ArgumentParser, help: str) -> None:
+    """Add ``--progress``, which defaults to ``$PROLEARN_PROGRESS``."""
+    parser.add_argument(
+        "--progress",
+        metavar="MODULE:FUNCTION",
+        default=os.environ.get(PROGRESS_ENV) or None,
+        help=f"{help}. By default ${PROGRESS_ENV}, and '' for none",
+    )
+
+
+def check_progress(parser: argparse.ArgumentParser, spec: str | None) -> None:
+    """Stop with a usage error if the writer ``spec`` names cannot be loaded.
+
+    Called before any run starts, so a missing tracker stops the script at
+    once instead of leaving its runs untracked.
+    """
+    if not spec:
+        return
+    try:
+        load_writer(spec)
+    except ModuleNotFoundError as error:
+        parser.error(
+            f"--progress {spec!r}, from the flag or ${PROGRESS_ENV}: "
+            f"package {error.name!r} is not installed. Add it to the run, "
+            f"as in uv run --with /path/to/{error.name}"
+        )
+    except (ImportError, AttributeError, ValueError) as error:
+        parser.error(f"--progress {spec!r}: {error}")
+
+
 def close_unrun(writer: Any) -> None:
     """Enter and leave a run's writer as interrupted, for a run never started."""
     with contextlib.suppress(BaseException), writer:
@@ -421,7 +489,8 @@ def main() -> None:
 
     Every run finishes, and the git state is read, before the file is written,
     so a new result file does not mark the checkout dirty. With ``--arms``,
-    the new runs join the existing file. Its earlier runs keep their own git
+    the new runs join the setting's file, or start it if there is none. The
+    file's earlier runs keep their own git
     commit, which a run from before runs recorded one takes from the file.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -437,19 +506,17 @@ def main() -> None:
         action="store_true",
         help="with --arms, drop those arms' earlier runs from the file first",
     )
-    parser.add_argument(
-        "--progress",
-        metavar="MODULE:FUNCTION",
-        help=(
-            "a progress writer to import. It is called once per run, before "
-            "the first run starts, with the run's name and its n_steps, "
-            "setting, arm, seed and git state. Each run enters what it "
-            "returns, and passes the value entered to evaluate_over_time "
-            "as its callback. If a run raises, the writers of the runs not "
-            "yet started are entered and left as interrupted"
-        ),
+    add_progress(
+        parser,
+        "a progress writer to import. It is called once per run, before "
+        "the first run starts, with the run's name and its n_steps, "
+        "setting, arm, seed and git state. Each run enters what it "
+        "returns, and passes the value entered to evaluate_over_time "
+        "as its callback. If a run raises, the writers of the runs not "
+        "yet started are entered and left as interrupted",
     )
     args = parser.parse_args()
+    check_progress(parser, args.progress)
     name, setting = args.setting, SETTINGS[args.setting]
     path = args.out / f"{name}.json"
     slugs = args.arms.split(",") if args.arms else list(setting["arms"])
@@ -461,7 +528,7 @@ def main() -> None:
     with ResourceMeter() as meter:
         resources = meter.resources()
     result: dict[str, Any]
-    if args.arms:
+    if args.arms and path.exists():
         result = read_result(path)
         names = {ARMS[slug][0] for slug in slugs}
         if args.replace:

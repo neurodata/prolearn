@@ -8,6 +8,7 @@ Each page gives one algorithm as pseudocode, with a link to the code that implem
 learner
 transformer
 evaluate
+arf-flops
 ```
 
 ## Notation
@@ -81,4 +82,30 @@ Used by {doc}`the Transformer <transformer>`. The Transformer also uses $H$ and 
 | $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal T^{\ast} \times \Theta \to \mathcal P(\mathcal Y)$ | the Transformer's predictive distribution of a query's label at step $s$ with input $x$, given a context $\mathcal K$, written $f(\cdot \mid s, x, \mathcal K; \theta)$ |
 | $B \in \mathbb Z_{>0}$ | the number of queries in an online update |
 | $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online Transformer's training query at step $s$ |
+```
+
+### ARF FLOPs
+
+Used by {doc}`the FLOPs of the adaptive random forest <arf-flops>`. Its symbols hold only on that page.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $N \in \mathbb Z_{>0}$, $n \in \lbrace 1, \ldots, N \rbrace$ | number of trees, and the tree index |
+| $C \in \mathbb Z_{>1}$ | number of classes |
+| $D \in \mathbb Z_{>0}$ | number of features, inputs and time features together |
+| $M \in \lbrace 1, \ldots, D \rbrace$ | features each leaf reads, $M = \mathrm{round}(\sqrt{D})$ |
+| $\lambda \in \mathbb R_{>0}$ | rate of the Poisson weight |
+| $G \in \mathbb R_{>0}$ | grace weight between a leaf's split checks |
+| $B \in \mathbb Z_{>0}$ | candidate thresholds per feature in a split check |
+| $R \in \mathbb Z_{\ge 0}$ | samples in a call |
+| $w_{n} \in \mathbb Z_{\ge 0}$ | the Poisson weight tree $n$ gave the sample |
+| $L_{n} \in \mathbb R_{\ge 0}$ | branches on the path of tree $n$ to its leaf |
+| $a_{n} \in [0, 1]$ | whether that leaf is active, or its expected value |
+| $b_{n} \in \lbrace 0, 1 \rbrace$ | whether tree $n$ has a background tree |
+| $\tilde L_{n}, \tilde a_{n}$ | the same for the background tree |
+| $Q \in \mathbb Z_{>0}$ | ADWIN's clock, the updates between scans |
+| $K \in \mathbb Z_{>0}$ | ADWIN's maximum buckets per level |
+| $W_{n} \in \mathbb R_{\ge 0}$ | width of the ADWIN window of tree $n$ |
+| $J_{n} \in \mathbb R_{\ge 0}$ | bucket entries a scan visits |
 ```

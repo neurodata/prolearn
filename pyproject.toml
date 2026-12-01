@@ -101,8 +101,10 @@ select = [
 convention = "numpy"
 
 [tool.pyrefly]
-project-includes = ["src", "tests", "examples", "experiments", "docs/conf.py"]
-search-path = ["src", "tests", "experiments"]
+project-includes = [
+    "src", "tests", "examples", "experiments", "benchmarks/worker", "docs/conf.py",
+]
+search-path = ["src", "tests", "experiments", "benchmarks/worker"]
 
 [tool.pyrefly.errors]
 deprecated = "error"
@@ -113,6 +115,8 @@ pytorch-efficiency-lints = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The worker side of the subprocess protocol, which the tests read directly.
+pythonpath = ["benchmarks/worker"]
 addopts = ["--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
 

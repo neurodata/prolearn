@@ -11,6 +11,7 @@ the setting:
 
     uv run --extra plot python experiments/draw_periodic.py periodic-poisson
     uv run --extra plot python experiments/draw_periodic.py linear-drift
+    uv run --extra plot python experiments/draw_periodic.py periodic-single
 """
 
 from __future__ import annotations
@@ -86,7 +87,7 @@ def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
 
 
 def counted(result: dict[str, Any]) -> dict[str, Any]:
-    """The result without the runs whose FLOPs are absent, such as OForest's."""
+    """The result without the runs whose FLOPs are absent."""
     runs = [
         run
         for run in result["runs"]
