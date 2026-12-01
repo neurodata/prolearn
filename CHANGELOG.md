@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- In online mode, `evaluate_over_time` makes no update at a step with no samples. Before, it called `partial_fit` again on the unchanged buffer, so ARF learned its latest sample again at each such step. The learner page says so in a note under the algorithm. On the Poisson setting of the flipping task, OMLP, Pro-OMLP, ARF and Pro-ARF are rerun and the figures redrawn.
 - `TorchTransformerClassifier.fit` now draws each (context end, query) pair with probability proportional to its weight in the batch loss on the Transformer page. A context end that reaches few offsets no longer counts as much as one that reaches all of them, every sample at a step can be a query, and a step with no samples can end a context. Seeded fits give different weights than before.
 - In batch mode, `evaluate_over_time` passes each step's new samples between checkpoints to a learner with `update_context`, which takes them into the context it predicts from, with no change to its parameters or input scaler. `TorchTransformerClassifier.update_context` does this, so the batch Transformer's predictions read its latest samples between refits, as its Algorithms page states. Its cost is recorded under perceive. Prospective risk, scored right after each refit, is unchanged. Instantaneous risk at a checkpoint now reads the samples since the last refit.
 - `prolearn.ensemble.HistGradientBoostingClassifier(early_stopping=...)` takes `False`, `"prospective"` or `"classical"`, with `True` meaning `"prospective"`. Under `"classical"`, `fit` holds out random whole steps, chooses the tree count with the least held-out loss, and keeps those trees of the fit on the rest, with no refit. The flipping task's GBT stops early by the classical rule, and Pro-GBT by the prospective rule. GBT's runs and the figures are redone.
@@ -52,6 +53,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Removed
 
+- The flipping task's 20-step setting, with one sample per step: its Experiments page, result file, figures, and its entry in `experiments/run_periodic.py`. The task runs on one setting, with a period of 10 and a Poisson(1) number of samples per step, for 500 steps. The Experiments index describes that setting's evaluation, and its page describes the task.
 - The Experiments pages, result files and scripts for the IID and alternating binary label streams. The periodic task covers the same learners. `prolearn.datasets.make_bernoulli` stays.
 
 ### Fixed
