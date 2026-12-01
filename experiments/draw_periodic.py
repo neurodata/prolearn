@@ -12,6 +12,7 @@ naming the setting:
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -99,6 +100,19 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
+def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
+    """Each figure and its caption, with its file stem, in page order.
+
+    The arms with time come first, then the arms without. Each figure is drawn
+    only when reached, so the docs gallery draws only the first.
+    """
+    for suffix, part in split(result).items():
+        if not part["runs"]:
+            continue
+        yield f"{name}-risk{suffix}", *risk_figure(part)
+        yield f"{name}-flops{suffix}", *plot_risk(counted(part), against="train_flops")
+
+
 def main() -> None:
     """Draw the named setting's risk and FLOPs figures.
 
@@ -108,13 +122,7 @@ def main() -> None:
     """
     name = sys.argv[1] if len(sys.argv) > 1 else "periodic-poisson"
     result = read_result(DOCS / "results" / f"{name}.json")
-    drawn = {}
-    for suffix, part in split(result).items():
-        if not part["runs"]:
-            continue
-        drawn[f"{name}-risk{suffix}"] = risk_figure(part)
-        drawn[f"{name}-flops{suffix}"] = plot_risk(counted(part), against="train_flops")
-    for stem, (figure, caption) in drawn.items():
+    for stem, figure, caption in figures(name, result):
         print(save_svg(figure, DOCS / "figures" / f"{stem}.svg"), caption)
 
 

@@ -102,7 +102,7 @@ convention = "numpy"
 
 [tool.pyrefly]
 project-includes = ["src", "tests", "examples", "experiments", "docs/conf.py"]
-search-path = ["src", "tests"]
+search-path = ["src", "tests", "experiments"]
 
 [tool.pyrefly.errors]
 deprecated = "error"

@@ -6,8 +6,8 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- The docs gallery's example on made-up risks is replaced by one that reads the committed result file of the Experiments page on Poisson sampling and draws that page's first figure, with the same code. The gallery figure changes whenever the page's does.
 - `TorchMLPClassifier.partial_fit_steps_` counts optimizer steps under `early_stopping` too. Before, it counted epochs there and optimizer steps otherwise, and the two differ when the buffer holds more than `batch_size` samples. The learner page and docstrings now say that only the batch MLP stops by patience. The boosted trees and `partial_fit` search every iteration, and `partial_fit` searches epochs, not optimizer steps.
-
 - Figures mark the model by color and the mode by line style. `FAMILY_COLORS` gives a batch family and its online counterpart one color: MLPs blue, trees red, Transformers green, CNNs pink. The new `MODE_STYLES` draws batch dashed and online solid, and the new `TIME_MARKERS` marks the time features on each mean curve: none for harmonic features, crosses without time, circles for rotary steps, squares for polynomial features. They replace `LINE_STYLES`. The legend gives each model a column, with rows aligned across columns, batch above online.
 - The flipping task's figures split in two: the arms with time features or rotary steps, shown on its page, and the arms without, linked from it. The tree arms are renamed: GBT and Pro-GBT become Forest and Pro-Forest, and ARF and Pro-ARF become OForest and Pro-OForest, in the result file too.
 - The flipping task's Transformers with rotary attention on steps are now RoPE-TF and RoPE-OTF, drawn dotted. Pro-TF and Pro-OTF are new arms that add the harmonic time features to each token, as Pro-MLP does, with rotary attention on token places, built by `TorchTransformerClassifier(positions="index", time_features=SinusoidalTimeFeatures())`.
