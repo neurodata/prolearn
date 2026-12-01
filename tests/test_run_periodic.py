@@ -64,7 +64,9 @@ def run_main(
     log: list[tuple[str, str]] = []
     calls = {"n": 0}
 
-    def fake_run(setting: Any, slug: str, seed: int, git: Any, callback: Any) -> Any:
+    def fake_run(
+        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
+    ) -> Any:
         calls["n"] += 1
         if calls["n"] == fail_at:
             raise RuntimeError("diverged")
@@ -142,7 +144,9 @@ def test_arms_start_a_file_when_there_is_none(
     which records one sample per step for periodic-single."""
     written: dict[str, Any] = {}
 
-    def fake_run(setting: Any, slug: str, seed: int, git: Any, callback: Any) -> Any:
+    def fake_run(
+        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
+    ) -> Any:
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
     def write_result(path: Path, result: Any) -> str:
@@ -199,7 +203,7 @@ def test_an_empty_flag_turns_the_environment_off(
     """``--progress ''`` runs with no writer, whatever the environment says."""
     monkeypatch.setenv("PROLEARN_PROGRESS", "no_such_tracker:writer")
 
-    def run(*args: Any) -> Any:
+    def run(*args: Any, **kwargs: Any) -> Any:
         return {"algorithm": "x"}
 
     def write_result(path: Path, result: Any) -> str:
@@ -245,7 +249,7 @@ def test_a_missing_writer_stops_before_any_run(
     module = request.getfixturevalue(name)
     spec = "no_such_tracker.sub:writer"
 
-    def run(*args: Any) -> Any:
+    def run(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError("a run started")
 
     monkeypatch.setattr(module, "run", run)
@@ -370,3 +374,4 @@ def test_transformer_runs_record_their_device(script: ModuleType) -> None:
     model = script.TorchTransformerClassifier(device="cpu")
     assert script.transformer_params(model, "online", 200)["device"] == "cpu"
     assert script.transformer_device() in ("cpu", "cuda", "mps")
+    assert script.transformer_device("cpu") == "cpu"
