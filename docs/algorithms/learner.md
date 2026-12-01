@@ -43,7 +43,7 @@ initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
 
 With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$.
 
-A step may hold several samples or none. The online buffer then counts samples, not steps. Perceive ($h$) keeps the latest $m$ samples, or every sample of step $t$ when it holds more than $m$. At a step with no samples, an online learner skips learn ($g$): $\theta_{t} \gets \theta_{t-1}$. A batch learner still fits at each checkpoint, since its data may have grown since the last one.
+A step may hold several samples or none. The online buffer then counts samples, not steps. Perceive ($h$) keeps the latest $m$ samples, or every sample of step $t$ when it holds more than $m$. At a step with no samples, an online learner skips learn ($g$): $\theta_{t} \gets \theta_{t-1}$. A batch learner still fits at each checkpoint once it holds a sample, since its data may have grown since the last one.
 
 ## Algorithm: $\mathrm{fit}$
 
