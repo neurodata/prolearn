@@ -325,6 +325,9 @@
         "python_peak_memory_bytes": {
           "$ref": "#/$defs/reading"
         },
+        "worker_peak_memory_bytes": {
+          "$ref": "#/$defs/reading"
+        },
         "state_bytes": {
           "$ref": "#/$defs/reading"
         }
