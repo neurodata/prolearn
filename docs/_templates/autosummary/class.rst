@@ -1,9 +1,11 @@
-{# Sphinx's default template, with the title in monospace. #}
+{# Sphinx's default template, with the title in monospace, and the methods a
+   class takes from a base, such as the context learners' private base. #}
 {{ ("``" ~ fullname ~ "``") | underline }}
 
 .. currentmodule:: {{ module }}
 
 .. autoclass:: {{ objname }}
+   :inherited-members:
 
    {% block methods %}
    .. automethod:: __init__

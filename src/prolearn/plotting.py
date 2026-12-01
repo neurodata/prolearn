@@ -79,13 +79,15 @@ FAMILY_COLORS: Mapping[str, str] = MappingProxyType(
         "online Transformer": "#009E73",
         "batch CNN": "#CC79A7",
         "online CNN": "#CC79A7",
+        "batch GRU": "#E69F00",
+        "online GRU": "#E69F00",
     }
 )
 """The color of each method family, one per model: the MLPs blue, the trees
-red, the Transformers green and the CNNs pink. Each batch family is listed
-just before its online counterpart, and the two share a color. The blue,
-green and pink are from the Okabe-Ito palette, and the red from Paul Tol's
-bright scheme.
+red, the Transformers green, the CNNs pink and the GRUs orange. Each batch
+family is listed just before its online counterpart, and the two share a
+color. The blue, green, pink and orange are from the Okabe-Ito palette, and
+the red from Paul Tol's bright scheme.
 
 A family not listed here is refused, so each family keeps one color in every
 figure.

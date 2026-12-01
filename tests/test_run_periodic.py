@@ -345,3 +345,10 @@ def test_fitted_window_arm_skips_checkpoint_zero(
     keep = theirs["checkpoint"] != 0
     for key in ours:
         assert np.array_equal(ours[key], theirs[key][keep])
+
+
+def test_transformer_runs_record_their_device(script: ModuleType) -> None:
+    """A Transformer run records the device it ran on."""
+    model = script.TorchTransformerClassifier(device="cpu")
+    assert script.transformer_params(model, "online", 200)["device"] == "cpu"
+    assert script.transformer_device() in ("cpu", "cuda", "mps")
