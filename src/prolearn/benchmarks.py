@@ -374,13 +374,16 @@ def _reap(worker: subprocess.Popen[bytes]) -> int:
 
 def _shut(worker: subprocess.Popen[bytes], wait: float) -> None:
     """End a worker: close its input, which ends its loop, then kill it."""
-    if worker.stdin is not None:
-        with contextlib.suppress(OSError, ValueError):
-            worker.stdin.close()
-    with contextlib.suppress(subprocess.TimeoutExpired):
-        worker.wait(timeout=wait)
-    _signal_group(worker)
-    _reap(worker)
+    try:
+        if worker.stdin is not None:
+            with contextlib.suppress(OSError, ValueError):
+                worker.stdin.close()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            worker.wait(timeout=wait)
+    finally:
+        # Even on an interrupt, the worker is not left running.
+        _signal_group(worker)
+        _reap(worker)
 
 
 def _checkout_benchmarks() -> Path | None:
@@ -947,12 +950,14 @@ class WorkerClassifier:
         estimator is then unfitted. Closing twice does nothing.
         """
         worker = self._detach()
-        if worker is not None:
-            if worker.stdin is not None:
-                with contextlib.suppress(OSError, ValueError):
-                    _write_message(worker.stdin, "close", {})
-            _shut(worker, _CLOSE_SECONDS)
-        self._forget()
+        try:
+            if worker is not None:
+                if worker.stdin is not None:
+                    with contextlib.suppress(OSError, ValueError):
+                        _write_message(worker.stdin, "close", {})
+                _shut(worker, _CLOSE_SECONDS)
+        finally:
+            self._forget()
 
     def __enter__(self) -> WorkerClassifier:
         """Return the estimator, whose worker closes on exit."""

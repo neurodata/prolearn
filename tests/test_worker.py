@@ -16,7 +16,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.extra import numpy as hnp
-from prolearn_worker import read_message, write_message
+from prolearn_worker import read_message, serve, write_message
 from sklearn.exceptions import NotFittedError
 
 from prolearn import benchmarks
@@ -117,6 +117,36 @@ def test_each_side_reads_the_others_messages(arrays: dict[str, np.ndarray]) -> N
     }
     for name, array in arrays.items():
         np.testing.assert_array_equal(read[name], array)
+
+
+def test_serve_answers_with_an_error_and_keeps_serving() -> None:
+    """The worker's loop replies to an error with peak memory, then goes on."""
+
+    class Failing:
+        def predict(self, X: Any, t: Any) -> Any:
+            raise ValueError("no")
+
+        def predict_proba(self, X: Any, t: Any) -> Any:
+            return np.ones((len(X), 1))
+
+    inbox = io.BytesIO()
+    for call in ("predict", "predict_proba", "nonsense", "close"):
+        write_message(inbox, call, {"X": np.zeros((2, 1)), "t": np.ones(2)})
+    inbox.seek(0)
+    outbox = io.BytesIO()
+    serve(Failing(), inbox, outbox)
+    outbox.seek(0)
+    error, _ = read_message(outbox)
+    assert error["call"] == "error"
+    assert error["type"] == "ValueError"
+    assert error["peak_rss_bytes"] > 0
+    ok, arrays = read_message(outbox)
+    assert ok["call"] == "ok"
+    np.testing.assert_array_equal(arrays["proba"], np.ones((2, 1)))
+    unknown, _ = read_message(outbox)
+    assert "unknown call" in unknown["message"]
+    closed, _ = read_message(outbox)
+    assert closed["call"] == "ok"
 
 
 def test_message_is_one_json_line_with_byte_lengths() -> None:
@@ -563,6 +593,13 @@ def test_snapshot_reads_a_learners_own_size() -> None:
 
     record = ResourceMeter().snapshot(Wrapper())
     assert record["state_bytes"]["value"] == 5
+    assert record["worker_peak_memory_bytes"]["value"] == 7
+
+    class SizedWrapper(Wrapper):
+        state_bytes_ = 9
+
+    record = ResourceMeter().snapshot(SizedWrapper())
+    assert record["state_bytes"]["value"] == 9
     assert record["worker_peak_memory_bytes"]["value"] == 7
     assert ResourceMeter().snapshot([1])["worker_peak_memory_bytes"]["status"] == (
         "absent"

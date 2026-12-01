@@ -603,12 +603,15 @@ class ResourceMeter:
             self._device_peak, "absent" if self._device_peak is None else "measured"
         )
         readings["python_peak_memory_bytes"] = self._python_peak()
-        inner = _reporter(learner)
-        worker_peak = getattr(inner, "worker_peak_memory_bytes_", None)
+        worker_peak = getattr(
+            _reporter(learner, "worker_peak_memory_bytes_"),
+            "worker_peak_memory_bytes_",
+            None,
+        )
         readings["worker_peak_memory_bytes"] = _reading(
             worker_peak, "absent" if worker_peak is None else "measured"
         )
-        readings["state_bytes"] = _state_bytes(learner, inner)
+        readings["state_bytes"] = _state_bytes(learner)
         return readings
 
     def _python_peak(self) -> Reading:
@@ -657,21 +660,22 @@ class ResourceMeter:
         self.close()
 
 
-def _reporter(learner: object | None) -> object | None:
-    """The learner that reports its own readings: itself, or what it wraps."""
-    if hasattr(learner, "state_bytes_"):
+def _reporter(learner: object | None, name: str) -> object | None:
+    """The object that reports a reading: the learner, or else what it wraps."""
+    if hasattr(learner, name):
         return learner
     return getattr(learner, "estimator_", learner)
 
 
-def _state_bytes(learner: object | None, inner: object) -> Reading:
+def _state_bytes(learner: object | None) -> Reading:
     """The learner's own report of its size, or the length of its pickle."""
     if learner is None:
         return _reading(None, "absent")
-    if hasattr(inner, "state_bytes_"):
-        size = inner.state_bytes_
-        return _reading(size, "absent" if size is None else "measured")
-    return _reading(len(pickle.dumps(learner)), "measured")
+    reporter = _reporter(learner, "state_bytes_")
+    if not hasattr(reporter, "state_bytes_"):
+        return _reading(len(pickle.dumps(learner)), "measured")
+    size: int | None = getattr(reporter, "state_bytes_", None)
+    return _reading(size, "absent" if size is None else "measured")
 
 
 def _empty_ok(status: Status, totals: _Totals) -> Status:

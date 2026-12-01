@@ -71,9 +71,10 @@ def claim_stdout() -> IO[bytes]:
     """
     global _channel
     if _channel is None:
-        sys.stdout.flush()
         _channel = os.fdopen(os.dup(1), "wb")
         os.dup2(2, 1)
+        # Text printed before the claim leaves Python's buffer for stderr.
+        sys.stdout.flush()
         sys.stdout = sys.stderr
     return _channel
 
