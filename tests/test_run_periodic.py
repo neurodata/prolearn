@@ -14,6 +14,17 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clear the variables that turn on progress writers and live figures.
+
+    A machine that sets them for its real runs would otherwise hand them to
+    the faked runs here. A test that needs one sets it itself.
+    """
+    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
+    monkeypatch.delenv("PROLEARN_LIVE", raising=False)
+
+
 @pytest.fixture(scope="module")
 def script() -> ModuleType:
     """The run script, imported from its file."""
