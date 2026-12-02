@@ -8,11 +8,7 @@ Two tasks take turns. Each sees the same inputs, one number from one of two sepa
 
 _**Figure 1.** Learners that read the time leave chance, and all but Pro-OForest end within 0.1 of the Bayes risk by step 500. Left: the label each task gives each input interval. Top right: the active task at each step. Bottom right: prospective risk, the mean of 3 seeds in bold and each seed thin. Pro- arms read harmonic time features, RoPE- arms read the step through rotary attention, and O marks an online learner. Dotted: chance. Dashed: Bayes risk. Single seeds above 0.6 are cut off at the top._
 
-Pro-MLP stays near chance through step 150, then falls to 0.08 by step 250 and 0.03 by step 500. Pro-OMLP falls earlier but more slowly, from 0.37 at step 100 to 0.06 at step 500.
-
-Pro-Forest falls first, to 0.17 at step 100 and 0.08 at step 150. It holds near 0.03 from step 250 on. Pro-OForest falls slowest, to 0.43 at step 200 and 0.20 at step 500, the highest final risk of the arms that leave chance.
-
-Pro-TF stays at chance through step 250, then falls to 0.05 by step 350 and 0.01 by step 500. Pro-OTF falls steadily from step 150, to 0.04 at step 500. RoPE-TF and RoPE-OTF leave chance by step 100, rise again near step 150, then fall below 0.10 by step 300 and stay there.
+The batch learners stay at chance for a while, then fall steeply: Pro-Forest first, then Pro-MLP, then Pro-TF. Their online counterparts start falling sooner but descend more gradually. Pro-OForest is the slowest and still well above the others at step 500. The rotary Transformers leave chance earliest but bounce before they settle.
 
 ![Left: the label each task gives each input interval. Right: the active task at each step, above prospective risk over time, for the arms that do not end significantly below chance](figures/periodic-poisson-risk-fails.svg)
 
