@@ -11,11 +11,15 @@ repo root after ``run_periodic.py``, naming the setting:
     uv run --extra plot python experiments/draw_periodic.py periodic-poisson
     uv run --extra plot python experiments/draw_periodic.py linear-drift
     uv run --extra plot python experiments/draw_periodic.py periodic-single
+
+``--result`` and ``--out`` draw another file into another folder, as
+``run_periodic.py --live`` does after each run.
 """
 
 from __future__ import annotations
 
-import sys
+import argparse
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -172,12 +176,22 @@ def main() -> None:
 
     The arms with time and the arms without get figures of their own, as
     ``{name}-risk.svg`` and ``{name}-risk-no-time.svg``, and the same for
-    FLOPs.
+    FLOPs. Each file is written whole and then moved into place, so a reader
+    never sees half a figure.
     """
-    name = sys.argv[1] if len(sys.argv) > 1 else "periodic-poisson"
-    result = read_result(DOCS / "results" / f"{name}.json")
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("setting", nargs="?", default="periodic-poisson")
+    parser.add_argument("--result", type=Path, help="the result file to draw")
+    parser.add_argument("--out", type=Path, default=DOCS / "figures")
+    args = parser.parse_args()
+    name = args.setting
+    result = read_result(args.result or DOCS / "results" / f"{name}.json")
     for stem, figure, caption in figures(name, result):
-        print(save_svg(figure, DOCS / "figures" / f"{stem}.svg"), caption)
+        path = args.out / f"{stem}.svg"
+        partial = save_svg(figure, path.with_name(f".{stem}.svg.tmp"))
+        plt.close(figure)
+        os.replace(partial, path)
+        print(path, caption)
 
 
 if __name__ == "__main__":
