@@ -1,12 +1,14 @@
-"""A pretrained forecaster as a classifier, reading the history in context.
+"""A forecaster as a classifier, reading the history at each checkpoint.
 
-A pretrained forecaster trains on nothing. At each fit it keeps the stream's
-history: the label series :math:`y_1, \\ldots, y_t` and the inputs
-:math:`x_1, \\ldots, x_t` as past covariates. To predict, it splits the rows
-it is given into continuations, one wherever the step fails to increase. For
-each continuation, the inputs of its steps are known future covariates, and it
-forecasts their labels. Steps between the history's last and a
-continuation's first have no known inputs, so they enter as missing.
+A pretrained forecaster trains on nothing, and a trained forecaster fits its
+weights to the history from new initial weights each time the history
+changes. At each fit it keeps the stream's history: the label series
+:math:`y_1, \\ldots, y_t` and the inputs :math:`x_1, \\ldots, x_t` as past
+covariates. To predict, it splits the rows it is given into continuations,
+one wherever the step fails to increase. For each continuation, the inputs of
+its steps are known future covariates, and it forecasts their labels. Steps
+between the history's last and a continuation's first have no known inputs,
+so they enter as missing.
 
 A forecast becomes a class in one way for every forecaster: the point
 forecast, clipped to the interval from 0 to 1, is the probability of the
@@ -14,7 +16,8 @@ second class, and a sample is predicted that class when it exceeds one half.
 With no history, every forecast is one half.
 
 A baseline subclasses :class:`ForecasterModel` and implements
-:meth:`ForecasterModel.forecast`. This module needs only NumPy.
+:meth:`ForecasterModel.forecast`, and a trained one also
+:meth:`ForecasterModel.train`. This module needs only NumPy.
 """
 
 from __future__ import annotations
@@ -48,17 +51,19 @@ def split_continuations(t: NDArray[np.int64]) -> list[NDArray[np.int64]]:
 
 
 class ForecasterModel:
-    """A pretrained forecaster that reads the history as context.
+    """A forecaster that reads the history, and may train on it.
 
     Each step of the stream holds one sample. :meth:`fit` keeps the history,
-    and :meth:`partial_fit` adds to it. Neither changes the model's weights.
+    and :meth:`partial_fit` adds to it. Each then calls :meth:`train`, which
+    a pretrained forecaster leaves as it is, so its weights never change.
 
     Attributes
     ----------
     n_updates : int
-        Always 0, since the weights never change.
+        The parameter updates of the last training: 0 for a pretrained
+        forecaster.
     n_iter : int
-        Always 0, since there are no epochs.
+        The epochs of the last training: 0 for a pretrained forecaster.
     """
 
     n_updates = 0
@@ -99,6 +104,26 @@ class ForecasterModel:
         """
         raise NotImplementedError
 
+    def train(self, y: NDArray[np.float64], X: NDArray[np.float64]) -> float:
+        """Fit the weights to the history, from new initial weights.
+
+        A pretrained forecaster keeps its weights, as this default does. A
+        trained forecaster overrides it.
+
+        Parameters
+        ----------
+        y : ndarray of shape (n_steps,)
+            The label series, one value per step, at least one step long.
+        X : ndarray of shape (n_steps, n_features)
+            The inputs of the same steps.
+
+        Returns
+        -------
+        float
+            The FLOPs the training took: 0 for a pretrained forecaster.
+        """
+        return 0.0
+
     def _check(self, X: Any, t: Any) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
         inputs = np.asarray(X, dtype=np.float64)
         steps = np.asarray(t, dtype=np.int64)
@@ -138,7 +163,7 @@ class ForecasterModel:
         self.history_X = X
         self.history_y = np.concatenate([self.history_y, value])
         self.history_t = t
-        self._last_flops = 0.0
+        self._last_flops = self.train(self.history_y, self.history_X) if t.size else 0.0
 
     def _probability(self, X: Any, t: Any) -> NDArray[np.float64]:
         """The probability of the second class for each row."""
@@ -174,8 +199,8 @@ class ForecasterModel:
         return np.where(self._probability(X, t) > 0.5, self.classes[1], self.classes[0])
 
     def count_flops(self, call: str, **arrays: Any) -> float:
-        """Return the FLOPs of the last call: zero for a fit."""
-        return self._last_flops if call in ("predict", "predict_proba") else 0.0
+        """Return the FLOPs of the last call: a fit's are its training's."""
+        return self._last_flops
 
     def state_bytes(self) -> int:
         """Return the size of the history.
