@@ -107,9 +107,10 @@ def _label_rows(torch: Any) -> Any:
     ``one_hot(labels).T @ grad``. The backward pass of ``nn.Embedding`` has
     no deterministic implementation on MPS, so two runs of one commit there
     differ. These products are deterministic. On the CPU, with the model's
-    int64 labels and float32 weights, they give the same rows and gradients
-    as the lookup. Other dtypes are not checked: ``one_hot`` takes only int64
-    labels, and other float dtypes can sum the gradient in another order.
+    int64 labels and float32 weights, they give the same rows as the lookup.
+    The gradients sum the same terms in another order, so they match the
+    lookup's to float32 rounding, and bit for bit only on some CPUs.
+    Other dtypes are not checked: ``one_hot`` takes only int64 labels.
 
     The products are one operator of their own, ``prolearn::label_rows``,
     which torch's FLOP counter has no formula for, so it counts them as a

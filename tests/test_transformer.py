@@ -687,8 +687,13 @@ def test_mps_trains_online_and_in_batch() -> None:
 
 
 def test_label_rows_match_the_embedding_lookup() -> None:
-    """Labels: the one-hot product gives the lookup's rows and gradients, bit
-    for bit on the CPU, and the FLOP counter counts it as a lookup.
+    """Labels: the one-hot product gives the lookup's rows bit for bit on the
+    CPU, its gradients to float32 rounding, and the FLOP counter counts it as
+    a lookup.
+
+    The gradients sum the same terms in another order, so whether they agree
+    bit for bit depends on the CPU's BLAS kernel. CI runners differ by up to
+    1e-5 relative.
 
     The shapes are a training minibatch at the defaults: 32 contexts of 64
     samples and 8 queries, width 64, two classes and the unknown label.
@@ -711,7 +716,7 @@ def test_label_rows_match_the_embedding_lookup() -> None:
     torch.testing.assert_close(rows, lookup(labels), rtol=0, atol=0)
     assert weight.grad is not None
     assert lookup.weight.grad is not None
-    torch.testing.assert_close(weight.grad, lookup.weight.grad, rtol=0, atol=0)
+    torch.testing.assert_close(weight.grad, lookup.weight.grad, rtol=1e-4, atol=0)
 
 
 @MPS
