@@ -14,6 +14,17 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clear the variables that turn on progress writers and live figures.
+
+    A machine that sets them for its real runs would otherwise hand them to
+    the faked runs here. A test that needs one sets it itself.
+    """
+    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
+    monkeypatch.delenv("PROLEARN_LIVE", raising=False)
+
+
 @pytest.fixture(scope="module")
 def script() -> ModuleType:
     """The run script, imported from its file."""
@@ -296,6 +307,16 @@ def test_a_repeated_arm_and_seed_stops_before_any_run(
     assert written["plan"] == [("batch-mlp", 0), ("batch-mlp", 2)]
 
 
+def test_every_setting_checkpoints_every_tenth_of_t(script: ModuleType) -> None:
+    """Each setting is scored at 0, T/10, ..., T: 11 checkpoints."""
+    for setting in script.SETTINGS.values():
+        n_steps = setting["n_steps"]
+        grid = script.checkpoints(setting)
+        assert grid == [k * n_steps // 10 for k in range(11)]
+    with pytest.raises(ValueError, match="10 intervals"):
+        script.checkpoints({"n_steps": 505})
+
+
 def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
     """Each of the T + H steps of a periodic-single stream holds one sample,
     and each continuation of H steps holds H."""
@@ -461,7 +482,7 @@ def test_linear_drift_stream(script: ModuleType) -> None:
     _, _, t, futures = script.split_stream(setting, seed=0)
     assert np.array_equal(t, np.repeat(np.arange(1, setting["n_steps"] + 1), 20))
     grid = script.checkpoints(setting)
-    assert grid == list(range(0, 501, 25))
+    assert grid == list(range(0, 501, 50))
     horizon = setting["horizon"]
     assert len(futures["t"]) == len(grid) * script.N_FUTURES * horizon * 20
 
@@ -484,8 +505,8 @@ def test_fitted_window_arm_skips_checkpoint_zero(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     fitted = script.run(setting, "batch-mlp-monomial-fit", 0, git)
     fixed = script.run(setting, "batch-mlp", 0, git)
-    assert fitted["checkpoints"] == list(range(25, 501, 25))
-    assert fixed["checkpoints"] == list(range(0, 501, 25))
+    assert fitted["checkpoints"] == list(range(50, 501, 50))
+    assert fixed["checkpoints"] == list(range(0, 501, 50))
     assert fitted["time_feature_params"]["window"] is None
     ours, theirs = seen["PolynomialTimeFeatures"], seen["NoneType"]
     keep = theirs["checkpoint"] != 0
@@ -555,7 +576,7 @@ def test_ahead_arm_skips_checkpoint_zero_and_records_h(
         setting = script.SETTINGS[name]
         for slug, basis in arms.items():
             run = script.run(setting, slug, 0, git)
-            assert run["checkpoints"] == list(range(25, 501, 25))
+            assert run["checkpoints"] == list(range(50, 501, 50))
             assert run["time_feature_params"] == {
                 "basis": basis,
                 "degree": 4,
@@ -613,6 +634,35 @@ def test_the_sweep_records_its_workers_thread_count(
     assert seen == [1]
 
 
+def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
+    """Each planned arm gets its figure style, the palette and its label."""
+    from prolearn.plotting import arm_styles
+
+    result: dict[str, Any] = {"runs": [], "reference": {"chance": {"value": 0.5},
+              "bayes": {"value": None, "reason": "unknown"}}}  # fmt: skip
+    slugs = ["batch-mlp-harmonic", "online-mlp", "batch-transformer-rotary"]
+    styles = script.tracker_styles("linear-drift", result, slugs)
+    palette = script.PALETTES["linear-drift"]
+    assert styles["batch-mlp-harmonic"] == {
+        "color": palette["Pro-MLP"], "dash": "--", "marker": "", "label": "Pro-MLP"
+    }  # fmt: skip
+    expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
+    assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}
+    # Arms already in the file come first, so shades match the figure.
+    old = {**script.arm_fields("batch-mlp-monomial"), "seed": 0}
+    later = script.tracker_styles(
+        "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre"]
+    )
+    both = arm_styles(
+        [
+            script.arm_fields("batch-mlp-monomial"),
+            script.arm_fields("batch-mlp-legendre"),
+        ]
+    )
+    assert later["batch-mlp-legendre"]["color"] == both[1]["color"]
+    assert script.tracker_levels(result) == {"chance": 0.5}
+
+
 def test_live_figures_draw_the_result_so_far(
     script: ModuleType, tmp_path: Path
 ) -> None:
@@ -657,3 +707,56 @@ def test_live_figures_draw_the_result_so_far(
     assert read_result(folder / "result.json")["runs"] == [first]
     assert not list(folder.glob("*.tmp"))
     assert not list(folder.glob(".*.tmp"))
+
+
+def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
+    """A figure with one family is red, so its arms are red to a tracker."""
+    from prolearn.plotting import SINGLE_FAMILY_COLOR
+
+    styles = script.tracker_styles(
+        "periodic-poisson", {"runs": []}, ["batch-mlp-harmonic", "batch-transformer"]
+    )
+    assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
+    assert script.figure_part({"time_features": "harmonic"}) == ""
+    assert script.figure_part({"time_features": None}) == "-no-time"
+    assert script.figure_part({"time_features": "harmonic", "worker": "w"}) == (
+        "-no-time"
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["periodic-poisson", "periodic-single", "linear-drift", "linear-drift-steep"],
+)
+def test_tracker_styles_match_the_committed_figures(
+    script: ModuleType, name: str
+) -> None:
+    """Each arm of a committed file gets the style its figure draws it in."""
+    pytest.importorskip("matplotlib")
+    from prolearn import _draw
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    by_algorithm = {fields[0]: slug for slug, fields in script.ARMS.items()}
+    slugs = list(dict.fromkeys(by_algorithm[r["algorithm"]] for r in result["runs"]))
+    tracker = script.tracker_styles(name, {**result, "runs": []}, slugs)
+    palette = script.PALETTES.get(name)
+    drawn = 0
+    for part in draw_periodic.split(result).values():
+        if not part["runs"]:
+            continue
+        arms = _draw.group(_draw.expand(part))
+        for arm, (color, dash, marker) in _draw.colors(arms, palette).items():
+            style = tracker[by_algorithm[arm.algorithm]]
+            assert (style["color"], style["dash"], style["marker"]) == (
+                color,
+                dash,
+                marker,
+            )
+            drawn += 1
+    assert drawn == len(slugs)

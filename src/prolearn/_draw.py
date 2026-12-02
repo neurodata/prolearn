@@ -25,7 +25,6 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 from matplotlib.axes import Axes
 from matplotlib.axis import Axis as MplAxis
-from matplotlib.colors import to_hex, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties, fontManager
 from matplotlib.layout_engine import ConstrainedLayoutEngine
@@ -41,13 +40,7 @@ from matplotlib.ticker import (
 )
 from numpy.typing import NDArray
 
-from prolearn.plotting import (
-    FAMILY_COLORS,
-    MODE_STYLES,
-    SINGLE_FAMILY_COLOR,
-    TIME_MARKERS,
-    VARIANT_TINT,
-)
+from prolearn.plotting import FAMILY_COLORS, TIME_MARKERS, arm_styles
 from prolearn.results import _validate
 
 FONTS = Path(__file__).parent / "fonts"
@@ -83,9 +76,6 @@ SI_PREFIXES: Mapping[int, str] = {
 MEDIAN_WIDTH = 2.0
 SEED_WIDTH = 0.8
 MARKER_SIZE = 5.0
-# How much lighter the last of several arms that share a style is than the
-# first.
-SHARED_TINT_SPAN = 0.3
 REFERENCE_WIDTH = 1.0
 BAND_ALPHA = 0.2
 BAND_FROM = 10
@@ -261,56 +251,28 @@ def levels(results: Sequence[Mapping[str, Any]]) -> tuple[float, float | None, s
 def colors(
     arms: Sequence[Arm], palette: Mapping[str, str] | None = None
 ) -> dict[Arm, tuple[str, str, str]]:
-    """Pick each arm's color, line style and marker.
+    """Pick each arm's color, line style and marker, by :func:`arm_styles`.
 
     ``palette`` maps an arm's algorithm to a color that replaces its
     family's. Line style and marker still follow the mode and the time
     features.
     """
-    for arm in arms:
-        if arm.family not in FAMILY_COLORS:
-            raise ValueError(
-                f"{arm.name()}: family {arm.family!r} has no fixed color. "
-                f"Known families: {', '.join(FAMILY_COLORS)}"
-            )
-        if arm.mode not in MODE_STYLES:
-            raise ValueError(f"{arm.name()}: mode {arm.mode!r} has no line style")
-        if arm.time_features not in TIME_MARKERS:
-            raise ValueError(
-                f"{arm.name()}: time features {arm.time_features!r} have no "
-                "fixed marker"
-            )
-    single = len({FAMILY_COLORS[arm.family] for arm in arms}) == 1
-    # Arms that would share color, line and marker, such as polynomial
-    # features on different windows, take lighter shades in turn.
-    shared: dict[tuple[str, str, str | None], list[Arm]] = {}
-    for arm in arms:
-        shared.setdefault((arm.family, arm.mode, arm.time_features), []).append(arm)
-    styles = {}
-    for group_arms in shared.values():
-        for i, arm in enumerate(group_arms):
-            base = VARIANT_TINT if arm.time_features not in ("harmonic", None) else 0.0
-            step = SHARED_TINT_SPAN / max(len(group_arms) - 1, 1)
-            styles[arm] = (
-                tint(
-                    SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm.family],
-                    base + i * step if len(group_arms) > 1 else base,
-                ),
-                MODE_STYLES[arm.mode],
-                TIME_MARKERS[arm.time_features],
-            )
-    if palette:
-        styles = {
-            arm: (palette.get(arm.algorithm, color), line, marker)
-            for arm, (color, line, marker) in styles.items()
-        }
-    return {arm: styles[arm] for arm in arms}
-
-
-def tint(color: str, amount: float) -> str:
-    """Move ``color`` toward white by ``amount``, from 0 to 1."""
-    r, g, b = (c + (1.0 - c) * amount for c in to_rgb(color))
-    return to_hex((r, g, b))
+    styles = arm_styles(
+        [
+            {
+                "algorithm": arm.algorithm,
+                "family": arm.family,
+                "mode": arm.mode,
+                "time_features": arm.time_features,
+            }
+            for arm in arms
+        ],
+        palette,
+    )
+    return {
+        arm: (style["color"], style["dash"], style["marker"])
+        for arm, style in zip(arms, styles, strict=True)
+    }
 
 
 def labels(arms: Sequence[Arm]) -> dict[Arm, str]:

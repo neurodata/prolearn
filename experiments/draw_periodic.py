@@ -29,6 +29,7 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
+from run_periodic import PALETTES, figure_part
 
 from prolearn import _draw
 from prolearn.datasets import make_periodic
@@ -109,39 +110,24 @@ def counted(result: dict[str, Any]) -> dict[str, Any]:
 def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The result's arms with time, by features or rotary steps, and without.
 
-    The pretrained forecasters stay at chance, so they are drawn with the
-    arms without time alone.
+    Each run goes to the figure :func:`run_periodic.figure_part` names. The
+    pretrained forecasters stay at chance, so they are drawn with the arms
+    without time, and only when there are such arms.
     """
-    runs = result["runs"]
-    shared = [r for r in runs if "worker" in r]
-    learners = [r for r in runs if "worker" not in r]
-    timed = [r for r in learners if r["time_features"] is not None]
-    untimed = [r for r in learners if r["time_features"] is None]
+    parts: dict[str, list[dict[str, Any]]] = {"": [], "-no-time": []}
+    for run in result["runs"]:
+        parts[figure_part(run)].append(run)
+    learners = [r for r in parts["-no-time"] if "worker" not in r]
+    shared = [r for r in parts["-no-time"] if "worker" in r]
     return {
-        "": {**result, "runs": timed},
-        "-no-time": {**result, "runs": untimed + shared if untimed else []},
+        "": {**result, "runs": parts[""]},
+        "-no-time": {**result, "runs": learners + shared if learners else []},
     }
 
 
 DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
-# One color per linear-drift MLP arm, the same in every figure, since nine
-# of the ten arms are MLPs and the family's shades of red are hard to tell
-# apart. Mostly Okabe and Ito's palette. Lavender and lime replace its dark
-# blue, faint on the dark background, and its vermilion, close to the orange
-# of Pro-MLP. Light and mid gray mark the windows fit H steps ahead. RoPE-TF
-# is left out, so it keeps the Transformers' light green from the family
-# palette, as in the periodic settings.
-DRIFT_COLORS = {
-    "MLP": "#56B4E9",
-    "OMLP": "#009E73",
-    "Pro-MLP": "#E69F00",
-    "Pro-OMLP": "#F0E442",
-    "Pro-MLP (mono, fit)": "#CC79A7",
-    "Pro-MLP (mono)": "#9BE15D",
-    "Pro-MLP (Legendre)": "#B6A6F5",
-    "Pro-MLP (mono, fit + H)": "#DDDDDD",
-    "Pro-MLP (Legendre, fit + H)": "#8C8C8C",
-}
+# Both drift settings share one palette, from the run script.
+DRIFT_COLORS = PALETTES["linear-drift"]
 
 
 def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
@@ -149,7 +135,11 @@ def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
     if against != "t":
         result = counted(result)
     figure, caption = _draw.plot_risk(
-        result, against=against, instantaneous=False, ax=None, palette=DRIFT_COLORS
+        result,
+        against=against,
+        instantaneous=False,
+        ax=None,
+        palette=DRIFT_COLORS,
     )
     if against == "t":
         figure.axes[0].set_ylim(top=1)
