@@ -1042,8 +1042,8 @@ def test_tracker_styles_match_the_committed_figures(
 
 def test_drift_figures_split_by_last_checkpoint() -> None:
     """The drift arms split by whether they end significantly below chance,
-    the Fourier arms take their drift labels, and Pro-MLP (Legendre) is left
-    out."""
+    the arms take their drift labels, and the fixed-window Legendre arm is
+    left out."""
     pytest.importorskip("matplotlib")
     from prolearn.results import read_result
 
@@ -1059,14 +1059,17 @@ def test_drift_figures_split_by_last_checkpoint() -> None:
         return {r["algorithm"] for r in parts[part]["runs"]}
 
     assert names("") == {
-        "Pro-MLP (mono, fit + H)",
-        "Pro-OMLP (mono, fit + H)",
-        "Pro-MLP (Legendre, fit + H)",
+        "Pro-MLP (monomial)",
+        "Pro-OMLP (monomial)",
+        "Pro-MLP (Legendre)",
         "Pro-OMLP (Fourier)",
         "OMLP",
     }
     assert names("-fails") == {"MLP", "Pro-MLP (Fourier)", "RoPE-TF"}
-    assert all("Pro-MLP (Legendre)" not in names(p) for p in parts)
+    # The fixed-window Legendre arm's 3 seeds are left out, and its label
+    # goes to the 3 seeds of the arm on the window that reaches H steps ahead.
+    drawn = [r for p in parts.values() for r in p["runs"]]
+    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
 
 
 def test_beats_chance_needs_a_margin_and_a_test() -> None:

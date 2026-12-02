@@ -92,8 +92,18 @@ def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
         strip = figure.add_subplot(right[0], sharex=risk)
         draw_strip(strip, params["n_steps"], params["period"])
     _, caption = plot_risk(result, instantaneous=False, ax=risk)
-    risk.set_ylim(top=RISK_TOP)
+    risk_axis(risk, result)
     return figure, caption
+
+
+def risk_axis(ax: Axes, result: dict[str, Any]) -> None:
+    """Stop the risk axis a little above chance, ticked at Bayes and chance.
+
+    The top is left unlabeled, since it marks no level of its own.
+    """
+    ax.set_ylim(top=RISK_TOP)
+    levels = [result["reference"][k].get("value") for k in ("bayes", "chance")]
+    ax.set_yticks(sorted({0.0, *(v for v in levels if v is not None)}))
 
 
 def counted(result: dict[str, Any]) -> dict[str, Any]:
@@ -158,14 +168,26 @@ DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
 # On the drift pages several kinds of time features compete, so the arms
 # with harmonic features name theirs. The result files keep the bare names,
 # which the periodic settings share.
-DRIFT_LABELS = {"Pro-MLP": "Pro-MLP (Fourier)", "Pro-OMLP": "Pro-OMLP (Fourier)"}
+# The polynomial arms drawn all read a window that reaches H steps past the
+# latest step, so their labels name the basis alone.
+DRIFT_LABELS = {
+    "Pro-MLP": "Pro-MLP (Fourier)",
+    "Pro-OMLP": "Pro-OMLP (Fourier)",
+    "Pro-MLP (mono, fit + H)": "Pro-MLP (monomial)",
+    "Pro-OMLP (mono, fit + H)": "Pro-OMLP (monomial)",
+    "Pro-MLP (Legendre, fit + H)": "Pro-MLP (Legendre)",
+}
+# Drift arms left out of every figure. Their runs stay in the result files.
+# Pro-MLP (Legendre) reads a fixed window, and its label goes to the arm on
+# the window that reaches H steps ahead.
+DRIFT_DROPPED = ("Pro-MLP (Legendre)",)
 # Both drift settings share one palette, from the run script, under the
 # drift labels.
 DRIFT_COLORS = {
-    DRIFT_LABELS.get(arm, arm): color for arm, color in PALETTES["linear-drift"].items()
+    DRIFT_LABELS.get(arm, arm): color
+    for arm, color in PALETTES["linear-drift"].items()
+    if arm not in DRIFT_DROPPED
 }
-# Drift arms left out of every figure. Their runs stay in the result files.
-DRIFT_DROPPED = ("Pro-MLP (Legendre)",)
 
 
 def drift_parts(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -193,7 +215,7 @@ def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
         palette=DRIFT_COLORS,
     )
     if against == "t":
-        figure.axes[0].set_ylim(top=RISK_TOP)
+        risk_axis(figure.axes[0], result)
     return figure, caption
 
 

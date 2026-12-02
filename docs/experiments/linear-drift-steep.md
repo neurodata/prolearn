@@ -4,9 +4,9 @@ At step $t$, each sample's $x$ is uniform on $[\varepsilon t + 10, \varepsilon t
 
 Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the whole gap between the classes. A boundary fitted midway between the classes at step $t$ misplaces the lower class from about step $t + 26$ on, when its samples land above it. Such a boundary has risk near 0.24 over the horizon. So tracking the drift without reading time is not enough here.
 
-**Evaluation.** Each run lasts $T = 500$ steps and is scored every 25 steps from step 0. At each checkpoint, prospective risk averages $K = 100$ futures of $H = 50$ steps, with uniform weights over the steps. Each seed draws one stream of 550 steps, shared by every learner. The setting runs 3 seeds. Pro-OMLP (mono, fit + H) ran after the checkpoints changed to every $T/10$ steps, so its checkpoints fall every 50 steps, from $t = 50$.
+**Evaluation.** Each run lasts $T = 500$ steps and is scored every 25 steps from step 0. At each checkpoint, prospective risk averages $K = 100$ futures of $H = 50$ steps, with uniform weights over the steps. Each seed draws one stream of 550 steps, shared by every learner. The setting runs 3 seeds. Pro-OMLP (monomial) ran after the checkpoints changed to every $T/10$ steps, so its checkpoints fall every 50 steps, from $t = 50$.
 
-**Learners.** The arms are those of [the Algorithms index](../algorithms/index.md): MLP and OMLP without time, Pro-MLP (Fourier) and Pro-OMLP (Fourier) with harmonic features, the four arms with polynomial features, and RoPE-TF as a baseline.
+**Learners.** The arms are those of [the Algorithms index](../algorithms/index.md): MLP and OMLP without time, Pro-MLP (Fourier) and Pro-OMLP (Fourier) with harmonic features, Pro-MLP (monomial), Pro-OMLP (monomial) and Pro-MLP (Legendre) with polynomial features, and RoPE-TF as a baseline.
 
 ![Prospective risk over time, for the arms that end significantly below chance](figures/linear-drift-steep-risk.svg)
 
@@ -16,16 +16,16 @@ _**Figure 1.** Monomials on a window that reaches $H$ steps ahead forecast the d
 
 _**Figure 2.** MLP and Pro-MLP (Fourier) stay at chance, and RoPE-TF swings between 0 and chance. Lines as in Figure 1. Single seeds above 0.6 are cut off at the top._
 
-The same arms have figures of risk against training FLOPs, [for the arms below chance](figures/linear-drift-steep-flops.svg) and [for the rest](figures/linear-drift-steep-flops-fails.svg). Pro-MLP (Legendre), on its fixed window, is left out of the figures. Its runs stay in the result file.
+The same arms have figures of risk against training FLOPs, [for the arms below chance](figures/linear-drift-steep-flops.svg) and [for the rest](figures/linear-drift-steep-flops-fails.svg).
 
 **Results.** The Fourier features do not forecast the drift. Pro-MLP (Fourier) sits at chance with MLP. Pro-OMLP (Fourier) does worse than OMLP, which tracks the drift near the risk of a boundary fitted midway.
 
-Monomials on the fit + H window do forecast it. Pro-MLP (mono, fit + H) stays near the Bayes risk, with occasional spikes. Legendre polynomials, on the fixed window or the fit + H window, do no better than OMLP until the last checkpoint.
+Monomials do forecast it. Pro-MLP (monomial) stays near the Bayes risk, with occasional spikes. Pro-MLP (Legendre) does no better than OMLP until the last checkpoint.
 
-The two fit + H arms read polynomials on the same window. The MLP's first layer is linear in its inputs and has a bias. So with either basis, it can form any polynomial of degree 4 or less in $\tilde t$, and the gap between the two arms comes from training, not from what the features can express. These runs do not show which part of training causes it.
+Pro-MLP (monomial) and Pro-MLP (Legendre) read polynomials on the same window. The MLP's first layer is linear in its inputs and has a bias. So with either basis, it can form any polynomial of degree 4 or less in $\tilde t$, and the gap between the two arms comes from training, not from what the features can express. These runs do not show which part of training causes it.
 
-Pro-OMLP (mono, fit + H) separates the features from batch training. It stays near the Bayes risk too, closer than its batch counterpart, while OMLP, the same learner without time features, does not. So at this slope, on these 3 seeds, the monomials on the fit + H window, not batch training, carry the gain over OMLP. Its checkpoints are half as dense as the other arms'.
+Pro-OMLP (monomial) separates the features from batch training. It stays near the Bayes risk too, closer than its batch counterpart, while OMLP, the same learner without time features, does not. So at this slope, on these 3 seeds, the monomials, not batch training, carry the gain over OMLP. Its checkpoints are half as dense as the other arms'.
 
 RoPE-TF swings between the Bayes risk and chance from checkpoint to checkpoint. These runs do not show why.
 
-**Cost.** The online MLPs spend the fewest training FLOPs, and Pro-OMLP (mono, fit + H) costs no more than OMLP. The batch MLPs spend 10 to 100 times more, and RoPE-TF hundreds of times more again.
+**Cost.** The online MLPs spend the fewest training FLOPs, and Pro-OMLP (monomial) costs no more than OMLP. The batch MLPs spend 10 to 100 times more, and RoPE-TF hundreds of times more again.
