@@ -818,6 +818,17 @@ def test_merge_jobs_shows_each_run_once(script: ModuleType) -> None:
     assert script.merge_jobs([]) == []
 
 
+def test_a_process_start_ignores_time_zone_and_locale(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Jobs with other time zones or locales agree on when a process started."""
+    here = script.started(os.getpid())
+    assert here
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
+    assert script.started(os.getpid()) == here
+
+
 def test_live_figures_merge_every_jobs_file(
     script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

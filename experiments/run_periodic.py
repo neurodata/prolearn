@@ -922,11 +922,13 @@ def merge_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def started(pid: int) -> str | None:
     """When process ``pid`` started, as ``ps`` gives it, or ``None`` if none runs.
 
-    With the pid, it names a process, since a pid alone may be reused.
+    With the pid, it names a process, since a pid alone may be reused. The
+    time is in UTC and the C locale, so jobs with other settings agree on it.
     """
     shown = subprocess.run(
         ["ps", "-o", "lstart=", "-p", str(pid)],
         capture_output=True, text=True, check=False,
+        env={**os.environ, "LC_ALL": "C", "TZ": "UTC"},
     )  # fmt: skip
     return shown.stdout.strip() or None
 
