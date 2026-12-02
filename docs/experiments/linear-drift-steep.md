@@ -21,7 +21,7 @@ A batch learner has no instantaneous risk at its first checkpoint, since it has 
 
 ![Prospective risk over time, for the arms that end significantly below chance](figures/linear-drift-steep-risk.svg)
 
-_**Figure 1.** Polynomial time features on a window that reaches $H$ steps ahead forecast the drift, and end at or near the Bayes risk. OMLP and Pro-OMLP (Fourier) track the drift without forecasting it, near the 0.24 of a boundary fitted midway. Prospective risk, the mean of 3 seeds in bold and each seed thin. O marks an online learner. Dotted: chance. Dashed: Bayes risk._
+_**Figure 1.** Monomials on a window that reaches $H$ steps ahead forecast the drift and stay near the Bayes risk. Legendre polynomials on the same window reach it only at the last checkpoint. OMLP and Pro-OMLP (Fourier) track the drift without forecasting it, near the 0.24 of a boundary fitted midway. Prospective risk, the mean of 3 seeds in bold and each seed thin. O marks an online learner. Dotted: chance. Dashed: Bayes risk._
 
 ![Prospective risk over time, for the arms that do not end significantly below chance](figures/linear-drift-steep-risk-fails.svg)
 
@@ -31,16 +31,16 @@ The same arms have figures of risk against training FLOPs, [for the arms below c
 
 At step 500, Pro-OMLP (mono, fit + H) and Pro-MLP (Legendre, fit + H) are at 0, and Pro-MLP (mono, fit + H) at 0.09. OMLP and Pro-OMLP (Fourier) are at 0.27 and 0.28. MLP and Pro-MLP (Fourier) are at 0.50, and RoPE-TF at 0.32.
 
-**Results.** Means below are over the checkpoints from step 150 on, per seed.
+**Results.** Means below are over seeds and over the checkpoints from step 150 on.
 
-The Fourier features fail. Pro-MLP (Fourier) sits at chance, with means of 0.50, 0.49 and 0.51. MLP is also at chance, with 0.48, 0.50 and 0.45. Pro-OMLP (Fourier) scores 0.38, 0.35 and 0.32. That is worse than OMLP, which scores 0.25, 0.26 and 0.26, close to the 0.24 of a boundary fitted midway.
+The Fourier features fail. Pro-MLP (Fourier) sits at chance, at 0.50, and MLP at 0.48. Pro-OMLP (Fourier) scores 0.35. That is worse than OMLP, which scores 0.26, close to the 0.24 of a boundary fitted midway.
 
-Pro-MLP (mono, fit + H) stays near 0. Its means are 0.048, 0.019 and 0.076. It exceeds 0.05 at 5, 2 and 6 of 15 checkpoints, and its highest risk is 0.28. Pro-MLP (Legendre) scores 0.24, 0.26 and 0.23, no better than OMLP. It exceeds 0.05 at 13 or 14 of 15 checkpoints. Pro-MLP (Legendre, fit + H) scores 0.32, 0.27 and 0.25, also no better than OMLP. It exceeds 0.05 at 14, 14 and 12 of 15 checkpoints.
+Pro-MLP (mono, fit + H) stays near 0, at 0.048. Its mean exceeds 0.05 at 7 of 15 checkpoints, and peaks at 0.10. Pro-MLP (Legendre) scores 0.24 and Pro-MLP (Legendre, fit + H) 0.28, no better than OMLP. Both exceed 0.05 at 14 of 15 checkpoints.
 
 The two fit + H arms read polynomials on the same window. The MLP's first layer is linear in its inputs and has a bias. So with either basis, it can form any polynomial of degree 4 or less in $\tilde t$, and the gap between the two arms comes from training, not from what the features can express. These runs do not show which part of training causes it.
 
-Pro-OMLP (mono, fit + H) separates the features from batch training. It stays near 0 too. Its means are 0.008, 0.009 and 0.017, over 8 checkpoints from step 150 on. It exceeds 0.05 at 1 of 8 checkpoints on each seed, and its highest risk is 0.14. It reaches 0 by step 200 on every seed. OMLP, the same learner without time features, scores 0.25, 0.26 and 0.26. So at this slope, on these 3 seeds, the monomials on the fit + H window, not batch training, carry Pro-MLP (mono, fit + H)'s gain over OMLP. Its checkpoints are half as dense as the other arms', so its means average fewer readings.
+Pro-OMLP (mono, fit + H) separates the features from batch training. It stays near 0 too, at 0.011 over its 8 checkpoints from step 150 on, and peaks at 0.09. OMLP, the same learner without time features, scores 0.26. So at this slope, on these 3 seeds, the monomials on the fit + H window, not batch training, carry Pro-MLP (mono, fit + H)'s gain over OMLP. Its checkpoints are half as dense as the other arms', so its mean averages fewer readings.
 
-RoPE-TF scores 0.20, 0.20 and 0.13. It exceeds 0.05 at 7, 10 and 5 of 15 checkpoints, and reaches 0.50 at least once on every seed. Its risk swings between 0 and about 0.5, chance, from checkpoint to checkpoint. These runs do not show why.
+RoPE-TF scores 0.18. Its mean exceeds 0.05 at 10 of 15 checkpoints and reaches 0.50. It swings between 0 and chance from checkpoint to checkpoint. These runs do not show why.
 
-**Cost.** At $t = 500$ the cumulative training FLOPs per run were: OMLP about 1 billion, Pro-OMLP (Fourier) about 2 billion, MLP 13 to 21 billion, Pro-MLP (Fourier) 53 to 69 billion. The polynomial arms used: Pro-MLP (mono, fit + H) 24 to 51 billion, Pro-MLP (Legendre) 70 to 77 billion, Pro-MLP (Legendre, fit + H) 54 to 102 billion. Pro-OMLP (mono, fit + H) used about 1.1 billion, as OMLP does. RoPE-TF used 8.6 to 11.6 trillion.
+**Cost.** By step 500, the mean cumulative training FLOPs were 1.0 billion for OMLP, 1.1 billion for Pro-OMLP (mono, fit + H) and 2.3 billion for Pro-OMLP (Fourier). The batch MLPs spent 18 billion (MLP), 34 billion (Pro-MLP (mono, fit + H)), 59 billion (Pro-MLP (Fourier)), 74 billion (Pro-MLP (Legendre)) and 80 billion (Pro-MLP (Legendre, fit + H)). RoPE-TF spent 10 trillion.
