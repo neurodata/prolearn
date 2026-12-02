@@ -382,6 +382,33 @@ def test_ahead_window_runs_h_steps_past_the_last_step_seen(
         script.AheadTimeFeatures().fit(np.array([3, 3]))
 
 
+def test_ahead_window_checks_basis_degree_and_steps(script: ModuleType) -> None:
+    """A bad basis, degree or shape of steps fails as it does in the parent."""
+    with pytest.raises(ValueError, match="basis"):
+        script.AheadTimeFeatures(basis="chebyshev").fit([1, 2])
+    with pytest.raises(ValueError, match="degree"):
+        script.AheadTimeFeatures(degree=0).fit([1, 2])
+    with pytest.raises(ValueError, match="one-dimensional"):
+        script.AheadTimeFeatures().fit([[1, 2]])
+
+
+def test_ahead_window_refits_inside_the_prospective_classifier(
+    script: ModuleType,
+) -> None:
+    """Unmocked: the fitted copy's window ends H past the last step trained on."""
+    rng = np.random.default_rng(0)
+    t = np.repeat(np.arange(10, 30), 4)
+    X = rng.normal(size=(t.size, 1))
+    y = (X[:, 0] > 0).astype(int)
+    model = script.ProspectiveClassifier(
+        script.HistGradientBoostingClassifier(max_iter=5),
+        script.AheadTimeFeatures(ahead=50),
+    )
+    model.fit(X, y, t=t)
+    assert model.time_features_.window_ == (10.0, 79.0)
+    assert model.predict(X[:3], t=np.full(3, 79)).shape == (3,)
+
+
 def test_ahead_arm_skips_checkpoint_zero_and_records_h(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:

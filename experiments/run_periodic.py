@@ -250,9 +250,12 @@ class AheadTimeFeatures(PolynomialTimeFeatures):
         No steps leave no window. One step is enough when ``ahead`` is
         positive, since the extension gives the window its width.
         """
+        self._check()
         if t is None:
             raise ValueError("the window comes from the steps, so pass t")
-        steps = np.asarray(t, dtype=float).ravel()
+        steps = np.asarray(t, dtype=float)
+        if steps.ndim != 1:
+            raise ValueError("t must be one-dimensional")
         if steps.size == 0:
             self.__dict__.pop("window_", None)
             return self
