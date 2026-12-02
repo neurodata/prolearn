@@ -134,7 +134,6 @@ class ForecasterModel:
         t = np.concatenate([self.history_t, steps])
         if t.size and not np.array_equal(t, np.arange(1, t.size + 1)):
             raise ValueError("the history must hold one sample at each step from 1")
-        # step: forecaster.perceive
         value = (labels == self.classes[1]).astype(np.float64)
         self.history_X = X
         self.history_y = np.concatenate([self.history_y, value])
@@ -149,7 +148,6 @@ class ForecasterModel:
         if self.history_t.size == 0 or steps.size == 0:
             return p
         last = int(self.history_t[-1])
-        # step: forecaster.split
         runs = split_continuations(steps)
         futures = []
         for rows in runs:
@@ -159,11 +157,9 @@ class ForecasterModel:
             future = np.full((int(offsets[-1]), inputs.shape[1]), np.nan)
             future[offsets - 1] = inputs[rows]
             futures.append(future)
-        # step: forecaster.forecast
         forecasts, self._last_flops = self.forecast(
             self.history_y, self.history_X, futures
         )
-        # step: forecaster.predict
         for rows, forecast in zip(runs, forecasts, strict=True):
             p[rows] = np.clip(forecast[steps[rows] - last - 1], 0.0, 1.0)
         return p

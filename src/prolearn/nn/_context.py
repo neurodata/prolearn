@@ -146,9 +146,7 @@ class _ContextClassifier:
         self, X: NDArray[np.float64], labels: NDArray[np.int64], steps: NDArray[Any]
     ) -> None:
         # step: batch_transformer.infer
-        # step: batch_gru.infer
         # step: online_transformer.infer
-        # step: online_gru.infer
         keep = slice(max(0, steps.size - self.context_length), steps.size)
         self.context_X_ = X[keep].copy()
         self.context_y_ = labels[keep].copy()
@@ -352,7 +350,6 @@ class _ContextClassifier:
         train_last = int(distinct[-r - 1]) if distinct.size > r else 0
         trainable = np.searchsorted(steps, train_last, side="right")
         # step: batch_transformer.learn
-        # step: batch_gru.learn
         if not self.early_stopping or trainable <= self.context_length:
             self._fit_to_plateau(inputs, index, steps, last)
             return self
@@ -523,7 +520,6 @@ class _ContextClassifier:
         if steps.size <= self.context_length:
             return self
         # step: online_transformer.learn
-        # step: online_gru.learn
         w = self._offset_weights()
         query_rows: list[int] = []
         context_ends: list[int] = []
@@ -582,7 +578,6 @@ class _ContextClassifier:
             raise ValueError("t must never decrease, nor precede the context")
         index = self._labels(labels)
         # step: batch_transformer.infer
-        # step: batch_gru.infer
         self._remember(
             np.concatenate([self.context_X_, inputs]),
             np.concatenate([self.context_y_, index]),
@@ -657,8 +652,6 @@ class _ContextClassifier:
             The predicted labels.
         """
         # step: batch_transformer.predict
-        # step: batch_gru.predict
         # step: online_transformer.predict
-        # step: online_gru.predict
         proba = self.predict_proba(X, t=t)
         return self.classes_[np.argmax(proba, axis=1)]
