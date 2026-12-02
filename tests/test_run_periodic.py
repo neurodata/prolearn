@@ -14,6 +14,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def no_live_figures(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unset $PROLEARN_LIVE, so a shell that sets it draws no live figures.
+
+    The tests fake their runs, and drawing would read fields they leave out.
+    """
+    monkeypatch.delenv("PROLEARN_LIVE", raising=False)
+
+
 @pytest.fixture(scope="module")
 def script() -> ModuleType:
     """The run script, imported from its file."""
