@@ -174,6 +174,16 @@ def test_arms_start_a_file_when_there_is_none(
     assert all(run["environment"] == environment for run in result["runs"])
 
 
+def test_every_setting_checkpoints_every_tenth_of_t(script: ModuleType) -> None:
+    """Each setting is scored at 0, T/10, ..., T: 11 checkpoints."""
+    for setting in script.SETTINGS.values():
+        n_steps = setting["n_steps"]
+        grid = script.checkpoints(setting)
+        assert grid == [k * n_steps // 10 for k in range(11)]
+    with pytest.raises(ValueError, match="10 intervals"):
+        script.checkpoints({"n_steps": 505})
+
+
 def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
     """Each of the T + H steps of a periodic-single stream holds one sample,
     and each continuation of H steps holds H."""
@@ -339,7 +349,7 @@ def test_linear_drift_stream(script: ModuleType) -> None:
     _, _, t, futures = script.split_stream(setting, seed=0)
     assert np.array_equal(t, np.repeat(np.arange(1, setting["n_steps"] + 1), 20))
     grid = script.checkpoints(setting)
-    assert grid == list(range(0, 501, 25))
+    assert grid == list(range(0, 501, 50))
     horizon = setting["horizon"]
     assert len(futures["t"]) == len(grid) * script.N_FUTURES * horizon * 20
 
@@ -362,8 +372,8 @@ def test_fitted_window_arm_skips_checkpoint_zero(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     fitted = script.run(setting, "batch-mlp-monomial-fit", 0, git)
     fixed = script.run(setting, "batch-mlp", 0, git)
-    assert fitted["checkpoints"] == list(range(25, 501, 25))
-    assert fixed["checkpoints"] == list(range(0, 501, 25))
+    assert fitted["checkpoints"] == list(range(50, 501, 50))
+    assert fixed["checkpoints"] == list(range(0, 501, 50))
     assert fitted["time_feature_params"]["window"] is None
     ours, theirs = seen["PolynomialTimeFeatures"], seen["NoneType"]
     keep = theirs["checkpoint"] != 0
@@ -433,7 +443,7 @@ def test_ahead_arm_skips_checkpoint_zero_and_records_h(
         setting = script.SETTINGS[name]
         for slug, basis in arms.items():
             run = script.run(setting, slug, 0, git)
-            assert run["checkpoints"] == list(range(25, 501, 25))
+            assert run["checkpoints"] == list(range(50, 501, 50))
             assert run["time_feature_params"] == {
                 "basis": basis,
                 "degree": 4,

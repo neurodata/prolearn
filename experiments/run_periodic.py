@@ -110,7 +110,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "n_steps": 500,
         "samples_per_step": poisson(1),
         "horizon": 200,
-        "every": 50,
         "arms": [
             "batch-mlp-harmonic",
             "batch-mlp",
@@ -136,7 +135,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "n_steps": 500,
         "samples_per_step": 20,
         "horizon": 50,
-        "every": 25,
         "arms": [
             "batch-mlp-harmonic",
             "batch-mlp",
@@ -157,7 +155,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "n_steps": 500,
         "samples_per_step": 20,
         "horizon": 50,
-        "every": 25,
         "arms": [
             "batch-mlp-harmonic",
             "batch-mlp",
@@ -176,7 +173,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "n_steps": 500,
         "samples_per_step": 1,
         "horizon": 200,
-        "every": 50,
         "arms": [
             "batch-mlp-harmonic",
             "batch-mlp",
@@ -313,9 +309,16 @@ EARLY_STOPPING = {
 }
 
 
+# Each setting is scored at this many even intervals of its T steps.
+N_INTERVALS = 10
+
+
 def checkpoints(setting: dict[str, Any]) -> list[int]:
-    """Every ``every`` steps from 0 to T."""
-    return list(range(0, setting["n_steps"] + 1, setting["every"]))
+    """Every T/10 steps from 0 to T, 11 checkpoints."""
+    n_steps = setting["n_steps"]
+    if n_steps % N_INTERVALS:
+        raise ValueError(f"T = {n_steps} does not split into {N_INTERVALS} intervals")
+    return list(range(0, n_steps + 1, n_steps // N_INTERVALS))
 
 
 def time_features(slug: str, setting: dict[str, Any]) -> Any:
