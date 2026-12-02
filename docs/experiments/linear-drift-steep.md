@@ -6,7 +6,7 @@ Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the
 
 **Why this slope.** At $\varepsilon = 0.1$, the boundary moves only 5 over the horizon, a quarter of the gap. There OMLP, which reads no time, has prospective risk 0 at every checkpoint after step 0, on every seed. It updates on its latest 8 samples, so it tracks the drift without forecasting it. That slope does not separate a learner that tracks the drift from one that forecasts it. Its runs are summarized [at the end of this page](#at-a-slope-of-0-1).
 
-**Evaluation.** As on [the Experiments index](index.md), with three changes. Each run lasts $T = 500$ steps, the horizon is $H = 50$, and checkpoints fall every 25 steps from $t = 0$. Each seed draws one stream of 550 steps. The setting runs 3 seeds. Pro-OMLP (mono, fit + H) ran after the checkpoints changed to every $T/10$ steps, so its checkpoints fall every 50 steps, from $t = 50$.
+**Evaluation.** As on [the Experiments index](index.md), with three changes. Each run lasts $T = 500$ steps, the horizon is $H = 50$, and checkpoints fall every 25 steps from $t = 0$. Each seed draws one stream of 550 steps. The setting runs 3 seeds. Pro-OMLP (mono, fit + H) ran after the checkpoints changed to every $T/10$ steps, so its checkpoints fall every 50 steps, from $t = 50$. The trees, online Transformers and GRUs ran after the change too. Their checkpoints fall every 50 steps from $t = 0$, so 8 fall from step 150 on.
 
 **Learners.** MLP, OMLP, Pro-MLP and Pro-OMLP are those of [the Experiments index](index.md), with the same settings. Pro-MLP and Pro-OMLP read its 50 harmonic (Fourier) features, so this page calls them Pro-MLP (Fourier) and Pro-OMLP (Fourier). Three more batch arms read polynomial time features, {class}`prolearn.preprocessing.PolynomialTimeFeatures`, of degree 4 and no constant. Each maps $t$ to $\tilde t = 2(t - a)/(b - a) - 1$, from a window $(a, b)$, then reads $P_1(\tilde t), \ldots, P_4(\tilde t)$. They train as Pro-MLP does.
 
@@ -19,13 +19,17 @@ Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the
 
 RoPE-TF, the batch Transformer of [the Experiments index](index.md) with rotary steps, is a baseline. Its rotary steps give relative position without a trend feature. It runs on the CPU, with torch on 4 threads.
 
+The trees and the online Transformers are those of [the Experiments index](index.md), with the same settings: Forest, Pro-Forest, OForest, Pro-OForest, OTF, Pro-OTF and RoPE-OTF. Their Pro- arms read its harmonic features. GRU and OGRU are its batch and online GRUs. Each reads its latest 64 samples in order, and each query's offset from the latest of them, but no step. A head embeds each offset from 1 to $H$.
+
+The GRUs ran on JHU's Skipjack cluster, on 4 cores of an Intel Xeon Gold 6248R. Every other arm ran on an Apple M4. The result file records the M4 alone, so the GRUs' times do not compare with the other arms'. Their FLOPs and risks do.
+
 A batch learner has no instantaneous risk at its first checkpoint, since it has not fitted yet. The result file records it as null.
 
 ![Prospective risk over time, for the arms with time features that forecast the drift, against OMLP](figures/linear-drift-steep-risk.svg)
 
 ![Prospective risk over time, for the arms with time features that fail to forecast the drift, against OMLP](figures/linear-drift-steep-risk-fails.svg)
 
-The same arms have figures of risk against training FLOPs, [for the arms that work](figures/linear-drift-steep-flops.svg) and [for the arms that fail](figures/linear-drift-steep-flops-fails.svg). The arms without time, MLP and OMLP, have figures of [risk over time](figures/linear-drift-steep-risk-no-time.svg) and of [risk against training FLOPs](figures/linear-drift-steep-flops-no-time.svg). Pro-MLP (Legendre), on its fixed window, is left out of the figures. Its runs stay in the result file.
+The same arms have figures of risk against training FLOPs, [for the arms that work](figures/linear-drift-steep-flops.svg) and [for the arms that fail](figures/linear-drift-steep-flops-fails.svg). The arms without time, MLP, OMLP, Forest, OForest, OTF, GRU and OGRU, have figures of [risk over time](figures/linear-drift-steep-risk-no-time.svg) and of [risk against training FLOPs](figures/linear-drift-steep-flops-no-time.svg). Pro-MLP (Legendre), on its fixed window, is left out of the figures. Its runs stay in the result file.
 
 **Results.** Means below are over the checkpoints from step 150 on, per seed.
 
@@ -39,7 +43,13 @@ Pro-OMLP (mono, fit + H) separates the features from batch training. It stays ne
 
 RoPE-TF scores 0.20, 0.20 and 0.13. It exceeds 0.05 at 7, 10 and 5 of 15 checkpoints, and reaches 0.50 at least once on every seed. Its risk swings between 0 and about 0.5, chance, from checkpoint to checkpoint. These runs do not show why.
 
-**Cost.** At $t = 500$ the cumulative training FLOPs per run were: OMLP about 1 billion, Pro-OMLP (Fourier) about 2 billion, MLP 13 to 21 billion, Pro-MLP (Fourier) 53 to 69 billion. The polynomial arms used: Pro-MLP (mono, fit + H) 24 to 51 billion, Pro-MLP (Legendre) 70 to 77 billion, Pro-MLP (Legendre, fit + H) 54 to 102 billion. Pro-OMLP (mono, fit + H) used about 1.1 billion, as OMLP does. RoPE-TF used 8.6 to 11.6 trillion.
+The trees and the online Transformers fail too. Pro-Forest, Forest and Pro-OForest sit at chance, with means between 0.49 and 0.50 on every seed. OForest scores 0.47 on every seed. OTF scores 0.26, 0.29 and 0.26, close to OMLP. Pro-OTF does worse than OTF, with 0.38, 0.43 and 0.35. RoPE-OTF scores 0.36, 0.17 and 0.15. Each of these arms exceeds 0.05 at 7 or 8 of its 8 checkpoints on every seed.
+
+GRU has risk 0 at every checkpoint from step 100 on, on every seed. OGRU scores 0.45 on every seed. GRU reads no step, so it is the only arm without time features that forecasts the drift. Its means are below those of Pro-MLP (mono, fit + H) and Pro-OMLP (mono, fit + H) on every seed. These runs do not show how it forecasts. One account fits them. The drift is the same at every step, and the head embeds each query's offset from the context. So training on pairs up to $H$ steps apart can teach where the boundary sits at each offset.
+
+**Cost.** At $t = 500$ the cumulative training FLOPs per run were: OMLP about 1 billion, Pro-OMLP (Fourier) about 2 billion, MLP 13 to 21 billion, Pro-MLP (Fourier) 53 to 69 billion. The polynomial arms used: Pro-MLP (mono, fit + H) 24 to 51 billion, Pro-MLP (Legendre) 70 to 77 billion, Pro-MLP (Legendre, fit + H) 54 to 102 billion. Pro-OMLP (mono, fit + H) used about 1.1 billion, as OMLP does. RoPE-TF used 8.6 to 11.6 trillion. Forest used about 0.32 billion, OForest about 0.35 billion, Pro-OForest about 1.7 billion and Pro-Forest about 9 billion. OGRU used about 0.45 trillion, the online Transformers about 1.5 trillion each and GRU about 7.1 trillion.
+
+Each tree run took 112 to 571 s on the M4, and each online Transformer run 209 to 252 s. On Skipjack, each OGRU run took about 3 minutes and each GRU run 71 to 78 minutes.
 
 ## At a slope of 0.1
 
@@ -51,4 +61,4 @@ Two of the three polynomial arms stay near 0. Pro-MLP (Legendre), on its fixed w
 
 RoPE-TF is at 0 on every seed from step 25 to step 75. It climbs from step 100 to 300, at about the time MLP does, but not steadily. From step 325 on, every seed stays below 0.02, and all end at 0 at step 500. These runs do not show why it recovers. It spent 7.9 to 8.4 trillion training FLOPs by step 500, about 50 times Pro-MLP (Fourier)'s most.
 
-At $\varepsilon = 0.1$, Legendre polynomials on the fixed window and monomials on the fit + H window stay near 0. At $\varepsilon = 0.4$, only the monomials on the fit + H window do. Legendre polynomials on the fit + H window fail at both slopes.
+At $\varepsilon = 0.1$, Legendre polynomials on the fixed window and monomials on the fit + H window stay near 0. At $\varepsilon = 0.4$, among the arms with time features, only the monomials on the fit + H window do. The batch GRU, which has no time features, reaches 0 there too. Legendre polynomials on the fit + H window fail at both slopes.
