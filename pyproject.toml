@@ -115,8 +115,9 @@ pytorch-efficiency-lints = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# The worker side of the subprocess protocol, which the tests read directly.
-pythonpath = ["benchmarks/worker"]
+# The worker side of the subprocess protocol, which the tests read directly,
+# and the helpers the experiment scripts import from beside them.
+pythonpath = ["benchmarks/worker", "experiments"]
 addopts = ["--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
 
