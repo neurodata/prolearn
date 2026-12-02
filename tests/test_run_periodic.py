@@ -587,15 +587,65 @@ def test_ahead_arm_skips_checkpoint_zero_and_records_h(
             }
 
 
+def test_online_ahead_window_starts_at_the_first_step_seen(
+    script: ModuleType,
+) -> None:
+    """Unmocked: online, the window keeps the first step and ends H past the last.
+
+    The buffer holds only the latest samples, as in the online loop, yet the
+    window starts where a batch fit on every sample would start it.
+    """
+    rng = np.random.default_rng(0)
+    model = script.ProspectiveClassifier(
+        script.TorchMLPClassifier(random_state=0),
+        script.AheadTimeFeatures(ahead=50),
+    )
+    for step in range(1, 6):
+        X = rng.normal(size=(4, 1))
+        y = (X[:, 0] > 0).astype(int)
+        model.partial_fit(X, y, t=np.full(4, step), classes=[0, 1])
+        assert model.time_features_.window_ == (1.0, step + 50.0)
+    X = rng.normal(size=(3, 1))
+    assert model.predict(X, t=np.full(3, 55)).shape == (3,)
+
+
+def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The online ahead arm has no window at step 0, and trains online."""
+    seen: dict[str, Any] = {}
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        seen.update(k)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["linear-drift-steep"]
+    run = script.run(setting, "online-mlp-monomial-ahead", 0, git)
+    assert seen["mode"] == "online"
+    assert run["checkpoints"] == list(range(50, 501, 50))
+    assert run["time_feature_params"] == {
+        "basis": "monomial",
+        "degree": 4,
+        "window": None,
+        "ahead": 50,
+    }
+
+
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the same arms as the slope-0.1 setting.
+    It runs the same arms as the slope-0.1 setting, plus Pro-TF and the online
+    arm with the window fit H ahead.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
     gentle = set(script.SETTINGS["linear-drift"]["arms"])
-    assert set(setting["arms"]) == gentle
+    assert set(setting["arms"]) == gentle | {
+        "batch-transformer-harmonic",
+        "online-mlp-monomial-ahead",
+    }
 
 
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:
