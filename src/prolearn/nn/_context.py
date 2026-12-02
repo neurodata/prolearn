@@ -137,9 +137,9 @@ class _ContextClassifier:
         """
 
         def rebuild(state: dict[str, Any]) -> None:
-            # The saved attributes go first, so the network is built from the
-            # state it was saved with, such as the Transformer's fitted time
-            # features. load_state sets them again over what _initialize resets.
+            # The network's shape can depend on learned attributes, such as
+            # the Transformer's fitted time features, so they come first.
+            # load_state sets them all again after the torch state.
             vars(self).update(state)
             self._initialize(state["n_features_in_"], state["classes_"])
 
