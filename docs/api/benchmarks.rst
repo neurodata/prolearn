@@ -12,5 +12,6 @@ Benchmarks
 
    ARFClassifier
    Chronos2Classifier
+   DeepARClassifier
    WorkerClassifier
    WorkerError

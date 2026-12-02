@@ -94,6 +94,7 @@ from scipy.stats import poisson
 from prolearn.benchmarks import (
     ARFClassifier,
     Chronos2Classifier,
+    DeepARClassifier,
     WorkerClassifier,
 )
 from prolearn.datasets import make_linear_drift, make_periodic
@@ -221,6 +222,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-gru",
             "online-gru",
             "batch-chronos2",
+            "batch-deepar",
         ],
     },
 }
@@ -245,6 +247,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gru": ("GRU", "GRU", "batch", None),
     "online-gru": ("OGRU", "GRU", "online", None),
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
+    "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
     "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
     "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
@@ -325,10 +328,16 @@ class AheadTimeFeatures(PolynomialTimeFeatures):
         return self
 
 
-# The pretrained forecasters: each runs in its own environment through a
-# worker, reads the whole history in context at each checkpoint, and trains
-# on nothing. They read one sample per step, so only periodic-single.
-FORECASTERS = {"Chronos-2": Chronos2Classifier}
+# The forecasters: each runs in its own environment through a worker and
+# reads the whole history at each checkpoint. Chronos-2 is pretrained and
+# trains on nothing. DeepAR trains on the history from new initial weights,
+# seeded by the run's seed. They read one sample per step, so only
+# periodic-single.
+FORECASTERS: dict[str, type[WorkerClassifier]] = {
+    "Chronos-2": Chronos2Classifier,
+    "DeepAR": DeepARClassifier,
+}
+TRAINED_FORECASTERS = {"DeepAR"}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # Each setting's colors by algorithm, which replace the family colors in its
@@ -577,12 +586,28 @@ def arf_params(model: ARFClassifier) -> dict[str, Any]:
     }
 
 
-def forecaster_params(model: Chronos2Classifier, kind: str) -> dict[str, Any]:
-    """The forecaster's settings, as its run records them."""
+def torch_threads() -> int | None:
+    """This process's torch threads, or None without torch."""
+    try:
+        torch = importlib.import_module("torch")
+    except ImportError:  # pragma: no cover - depends on the install
+        return None
+    return int(torch.get_num_threads())
+
+
+def forecaster_params(model: WorkerClassifier, kind: str) -> dict[str, Any]:
+    """The forecaster's settings, as its run records them.
+
+    A pretrained forecaster records its weights' license. A trained one has
+    no weights before the stream, so it records none.
+    """
+    licenses = (
+        {"weights_license": WEIGHTS_LICENSES[kind]} if kind in WEIGHTS_LICENSES else {}
+    )
     return {
         "worker": model.worker_name,
         "point_forecast": "median",
-        "weights_license": WEIGHTS_LICENSES[kind],
+        **licenses,
         **{k: v for k, v in model.get_params().items() if k not in LAUNCH_PARAMS},
     }
 
@@ -657,7 +682,17 @@ def run(
     elif kind in FORECASTERS:
         if setting["samples_per_step"] != 1:
             raise ValueError(f"{algorithm} needs one sample per step")
-        model = FORECASTERS[kind]()
+        # A trained forecaster takes the run's seed, and the worker runs on
+        # as many threads as this process, which its environment records.
+        model = (
+            DeepARClassifier(
+                horizon=horizon,
+                random_state=seed,
+                n_threads=torch_threads(),
+            )
+            if kind in TRAINED_FORECASTERS
+            else FORECASTERS[kind]()
+        )
         params = forecaster_params(model, kind)
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training
@@ -796,8 +831,11 @@ def figure_part(run_: dict[str, Any], *, forecaster: bool = False) -> str:
     Runs with time features or rotary steps go in the main figure, and runs
     without in the ``-no-time`` one. The pretrained forecasters stay at
     chance, so they go with the runs without time. A run's ``worker`` field,
-    or ``forecaster``, marks one.
+    or ``forecaster``, marks one. The trained forecasters leave chance, so
+    they go in the main figure, with the arms that learn the task.
     """
+    if run_.get("algorithm") in TRAINED_FORECASTERS:
+        return ""
     if forecaster or "worker" in run_ or run_["time_features"] is None:
         return "-no-time"
     return ""
