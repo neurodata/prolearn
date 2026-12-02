@@ -66,6 +66,7 @@ from prolearn.nn import (
     TorchMLPClassifier,
     TorchTransformerClassifier,
 )
+from prolearn.plotting import arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter
@@ -202,6 +203,24 @@ POLYNOMIAL = {
 FORECASTERS = {"Chronos-2": Chronos2Classifier}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
+# Each setting's colors by algorithm, which replace the family colors in its
+# figures. Linear drift gives each MLP arm its own color, since seven of the
+# eight arms are MLPs and the family's shades of red are hard to tell apart.
+# Mostly Okabe and Ito's palette. Lavender and lime replace its dark blue,
+# faint on the dark background, and its vermilion, close to the orange of
+# Pro-MLP. RoPE-TF is left out, so it keeps the Transformers' light green
+# from the family palette, as in the periodic settings.
+PALETTES: dict[str, dict[str, str]] = {
+    "linear-drift": {
+        "MLP": "#56B4E9",
+        "OMLP": "#009E73",
+        "Pro-MLP": "#E69F00",
+        "Pro-OMLP": "#F0E442",
+        "Pro-MLP (mono, fit)": "#CC79A7",
+        "Pro-MLP (mono)": "#9BE15D",
+        "Pro-MLP (Legendre)": "#B6A6F5",
+    },
+}
 # How each MLP and tree arm stops early: by the latest data with time
 # features, and by data drawn at random without.
 EARLY_STOPPING = {
@@ -538,6 +557,53 @@ def run(
     }
 
 
+def arm_fields(slug: str) -> dict[str, Any]:
+    """The arm's algorithm, family, mode and time features, as its runs hold them."""
+    algorithm, kind, mode, feature_kind = ARMS[slug]
+    return {
+        "algorithm": algorithm,
+        "family": f"{mode} {kind}",
+        "mode": mode,
+        "time_features": feature_kind,
+    }
+
+
+def tracker_styles(
+    name: str, result: dict[str, Any], slugs: list[str]
+) -> dict[str, dict[str, str]]:
+    """Each planned arm's style for a progress tracker, keyed by slug.
+
+    The arms are the file's earlier arms, then the planned ones, in the order
+    its figure meets them, so a tracker draws each arm as
+    :func:`prolearn.plotting.arm_styles` does. Each style adds ``label``, the
+    arm's algorithm.
+    """
+    keys = ("algorithm", "family", "mode", "time_features")
+    arms: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for run_ in result["runs"]:
+        arms.setdefault(tuple(run_[k] for k in keys), {k: run_[k] for k in keys})
+    for slug in slugs:
+        fields = arm_fields(slug)
+        arms.setdefault(tuple(fields[k] for k in keys), fields)
+    order = list(arms)
+    styles = arm_styles(list(arms.values()), PALETTES.get(name))
+    out = {}
+    for slug in slugs:
+        fields = arm_fields(slug)
+        style = styles[order.index(tuple(fields[k] for k in keys))]
+        out[slug] = {**style, "label": fields["algorithm"]}
+    return out
+
+
+def tracker_levels(result: dict[str, Any]) -> dict[str, float]:
+    """The file's chance and Bayes levels that have a value, for a tracker."""
+    return {
+        level: entry["value"]
+        for level, entry in result["reference"].items()
+        if level in ("chance", "bayes") and entry.get("value") is not None
+    }
+
+
 def describe(samples_per_step: Any) -> int | str:
     """A count as it is, or a distribution by name and parameters."""
     if isinstance(samples_per_step, int):
@@ -681,6 +747,8 @@ def main() -> None:
     try:
         if args.progress:
             make = load_writer(args.progress)
+            styles = tracker_styles(name, result, slugs)
+            levels = tracker_levels(result)
             for slug, seed in plan:
                 writers.append(
                     make(
@@ -692,6 +760,8 @@ def main() -> None:
                         commit=git["sha"],
                         dirty=git["dirty"],
                         curve_metric="eval/prospective_risk",
+                        style=styles[slug],
+                        levels=levels,
                     )
                 )
         for i, (slug, seed) in enumerate(plan):

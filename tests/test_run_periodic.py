@@ -407,3 +407,32 @@ def test_the_sweep_records_its_workers_thread_count(
     finally:
         torch.set_num_threads(before)
     assert seen == [1]
+
+
+def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
+    """Each planned arm gets its figure style, the palette and its label."""
+    from prolearn.plotting import arm_styles
+
+    result: dict[str, Any] = {"runs": [], "reference": {"chance": {"value": 0.5},
+              "bayes": {"value": None, "reason": "unknown"}}}  # fmt: skip
+    slugs = ["batch-mlp-harmonic", "online-mlp", "batch-transformer-rotary"]
+    styles = script.tracker_styles("linear-drift", result, slugs)
+    palette = script.PALETTES["linear-drift"]
+    assert styles["batch-mlp-harmonic"] == {
+        "color": palette["Pro-MLP"], "dash": "--", "marker": "", "label": "Pro-MLP"
+    }  # fmt: skip
+    expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
+    assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}
+    # Arms already in the file come first, so shades match the figure.
+    old = {**script.arm_fields("batch-mlp-monomial"), "seed": 0}
+    later = script.tracker_styles(
+        "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre"]
+    )
+    both = arm_styles(
+        [
+            script.arm_fields("batch-mlp-monomial"),
+            script.arm_fields("batch-mlp-legendre"),
+        ]
+    )
+    assert later["batch-mlp-legendre"]["color"] == both[1]["color"]
+    assert script.tracker_levels(result) == {"chance": 0.5}

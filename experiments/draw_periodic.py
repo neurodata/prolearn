@@ -25,6 +25,7 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
+from run_periodic import PALETTES
 
 from prolearn import _draw
 from prolearn.datasets import make_periodic
@@ -119,29 +120,16 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
-# One color per linear-drift MLP arm, the same in every figure, since seven
-# of the eight arms are MLPs and the family's shades of red are hard to tell
-# apart. Mostly Okabe and Ito's palette. Lavender and lime replace its dark
-# blue, faint on the dark background, and its vermilion, close to the orange
-# of Pro-MLP. RoPE-TF is left out, so it keeps the Transformers' light green
-# from the family palette, as in the periodic settings.
-DRIFT_COLORS = {
-    "MLP": "#56B4E9",
-    "OMLP": "#009E73",
-    "Pro-MLP": "#E69F00",
-    "Pro-OMLP": "#F0E442",
-    "Pro-MLP (mono, fit)": "#CC79A7",
-    "Pro-MLP (mono)": "#9BE15D",
-    "Pro-MLP (Legendre)": "#B6A6F5",
-}
-
-
 def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
     """Prospective risk in one panel, each arm in its own color."""
     if against != "t":
         result = counted(result)
     figure, caption = _draw.plot_risk(
-        result, against=against, instantaneous=False, ax=None, palette=DRIFT_COLORS
+        result,
+        against=against,
+        instantaneous=False,
+        ax=None,
+        palette=PALETTES["linear-drift"],
     )
     if against == "t":
         figure.axes[0].set_ylim(top=1)
