@@ -271,7 +271,7 @@ def parameters_figure(
         ax.set_xlabel("Parameters at the last checkpoint")
     checkpoints = sorted({arm.checkpoints[-1] for arm in arms})
     counts = sorted({len(arm.results) for arm in arms})
-    seeds = "–".join(str(n) for n in (counts[0], counts[-1])[: len(counts)])
+    seeds = " to ".join(str(n) for n in (counts[0], counts[-1])[: len(counts)])
     caption = (
         "Parameters, the learned numbers prediction reads, at "
         + ", ".join(f"t = {c}" for c in checkpoints)
