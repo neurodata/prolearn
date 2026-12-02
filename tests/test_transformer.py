@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pickle
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -282,6 +283,53 @@ def test_a_rejected_partial_fit_leaves_the_window() -> None:
     with pytest.raises(ValueError, match="columns"):
         online.partial_fit(np.hstack([X, X])[10:], y[10:], t=t[10:])
     assert _window(online) == (1.0, 10.0)
+
+
+def test_a_loaded_learner_keeps_the_window_it_saved(tmp_path: Path) -> None:
+    """Learn: load restores the fitted copy, so the window and predictions resume."""
+    X, y, t = stream(30)
+
+    def make() -> TorchTransformerClassifier:
+        return model(
+            positions="index",
+            time_features=PolynomialTimeFeatures("monomial", degree=2),
+        )
+
+    online = make().partial_fit(X[:20], y[:20], t=t[:20], classes=[0, 1])
+    online.save(tmp_path)
+    loaded = make().load(tmp_path)
+    assert _window(loaded) == (1.0, 20.0)
+    queries = np.linspace(-1, 1, 5)[:, None]
+    np.testing.assert_array_equal(
+        loaded.predict_proba(queries, t=np.full(5, 25)),
+        online.predict_proba(queries, t=np.full(5, 25)),
+    )
+    loaded.partial_fit(X[20:], y[20:], t=t[20:])
+    assert _window(loaded) == (1.0, 30.0)
+
+
+class _WidthFromWindow:
+    """Time features with one column on a short window and two on a long one."""
+
+    def fit(self, t: Any) -> _WidthFromWindow:
+        self.span_ = float(np.max(t) - np.min(t))
+        return self
+
+    def transform(self, t: Any) -> np.ndarray:
+        t = np.asarray(t, dtype=np.float64)[:, None]
+        return t if self.span_ < 5 else np.hstack([t, t**2])
+
+
+def test_a_loaded_learner_rebuilds_from_the_window_it_saved(tmp_path: Path) -> None:
+    """Learn: load builds the network from the saved fitted copy, not a probe."""
+    X, y, t = stream(20)
+    online = model(positions="index", time_features=_WidthFromWindow()).partial_fit(
+        X, y, t=t, classes=[0, 1]
+    )
+    assert online._network["inputs"].in_features == 3
+    online.save(tmp_path)
+    loaded = model(positions="index", time_features=_WidthFromWindow()).load(tmp_path)
+    assert loaded._network["inputs"].in_features == 3
 
 
 def test_harmonic_features_are_unchanged_by_the_fit() -> None:

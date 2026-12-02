@@ -30,6 +30,7 @@ import os
 import shutil
 import sys
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from types import TracebackType
 from typing import IO, Any, Self
@@ -70,6 +71,15 @@ def _sync_folder(path: Path) -> None:
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
+
+
+def _sync_tree(root: Path) -> None:
+    """Flush every file under ``root``, and every folder, to disk."""
+    for folder, _, names in os.walk(root):
+        for name in names:
+            with open(Path(folder) / name, "rb") as file:
+                os.fsync(file.fileno())
+        _sync_folder(Path(folder))
 
 
 def _write(path: Path, item: Any) -> None:
@@ -178,7 +188,12 @@ class RunFolder:
             else:
                 item.unlink()
 
-    def save(self, step: int, checkpoint: dict[str, Any]) -> Path:
+    def save(
+        self,
+        step: int,
+        checkpoint: dict[str, Any],
+        files: Callable[[Path], object] | None = None,
+    ) -> Path:
         """Save one checkpoint, and mark it finished.
 
         Parameters
@@ -187,6 +202,10 @@ class RunFolder:
             The checkpoint's step.
         checkpoint : dict
             What to save, as JSON.
+        files : callable, optional
+            Called with the checkpoint's folder to write files of its own
+            there, such as a learner's state. They are flushed to disk with
+            the rest before the marker is written.
 
         Returns
         -------
@@ -204,12 +223,31 @@ class RunFolder:
         folder.mkdir()
         _sync_folder(self.path)
         _write(folder / CHECKPOINT_NAME, checkpoint)
+        if files is not None:
+            files(folder)
+            _sync_tree(folder)
         # The marker goes down only after the checkpoint is on disk, and is
         # flushed itself, so a marker never survives without its checkpoint.
         with open(folder / MARKER, "x") as marker:
             os.fsync(marker.fileno())
         _sync_folder(folder)
         return folder
+
+    def folders(self) -> list[Path]:
+        """The finished checkpoints' folders, oldest first, the latest attempt
+        at each step.
+
+        Returns
+        -------
+        list of Path
+            One folder per step.
+        """
+        latest: dict[int, tuple[int, Path]] = {}
+        for marker in self.path.glob(f"step-*/{MARKER}"):
+            step, attempt = _order(marker.parent.name)
+            if step not in latest or attempt > latest[step][0]:
+                latest[step] = (attempt, marker.parent)
+        return [latest[step][1] for step in sorted(latest)]
 
     def finished(self) -> list[dict[str, Any]]:
         """The finished checkpoints, oldest first, the latest attempt at each step.
@@ -219,14 +257,9 @@ class RunFolder:
         list of dict
             Each checkpoint as :meth:`save` got it.
         """
-        latest: dict[int, tuple[int, Path]] = {}
-        for marker in self.path.glob(f"step-*/{MARKER}"):
-            step, attempt = _order(marker.parent.name)
-            if step not in latest or attempt > latest[step][0]:
-                latest[step] = (attempt, marker.parent)
         return [
-            json.loads((latest[step][1] / CHECKPOINT_NAME).read_text())
-            for step in sorted(latest)
+            json.loads((folder / CHECKPOINT_NAME).read_text())
+            for folder in self.folders()
         ]
 
     def remove(self) -> None:
