@@ -1062,10 +1062,11 @@ def test_drift_figures_split_by_last_checkpoint() -> None:
         "Pro-MLP (monomial)",
         "Pro-OMLP (monomial)",
         "Pro-MLP (Legendre)",
+        "Pro-TF (monomial)",
         "Pro-OMLP (Fourier)",
         "OMLP",
     }
-    assert names("-fails") == {"MLP", "Pro-MLP (Fourier)", "RoPE-TF"}
+    assert names("-fails") == {"MLP", "Pro-MLP (Fourier)", "RoPE-TF", "TF"}
     # The fixed-window Legendre arm's 3 seeds are left out, and its label
     # goes to the 3 seeds of the arm on the window that reaches H steps ahead.
     drawn = [r for p in parts.values() for r in p["runs"]]

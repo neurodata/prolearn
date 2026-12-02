@@ -176,6 +176,7 @@ DRIFT_LABELS = {
     "Pro-MLP (mono, fit + H)": "Pro-MLP (monomial)",
     "Pro-OMLP (mono, fit + H)": "Pro-OMLP (monomial)",
     "Pro-MLP (Legendre, fit + H)": "Pro-MLP (Legendre)",
+    "Pro-TF (mono, fit + H)": "Pro-TF (monomial)",
 }
 # Drift arms left out of every figure. Their runs stay in the result files.
 # Pro-MLP (Legendre) reads a fixed window, and its label goes to the arm on
