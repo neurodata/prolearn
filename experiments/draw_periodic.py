@@ -141,6 +141,9 @@ DRIFT_COLORS = {
 # the rest. Their figures also draw OMLP, which reads no time, as the level
 # to beat.
 DRIFT_FAILS = ("Pro-MLP (Fourier)", "Pro-OMLP (Fourier)", "Pro-MLP (Legendre, fit + H)")
+# Arms that fail on one drift setting alone. RoPE-TF recovers at slope 0.1 but
+# swings to chance at 0.4.
+DRIFT_FAILS_ON = {"linear-drift-steep": ("RoPE-TF",)}
 DRIFT_BASELINE = "OMLP"
 # Drift arms left out of every figure. Their runs stay in the result files.
 DRIFT_DROPPED = ("Pro-MLP (Legendre)",)
@@ -161,8 +164,9 @@ def drift_parts(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     parts = split({**result, "runs": runs})
     timed, untimed = parts[""]["runs"], parts["-no-time"]["runs"]
     baseline = [r for r in untimed if r["algorithm"] == DRIFT_BASELINE]
-    works = [r for r in timed if r["algorithm"] not in DRIFT_FAILS]
-    fails = [r for r in timed if r["algorithm"] in DRIFT_FAILS]
+    failing = DRIFT_FAILS + DRIFT_FAILS_ON.get(result["setting"]["name"], ())
+    works = [r for r in timed if r["algorithm"] not in failing]
+    fails = [r for r in timed if r["algorithm"] in failing]
     return {
         "": {**result, "runs": works + baseline if works else []},
         "-fails": {**result, "runs": fails + baseline if fails else []},
