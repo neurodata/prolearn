@@ -3,11 +3,10 @@
 Writes SVGs under ``docs/experiments/figures/``. The periodic setting's risk
 figure follows the layout of Fig. 2 in De Silva et al. (NeurIPS 2024). The two
 tasks are on the left. On the right, a strip of the active task sits above
-prospective risk, on one time axis. The linear-drift setting's figures have
-two panels on one risk axis: the arms with harmonic features or none on the
-left, and the arms with polynomial features on the right, beside two of the
-left panel's arms. Run from the repo root after ``run_periodic.py``, naming
-the setting:
+prospective risk, on one time axis. The linear-drift setting's risk figures
+are one panel each. In each setting, the arms with time features or rotary
+steps get figures of their own, apart from the arms without. Run from the
+repo root after ``run_periodic.py``, naming the setting:
 
     uv run --extra plot python experiments/draw_periodic.py periodic-poisson
     uv run --extra plot python experiments/draw_periodic.py linear-drift
@@ -120,15 +119,11 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
-# The linear-drift panels: the arms without polynomial features, and the
-# polynomial arms beside the two arms they are read against.
-DRIFT_LEFT = ("MLP", "OMLP", "Pro-MLP", "Pro-OMLP", "RoPE-TF")
-DRIFT_RIGHT = ("MLP", "Pro-MLP", "Pro-MLP (mono, fit)", "Pro-MLP (mono)")
-DRIFT_RIGHT += ("Pro-MLP (Legendre)",)
-# One color per drift arm, the same in both panels, since seven of the eight
-# are MLPs and the family's shades of red are hard to tell apart. Mostly Okabe and
-# Ito's palette. Lavender and lime replace its dark blue, faint on the dark
-# background, and its vermilion, close to the orange of Pro-MLP.
+# One color per linear-drift arm, the same in every figure, since seven of
+# the eight are MLPs and the family's shades of red are hard to tell apart.
+# Mostly Okabe and Ito's palette. Lavender and lime replace its dark blue,
+# faint on the dark background, and its vermilion, close to the orange of
+# Pro-MLP.
 DRIFT_COLORS = {
     "MLP": "#56B4E9",
     "OMLP": "#009E73",
@@ -141,60 +136,32 @@ DRIFT_COLORS = {
 }
 
 
-def only(result: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
-    """The result with the named arms alone, in the order named."""
-    runs = [run for name in names for run in result["runs"] if run["algorithm"] == name]
-    return {**result, "runs": runs}
-
-
-def drift_figure(result: dict[str, Any], against: str) -> tuple[Figure, str]:
-    """Two panels on one risk axis: without polynomial features, and with."""
-    with _draw.style():
-        figure, axes = plt.subplots(
-            1, 2, figsize=(WIDTH, 3.6), sharey=True, layout="constrained"
-        )
-    caption = ""
-    tops = []
-    for ax, names in zip(axes, (DRIFT_LEFT, DRIFT_RIGHT), strict=True):
-        part = only(result, names)
-        if against != "t":
-            part = counted(part)
-        _, caption = _draw.plot_risk(
-            part,
-            against=against,
-            instantaneous=False,
-            ax=ax,
-            palette=DRIFT_COLORS,
-        )
-        # The panels share the risk axis, and each call bounds it by its
-        # own arms, so keep the higher of the two.
-        tops.append(ax.get_ylim()[1])
-    axes[0].set_ylim(top=max(tops))
-    axes[1].set_ylabel("")
-    # Each call adds a legend. Replace them with one for both panels.
-    for legend in list(figure.legends):
-        legend.remove()
-    both = only(result, tuple(dict.fromkeys(DRIFT_LEFT + DRIFT_RIGHT)))
-    arms = _draw.group(_draw.expand(both if against == "t" else counted(both)))
-    with _draw.style():
-        columns = _draw.legend_columns(arms, _draw.labels(arms))
-        _draw.add_legend(figure, axes, columns)
+def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
+    """Prospective risk in one panel, each arm in its own color."""
+    if against != "t":
+        result = counted(result)
+    figure, caption = _draw.plot_risk(
+        result, against=against, instantaneous=False, ax=None, palette=DRIFT_COLORS
+    )
+    if against == "t":
+        figure.axes[0].set_ylim(top=1)
     return figure, caption
 
 
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
     """Each figure and its caption, with its file stem, in page order.
 
-    For the periodic setting, the arms with time come first, then the arms
-    without. Each figure is drawn only when reached, so the docs gallery draws
-    only the first.
+    In each setting, the arms with time come first, then the arms without.
+    The linear-drift setting has no task strip, so its risk figures are one
+    panel each. Each figure is drawn only when reached, so the docs gallery
+    draws only the first.
     """
-    if name == "linear-drift":
-        yield f"{name}-risk", *drift_figure(result, "t")
-        yield f"{name}-flops", *drift_figure(result, "train_flops")
-        return
     for suffix, part in split(result).items():
         if not part["runs"]:
+            continue
+        if name == "linear-drift":
+            yield f"{name}-risk{suffix}", *drift_risk(part, "t")
+            yield f"{name}-flops{suffix}", *drift_risk(part, "train_flops")
             continue
         yield f"{name}-risk{suffix}", *risk_figure(part)
         yield f"{name}-flops{suffix}", *plot_risk(counted(part), against="train_flops")
@@ -203,10 +170,9 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
 def main() -> None:
     """Draw the named setting's risk and FLOPs figures.
 
-    In the periodic setting, the arms with time and the arms without get
-    figures of their own, as ``{name}-risk.svg`` and
-    ``{name}-risk-no-time.svg``, and the same for FLOPs. The linear-drift
-    setting has ``{name}-risk.svg`` and ``{name}-flops.svg``.
+    The arms with time and the arms without get figures of their own, as
+    ``{name}-risk.svg`` and ``{name}-risk-no-time.svg``, and the same for
+    FLOPs.
     """
     name = sys.argv[1] if len(sys.argv) > 1 else "periodic-poisson"
     result = read_result(DOCS / "results" / f"{name}.json")
