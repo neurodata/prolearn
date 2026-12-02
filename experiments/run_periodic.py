@@ -196,6 +196,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-harmonic",
             "batch-transformer-rotary",
             "online-mlp-monomial-ahead",
+            "batch-transformer",
+            "batch-transformer-monomial-ahead",
         ],
     },
     "periodic-single": {
@@ -269,6 +271,12 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "online",
         "polynomial",
     ),
+    "batch-transformer-monomial-ahead": (
+        "Pro-TF (mono, fit + H)",
+        "Transformer",
+        "batch",
+        "polynomial",
+    ),
 }
 # Each polynomial arm's basis and window: "fit" to the first and last step
 # seen, "ahead" to the first step seen and H steps past the last, or "fixed"
@@ -280,6 +288,9 @@ POLYNOMIAL: dict[str, tuple[str, Literal["fit", "ahead", "fixed"]]] = {
     # Online, the window is fit again at every update, to the first step
     # seen and H past the latest, as the batch arm fits it at each checkpoint.
     "online-mlp-monomial-ahead": ("monomial", "ahead"),
+    # The Transformer fits the window itself, at each fit, as the MLP's
+    # wrapper does.
+    "batch-transformer-monomial-ahead": ("monomial", "ahead"),
     "batch-mlp-monomial": ("monomial", "fixed"),
     "batch-mlp-legendre": ("legendre", "fixed"),
 }
@@ -660,9 +671,7 @@ def run(
         torch_device = transformer_device(device)
         model = TorchTransformerClassifier(
             positions="step" if feature_kind == "rotary" else "index",
-            time_features=(
-                SinusoidalTimeFeatures() if feature_kind == "harmonic" else None
-            ),
+            time_features=time_features(slug, setting),
             weights=UniformWeights(horizon),
             learning_rate_scale=TRANSFORMER_RATE_SCALE,
             n_queries=ONLINE_QUERIES if mode == "online" else 8,

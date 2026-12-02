@@ -640,16 +640,50 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the same arms as the slope-0.1 setting, plus Pro-TF and the online
-    arm with the window fit H ahead.
+    It runs the same arms as the slope-0.1 setting, plus the online arm with
+    the window fit H ahead and three more Transformers: TF, Pro-TF and Pro-TF
+    with that window.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
     gentle = set(script.SETTINGS["linear-drift"]["arms"])
     assert set(setting["arms"]) == gentle | {
+        "batch-transformer",
         "batch-transformer-harmonic",
+        "batch-transformer-monomial-ahead",
         "online-mlp-monomial-ahead",
     }
+
+
+def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pro-TF (mono, fit + H) has no window at step 0, and hands the
+    Transformer an unfit window that runs H past the steps it fits."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = model
+        seen.update(k)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["linear-drift-steep"]
+    run = script.run(setting, "batch-transformer-monomial-ahead", 0, git, device="cpu")
+    assert run["algorithm"] == "Pro-TF (mono, fit + H)"
+    assert seen["mode"] == "batch"
+    assert run["checkpoints"] == list(range(50, 501, 50))
+    assert run["time_feature_params"] == {
+        "basis": "monomial",
+        "degree": 4,
+        "window": None,
+        "ahead": 50,
+    }
+    features = seen["model"].time_features
+    assert isinstance(features, script.AheadTimeFeatures)
+    assert not hasattr(features, "window_")
 
 
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:
