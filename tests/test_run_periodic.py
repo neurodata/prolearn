@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -800,6 +801,115 @@ def test_with_running_cuts_only_its_arm(script: ModuleType) -> None:
     assert same == made("a", 0, 3)
     off = {**running, "checkpoints": [15], "series": [{"t": 15}]}
     assert script.with_running([same, other], off) == [same, other]
+
+
+def test_merge_jobs_shows_each_run_once(script: ModuleType) -> None:
+    """Shared earlier runs appear once, and running seeds of an arm share a cut."""
+    grid = [10, 20, 30]
+
+    def made(algorithm: str, seed: int, n: int) -> dict[str, Any]:
+        return {"algorithm": algorithm, "family": "mlp", "time_features": None,
+                "mode": "batch", "seed": seed, "checkpoints": grid[:n],
+                "series": [{"t": t} for t in grid[:n]]}  # fmt: skip
+
+    earlier, other = made("a", 0, 3), made("b", 0, 3)
+    jobs = [
+        {"runs": [earlier, other], "running": made("a", 1, 1)},
+        {"runs": [earlier, made("a", 2, 3)], "running": made("a", 3, 2)},
+        {"runs": [earlier], "running": None},
+    ]
+    assert script.merge_jobs(jobs) == [
+        made("a", 0, 1),
+        other,
+        made("a", 2, 1),
+        made("a", 3, 1),
+        made("a", 1, 1),
+    ]
+    # A run that runs again in place of its finished copy, as with --replace.
+    again = [{"runs": [earlier], "running": made("a", 0, 2)}]
+    assert script.merge_jobs(again) == [made("a", 0, 2)]
+    # Two jobs given the same seed run it twice, and it is drawn once.
+    twice = [{"runs": [earlier], "running": made("a", 1, n)} for n in (1, 2)]
+    assert script.merge_jobs(twice) == [made("a", 0, 2), made("a", 1, 2)]
+    assert script.merge_jobs([]) == []
+
+
+def test_a_process_start_ignores_time_zone_and_locale(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Jobs with other time zones or locales agree on when a process started."""
+    here = script.started(os.getpid())
+    assert here
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
+    assert script.started(os.getpid()) == here
+
+
+def test_live_figures_merge_every_jobs_file(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two jobs of one setting draw one figure of both, and keep each other's files.
+
+    A new job removes the files of jobs that have ended, as one whose pid a
+    later process took, and clears the figures only when no other job runs.
+    """
+    import json
+    import socket
+    import subprocess
+
+    from prolearn.results import read_result
+
+    ended = subprocess.Popen([sys.executable, "-c", ""])
+    ended.wait()
+
+    def no_draw(self: object) -> None:
+        return None
+
+    monkeypatch.setattr(script.LiveFigures, "draw", no_draw)
+    full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
+    timed = [r for r in full["runs"] if r["time_features"] is not None]
+    first = timed[0]
+    seeds = [r for r in timed if script.arm_key(r) == script.arm_key(first)]
+    a, b = seeds[0], seeds[1]
+    folder = tmp_path / "linear-drift"
+    folder.mkdir()
+    host = socket.gethostname()
+
+    def job(
+        pid: int, running: dict[str, Any] | None, started: str | None = None
+    ) -> Path:
+        path = folder / f"job-{host}-{pid}.json"
+        owner = {"host": host, "pid": pid,
+                 "started": started or script.started(pid)}  # fmt: skip
+        path.write_text(json.dumps({"job": owner, "runs": [], "running": running}))
+        return path
+
+    def cut(run_: dict[str, Any], n: int) -> dict[str, Any]:
+        return {**run_, "checkpoints": run_["checkpoints"][:n],
+                "series": run_["series"][:n]}  # fmt: skip
+
+    dead = job(ended.pid, cut(b, 4))
+    reused = job(os.getppid(), cut(b, 4), started="Thu Jan  1 00:00:00 1970")
+    (folder / "old-risk.svg").write_text("<svg/>")
+    script.LiveFigures(tmp_path, "linear-drift")
+    assert not dead.exists()
+    assert not reused.exists()
+    assert not (folder / "old-risk.svg").exists()
+
+    other = job(os.getppid(), cut(b, 3))
+    away = folder / "job-elsewhere-1.json"
+    away.write_text(json.dumps(
+        {"job": {"host": "elsewhere", "pid": 1}, "runs": [], "running": None}
+    ))  # fmt: skip
+    (folder / "now-risk.svg").write_text("<svg/>")
+    live = script.LiveFigures(tmp_path, "linear-drift")
+    assert other.exists()
+    assert away.exists()
+    assert (folder / "now-risk.svg").exists()
+    live.update({**full, "runs": []}, cut(a, 5))
+    assert read_result(folder / "result.json")["runs"] == [cut(a, 3), cut(b, 3)]
+    assert live.job.exists()
+    assert other.exists()
 
 
 def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
