@@ -375,6 +375,44 @@ def test_torch_flops_of_vector_products(product: str, flops: int) -> None:
     assert meter.snapshot()["train_flops"] == {"value": flops, "status": "measured"}
 
 
+@pytest.mark.parametrize(
+    ("mask", "products"),
+    [
+        ((True, True, True), 2),
+        ((False, True, True), 1),
+        ((True, False, False), 1),
+        ((False, False, True), 0),
+    ],
+)
+def test_linear_backward_flops_count_each_gradient_product(
+    mask: tuple[bool, bool, bool], products: int
+) -> None:
+    """MPS's fused linear backward costs one mm per input or weight gradient."""
+    flops = resources._linear_backward_flops((4, 16, 64), (4, 16, 32), (32, 64), mask)
+    assert flops == products * 2 * 4 * 16 * 64 * 32
+
+
+@pytest.mark.parametrize("shape", [(16, 64), (4, 16, 64)])
+@pytest.mark.parametrize("input_grad", [False, True])
+def test_linear_layer_flops_match_between_cpu_and_mps(
+    shape: tuple[int, ...], input_grad: bool
+) -> None:
+    """A linear layer's forward and backward count the same on MPS as on the CPU."""
+    torch = pytest.importorskip("torch")
+    if not torch.backends.mps.is_available():
+        pytest.skip("needs MPS")
+
+    def train_flops(device: str) -> float:
+        layer = torch.nn.Linear(64, 32).to(device)
+        x = torch.ones(*shape, device=device, requires_grad=input_grad)
+        meter = ResourceMeter(torch_flops=True)
+        with meter.measure("learn"):
+            layer(x).sum().backward()
+        return meter.snapshot()["train_flops"]["value"]
+
+    assert train_flops("mps") == train_flops("cpu") > 0
+
+
 @pytest.mark.parametrize("device", ["cuda", "mps"])
 def test_device_syncs_at_each_call_edge(
     monkeypatch: pytest.MonkeyPatch, device: str
