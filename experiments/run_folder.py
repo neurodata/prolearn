@@ -1,5 +1,10 @@
 """Save a run at each checkpoint, so a stopped run can resume.
 
+The experiment scripts import this module from beside them. It is not part of
+the package: the package gives the hooks a resume needs, the ``resume``
+argument of `evaluate_over_time` and the meter's ``state_dict``, and this
+module decides where a run is saved.
+
 A run folder holds ``config.json``, which names the run, and one
 ``step-NNNNNNNN/`` folder per saved checkpoint. Each holds
 ``checkpoint.json``, with the checkpoint's record, the meter's training totals

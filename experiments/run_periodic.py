@@ -78,6 +78,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
+from run_folder import RunFolder
 from scipy.stats import poisson
 
 from prolearn.benchmarks import (
@@ -85,7 +86,6 @@ from prolearn.benchmarks import (
     Chronos2Classifier,
     WorkerClassifier,
 )
-from prolearn.checkpoints import RunFolder
 from prolearn.datasets import make_linear_drift, make_periodic
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time

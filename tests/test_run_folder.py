@@ -1,4 +1,5 @@
-"""Tests for run folders, which save a run at each checkpoint."""
+"""Tests for run folders, which save a run at each checkpoint, and for the
+meter state they hold."""
 
 from __future__ import annotations
 
@@ -6,8 +7,8 @@ import json
 from pathlib import Path
 
 import pytest
+from run_folder import RunFolder
 
-from prolearn.checkpoints import RunFolder
 from prolearn.resources import ResourceMeter
 
 CONFIG = {"run": {"algorithm": "MLP", "seed": 0, "git": {"sha": "a"}}}

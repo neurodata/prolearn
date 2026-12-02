@@ -152,9 +152,11 @@ def evaluate_over_time(
         The learner, made afresh with the same seed, is refit without
         metering on every sample to that checkpoint, which gives back the
         state the stopped run had. Batch mode only: an online learner's state
-        depends on every update before it. Neither callback is called for
-        the restored checkpoints. When they cover every checkpoint, they are
-        returned as they are, and the learner is not fit.
+        depends on every update before it. ``callback`` gets each restored
+        checkpoint first, from its record, so a tracker that starts the run
+        over still draws its whole curve. ``on_checkpoint`` is not called
+        for them. When they cover every checkpoint, they are returned as
+        they are, and the learner is not fit.
 
     Returns
     -------
@@ -202,12 +204,15 @@ def evaluate_over_time(
             )
 
     def report(
-        s: int, prospective: float | None = None, instantaneous: float | None = None
+        s: int,
+        prospective: float | None = None,
+        instantaneous: float | None = None,
+        totals: dict[str, Any] | None = None,
     ) -> None:
         if callback is None:
             return
         update: dict[str, Any] = {"step": s, "progress/n_steps": n_steps}
-        for name, reading in meter.totals().items():
+        for name, reading in (totals or meter.totals()).items():
             if reading["status"] != "absent":
                 update["train/" + name.removeprefix("train_")] = reading["value"]
         if prospective is not None:
@@ -228,6 +233,15 @@ def evaluate_over_time(
         _declare_flops(meter, estimator)
 
     series: list[dict[str, Any]] = restored
+    for record in restored if callback is not None else []:
+        # A tracker may start a resumed run over, so it gets the curve so far.
+        totals = {name: record[name] for name in ("train_flops", "train_seconds")}
+        report(
+            record["t"],
+            record["prospective_risk"],
+            record["instantaneous_risk"],
+            totals,
+        )
     if len(restored) == checkpoints.size:
         return series
     if restored:

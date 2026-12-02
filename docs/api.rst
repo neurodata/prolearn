@@ -20,5 +20,4 @@ class and constant.
    api/model_selection
    api/resources
    api/results
-   api/checkpoints
    api/plotting

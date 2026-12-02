@@ -785,3 +785,49 @@ def test_resume_with_every_checkpoint_returns_the_records() -> None:
     )
     assert series == records
     assert learner.fitted == []
+
+
+def test_a_resumed_run_reports_its_restored_checkpoints_first() -> None:
+    """callback gets each restored checkpoint from its record, then every
+    later step, so it sees the updates an unstopped run gives it at those
+    steps."""
+    X, y, t = stream_from([(1, 1), (2, 0), (3, 1), (4, 0)])
+    futures = futures_from([(1, 0, 2, 0), (2, 0, 3, 1), (4, 0, 5, 1)])
+    kwargs: dict[str, Any] = {"mode": "batch", "classes": [0, 1]}
+    whole: list[dict[str, Any]] = []
+    evaluate_over_time(
+        CountingParity(), X, y, t, futures, UniformWeights(1),
+        callback=whole.append, **kwargs,
+    )  # fmt: skip
+    saved: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    meter = ResourceMeter()
+
+    def save(record: dict[str, Any]) -> None:
+        saved.append((record, meter.state_dict()))
+        if len(saved) == 2:
+            raise Stop
+
+    with pytest.raises(Stop):
+        evaluate_over_time(
+            CountingParity(), X, y, t, futures, UniformWeights(1),
+            meter=meter, on_checkpoint=save, **kwargs,
+        )  # fmt: skip
+    resumed = ResourceMeter()
+    resumed.load_state_dict(saved[-1][1])
+    seen: list[dict[str, Any]] = []
+    evaluate_over_time(
+        CountingParity(), X, y, t, futures, UniformWeights(1),
+        meter=resumed, resume=[r for r, _ in saved], callback=seen.append,
+        **kwargs,
+    )  # fmt: skip
+
+    def steady(updates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{k: v for k, v in u.items() if k != "train/seconds"} for u in updates]
+
+    checkpoints = {1, 2, 4}
+    expected = [u for u in whole if u["step"] in (1, 2)] + [
+        u for u in whole if u["step"] > 2
+    ]
+    assert [u["step"] for u in seen] == [1, 2, 3, 4]
+    assert steady(seen) == steady(expected)
+    assert all("eval/prospective_risk" in u for u in seen if u["step"] in checkpoints)
