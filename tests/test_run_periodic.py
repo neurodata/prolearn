@@ -1041,6 +1041,38 @@ def test_drift_figures_split_what_works_from_what_fails() -> None:
     assert {r["algorithm"] for r in result["runs"]} >= {"Pro-MLP", "Pro-OMLP"}
 
 
+@pytest.mark.parametrize("name", ["linear-drift", "periodic-poisson"])
+def test_figures_leave_out_flops_before_any_training(name: str) -> None:
+    """At t = 0 no run has trained, so only the risk figures are drawn.
+
+    A live sweep redraws at its first checkpoint, where every training FLOPs
+    count is 0 and a FLOPs figure has no run to draw.
+    """
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    first = [
+        {**r, "checkpoints": r["checkpoints"][:1], "series": r["series"][:1]}
+        for r in result["runs"]
+        if r["checkpoints"][0] == 0
+    ]
+    assert first
+    stems = []
+    for stem, figure, _ in draw_periodic.figures(name, {**result, "runs": first}):
+        stems.append(stem)
+        plt.close(figure)
+    assert stems
+    assert not [stem for stem in stems if "flops" in stem]
+
+
 TINY = {
     "generator": None,  # set from the script
     "params": {"period": 10},
