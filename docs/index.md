@@ -2,7 +2,7 @@
 
 Prospective learning is supervised learning for a world that changes. Supervised learning typically assumes that past and future data come from one fixed distribution. In practice the process drifts, cycles or switches. A predictor fit to the past does not account for that change.
 
-Reinforcement learning models a changing world and a learner that acts in it. It does so by casting each problem as a partially observed Markov decision process. Prospective learning stays within supervised learning and generalizes its theory and code.
+Reinforcement learning models a learner that acts in a changing world. It formalizes that world as a Markov decision process, fully or partially observed. Prospective learning stays within supervised learning and generalizes its theory and code.
 
 It makes three changes. The learner takes time as an input, so a hypothesis maps a time and an input to a prediction. The loss scores the predictor on future steps, not on the current example. When the learner acts on the world, a counterfactual loss scores the actions it did not take.
 
