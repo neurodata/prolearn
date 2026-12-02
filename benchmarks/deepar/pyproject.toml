@@ -1,0 +1,12 @@
+[project]
+name = "prolearn-deepar-worker"
+version = "0.1.0"
+description = "DeepAR, an autoregressive recurrent forecaster trained on the stream, as a prolearn baseline"
+requires-python = ">=3.11,<3.14"
+dependencies = ["prolearn-worker", "neuralforecast==3.4.0", "torch", "pandas"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+prolearn-worker = { path = "../worker", editable = true }
