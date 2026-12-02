@@ -567,12 +567,12 @@ def test_ahead_arm_skips_checkpoint_zero_and_records_h(
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the slope-0.1 setting's MLP arms, without its RoPE-TF baseline.
+    It runs the same arms as the slope-0.1 setting.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
     gentle = set(script.SETTINGS["linear-drift"]["arms"])
-    assert set(setting["arms"]) == gentle - {"batch-transformer-rotary"}
+    assert set(setting["arms"]) == gentle
 
 
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:
