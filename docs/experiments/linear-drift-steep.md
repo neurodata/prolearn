@@ -49,7 +49,7 @@ GRU has risk 0 at every checkpoint from step 100 on, on every seed. OGRU scores 
 
 **Cost.** At $t = 500$ the cumulative training FLOPs per run were: OMLP about 1 billion, Pro-OMLP (Fourier) about 2 billion, MLP 13 to 21 billion, Pro-MLP (Fourier) 53 to 69 billion. The polynomial arms used: Pro-MLP (mono, fit + H) 24 to 51 billion, Pro-MLP (Legendre) 70 to 77 billion, Pro-MLP (Legendre, fit + H) 54 to 102 billion. Pro-OMLP (mono, fit + H) used about 1.1 billion, as OMLP does. RoPE-TF used 8.6 to 11.6 trillion. Forest used about 0.32 billion, OForest about 0.35 billion, Pro-OForest about 1.7 billion and Pro-Forest about 9 billion. OGRU used about 0.45 trillion, the online Transformers about 1.5 trillion each and GRU about 7.1 trillion.
 
-Each tree run took 112 to 571 s on the M4, and each online Transformer run 209 to 252 s. On Skipjack, each OGRU run took about 3 minutes and each GRU run 71 to 78 minutes.
+By $t = 500$ each run had trained for: OForest 6 to 7 s, Pro-OForest 14 to 19 s, Forest 69 to 79 s, Pro-Forest 91 to 100 s, and the online Transformers 125 to 161 s, on the M4. On Skipjack, OGRU trained for about 168 s and GRU for 4,268 to 4,631 s.
 
 ## At a slope of 0.1
 
