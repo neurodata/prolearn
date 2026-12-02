@@ -546,6 +546,31 @@ DETERMINISTIC = (
     st.sampled_from(["online", "batch"]),
     st.sampled_from([ParityMemory, CountingParity]),
 )
+def test_on_checkpoint_gets_each_record_as_returned(
+    problem: dict[str, Any], mode: str, learner: type
+) -> None:
+    """on_checkpoint gets each checkpoint's record, in order, as returned."""
+    records: list[dict[str, Any]] = []
+    series = evaluate_over_time(
+        learner(),
+        *stream_from(problem["stream"]),
+        futures_from(problem["futures"]),
+        ArrayWeights(problem["weights"]),
+        mode=mode,  # type: ignore[arg-type]
+        buffer_size=problem["buffer_size"],
+        classes=[0, 1],
+        on_checkpoint=records.append,
+    )
+    assert records == series
+    assert all(a is b for a, b in zip(records, series, strict=True))
+
+
+@settings(deadline=None, max_examples=50)
+@given(
+    problems(),
+    st.sampled_from(["online", "batch"]),
+    st.sampled_from([ParityMemory, CountingParity]),
+)
 def test_callback_reports_each_step_and_changes_no_record(
     problem: dict[str, Any], mode: str, learner: type
 ) -> None:
