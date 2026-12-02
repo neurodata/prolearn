@@ -101,9 +101,9 @@ Used by {doc}`the GRU <gru>`, with the Transformer's symbols above. Its $f$ take
 | $v_{\theta}$ | the head: one hidden layer of width 64 with a ReLU, on the final state, the query's input and a learned embedding of $\min(\Delta, H)$ |
 ```
 
-### Pretrained forecaster
+### Forecaster
 
-Used by {doc}`the pretrained forecaster <forecaster>`. Its symbols hold only on that page.
+Used by {doc}`the forecaster <forecaster>`. Its symbols hold only on that page.
 
 ```{container} notation
 | Symbol | Meaning |
@@ -116,6 +116,9 @@ Used by {doc}`the pretrained forecaster <forecaster>`. Its symbols hold only on 
 | $\mathcal R_{k} \subseteq \lbrace 1, \ldots, A\rbrace$ | the rows of continuation $k$ |
 | $h_{k} \in \mathbb Z_{>0}$ | the steps continuation $k$ forecasts, from $t + 1$ |
 | $\tilde x_{r} \in \mathcal X \cup \lbrace \varnothing\rbrace$ | the known input at step $r > t$, or $\varnothing$ when missing |
+| $L \in \mathbb Z_{>0}$ | a trained forecaster's context length, the steps it reads before each label |
+| $\vartheta_{0}, \vartheta$ | a trained forecaster's initial and fitted weights |
+| $g_{\vartheta}$ | a trained forecaster's predictive distribution of the next label, given the labels and inputs before it and the next input |
 | $Q$ | the forecaster's median, from a label series, its past inputs and the known inputs ahead to a forecast in $\mathbb R^{h_{k}}$ |
 | $q^{(k)} \in \mathbb R^{h_{k}}$ | the median forecast of continuation $k$, indexed by offset |
 | $p_{a} \in [0, 1]$ | the probability of $c_{1}$ for row $a$ |
