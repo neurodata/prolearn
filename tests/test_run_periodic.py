@@ -419,16 +419,21 @@ def test_ahead_arm_skips_checkpoint_zero_and_records_h(
 
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     git: dict[str, Any] = {"sha": None, "dirty": None}
+    arms = {
+        "batch-mlp-monomial-ahead": "monomial",
+        "batch-mlp-legendre-ahead": "legendre",
+    }
     for name in ("linear-drift", "linear-drift-steep"):
         setting = script.SETTINGS[name]
-        run = script.run(setting, "batch-mlp-monomial-ahead", 0, git)
-        assert run["checkpoints"] == list(range(25, 501, 25))
-        assert run["time_feature_params"] == {
-            "basis": "monomial",
-            "degree": 4,
-            "window": None,
-            "ahead": 50,
-        }
+        for slug, basis in arms.items():
+            run = script.run(setting, slug, 0, git)
+            assert run["checkpoints"] == list(range(25, 501, 25))
+            assert run["time_feature_params"] == {
+                "basis": basis,
+                "degree": 4,
+                "window": None,
+                "ahead": 50,
+            }
 
 
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:

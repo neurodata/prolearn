@@ -120,7 +120,13 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 # The linear-drift panels: the arms without polynomial features, and the
 # polynomial arms beside the two arms they are read against.
 DRIFT_LEFT = ("MLP", "OMLP", "Pro-MLP", "Pro-OMLP")
-DRIFT_RIGHT = ("MLP", "Pro-MLP", "Pro-MLP (mono, fit)", "Pro-MLP (mono, fit + H)")
+DRIFT_RIGHT = (
+    "MLP",
+    "Pro-MLP",
+    "Pro-MLP (mono, fit)",
+    "Pro-MLP (mono, fit + H)",
+    "Pro-MLP (Legendre, fit + H)",
+)
 DRIFT_RIGHT += ("Pro-MLP (mono)", "Pro-MLP (Legendre)")
 DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
 # One color per drift arm, the same in both panels, since all seven are MLPs
@@ -137,6 +143,7 @@ DRIFT_COLORS = {
     "Pro-MLP (mono)": "#9BE15D",
     "Pro-MLP (Legendre)": "#B6A6F5",
     "Pro-MLP (mono, fit + H)": "#DDDDDD",
+    "Pro-MLP (Legendre, fit + H)": "#D55E00",
 }
 
 

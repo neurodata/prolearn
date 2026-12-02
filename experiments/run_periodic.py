@@ -131,6 +131,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp",
             "batch-mlp-monomial-fit",
             "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
             "batch-mlp-monomial",
             "batch-mlp-legendre",
         ],
@@ -149,6 +150,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp",
             "batch-mlp-monomial-fit",
             "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
             "batch-mlp-monomial",
             "batch-mlp-legendre",
         ],
@@ -211,6 +213,12 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "batch",
         "polynomial",
     ),
+    "batch-mlp-legendre-ahead": (
+        "Pro-MLP (Legendre, fit + H)",
+        "MLP",
+        "batch",
+        "polynomial",
+    ),
 }
 # Each polynomial arm's basis and window: "fit" to the first and last step
 # seen, "ahead" to the first step seen and H steps past the last, or "fixed"
@@ -218,6 +226,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
 POLYNOMIAL: dict[str, tuple[str, Literal["fit", "ahead", "fixed"]]] = {
     "batch-mlp-monomial-fit": ("monomial", "fit"),
     "batch-mlp-monomial-ahead": ("monomial", "ahead"),
+    "batch-mlp-legendre-ahead": ("legendre", "ahead"),
     "batch-mlp-monomial": ("monomial", "fixed"),
     "batch-mlp-legendre": ("legendre", "fixed"),
 }
@@ -283,6 +292,7 @@ EARLY_STOPPING = {
     "Forest": "classical",
     "Pro-MLP (mono, fit)": "prospective",
     "Pro-MLP (mono, fit + H)": "prospective",
+    "Pro-MLP (Legendre, fit + H)": "prospective",
     "Pro-MLP (mono)": "prospective",
     "Pro-MLP (Legendre)": "prospective",
 }
