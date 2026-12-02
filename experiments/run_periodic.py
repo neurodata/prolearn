@@ -24,17 +24,22 @@ T + H steps, the same for every arm, so their risks pair by seed. At each
 checkpoint the arm is scored on K continuations: the stream's next H steps,
 and K - 1 drawn fresh. Run from the repo root, naming the setting:
 
-    uv run --extra torch python experiments/run_periodic.py periodic-poisson \
-        --arms batch-gbt-harmonic,batch-gbt
-    uv run --extra torch python experiments/run_periodic.py periodic-poisson \
-        --arms batch-mlp,online-mlp --replace
-    uv run --extra torch python experiments/run_periodic.py linear-drift
-    uv run --extra torch python experiments/run_periodic.py linear-drift \
-        --arms batch-mlp --seeds 0
-    uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
-        periodic-poisson --arms online-arf-harmonic,online-arf
-    uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
-        periodic-single --arms batch-mlp-harmonic,batch-mlp
+    uv run --extra torch --extra plot python experiments/run_periodic.py \
+        periodic-poisson --arms batch-gbt-harmonic,batch-gbt
+    uv run --extra torch --extra plot python experiments/run_periodic.py \
+        periodic-poisson --arms batch-mlp,online-mlp --replace
+    uv run --extra torch --extra plot python experiments/run_periodic.py \
+        linear-drift
+    uv run --extra torch --extra plot python experiments/run_periodic.py \
+        linear-drift --arms batch-mlp --seeds 0
+    uv run --extra torch --extra benchmarks --extra plot \
+        python experiments/run_periodic.py periodic-poisson \
+        --arms online-arf-harmonic,online-arf
+    uv run --extra torch --extra benchmarks --extra plot \
+        python experiments/run_periodic.py periodic-single \
+        --arms batch-mlp-harmonic,batch-mlp
+
+``--extra plot`` is needed only for ``--live``, below.
 
 ``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``,
 when it is set and not empty, and ``--progress ""`` turns it off. If the
@@ -42,7 +47,7 @@ writer it names cannot be imported, the script stops before any run starts.
 For example, to track every run with a tracker installed on its own:
 
     export PROLEARN_PROGRESS=tracker:writer
-    uv run --extra torch --with /path/to/tracker \
+    uv run --extra torch --extra plot --with /path/to/tracker \
         python experiments/run_periodic.py periodic-poisson
 
 Each run saves its checkpoints as it goes, in a run folder under ``--runs``,
@@ -55,11 +60,12 @@ every run over. The run folders are removed once their runs are in the
 result file.
 
 ``--live`` names a folder, by default ``$PROLEARN_LIVE``, for figures drawn
-while the sweep runs. After each run, the result so far is written to
-``<folder>/<setting>/result.json`` and ``draw_periodic.py`` redraws the
-setting's figures beside it, in a process of its own, so the next run does
-not wait. The figures are the Experiments page's, from fewer runs. They need
-matplotlib: add ``--extra plot``.
+while the sweep runs. At each checkpoint of each run, the result so far is
+written to ``<folder>/<setting>/result.json`` and ``draw_periodic.py``
+redraws the setting's figures beside it, in a process of its own, so the run
+does not wait. The figures are the Experiments page's, from fewer runs. They
+need matplotlib: add ``--extra plot``. A sweep stopped by SIGTERM draws its
+last checkpoint before it exits.
 """
 
 from __future__ import annotations
@@ -72,6 +78,7 @@ import importlib
 import importlib.util
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from collections.abc import Callable
@@ -859,14 +866,36 @@ def arm_key(run_: dict[str, Any]) -> tuple[Any, ...]:
     return tuple(run_[k] for k in ("algorithm", "family", "time_features", "mode"))
 
 
+def with_running(
+    runs: list[dict[str, Any]], running: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """``runs`` and ``running``, with the runs of its arm cut to its checkpoints.
+
+    Every per-checkpoint value is in ``series``, so a cut run is the run as it
+    stood at the running run's last checkpoint. If a run of the arm does not
+    share those checkpoints, ``runs`` is returned as is.
+    """
+    n = len(running["checkpoints"])
+    joined = []
+    for run_ in runs:
+        if arm_key(run_) == arm_key(running):
+            if run_["checkpoints"][:n] != running["checkpoints"]:
+                return runs
+            checkpoints, series = run_["checkpoints"][:n], run_["series"][:n]
+            run_ = {**run_, "checkpoints": checkpoints, "series": series}
+        joined.append(run_)
+    return [*joined, running]
+
+
 class LiveFigures:
     """Write the result so far and redraw its figures as runs go.
 
     The figures go to ``folder / name``, beside ``result.json``. The file
-    holds the finished runs, and a running run whose arm has none finished,
-    with its checkpoints so far. An arm's seeds must share checkpoints in a
-    figure, so a running seed of an arm with finished seeds waits until it
-    ends. Each redraw runs ``draw_periodic.py`` in a process of its own, and
+    holds the finished runs, and the running run with its checkpoints so far.
+    An arm's seeds must share checkpoints in a figure, so the arm's finished
+    seeds are cut to the running seed's checkpoints. The arm's curve shrinks
+    back when a new seed saves its first checkpoint, and grows with it. Each
+    redraw runs ``draw_periodic.py`` in a process of its own, and
     training never waits for one: while a redraw runs, later results are
     saved, and the next update after it draws them.
     """
@@ -883,16 +912,19 @@ class LiveFigures:
     def update(
         self, result: dict[str, Any], running: dict[str, Any] | None = None
     ) -> None:
-        """Save ``result``, with ``running`` if it may join, and redraw."""
+        """Save ``result``, with ``running`` if it has a checkpoint, and redraw.
+
+        The finished runs of ``running``'s arm are cut to its checkpoints.
+        """
         runs = list(result["runs"])
-        done = {arm_key(r) for r in runs}
-        if running is not None and running["series"] and arm_key(running) not in done:
-            runs.append(running)
+        if running is not None and running["series"]:
+            runs = with_running(runs, running)
         if not runs:
             return
         path = self.folder / "result.json"
+        # Another sweep of the setting may write here too.
         partial = write_result(
-            path.with_name("result.json.tmp"), {**result, "runs": runs}
+            path.with_name(f"result.json.{os.getpid()}.tmp"), {**result, "runs": runs}
         )
         os.replace(partial, path)
         self.stale = True
@@ -909,9 +941,12 @@ class LiveFigures:
         )  # fmt: skip
 
     def wait(self) -> None:
-        """Wait for the redraws, then draw the latest saved result if needed."""
-        if self.drawing is not None:
-            self.drawing.wait()
+        """Wait for the redraws, then draw the latest saved result if needed.
+
+        A redraw that failed, as one killed with the sweep does, is run again.
+        """
+        if self.drawing is not None and self.drawing.wait() != 0:
+            self.stale = True
         if self.stale:
             self.draw()
             assert self.drawing is not None
@@ -1163,5 +1198,18 @@ def main() -> None:
             shutil.rmtree(folder)
 
 
+def stop(signum: int, frame: object) -> None:
+    """Raise `SystemExit` for a signal, so the cleanup a stop runs runs too.
+
+    Python ends on SIGTERM without unwinding, so without this a killed sweep
+    would skip its last live redraw, and leave its unstarted runs waiting in
+    a tracker. Later signals are ignored, so a second one does not cut that
+    cleanup short.
+    """
+    signal.signal(signum, signal.SIG_IGN)
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, stop)
     main()
