@@ -16,6 +16,8 @@ from typing import Any, Protocol, Self
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from prolearn._state import check_params, params
+
 __all__ = ["ProspectiveClassifier"]
 
 
@@ -183,7 +185,11 @@ class ProspectiveClassifier:
         folder = Path(path)
         folder.mkdir(parents=True, exist_ok=True)
         self.estimator_.save(folder / "estimator")
-        state = {"steps_seen_": self.steps_seen_, "classes_": self.classes_}
+        state = {
+            "params": params(self),
+            "steps_seen_": self.steps_seen_,
+            "classes_": self.classes_,
+        }
         with open(folder / "state.pkl", "wb") as file:
             pickle.dump(state, file)
 
@@ -191,7 +197,8 @@ class ProspectiveClassifier:
         """Load the state :meth:`save` saved, so this learner continues from it.
 
         Make this learner with the same estimator and time features as the
-        one saved. Load only folders you saved: the state is unpickled.
+        one saved: one made with others is refused. Load only folders you
+        saved: the state is unpickled.
 
         Parameters
         ----------
@@ -206,6 +213,7 @@ class ProspectiveClassifier:
         folder = Path(path)
         with open(folder / "state.pkl", "rb") as file:
             state = pickle.load(file)
+        check_params(self, state["params"], folder)
         self.estimator_ = copy.deepcopy(self.estimator).load(folder / "estimator")
         self.time_features_ = copy.deepcopy(self.time_features)
         self.steps_seen_ = state["steps_seen_"]

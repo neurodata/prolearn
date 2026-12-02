@@ -2,7 +2,8 @@
 
 A learner's learned state is its attributes whose names start or end with an
 underscore, as scikit-learn names them. The parameters it was made with are
-not saved: ``load`` takes a learner made with the same ones. Torch modules
+not loaded: ``load`` takes a learner made with the same ones, and refuses one
+made with others, which would continue the run as another learner. Torch modules
 and optimizers are saved by their ``state_dict``, in ``torch.pt``, and read
 back with ``weights_only=True``, so no torch object is pickled whole. Every
 other learned attribute, such as arrays, counts and the NumPy generator, is
@@ -21,6 +22,57 @@ STATE_NAME = "state.pkl"
 
 TORCH_NAME = "torch.pt"
 """The ``state_dict`` of each torch module and optimizer."""
+
+
+def describe(value: Any) -> Any:
+    """A plain description of a parameter, to compare two learners' by.
+
+    Numbers, strings and ``None`` stand for themselves, sequences and dicts
+    are described item by item, arrays by their values, and other objects by
+    their class name and their parameters, the attributes neither learned
+    nor private. The class's module is left out,
+    since a class defined in a script is ``__main__``'s when it runs.
+    """
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, (list, tuple)):
+        return [describe(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): describe(item) for key, item in value.items()}
+    if hasattr(value, "tolist"):
+        return ["array", value.tolist()]
+    if hasattr(value, "__dict__"):
+        # Only an object's own parameters: a learner may fit one in place,
+        # as the Transformer does its time features.
+        own = {
+            name: item
+            for name, item in vars(value).items()
+            if not (name.startswith("_") or name.endswith("_"))
+        }
+        return {"class": type(value).__qualname__, **describe(own)}
+    return ["object", type(value).__qualname__]
+
+
+def params(learner: Any) -> dict[str, Any]:
+    """The description of ``learner``'s parameters: the attributes that are
+    neither learned nor private."""
+    return {
+        name: describe(value)
+        for name, value in vars(learner).items()
+        if not (name.startswith("_") or name.endswith("_"))
+    }
+
+
+def check_params(learner: Any, saved: dict[str, Any], folder: Path) -> None:
+    """Refuse to load into a learner whose parameters differ from the saved."""
+    now = params(learner)
+    differ = sorted(name for name in saved.keys() | now.keys()
+                    if saved.get(name) != now.get(name))  # fmt: skip
+    if differ:
+        raise ValueError(
+            f"{folder} was saved by a {type(learner).__name__} made with other "
+            f"parameters: {', '.join(differ)}"
+        )
 
 
 def _learned(learner: Any, skip: Iterable[str]) -> dict[str, Any]:
@@ -50,8 +102,9 @@ def save_state(learner: Any, path: str | Path, torch_names: Iterable[str] = ()) 
     folder = Path(path)
     folder.mkdir(parents=True, exist_ok=True)
     names = [name for name in torch_names if hasattr(learner, name)]
+    saved_state = {"params": params(learner), "learned": _learned(learner, names)}
     with open(folder / STATE_NAME, "wb") as file:
-        pickle.dump(_learned(learner, names), file)
+        pickle.dump(saved_state, file)
     if names:
         torch = _torch()
         saved: dict[str, Any] = {}
@@ -69,6 +122,7 @@ def load_state(
     path: str | Path,
     rebuild: Callable[[dict[str, Any]], None] | None = None,
     device: Callable[[], str] | None = None,
+    keep: Iterable[str] = (),
 ) -> None:
     """Load the state that :func:`save_state` saved into ``learner``.
 
@@ -85,10 +139,21 @@ def load_state(
     device : callable, optional
         Returns the device to load torch state onto, after ``rebuild``. By
         default, the CPU.
+    keep : iterable of str, default=()
+        Learned attributes that ``rebuild`` sets for this machine, such as
+        the device, and that the saved ones do not replace.
+
+    Raises
+    ------
+    ValueError
+        If ``learner`` was made with other parameters than the saved one.
     """
     folder = Path(path)
     with open(folder / STATE_NAME, "rb") as file:
-        state = pickle.load(file)
+        saved_state = pickle.load(file)
+    check_params(learner, saved_state["params"], folder)
+    kept = set(keep)
+    state = {k: v for k, v in saved_state["learned"].items() if k not in kept}
     stored = folder / TORCH_NAME
     if stored.exists():
         if rebuild is None:

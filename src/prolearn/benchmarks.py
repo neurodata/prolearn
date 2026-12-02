@@ -143,8 +143,8 @@ class ARFClassifier:
         """Save the learned state in the folder ``path``, to resume from.
 
         The River forest and the other learned attributes are pickled in
-        ``state.pkl``. The parameters are not saved: :meth:`load` takes a learner
-        made with the same ones.
+        ``state.pkl``. The parameters are described, so
+        :meth:`load` refuses a learner made with others.
 
         Parameters
         ----------

@@ -414,8 +414,8 @@ class TorchMLPClassifier:
 
         The network's and the optimizer's ``state_dict`` go in ``torch.pt``, and
         the other learned attributes, such as the scaler's moments and the
-        random generator, in ``state.pkl``. The parameters are not saved:
-        :meth:`load` takes a learner made with the same ones.
+        random generator, in ``state.pkl``. The parameters are
+        described, so :meth:`load` refuses a learner made with others.
 
         Parameters
         ----------

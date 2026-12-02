@@ -103,7 +103,7 @@ class _ContextClassifier:
         The network's and the optimizers' ``state_dict`` go in ``torch.pt``, and
         the other learned attributes, such as the context, the scaler's
         moments and the random generator, in ``state.pkl``. The parameters
-        are not saved: :meth:`load` takes a learner made with the same ones.
+        are described, so :meth:`load` refuses a learner made with others.
 
         Parameters
         ----------
@@ -132,7 +132,8 @@ class _ContextClassifier:
         def rebuild(state: dict[str, Any]) -> None:
             self._initialize(state["n_features_in_"], state["classes_"])
 
-        load_state(self, path, rebuild, device=lambda: self._device)
+        # The device is this machine's, which rebuild picked, not the saved one.
+        load_state(self, path, rebuild, device=lambda: self._device, keep=("_device",))
         return self
 
     def _initialize(self, n_features: int, classes: NDArray[Any]) -> None:

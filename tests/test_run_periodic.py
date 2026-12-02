@@ -926,6 +926,46 @@ def test_a_stopped_online_run_resumes_from_its_folder(
         )
 
 
+def test_a_save_cut_short_is_skipped_on_resume(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run stopped while it saves its learner at the fourth checkpoint,
+    after the record and part of the learner are written, leaves that
+    checkpoint without its marker. The resume skips it, loads the third,
+    and records what an unstopped run records."""
+    setting = {**TINY, "generator": script.make_periodic}
+    git = {"sha": "a", "dirty": False}
+    slug = "online-mlp-harmonic"
+    whole = script.run(setting, slug, 0, git)
+    save = script.ProspectiveClassifier.save
+    calls = {"n": 0}
+
+    def cut_short(self: Any, path: Path) -> None:
+        calls["n"] += 1
+        if calls["n"] == 4:
+            self.estimator_.save(Path(path) / "estimator")
+            raise Stop
+        save(self, path)
+
+    folder = tmp_path / "run"
+    monkeypatch.setattr(script.ProspectiveClassifier, "save", cut_short)
+    with pytest.raises(Stop):
+        script.run(setting, slug, 0, git, folder=folder)
+    monkeypatch.setattr(script.ProspectiveClassifier, "save", save)
+    steps = sorted(folder.glob("step-*"))
+    assert len(steps) == 4
+    assert (steps[-1] / "checkpoint.json").exists()
+    assert not (steps[-1] / ".done").exists()
+    seen: list[int] = []
+
+    def count(partial: dict[str, Any]) -> None:
+        seen.append(len(partial["series"]))
+
+    resumed = script.run(setting, slug, 0, git, folder=folder, on_checkpoint=count)
+    assert seen[0] == 4
+    assert close_sizes(resumed["series"]) == close_sizes(whole["series"])
+
+
 def test_a_fresh_run_starts_over(script: ModuleType, tmp_path: Path) -> None:
     """With fresh, a run's saved checkpoints are dropped, and it runs from
     its first checkpoint."""
