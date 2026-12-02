@@ -790,9 +790,39 @@ def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
     """A killed sweep unwinds, so its cleanup and last redraw run."""
     import signal
 
-    with pytest.raises(SystemExit) as stopped:
-        script.stop(signal.SIGTERM, None)
-    assert stopped.value.code == 128 + signal.SIGTERM
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        with pytest.raises(SystemExit) as stopped:
+            script.stop(signal.SIGTERM, None)
+        assert stopped.value.code == 128 + signal.SIGTERM
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGTERM, before)
+
+
+def test_live_figures_redraw_after_a_failed_draw(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A redraw killed with the sweep is run again before the sweep exits."""
+    live = script.LiveFigures(tmp_path, "linear-drift")
+    codes = iter([-15, 0])
+    started: list[int] = []
+
+    class Drawing:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            started.append(1)
+            self.code = next(codes)
+
+        def wait(self) -> int:
+            return self.code
+
+        def poll(self) -> int:
+            return self.code
+
+    monkeypatch.setattr(script.subprocess, "Popen", Drawing)
+    live.draw()
+    live.wait()
+    assert len(started) == 2
 
 
 def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:

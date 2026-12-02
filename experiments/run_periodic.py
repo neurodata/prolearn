@@ -922,8 +922,9 @@ class LiveFigures:
         if not runs:
             return
         path = self.folder / "result.json"
+        # Another sweep of the setting may write here too.
         partial = write_result(
-            path.with_name("result.json.tmp"), {**result, "runs": runs}
+            path.with_name(f"result.json.{os.getpid()}.tmp"), {**result, "runs": runs}
         )
         os.replace(partial, path)
         self.stale = True
@@ -940,9 +941,12 @@ class LiveFigures:
         )  # fmt: skip
 
     def wait(self) -> None:
-        """Wait for the redraws, then draw the latest saved result if needed."""
-        if self.drawing is not None:
-            self.drawing.wait()
+        """Wait for the redraws, then draw the latest saved result if needed.
+
+        A redraw that failed, as one killed with the sweep does, is run again.
+        """
+        if self.drawing is not None and self.drawing.wait() != 0:
+            self.stale = True
         if self.stale:
             self.draw()
             assert self.drawing is not None
@@ -1199,8 +1203,10 @@ def stop(signum: int, frame: object) -> None:
 
     Python ends on SIGTERM without unwinding, so without this a killed sweep
     would skip its last live redraw, and leave its unstarted runs waiting in
-    a tracker.
+    a tracker. Later signals are ignored, so a second one does not cut that
+    cleanup short.
     """
+    signal.signal(signum, signal.SIG_IGN)
     raise SystemExit(128 + signum)
 
 
