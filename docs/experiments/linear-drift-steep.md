@@ -1,12 +1,12 @@
-# Infinitely many tasks: a boundary that drifts past the gap
+# Infinitely many tasks
 
 At step $t$, each sample's $x$ is uniform on $[\varepsilon t + 10, \varepsilon t + 11]$ or on $[\varepsilon t - 11, \varepsilon t - 10]$, chosen by a fair coin. The label is $y = \mathbf{1}\lbrace x < \varepsilon t \rbrace$, with $\varepsilon = 0.4$. {func}`prolearn.datasets.make_linear_drift` draws it, and $x$ is not rescaled. Each step holds 20 samples. The Bayes risk is 0, from the sign of $x - \varepsilon t$, and chance is 0.5.
 
 Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the whole gap between the classes. A boundary fitted midway between the classes at step $t$ misplaces the lower class from about step $t + 26$ on, when its samples land above it. Such a boundary has risk near 0.24 over the horizon. So tracking the drift without reading time is not enough here.
 
-**Evaluation.** As on [the Experiments index](index.md), with three changes. Each run lasts $T = 500$ steps, the horizon is $H = 50$, and checkpoints fall every 25 steps from $t = 0$. Each seed draws one stream of 550 steps. The setting runs 3 seeds. Pro-OMLP (mono, fit + H) ran after the checkpoints changed to every $T/10$ steps, so its checkpoints fall every 50 steps, from $t = 50$.
+**Evaluation.** Each run lasts $T = 500$ steps and is scored every 25 steps from step 0. At each checkpoint, prospective risk averages $K = 100$ futures of $H = 50$ steps, with uniform weights over the steps. Each seed draws one stream of 550 steps, shared by every learner. The setting runs 3 seeds. Pro-OMLP (mono, fit + H) ran after the checkpoints changed to every $T/10$ steps, so its checkpoints fall every 50 steps, from $t = 50$.
 
-**Learners.** MLP, OMLP, Pro-MLP and Pro-OMLP are those of [the Experiments index](index.md), with the same settings. Pro-MLP and Pro-OMLP read its 50 harmonic (Fourier) features, so this page calls them Pro-MLP (Fourier) and Pro-OMLP (Fourier). Three more batch arms read polynomial time features, {class}`prolearn.preprocessing.PolynomialTimeFeatures`, of degree 4 and no constant. Each maps $t$ to $\tilde t = 2(t - a)/(b - a) - 1$, from a window $(a, b)$, then reads $P_1(\tilde t), \ldots, P_4(\tilde t)$. They train as Pro-MLP does.
+**Learners.** MLP, OMLP, Pro-MLP and Pro-OMLP are those of [the Algorithms index](../algorithms/index.md), with the same settings. Pro-MLP and Pro-OMLP read its 50 harmonic (Fourier) features, so this page calls them Pro-MLP (Fourier) and Pro-OMLP (Fourier). Three more batch arms read polynomial time features, {class}`prolearn.preprocessing.PolynomialTimeFeatures`, of degree 4 and no constant. Each maps $t$ to $\tilde t = 2(t - a)/(b - a) - 1$, from a window $(a, b)$, then reads $P_1(\tilde t), \ldots, P_4(\tilde t)$. They train as Pro-MLP does.
 
 | Name | Features |
 | --- | --- |
@@ -15,19 +15,21 @@ Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the
 | Pro-MLP (Legendre, fit + H) | Legendre polynomials on the same refitted window as Pro-MLP (mono, fit + H). It skips $t = 0$ too |
 | Pro-OMLP (mono, fit + H) | The online MLP of OMLP, with the features of Pro-MLP (mono, fit + H). Its window is refitted at every step, from the first step seen to $H$ steps past the latest. Each update recomputes the features of its 8 buffered samples under the current window. It skips $t = 0$ |
 
-RoPE-TF, the batch Transformer of [the Experiments index](index.md) with rotary steps, is a baseline. Its rotary steps give relative position without a trend feature. It runs on the CPU, with torch on 4 threads.
+RoPE-TF, the batch Transformer of [the Algorithms index](../algorithms/index.md) with rotary steps, is a baseline. Its rotary steps give relative position without a trend feature. It runs on the CPU, with torch on 4 threads.
 
 A batch learner has no instantaneous risk at its first checkpoint, since it has not fitted yet. The result file records it as null.
 
-Each figure holds the arms whose prospective risk at step 500 is significantly below chance, or the rest, as [the Experiments index](index.md) says.
-
 ![Prospective risk over time, for the arms that end significantly below chance](figures/linear-drift-steep-risk.svg)
+
+_**Figure 1.** Polynomial time features on a window that reaches $H$ steps ahead forecast the drift, and end at or near the Bayes risk. OMLP and Pro-OMLP (Fourier) track the drift without forecasting it, near the 0.24 of a boundary fitted midway. Prospective risk, the mean of 3 seeds in bold and each seed thin. O marks an online learner. Dotted: chance. Dashed: Bayes risk._
 
 ![Prospective risk over time, for the arms that do not end significantly below chance](figures/linear-drift-steep-risk-fails.svg)
 
+_**Figure 2.** MLP and Pro-MLP (Fourier) stay at chance, and RoPE-TF swings between 0 and chance. Lines as in Figure 1. Single seeds above 0.6 are cut off at the top._
+
 The same arms have figures of risk against training FLOPs, [for the arms below chance](figures/linear-drift-steep-flops.svg) and [for the rest](figures/linear-drift-steep-flops-fails.svg). Pro-MLP (Legendre), on its fixed window, is left out of the figures. Its runs stay in the result file.
 
-At step 500, five of the drawn arms end significantly below chance. Pro-MLP (mono, fit + H) ends at 0, 0 and 0.28. Pro-OMLP (mono, fit + H) and Pro-MLP (Legendre, fit + H) end at 0 on every seed. OMLP ends at 0.27, 0.26 and 0.29, and Pro-OMLP (Fourier) at 0.33, 0.26 and 0.26. MLP and Pro-MLP (Fourier) end at 0.50. RoPE-TF ends at 0.46, 0 and 0.50, not significantly below chance.
+At step 500, Pro-OMLP (mono, fit + H) and Pro-MLP (Legendre, fit + H) are at 0, and Pro-MLP (mono, fit + H) at 0.09. OMLP and Pro-OMLP (Fourier) are at 0.27 and 0.28. MLP and Pro-MLP (Fourier) are at 0.50, and RoPE-TF at 0.32.
 
 **Results.** Means below are over the checkpoints from step 150 on, per seed.
 

@@ -42,6 +42,9 @@ DOCS = Path(__file__).resolve().parents[1] / "docs" / "experiments"
 WIDTH = 7.2
 LABEL_COLORS = {0: "#BBBBBB", 1: "#555555"}
 TASK_NAMES = ("Task A", "Task B")
+# Risk above chance, 0.5, is worse than a coin, so the risk axes stop a little
+# above it. Single seeds above this are cut off at the top.
+RISK_TOP = 0.6
 
 
 def draw_task(ax: Axes, task: int) -> None:
@@ -89,8 +92,7 @@ def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
         strip = figure.add_subplot(right[0], sharex=risk)
         draw_strip(strip, params["n_steps"], params["period"])
     _, caption = plot_risk(result, instantaneous=False, ax=risk)
-    # Risk is at most 1, so a spike above chance shows against the full range.
-    risk.set_ylim(top=1)
+    risk.set_ylim(top=RISK_TOP)
     return figure, caption
 
 
@@ -191,7 +193,7 @@ def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
         palette=DRIFT_COLORS,
     )
     if against == "t":
-        figure.axes[0].set_ylim(top=1)
+        figure.axes[0].set_ylim(top=RISK_TOP)
     return figure, caption
 
 
