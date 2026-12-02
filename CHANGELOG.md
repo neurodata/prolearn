@@ -42,6 +42,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- The linear-drift setting gains Pro-MLP (mono, fit + H), whose window runs from the first step seen to $H$ steps past the last, so it needs no $T$. A second setting and page, `linear-drift-steep`, runs the same arms at slope 0.4, where the boundary moves the whole class gap over the horizon. There the harmonic arms sit at or above OMLP's risk, and only the fit + H window stays near 0.
 - `prolearn.datasets.make_linear_drift` draws the linear-drift stream of Fig. 3 in Bai et al. (AGI 2025). Two unit intervals, $[\epsilon t + 10, \epsilon t + 11]$ and $[\epsilon t - 11, \epsilon t - 10]$, drift by `slope` per step and never return, and the label is $\mathbf 1\lbrace x < \epsilon t\rbrace$.
 - `prolearn.preprocessing.PolynomialTimeFeatures` maps a step to polynomials of degree 1 to `degree`, monomial or Legendre, after scaling a window to $[-1, 1]$. With `window=None` the window is the least and greatest step `fit` sees. A pair fixes it.
 - A new Experiments page runs the linear-drift setting: MLP, OMLP, Pro-MLP and Pro-OMLP, and Pro-MLP with three kinds of polynomial features, from `experiments/run_periodic.py linear-drift`.
