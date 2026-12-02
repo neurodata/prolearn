@@ -1,8 +1,8 @@
-# Transformer prospective learner
+# Prospective Context Learners
 
-The Transformer learner runs the cycle of {doc}`the learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context. Each step's comment says how it differs from the same step of the learner. Its notation is in the Transformer section of {doc}`the notation <index>`.
+A context learner runs the cycle of {doc}`the prospective learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context, so any model of a sequence can supply it. Each step's comment says how it differs from the same step of the prospective learner. Its notation is in the context learners section of {doc}`the notation <index>`.
 
-The model inside $f$ is a Transformer. Each context sample is one token, and the query is one more token whose label is replaced by a learned embedding. Three arms differ only in how time enters $f$:
+Here the model inside $f$ is a Transformer. Each context sample is one token, and the query is one more token whose label is replaced by a learned embedding. Three arms differ only in how time enters $f$:
 
 - **TF:** no time. Rotary attention sees each token's place in the context.
 - **RoPE-TF:** rotary attention sees each token's step, so the query sees its offset to every context sample.
@@ -10,14 +10,14 @@ The model inside $f$ is a Transformer. Each context sample is one token, and the
 
 Each runs in batch and online modes. OTF, RoPE-OTF and Pro-OTF are the online versions.
 
-## Algorithm: the Transformer learner
+## Algorithm: the context learner
 
 Keeps the samples of its latest $m$ steps, each with its raw step, updates its parameters on them at its update steps, and predicts every later step from the latest parameters and the latest context. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and takes one update from its last parameters at every step.
 
 **Input:**
 
 - $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
-- $f(\cdot \mid s, x, \mathcal K; \theta)$: a predictive distribution from a Transformer
+- $f(\cdot \mid s, x, \mathcal K; \theta)$: a predictive distribution from a sequence model, such as a Transformer
 - $\phi$: time features, for Pro-TF. Some fit a window to the steps seen, such as polynomial features
 - $C$: the context length
 - $H$ and $w_{\Delta}$: the horizon and the offset weights
@@ -61,7 +61,7 @@ initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
 
 With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive. Its time features stay $\phi_{t}$ of the last checkpoint until the next one.
 
-Online, the time features are fit to every step seen, though the buffer keeps only the latest $m$ samples, as in {doc}`the learner <learner>`. Each update recomputes the features of the buffer's tokens under $\phi_{t}$.
+Online, the time features are fit to every step seen, though the buffer keeps only the latest $m$ samples, as in {doc}`the prospective learner <learner>`. Each update recomputes the features of the buffer's tokens under $\phi_{t}$.
 
 **The batch update.** $\mathrm{update}(\theta, \mathcal S)$ is one epoch of gradient steps from $\theta$ on the loss below, with $t^{\prime}$ the last step of $\mathcal S$. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the predict ($f$) step: a context that ends at some step, and a query some offset later.
 

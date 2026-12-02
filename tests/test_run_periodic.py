@@ -16,13 +16,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture(autouse=True)
 def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Clear the variables that turn on progress writers and live figures.
+    """Clear the variables that turn on progress writers, live figures and
+    run folders outside the repo.
 
     A machine that sets them for its real runs would otherwise hand them to
     the faked runs here. A test that needs one sets it itself.
     """
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.delenv("PROLEARN_LIVE", raising=False)
+    monkeypatch.delenv("PROLEARN_RUNS", raising=False)
 
 
 @pytest.fixture(scope="module")
@@ -844,3 +846,127 @@ def test_tracker_styles_match_the_committed_figures(
             )
             drawn += 1
     assert drawn == len(slugs)
+
+
+TINY = {
+    "generator": None,  # set from the script
+    "params": {"period": 10},
+    "n_steps": 20,
+    "samples_per_step": 1,
+    "horizon": 5,
+}
+EXACT = (
+    "t",
+    "prospective_risk",
+    "instantaneous_risk",
+    "train_flops",
+    "inference_flops",
+    "updates",
+    "state_bytes",
+    "epochs",
+)
+
+
+class Stop(Exception):
+    """Stands for a kill after a checkpoint is saved."""
+
+
+def stop_after(n: int) -> Any:
+    """An on_checkpoint that stops the run once it has n checkpoints."""
+
+    def check(partial: dict[str, Any]) -> None:
+        if len(partial["series"]) == n:
+            raise Stop
+
+    return check
+
+
+def exact(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The readings a resumed run repeats: all but time, energy and peaks."""
+    return [{key: record.get(key) for key in EXACT} for record in series]
+
+
+def test_a_stopped_batch_run_resumes_from_its_folder(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    """A batch run stopped after its fourth checkpoint picks up there when
+    run again, and records what an unstopped run records. A later attempt
+    at other code keeps the first git state and lists its own."""
+    setting = {**TINY, "generator": script.make_periodic}
+    first, later = {"sha": "a", "dirty": False}, {"sha": "b", "dirty": False}
+    whole = script.run(setting, "batch-gbt-harmonic", 0, first)
+    folder = tmp_path / "run"
+    with pytest.raises(Stop):
+        script.run(
+            setting, "batch-gbt-harmonic", 0, first,
+            on_checkpoint=stop_after(4), folder=folder,
+        )  # fmt: skip
+    assert len(list(folder.glob("step-*/.done"))) == 4
+    resumed = script.run(setting, "batch-gbt-harmonic", 0, later, folder=folder)
+    assert exact(resumed["series"]) == exact(whole["series"])
+    assert resumed["checkpoints"] == whole["checkpoints"]
+    assert resumed["git"] == first
+    assert resumed["resumed_git"] == [later]
+    again = script.run(setting, "batch-gbt-harmonic", 0, first, folder=folder)
+    assert again["series"] == resumed["series"]
+
+
+def test_an_online_run_and_a_fresh_run_start_over(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    """An online run's saved checkpoints are dropped, since its learner's
+    state is not saved. With fresh, a batch run's are dropped too."""
+    setting = {**TINY, "generator": script.make_periodic}
+    git = {"sha": "a", "dirty": False}
+    for slug, fresh in (("online-mlp", False), ("batch-gbt", True)):
+        folder = tmp_path / slug
+        with pytest.raises(Stop):
+            script.run(
+                setting, slug, 0, git, on_checkpoint=stop_after(3), folder=folder
+            )
+        seen: list[int] = []
+
+        def count(partial: dict[str, Any], seen: list[int] = seen) -> None:
+            seen.append(len(partial["series"]))
+
+        script.run(setting, slug, 0, git, on_checkpoint=count, folder=folder,
+                   fresh=fresh)  # fmt: skip
+        assert seen == list(range(1, 12))
+
+
+def test_main_saves_runs_in_folders_and_removes_them_after(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Each run gets a folder under --runs, named for its setting, arm, seed
+    and result file. The folders go once the runs are in the result file."""
+    folders: list[Path] = []
+
+    def fake_run(
+        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
+    ) -> Any:
+        kwargs["folder"].mkdir(parents=True)
+        folders.append(kwargs["folder"])
+        return {"algorithm": script.ARMS[slug][0], "seed": seed}
+
+    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
+        assert all(folder.exists() for folder in folders)
+        return str(path)
+
+    monkeypatch.setattr(script, "run", fake_run)
+    monkeypatch.setattr(script, "add_runs", add_runs)
+    runs = tmp_path / "runs"
+    argv = ["run_periodic.py", "periodic-single", str(tmp_path / "out")]
+    flags = ["--arms", "batch-mlp", "--seeds", "0,1", "--runs", str(runs)]
+    monkeypatch.setattr(sys, "argv", [*argv, *flags])
+    script.main()
+    assert [f.parent for f in folders] == [runs / "periodic-single"] * 2
+    assert [f.name[: -len("-12345678")] for f in folders] == [
+        "batch-mlp-seed0",
+        "batch-mlp-seed1",
+    ]
+    assert not any(folder.exists() for folder in folders)
+    other = script.run_folder(runs, "periodic-single", tmp_path / "x.json", "a", 0)
+    assert (
+        other.name
+        != script.run_folder(runs, "periodic-single", tmp_path / "y.json", "a", 0).name
+    )
