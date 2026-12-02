@@ -471,19 +471,7 @@ def test_predict_keeps_only_the_masked_attention(
     and then keeps only its latest ``n_context`` samples, so contexts with
     empty slots and an empty context are checked too.
     """
-    settings: dict[str, Any] = dict(ARMS[arm])
-    if settings.pop("time_features", None):
-        settings["time_features"] = SinusoidalTimeFeatures(n_features=4).fit()
-    batch = mode == "batch"
-    fitted = model(num_layers=3, context_length=16, early_stopping=batch, **settings)
-    X, y, t = stream(40)
-    if batch:
-        fitted.fit(X, y, t=t)
-    else:
-        fitted.partial_fit(X[:0], y[:0], t=t[:0], classes=[0, 1])
-        for i in range(40):
-            fitted.partial_fit(X[: i + 1], y[: i + 1], t=t[: i + 1])
-    assert fitted.n_updates_ > 0
+    fitted = _fitted_arm(arm, mode)
     keep = slice(fitted.context_t_.size - n_context, None)
     fitted.context_X_ = fitted.context_X_[keep]
     fitted.context_y_ = fitted.context_y_[keep]
@@ -497,6 +485,85 @@ def test_predict_keeps_only_the_masked_attention(
         rtol=1e-5,
         atol=1e-6,
     )
+
+
+def _fitted_arm(arm: str, mode: str) -> TorchTransformerClassifier:
+    """One of the six arms, trained on a stream so its weights are live.
+
+    Its classes are 10 and 20, so a label left unencoded would not pass as
+    its class index.
+    """
+    settings: dict[str, Any] = dict(ARMS[arm])
+    if settings.pop("time_features", None):
+        settings["time_features"] = SinusoidalTimeFeatures(n_features=4).fit()
+    batch = mode == "batch"
+    fitted = model(num_layers=3, context_length=16, early_stopping=batch, **settings)
+    X, y, t = stream(40)
+    y = 10 + 10 * y
+    if batch:
+        fitted.fit(X, y, t=t)
+    else:
+        fitted.partial_fit(X[:0], y[:0], t=t[:0], classes=[10, 20])
+        for i in range(40):
+            fitted.partial_fit(X[: i + 1], y[: i + 1], t=t[: i + 1])
+    assert fitted.n_updates_ > 0
+    return fitted
+
+
+def _held_out_rows(
+    end: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """``end`` context rows, then 1,500 held-out rows at later steps.
+
+    The labels are class indices, as `fit` passes them to held-out scoring.
+    """
+    X, y, t = stream(end + 1500, seed=2)
+    rng = np.random.default_rng(3)
+    steps = np.concatenate([t[:end], end + 1 + np.sort(rng.integers(0, 5, 1500))])
+    return X, y, steps, np.arange(end, end + 1500)
+
+
+@pytest.mark.parametrize("arm", list(ARMS))
+@pytest.mark.parametrize("mode", ["batch", "online"])
+@pytest.mark.parametrize("end", [0, 5, 16])
+def test_held_out_scoring_keeps_only_the_masked_attention(
+    arm: str, mode: str, end: int
+) -> None:
+    """Fit: held-out losses through the prediction path match the masked path.
+
+    ``end`` rows precede the held-out rows, so contexts with empty slots and
+    an empty context are checked too. The 1,500 held-out rows cross the
+    masked path's chunk boundary.
+    """
+    from prolearn.nn._context import _ContextClassifier
+
+    fitted = _fitted_arm(arm, mode)
+    X, y, steps, held = _held_out_rows(end)
+    y = fitted._labels(10 + 10 * y)
+    losses = fitted._held_out_losses(X, y, steps, end, held)
+    with torch.no_grad():
+        logits = _ContextClassifier._held_out_logits(fitted, X, y, steps, end, held)
+        masked = torch.nn.functional.cross_entropy(
+            logits, torch.from_numpy(y[held]), reduction="none"
+        ).numpy()
+    np.testing.assert_allclose(losses, masked, rtol=1e-5, atol=1e-6)
+
+
+def test_held_out_scoring_costs_what_prediction_costs() -> None:
+    """Fit: scoring held-out rows meters the FLOPs of predicting them."""
+    flop_counter = pytest.importorskip("torch.utils.flop_counter")
+
+    fitted = _fitted_arm("RoPE-TF", "batch")
+    end = 16
+    X, y, steps, held = _held_out_rows(end)
+    y = fitted._labels(10 + 10 * y)
+    fitted.context_X_, fitted.context_y_ = X[:end], y[:end]
+    fitted.context_t_ = steps[:end]
+    with flop_counter.FlopCounterMode(display=False) as scoring, torch.no_grad():
+        fitted._held_out_logits(X, y, steps, end, held)
+    with flop_counter.FlopCounterMode(display=False) as predicting:
+        fitted.predict_proba(X[held], t=steps[held])
+    assert scoring.get_total_flops() == predicting.get_total_flops() > 0
 
 
 class _NoEmptySteps:

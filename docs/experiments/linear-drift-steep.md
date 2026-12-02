@@ -6,9 +6,11 @@ Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the
 
 **Evaluation and learners.** As on [the linear drift](linear-drift.md): $T = 500$, $H = 50$, checkpoints every 25 steps from $t = 0$, and 3 seeds. The same eight arms run with the same settings. Pro-MLP and Pro-OMLP read the 50 harmonic (Fourier) features of [the Experiments index](index.md). The four polynomial arms read monomials or Legendre polynomials of degree 4, on the windows that page describes.
 
-![Prospective risk over time. Left: the arms without time features and with harmonic features. Right: the arms with polynomial features, with MLP and Pro-MLP for reference](figures/linear-drift-steep-risk.svg)
+![Prospective risk over time, for the arms with time features](figures/linear-drift-steep-risk.svg)
 
-![Prospective risk against cumulative training FLOPs, for the same arms](figures/linear-drift-steep-flops.svg)
+![Prospective risk against cumulative training FLOPs, for the arms with time features](figures/linear-drift-steep-flops.svg)
+
+The arms without time, MLP and OMLP, have their own figures, of [risk over time](figures/linear-drift-steep-risk-no-time.svg) and of [risk against training FLOPs](figures/linear-drift-steep-flops-no-time.svg), not shown here.
 
 **Results.** Means below are over the checkpoints from step 150 on, per seed.
 

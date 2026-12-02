@@ -590,39 +590,69 @@ class TorchTransformerClassifier(_ContextClassifier):
             logits = _predict_forward(
                 torch,
                 self._network,
-                *self._prediction_tensors(inputs, steps),
+                *self._prediction_tensors(
+                    (self.context_X_, self.context_y_, self.context_t_), inputs, steps
+                ),
                 self.nhead,
                 self.rope_base,
             )[0]
         return torch.softmax(logits.cpu().double(), dim=-1).numpy()
 
-    def _prediction_tensors(
-        self, inputs: NDArray[np.float64], steps: NDArray[np.int64]
-    ) -> tuple[tuple[Any, Any, Any], tuple[Any, Any, Any]]:
-        """Features, labels and places of the context and of the queries.
+    def _held_out_logits(
+        self,
+        X: NDArray[np.float64],
+        labels: NDArray[np.int64],
+        steps: NDArray[np.int64],
+        end: int,
+        held: NDArray[np.int64],
+    ) -> Any:
+        """Each held-out row's logits, through the prediction path.
 
-        They match what :meth:`_sequences` builds for one context and its
-        queries, less the context's empty slots, which nothing reads. With
+        The context is the latest ``context_length`` rows before ``end``. It
+        runs through the blocks once, as in :meth:`predict_proba`.
+        """
+        torch = self._import_torch()
+        start = max(0, end - self.context_length)
+        context = (X[start:end], labels[start:end], steps[start:end])
+        return _predict_forward(
+            torch,
+            self._network,
+            *self._prediction_tensors(context, X[held], steps[held]),
+            self.nhead,
+            self.rope_base,
+        )[0]
+
+    def _prediction_tensors(
+        self,
+        context: tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]],
+        inputs: NDArray[np.float64],
+        steps: NDArray[np.int64],
+    ) -> tuple[tuple[Any, Any, Any], tuple[Any, Any, Any]]:
+        """Features, labels and places of a context and of its queries.
+
+        ``context`` holds the context's unscaled inputs, labels and steps,
+        oldest first, at most ``context_length`` of them. The tensors match
+        what :meth:`_sequences` builds for one context and its queries, less
+        the context's empty slots, which nothing reads. With
         ``positions="index"``, each context sample keeps its place in the
         full window.
         """
         torch = self._import_torch()
-        n_context = self.context_t_.size
+        context_X, context_y, context_t = context
+        n_context = context_t.size
         width = self.context_length
         if self.positions == "step":
-            places = (self.context_t_, steps)
+            places = (context_t, steps)
         else:
             places = (np.arange(width - n_context, width), np.full(steps.size, width))
-        labels = (self.context_y_, np.full(steps.size, self.classes_.size))
+        labels = (context_y, np.full(steps.size, self.classes_.size))
         query_phi = self._phi(steps)
         # A time-feature transformer may refuse zero steps.
         context_phi = (
-            self._phi(self.context_t_)
-            if n_context
-            else np.empty((0, query_phi.shape[1]))
+            self._phi(context_t) if n_context else np.empty((0, query_phi.shape[1]))
         )
         tensors = []
-        rows = ((self.context_X_, context_phi), (inputs, query_phi))
+        rows = ((context_X, context_phi), (inputs, query_phi))
         for i, (X, phi) in enumerate(rows):
             features = np.concatenate([self._scaled(X), phi], axis=1)
             tensors.append(

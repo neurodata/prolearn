@@ -64,7 +64,9 @@ def run_main(
     log: list[tuple[str, str]] = []
     calls = {"n": 0}
 
-    def fake_run(setting: Any, slug: str, seed: int, git: Any, callback: Any) -> Any:
+    def fake_run(
+        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
+    ) -> Any:
         calls["n"] += 1
         if calls["n"] == fail_at:
             raise RuntimeError("diverged")
@@ -142,7 +144,9 @@ def test_arms_start_a_file_when_there_is_none(
     which records one sample per step for periodic-single."""
     written: dict[str, Any] = {}
 
-    def fake_run(setting: Any, slug: str, seed: int, git: Any, callback: Any) -> Any:
+    def fake_run(
+        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
+    ) -> Any:
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
     def write_result(path: Path, result: Any) -> str:
@@ -166,6 +170,8 @@ def test_arms_start_a_file_when_there_is_none(
     }
     algorithms = [(run["algorithm"], run["seed"]) for run in result["runs"]]
     assert algorithms == [("MLP", 0), ("MLP", 1), ("OMLP", 0), ("OMLP", 1)]
+    environment = result["resources"]["environment"]
+    assert all(run["environment"] == environment for run in result["runs"])
 
 
 def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
@@ -199,7 +205,7 @@ def test_an_empty_flag_turns_the_environment_off(
     """``--progress ''`` runs with no writer, whatever the environment says."""
     monkeypatch.setenv("PROLEARN_PROGRESS", "no_such_tracker:writer")
 
-    def run(*args: Any) -> Any:
+    def run(*args: Any, **kwargs: Any) -> Any:
         return {"algorithm": "x"}
 
     def write_result(path: Path, result: Any) -> str:
@@ -245,7 +251,7 @@ def test_a_missing_writer_stops_before_any_run(
     module = request.getfixturevalue(name)
     spec = "no_such_tracker.sub:writer"
 
-    def run(*args: Any) -> Any:
+    def run(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError("a run started")
 
     monkeypatch.setattr(module, "run", run)
@@ -437,10 +443,14 @@ def test_ahead_arm_skips_checkpoint_zero_and_records_h(
 
 
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
-    """On the steep setting the boundary moves 20 over H, the classes' gap."""
+    """On the steep setting the boundary moves 20 over H, the classes' gap.
+
+    It runs the slope-0.1 setting's MLP arms, without its RoPE-TF baseline.
+    """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
-    assert set(setting["arms"]) == set(script.SETTINGS["linear-drift"]["arms"])
+    gentle = set(script.SETTINGS["linear-drift"]["arms"])
+    assert set(setting["arms"]) == gentle - {"batch-transformer-rotary"}
 
 
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:
@@ -448,3 +458,34 @@ def test_transformer_runs_record_their_device(script: ModuleType) -> None:
     model = script.TorchTransformerClassifier(device="cpu")
     assert script.transformer_params(model, "online", 200)["device"] == "cpu"
     assert script.transformer_device() in ("cpu", "cuda", "mps")
+    assert script.transformer_device("cpu") == "cpu"
+
+
+def test_the_sweep_records_its_workers_thread_count(
+    sweep: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The sweep's resources are read on one thread, as each worker runs."""
+    torch = pytest.importorskip("torch")
+    seen: list[int] = []
+
+    class Meter:
+        def __enter__(self) -> Meter:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            pass
+
+        def resources(self) -> Any:
+            seen.append(torch.get_num_threads())
+            raise SystemExit(0)
+
+    before = torch.get_num_threads()
+    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
+    monkeypatch.setattr(sweep, "ResourceMeter", Meter)
+    monkeypatch.setattr(sys, "argv", ["run_optimizers.py", str(tmp_path / "o.json")])
+    try:
+        with pytest.raises(SystemExit):
+            sweep.main()
+    finally:
+        torch.set_num_threads(before)
+    assert seen == [1]

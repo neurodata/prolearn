@@ -134,6 +134,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-legendre-ahead",
             "batch-mlp-monomial",
             "batch-mlp-legendre",
+            # Rotary steps give relative position without a trend feature.
+            "batch-transformer-rotary",
         ],
     },
     "linear-drift-steep": {
@@ -392,12 +394,15 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
     }
 
 
-def transformer_device() -> Literal["cpu", "cuda", "mps"]:
-    """The device a Transformer runs on here: CUDA, then MPS, then the CPU.
+def transformer_device(choice: str = "auto") -> Literal["cpu", "cuda", "mps"]:
+    """The device a Transformer runs on here.
 
-    This is the rule of the Transformer's ``device="auto"``. The script picks
-    the device itself, so the meter and the run record the same one.
+    With ``"cpu"``, the CPU. With ``"auto"``, CUDA, then MPS, then the CPU,
+    the rule of the Transformer's ``device="auto"``. The script picks the
+    device itself, so the meter and the run record the same one.
     """
+    if choice == "cpu":
+        return "cpu"
     torch = importlib.import_module("torch")
     if torch.cuda.is_available():
         return "cuda"
@@ -506,10 +511,12 @@ def run(
     seed: int,
     git: dict[str, Any],
     callback: Callable[[dict[str, Any]], object] | None = None,
+    device: str = "auto",
 ) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file.
 
     ``callback``, if given, gets one dict per step from `evaluate_over_time`.
+    ``device`` is ``"auto"`` or ``"cpu"``, as `transformer_device` takes it.
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
@@ -523,14 +530,14 @@ def run(
         futures = {key: value[keep] for key, value in futures.items()}
         grid = [c for c in grid if c != 0]
     model: Any
-    device: Literal["cpu", "cuda", "mps"] = "cpu"
+    torch_device: Literal["cpu", "cuda", "mps"] = "cpu"
     if kind == "GBT":
         model = HistGradientBoostingClassifier(
             early_stopping=EARLY_STOPPING[algorithm], random_state=seed
         )
         params = gbt_params(model)
     elif kind == "Transformer":
-        device = transformer_device()
+        torch_device = transformer_device(device)
         model = TorchTransformerClassifier(
             positions="step" if feature_kind == "rotary" else "index",
             time_features=(
@@ -541,7 +548,7 @@ def run(
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",
             random_state=seed,
-            device=device,
+            device=torch_device,
         )
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
@@ -591,7 +598,7 @@ def run(
         else contextlib.nullcontext()
     )
     torch_flops = kind in ("MLP", "Transformer", "GRU")
-    with closing, ResourceMeter(torch_flops=torch_flops, device=device) as meter:
+    with closing, ResourceMeter(torch_flops=torch_flops, device=torch_device) as meter:
         series = evaluate_over_time(
             learner,
             X,
@@ -696,6 +703,12 @@ def main() -> None:
         action="store_true",
         help="with --arms, drop those arms' earlier runs from the file first",
     )
+    parser.add_argument(
+        "--device",
+        choices=("auto", "cpu"),
+        default="auto",
+        help="where the Transformers run: CUDA, then MPS, then the CPU, or the CPU",
+    )
     add_progress(
         parser,
         "a progress writer to import. It is called once per run, before "
@@ -749,7 +762,7 @@ def main() -> None:
             "resources": resources,
             "runs": [],
         }
-    git = resources["git"]
+    git, environment = resources["git"], resources["environment"]
     plan = [(slug, seed) for slug in slugs for seed in SEEDS]
     # Every run's writer is made before the first run starts, so a tracker
     # can show the runs still waiting.
@@ -775,7 +788,10 @@ def main() -> None:
             writer = writers[i] if writers else contextlib.nullcontext()
             started = i + 1
             with writer as callback:
-                result["runs"].append(run(setting, slug, seed, git, callback))
+                record = run(setting, slug, seed, git, callback, device=args.device)
+                # Each run records its environment, as it does its commit,
+                # since runs appended to a file may come from another one.
+                result["runs"].append({**record, "environment": environment})
     except BaseException:
         # The runs that never started are left as interrupted, so no tracker
         # shows them waiting for good.
