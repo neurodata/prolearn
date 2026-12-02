@@ -804,16 +804,38 @@ def blank() -> Rectangle:
     return Rectangle((0, 0), 0, 0, fill=False, edgecolor="none", visible=False)
 
 
+def tuck_references(
+    groups: list[list[str | None]], references: list[str | None]
+) -> list[list[str | None]] | None:
+    """Put the reference lines in the blank rows of the last model column.
+
+    The labels fill that column's blank rows from the top, after its last
+    label. ``None`` when the column has too few blank rows for them.
+    """
+    if not groups:
+        return None
+    height = max(len(column) for column in groups)
+    last = list(groups[-1]) + [None] * (height - len(groups[-1]))
+    used = max(i for i, name in enumerate(last) if name is not None)
+    free = len(last) - used - 1
+    labels = [name for name in references if name is not None]
+    if len(labels) > free:
+        return None
+    last[used + 1 : used + 1 + len(labels)] = labels
+    return [*groups[:-1], last]
+
+
 def add_legend(
     figure: Figure, axes: Sequence[Axes], columns: Sequence[Sequence[str | None]]
 ) -> None:
     """Put one legend below the panels, with a column per model.
 
     ``columns`` lists each column's labels, top to bottom, with ``None`` for
-    a blank row. The reference
-    lines, and any other labeled artist, share a last column. Matplotlib
-    fills a legend column by column, so short columns are padded with
-    blank entries.
+    a blank row. The reference lines, and any other labeled artist, share a
+    last column. When that legend is wider than the figure, they move into
+    the blank rows of the last model column instead, if it has room, by
+    :func:`tuck_references`. Matplotlib fills a legend column by column, so
+    short columns are padded with blank entries.
     """
     entries: dict[str, Any] = {}
     for ax in axes:
@@ -822,11 +844,24 @@ def add_legend(
             entries.setdefault(name, handle)
     placed = {name for column in columns for name in column}
     rest: list[str | None] = [name for name in entries if name not in placed]
-    groups = [
-        [name if name in entries else None for name in column]
-        for column in [*columns, rest]
+    models = [
+        [name if name in entries else None for name in column] for column in columns
     ]
-    groups = [column for column in groups if any(column)]
+    models = [column for column in models if any(column)]
+    groups = [column for column in [*models, rest] if any(column)]
+    legend = draw_legend(figure, entries, groups)
+    if legend.get_window_extent().width <= figure.bbox.width:
+        return
+    tucked = tuck_references(models, rest) if any(rest) else None
+    if tucked is not None:
+        legend.remove()
+        draw_legend(figure, entries, tucked)
+
+
+def draw_legend(
+    figure: Figure, entries: Mapping[str, Any], groups: Sequence[Sequence[str | None]]
+) -> Any:
+    """Draw the legend's columns, padding the short ones with blank entries."""
     height = max(len(column) for column in groups)
     handles: list[Any] = []
     names: list[str] = []
@@ -834,7 +869,7 @@ def add_legend(
         padded = list(column) + [None] * (height - len(column))
         handles += [blank() if name is None else entries[name] for name in padded]
         names += ["" if name is None else name for name in padded]
-    figure.legend(
+    return figure.legend(
         handles,
         names,
         loc="outside lower center",

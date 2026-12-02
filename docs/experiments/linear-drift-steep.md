@@ -10,11 +10,11 @@ Over a horizon of 50 steps, the boundary moves the whole gap between the classes
 
 ![Prospective risk over time, for the arms that end significantly below chance](figures/linear-drift-steep-risk.svg)
 
-_**Figure 1.** Monomials on a window that reaches $H$ steps ahead forecast the drift and stay near the Bayes risk. Legendre polynomials on the same window reach it only at the last checkpoint. Pro-TF (monomial), the Transformer with monomials, reaches it at the end too, from higher risk than Pro-MLP (monomial). OMLP and Pro-OMLP (Fourier) track the drift without forecasting it, near the 0.24 of a boundary fitted midway. Prospective risk, the mean of 3 seeds in bold and each seed thin. O marks an online learner. Dotted: chance. Dashed: Bayes risk._
+_**Figure 1.** Monomials on a window that reaches $H$ steps ahead forecast the drift and stay near the Bayes risk. Legendre polynomials on the same window reach it only at the last checkpoint. Pro-TF (monomial), the Transformer with monomials, reaches it at the end too, from higher risk than Pro-MLP (monomial). OMLP and Pro-OMLP (Fourier) track the drift without forecasting it, near the 0.24 of a boundary fitted midway. TF, without time, tracks it about as OMLP does, and RoPE-TF swings between the Bayes risk and chance. Prospective risk, the mean of 3 seeds in bold and each seed thin. O marks an online learner. Dotted: chance. Dashed: Bayes risk. Single seeds above 0.6 are cut off at the top._
 
 ![Prospective risk over time, for the arms that do not end significantly below chance](figures/linear-drift-steep-risk-fails.svg)
 
-_**Figure 2.** MLP and Pro-MLP (Fourier) stay at chance, TF tracks the drift no better than OMLP, and RoPE-TF swings between 0 and chance. Lines as in Figure 1. Single seeds above 0.6 are cut off at the top._
+_**Figure 2.** MLP and Pro-MLP (Fourier) stay at chance. Lines as in Figure 1. Single seeds above 0.6 are cut off at the top._
 
 The same arms have figures of risk against training FLOPs, [for the arms below chance](figures/linear-drift-steep-flops.svg) and [for the rest](figures/linear-drift-steep-flops-fails.svg).
 

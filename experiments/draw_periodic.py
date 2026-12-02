@@ -121,32 +121,52 @@ def counted(result: dict[str, Any]) -> dict[str, Any]:
     return {**result, "runs": runs}
 
 
-# An arm beats chance when its prospective risk at its last checkpoint is
-# below chance by a one-sided t-test over seeds at this level, and its mean
-# there is at least this margin below chance. The margin keeps out arms at
-# chance whose seeds happen to agree closely, such as 0.497 to 0.498.
+# An arm beats chance when its prospective risk over the last quarter of its
+# run is below chance by a one-sided t-test over seeds at this level, and its
+# mean there is at least this margin below chance. Each seed gives its mean
+# over the checkpoints in that quarter, so one noisy checkpoint does not
+# decide. The margin keeps out arms at chance whose seeds happen to agree
+# closely, such as 0.497 to 0.498.
 ALPHA = 0.05
 MARGIN = 0.05
+LAST_SHARE = 0.25
+
+
+def late_risk(run: dict[str, Any]) -> float | None:
+    """A run's mean prospective risk over the last quarter of its checkpoints.
+
+    The quarter runs from three quarters of the run's last checkpoint step
+    on. Checkpoints with no reading are skipped. A run with no reading there
+    has none.
+    """
+    last = run["series"][-1]["t"]
+    values = [
+        r["prospective_risk"]
+        for r in run["series"]
+        if r["t"] >= (1 - LAST_SHARE) * last and r["prospective_risk"] is not None
+    ]
+    return float(np.mean(values)) if values else None
 
 
 def beats_chance(runs: list[dict[str, Any]], chance: float) -> bool:
     """Whether one arm's seeds end significantly below chance.
 
-    Each run's last checkpoint gives one reading. An arm with fewer than two
-    seeds, or with a missing reading, does not beat chance.
+    Each run gives one reading, its :func:`late_risk`. An arm with fewer than
+    two seeds, or with a run that has no reading, does not beat chance.
     """
-    last = [run["series"][-1]["prospective_risk"] for run in runs]
-    if len(last) < 2 or any(value is None for value in last):
+    readings = [late_risk(run) for run in runs]
+    late = [value for value in readings if value is not None]
+    if len(late) < 2 or len(late) < len(readings):
         return False
-    if np.mean(last) > chance - MARGIN:
+    if np.mean(late) > chance - MARGIN:
         return False
-    if np.ptp(last) == 0:
+    if np.ptp(late) == 0:
         return True
-    return bool(stats.ttest_1samp(last, chance, alternative="less").pvalue < ALPHA)
+    return bool(stats.ttest_1samp(late, chance, alternative="less").pvalue < ALPHA)
 
 
 def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """The result's arms that beat chance at their last checkpoint, and the rest.
+    """The result's arms that beat chance over the last quarter, and the rest.
 
     :func:`beats_chance` decides each arm, from all of its seeds. The arms
     that beat chance go in the main figure, and the rest in ``-fails``.

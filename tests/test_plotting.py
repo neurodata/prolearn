@@ -1653,3 +1653,49 @@ def test_arm_styles_match_the_figures() -> None:
         plotting.arm_styles([{**arms[0], "mode": "streaming"}])
     with pytest.raises(ValueError, match="no fixed marker"):
         plotting.arm_styles([{**arms[0], "time_features": "wavelet"}])
+
+
+def test_tuck_references_fills_the_last_columns_blank_rows() -> None:
+    """The reference lines move under the last model column when it has room,
+    and stay in their own column when it does not."""
+    from prolearn import _draw
+
+    groups: list[list[str | None]] = [["a", "b", "c"], ["d", None, None]]
+    assert _draw.tuck_references(groups, ["Chance", "Bayes"]) == [
+        ["a", "b", "c"],
+        ["d", "Chance", "Bayes"],
+    ]
+    assert _draw.tuck_references([["a", "b"], ["d", None]], ["Chance", "Bayes"]) is None
+
+
+def test_wide_legend_tucks_references(resources: dict[str, Any]) -> None:
+    """A legend wider than the figure moves the reference lines into the
+    blank rows of the last model column."""
+    arms = [
+        (family, mode, prefix, features)
+        for family, mode in [("batch MLP", "batch"), ("batch Transformer", "batch")]
+        for prefix, features in [
+            ("Pro-", "harmonic"),
+            ("", None),
+            ("Poly-", "polynomial"),
+        ]
+    ] + [
+        ("batch Transformer", "batch", "RoPE-", "rotary"),
+        ("online Transformer", "online", "Pro-O", "harmonic"),
+    ]
+    results = [
+        make(
+            resources,
+            algorithm=f"{prefix}A long arm name {i}",
+            family=family,
+            mode=mode,
+            time_features=features,
+            seed=s,
+        )
+        for i, (family, mode, prefix, features) in enumerate(arms)
+        for s in range(2)
+    ]
+    figure, _ = plot_risk(results)
+    columns = legend_columns(figure)
+    assert "Chance" in columns[-1]
+    assert columns[-1][0] not in ("Chance", "Bayes-optimal", "")

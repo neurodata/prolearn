@@ -1040,7 +1040,7 @@ def test_tracker_styles_match_the_committed_figures(
     assert drawn == len(slugs)
 
 
-def test_drift_figures_split_by_last_checkpoint() -> None:
+def test_drift_figures_split_by_last_quarter() -> None:
     """The drift arms split by whether they end significantly below chance,
     the arms take their drift labels, and the fixed-window Legendre arm is
     left out."""
@@ -1065,8 +1065,10 @@ def test_drift_figures_split_by_last_checkpoint() -> None:
         "Pro-TF (monomial)",
         "Pro-OMLP (Fourier)",
         "OMLP",
+        "RoPE-TF",
+        "TF",
     }
-    assert names("-fails") == {"MLP", "Pro-MLP (Fourier)", "RoPE-TF", "TF"}
+    assert names("-fails") == {"MLP", "Pro-MLP (Fourier)"}
     # The fixed-window Legendre arm's 3 seeds are left out, and its label
     # goes to the 3 seeds of the arm on the window that reaches H steps ahead.
     drawn = [r for p in parts.values() for r in p["runs"]]
@@ -1075,15 +1077,16 @@ def test_drift_figures_split_by_last_checkpoint() -> None:
 
 def test_beats_chance_needs_a_margin_and_a_test() -> None:
     """Seeds that agree closely just below chance do not beat it, one seed
-    cannot, and a mean well below chance with consistent seeds does."""
+    cannot, and a mean well below chance with consistent seeds does. Each
+    seed reads its mean over the last quarter of its checkpoints."""
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
 
-    def runs(*last: float | None) -> list[dict[str, Any]]:
-        return [{"series": [{"prospective_risk": v}]} for v in last]
+    def runs(*late: float | None) -> list[dict[str, Any]]:
+        return [{"series": [{"t": 100, "prospective_risk": v}]} for v in late]
 
     assert not draw_periodic.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
     assert not draw_periodic.beats_chance(runs(0.0), 0.5)
@@ -1091,6 +1094,30 @@ def test_beats_chance_needs_a_margin_and_a_test() -> None:
     assert not draw_periodic.beats_chance(runs(0.1, None, 0.1), 0.5)
     assert draw_periodic.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
     assert draw_periodic.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
+
+
+def test_late_risk_averages_the_last_quarter() -> None:
+    """A swing at the last checkpoint is averaged with the rest of the last
+    quarter, and checkpoints before it are left out."""
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    series = [
+        {"t": t, "prospective_risk": v}
+        for t, v in [
+            (0, None),
+            (250, 0.5),
+            (350, 0.5),
+            (375, 0.0),
+            (450, 0.1),
+            (500, 0.5),
+        ]
+    ]
+    assert draw_periodic.late_risk({"series": series}) == pytest.approx(0.2)
+    empty = [{"t": 0, "prospective_risk": 0.1}, {"t": 100, "prospective_risk": None}]
+    assert draw_periodic.late_risk({"series": empty}) is None
 
 
 @pytest.mark.parametrize("name", ["linear-drift", "periodic-poisson"])
