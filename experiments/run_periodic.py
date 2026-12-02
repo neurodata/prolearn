@@ -130,10 +130,31 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp-harmonic",
             "online-mlp",
             "batch-mlp-monomial-fit",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
             "batch-mlp-monomial",
             "batch-mlp-legendre",
             # Rotary steps give relative position without a trend feature.
             "batch-transformer-rotary",
+        ],
+    },
+    "linear-drift-steep": {
+        "generator": make_linear_drift,
+        "params": {"slope": 0.4},
+        "n_steps": 500,
+        "samples_per_step": 20,
+        "horizon": 50,
+        "every": 25,
+        "arms": [
+            "batch-mlp-harmonic",
+            "batch-mlp",
+            "online-mlp-harmonic",
+            "online-mlp",
+            "batch-mlp-monomial-fit",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
+            "batch-mlp-monomial",
+            "batch-mlp-legendre",
         ],
     },
     "periodic-single": {
@@ -188,14 +209,74 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
     "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
+    "batch-mlp-monomial-ahead": (
+        "Pro-MLP (mono, fit + H)",
+        "MLP",
+        "batch",
+        "polynomial",
+    ),
+    "batch-mlp-legendre-ahead": (
+        "Pro-MLP (Legendre, fit + H)",
+        "MLP",
+        "batch",
+        "polynomial",
+    ),
 }
-# Each polynomial arm's basis, and whether its window is fit to the steps
-# seen or fixed to the setting's steps, 0 to T + H.
-POLYNOMIAL = {
-    "batch-mlp-monomial-fit": ("monomial", False),
-    "batch-mlp-monomial": ("monomial", True),
-    "batch-mlp-legendre": ("legendre", True),
+# Each polynomial arm's basis and window: "fit" to the first and last step
+# seen, "ahead" to the first step seen and H steps past the last, or "fixed"
+# to the setting's steps, 0 to T + H.
+POLYNOMIAL: dict[str, tuple[str, Literal["fit", "ahead", "fixed"]]] = {
+    "batch-mlp-monomial-fit": ("monomial", "fit"),
+    "batch-mlp-monomial-ahead": ("monomial", "ahead"),
+    "batch-mlp-legendre-ahead": ("legendre", "ahead"),
+    "batch-mlp-monomial": ("monomial", "fixed"),
+    "batch-mlp-legendre": ("legendre", "fixed"),
 }
+
+
+class AheadTimeFeatures(PolynomialTimeFeatures):
+    """Polynomial features on a window fit to the steps seen, then H past them.
+
+    The window runs from the first step `fit` sees to ``ahead`` steps past
+    its last, so the steps a forecast scores fall inside it. It needs only
+    the steps seen and the horizon, not the run's length.
+
+    Parameters
+    ----------
+    basis : {"monomial", "legendre"}, default="monomial"
+        As in `PolynomialTimeFeatures`.
+    degree : int, default=4
+        As in `PolynomialTimeFeatures`.
+    ahead : int, default=0
+        Steps the window runs past the last step seen.
+    """
+
+    def __init__(self, basis: str = "monomial", degree: int = 4, ahead: int = 0):
+        super().__init__(basis, degree)
+        self.ahead = ahead
+
+    def fit(self, t: Any = None) -> AheadTimeFeatures:
+        """Fit the window to ``t``, then extend it ``ahead`` steps.
+
+        No steps leave no window. One step is enough when ``ahead`` is
+        positive, since the extension gives the window its width.
+        """
+        self._check()
+        if t is None:
+            raise ValueError("the window comes from the steps, so pass t")
+        steps = np.asarray(t, dtype=float)
+        if steps.ndim != 1:
+            raise ValueError("t must be one-dimensional")
+        if steps.size == 0:
+            self.__dict__.pop("window_", None)
+            return self
+        a, b = float(steps.min()), float(steps.max()) + self.ahead
+        if not b > a:
+            raise ValueError(f"the window ({a}, {b}) has width 0")
+        self.window_ = (a, b)
+        return self
+
+
 # The pretrained forecasters: each runs in its own environment through a
 # worker, reads the whole history in context at each checkpoint, and trains
 # on nothing. They read one sample per step, so only periodic-single.
@@ -212,6 +293,8 @@ EARLY_STOPPING = {
     "Pro-Forest": "prospective",
     "Forest": "classical",
     "Pro-MLP (mono, fit)": "prospective",
+    "Pro-MLP (mono, fit + H)": "prospective",
+    "Pro-MLP (Legendre, fit + H)": "prospective",
     "Pro-MLP (mono)": "prospective",
     "Pro-MLP (Legendre)": "prospective",
 }
@@ -226,15 +309,20 @@ def time_features(slug: str, setting: dict[str, Any]) -> Any:
     """The arm's time features: harmonic, polynomial or none.
 
     A fixed polynomial window spans steps 0 to T + H, every step a learner is
-    trained or scored on. It comes from the setting, not from the data.
+    trained or scored on. It comes from the setting, not from the data. A
+    window fit ahead takes the steps seen and H, not T.
     """
     kind = ARMS[slug][3]
     if kind == "harmonic":
         return SinusoidalTimeFeatures()
     if kind == "polynomial":
-        basis, fixed = POLYNOMIAL[slug]
-        window = (0, setting["n_steps"] + setting["horizon"]) if fixed else None
-        return PolynomialTimeFeatures(basis, window=window)
+        basis, window = POLYNOMIAL[slug]
+        if window == "ahead":
+            return AheadTimeFeatures(basis, ahead=setting["horizon"])
+        if window == "fixed":
+            span = (0, setting["n_steps"] + setting["horizon"])
+            return PolynomialTimeFeatures(basis, window=span)
+        return PolynomialTimeFeatures(basis)
     return None
 
 
@@ -434,7 +522,7 @@ def run(
     horizon = setting["horizon"]
     X, y, t, futures = split_stream(setting, seed)
     grid = checkpoints(setting)
-    if slug in POLYNOMIAL and not POLYNOMIAL[slug][1]:
+    if slug in POLYNOMIAL and POLYNOMIAL[slug][1] != "fixed":
         # A window fit to the data has no steps to fit before any data, so
         # this arm skips checkpoint 0. Its other checkpoints keep the same
         # futures as every other arm, so their risks still pair by seed.
@@ -499,6 +587,8 @@ def run(
             "degree": features.degree,
             "window": None if features.window is None else list(features.window),
         }
+        if isinstance(features, AheadTimeFeatures):
+            params["time_feature_params"]["ahead"] = features.ahead
     reads_steps = kind in ("Transformer", "GRU") or kind in FORECASTERS
     learner = model if reads_steps else ProspectiveClassifier(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
