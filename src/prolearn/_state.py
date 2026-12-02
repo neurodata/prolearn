@@ -12,6 +12,7 @@ pickled in ``state.pkl``. Load only folders you saved: unpickling runs code.
 
 from __future__ import annotations
 
+import importlib
 import pickle
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -173,6 +174,4 @@ def load_state(
 
 
 def _torch() -> Any:
-    import torch
-
-    return torch
+    return importlib.import_module("torch")
