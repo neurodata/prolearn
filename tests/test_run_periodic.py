@@ -661,6 +661,28 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     }
 
 
+def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> None:
+    """MLP and OMLP take the MLPs' blue, and no drift color is that of
+    another model on steep drift: the trees, Transformers and GRUs."""
+    from prolearn.plotting import FAMILY_COLORS
+
+    palette = script.PALETTES["linear-drift-steep"]
+    assert palette["MLP"] == palette["OMLP"] == FAMILY_COLORS["batch MLP"]
+    families = {
+        f"{mode} {kind}"
+        for _, kind, mode, _ in map(
+            script.ARMS.get, script.SETTINGS["linear-drift-steep"]["arms"]
+        )
+        if kind != "MLP"
+    }
+    assert families == {
+        "batch GBT", "online ARF", "batch Transformer", "online Transformer",
+        "batch GRU", "online GRU",
+    }  # fmt: skip
+    others = {FAMILY_COLORS[family] for family in families}
+    assert not set(palette.values()) & others
+
+
 STEEP_NEW_ARMS = (
     "batch-gbt-harmonic",
     "batch-gbt",

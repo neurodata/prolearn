@@ -355,11 +355,14 @@ WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # most of their MLP arms differ only in time features. Mostly Okabe and Ito's
 # palette. Lavender and lime replace its dark blue, faint on the dark
 # background, and its vermilion, close to the GRUs' orange. Light and mid gray
-# mark the windows fit H steps ahead. MLP and OMLP keep the MLPs' blue, and
-# Pro-MLP and Pro-OMLP share yellow, so the Transformers' green and the GRUs'
-# orange stay theirs, as in the periodic settings. The trees, the Transformers
-# and the GRUs are left out, so they keep their family colors.
+# mark the windows fit H steps ahead. MLP and OMLP take the MLPs' blue in
+# every drift figure, even one of MLPs alone, and Pro-MLP and Pro-OMLP share
+# yellow, so the Transformers' green and the GRUs' orange stay theirs, as in
+# the periodic settings. The trees, the Transformers and the GRUs are left
+# out, so they keep their family colors.
 DRIFT_COLORS = {
+    "MLP": "#56B4E9",
+    "OMLP": "#56B4E9",
     "Pro-MLP": "#F0E442",
     "Pro-OMLP": "#F0E442",
     "Pro-MLP (mono, fit)": "#CC79A7",
