@@ -4,18 +4,17 @@ Each page runs learners on one simulated setting and draws its figures from a co
 
 ## A task that flips periodically
 
-The input is one number, and the rule that maps it to a binary label flips every 10 steps. In one setting the number of samples at each step is drawn from a Poisson distribution with mean 1. In the other each step holds one sample.
+The input is one number, and the rule that maps it to a binary label flips every 10 steps. The number of samples at each step is drawn from a Poisson distribution with mean 1.
 
 ```{toctree}
 :maxdepth: 1
 
 periodic-sampling
-periodic-single
 ```
 
-## A boundary that drifts linearly
+## Infinitely many tasks
 
-The boundary between two classes moves 0.4 per step, the whole gap between them over the horizon. Batch MLPs read polynomial time features of $t$, against learners without time and with harmonic features. The page also summarizes a slope of 0.1, where a learner that reads no time already scores 0.
+The boundary between two classes moves 0.4 per step, the whole gap between them over the horizon. Batch MLPs read polynomial time features of $t$, against learners without time and with harmonic features.
 
 ```{toctree}
 :maxdepth: 1
@@ -42,4 +41,4 @@ linear-drift-steep
 | Pro-OTF | Prospective OTF: the OTF, with time features on each token as for Pro-TF |
 | RoPE-OTF | The OTF, with rotary attention on steps as for RoPE-TF |
 
-**Evaluation** ([evaluating a learner](../algorithms/evaluate.md)). Each run lasts 500 steps. It is evaluated every 50 steps from $t = 0$, 11 points spaced evenly on the linear time axis. The batch learners refit at those steps only. Each seed draws one stream of 700 steps, the same for every learner. The learner trains on its first 500 steps. On the Poisson setting a step may hold no samples or several. At each checkpoint $t$, prospective risk scores it on $K = 100$ continuations of $H = 200$ steps, with uniform weights over the steps. One is the stream's own steps $t + 1$ to $t + 200$, and the other 99 are drawn fresh from step $t$ on. The setting runs 3 seeds. Curves show the mean over seeds, and thin lines show each seed. The figures leave out instantaneous risk, since each step holds about one sample per seed, so its mean over 3 seeds is coarse. On the Poisson setting a step with no samples has none. The result file keeps it.
+**Evaluation** ([evaluating a learner](../algorithms/evaluate.md)). Each run lasts 500 steps. It is evaluated every 50 steps from $t = 0$, 11 points spaced evenly on the linear time axis. The batch learners refit at those steps only. Each seed draws one stream of 700 steps, the same for every learner. The learner trains on its first 500 steps. On the Poisson setting a step may hold no samples or several. At each checkpoint $t$, prospective risk scores it on $K = 100$ continuations of $H = 200$ steps, with uniform weights over the steps. One is the stream's own steps $t + 1$ to $t + 200$, and the other 99 are drawn fresh from step $t$ on. The setting runs 3 seeds. Curves show the mean over seeds, and thin lines show each seed. Each page draws two figures of risk. The first holds the arms that beat chance at the last checkpoint: their mean risk there is at least 0.05 below chance, and a one-sided $t$-test over seeds puts it below chance at level 0.05. The second holds the rest. The margin keeps out arms at chance whose seeds agree closely, such as at 0.497 and 0.498. The figures leave out instantaneous risk, since each step holds about one sample per seed, so its mean over 3 seeds is coarse. On the Poisson setting a step with no samples has none. The result file keeps it.

@@ -4,8 +4,8 @@ Writes SVGs under ``docs/experiments/figures/``. The periodic setting's risk
 figure follows the layout of Fig. 2 in De Silva et al. (NeurIPS 2024). The two
 tasks are on the left. On the right, a strip of the active task sits above
 prospective risk, on one time axis. The linear-drift setting's risk figures
-are one panel each. In each setting, the arms with time features or rotary
-steps get figures of their own, apart from the arms without. Run from the
+are one panel each. In each setting, the arms whose risk ends significantly
+below chance get figures of their own, apart from the rest. Run from the
 repo root after ``run_periodic.py``, naming the setting:
 
     uv run --extra plot python experiments/draw_periodic.py periodic-poisson
@@ -30,7 +30,8 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from run_periodic import PALETTES, figure_part
+from run_periodic import PALETTES
+from scipy import stats
 
 from prolearn import _draw
 from prolearn.datasets import make_periodic
@@ -108,23 +109,47 @@ def counted(result: dict[str, Any]) -> dict[str, Any]:
     return {**result, "runs": runs}
 
 
-def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """The result's arms with time, by features or rotary steps, and without.
+# An arm beats chance when its prospective risk at its last checkpoint is
+# below chance by a one-sided t-test over seeds at this level, and its mean
+# there is at least this margin below chance. The margin keeps out arms at
+# chance whose seeds happen to agree closely, such as 0.497 to 0.498.
+ALPHA = 0.05
+MARGIN = 0.05
 
-    Each run goes to the figure :func:`run_periodic.figure_part` names. The
-    pretrained forecasters stay at chance, so they are drawn with the arms
-    without time, and only when there are such arms. DeepAR, a trained
-    forecaster, learns the task, so it is drawn with the arms with time.
+
+def beats_chance(runs: list[dict[str, Any]], chance: float) -> bool:
+    """Whether one arm's seeds end significantly below chance.
+
+    Each run's last checkpoint gives one reading. An arm with fewer than two
+    seeds, or with a missing reading, does not beat chance.
     """
-    parts: dict[str, list[dict[str, Any]]] = {"": [], "-no-time": []}
+    last = [run["series"][-1]["prospective_risk"] for run in runs]
+    if len(last) < 2 or any(value is None for value in last):
+        return False
+    if np.mean(last) > chance - MARGIN:
+        return False
+    if np.ptp(last) == 0:
+        return True
+    return bool(stats.ttest_1samp(last, chance, alternative="less").pvalue < ALPHA)
+
+
+def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The result's arms that beat chance at their last checkpoint, and the rest.
+
+    :func:`beats_chance` decides each arm, from all of its seeds. The arms
+    that beat chance go in the main figure, and the rest in ``-fails``.
+    """
+    chance = result["reference"]["chance"]["value"]
+    keys = ("algorithm", "family", "mode", "time_features")
+    arms: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
     for run in result["runs"]:
-        parts[figure_part(run)].append(run)
-    learners = [r for r in parts["-no-time"] if "worker" not in r]
-    shared = [r for r in parts["-no-time"] if "worker" in r]
-    return {
-        "": {**result, "runs": parts[""]},
-        "-no-time": {**result, "runs": learners + shared if learners else []},
-    }
+        arms.setdefault(tuple(run.get(k) for k in keys), []).append(run)
+    works = {key for key, runs in arms.items() if beats_chance(runs, chance)}
+    parts: dict[str, list[dict[str, Any]]] = {"": [], "-fails": []}
+    for run in result["runs"]:
+        key = tuple(run.get(k) for k in keys)
+        parts["" if key in works else "-fails"].append(run)
+    return {suffix: {**result, "runs": runs} for suffix, runs in parts.items()}
 
 
 DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
@@ -137,14 +162,6 @@ DRIFT_LABELS = {"Pro-MLP": "Pro-MLP (Fourier)", "Pro-OMLP": "Pro-OMLP (Fourier)"
 DRIFT_COLORS = {
     DRIFT_LABELS.get(arm, arm): color for arm, color in PALETTES["linear-drift"].items()
 }
-# The drift arms with time that fail to forecast the drift, drawn apart from
-# the rest. Their figures also draw OMLP, which reads no time, as the level
-# to beat.
-DRIFT_FAILS = ("Pro-MLP (Fourier)", "Pro-OMLP (Fourier)", "Pro-MLP (Legendre, fit + H)")
-# Arms that fail on one drift setting alone. RoPE-TF recovers at slope 0.1 but
-# swings to chance at 0.4.
-DRIFT_FAILS_ON = {"linear-drift-steep": ("RoPE-TF",)}
-DRIFT_BASELINE = "OMLP"
 # Drift arms left out of every figure. Their runs stay in the result files.
 DRIFT_DROPPED = ("Pro-MLP (Legendre)",)
 
@@ -152,26 +169,14 @@ DRIFT_DROPPED = ("Pro-MLP (Legendre)",)
 def drift_parts(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The drift result split for its figures, under the drift labels.
 
-    The arms with time that work go in the main figure, those that fail in
-    ``-fails``, and the arms without time in ``-no-time``. OMLP joins the
-    first two as their baseline.
+    The arms split as :func:`split` says, after the dropped arms are left out.
     """
     runs = [
         {**run, "algorithm": DRIFT_LABELS.get(run["algorithm"], run["algorithm"])}
         for run in result["runs"]
         if run["algorithm"] not in DRIFT_DROPPED
     ]
-    parts = split({**result, "runs": runs})
-    timed, untimed = parts[""]["runs"], parts["-no-time"]["runs"]
-    baseline = [r for r in untimed if r["algorithm"] == DRIFT_BASELINE]
-    failing = DRIFT_FAILS + DRIFT_FAILS_ON.get(result["setting"]["name"], ())
-    works = [r for r in timed if r["algorithm"] not in failing]
-    fails = [r for r in timed if r["algorithm"] in failing]
-    return {
-        "": {**result, "runs": works + baseline if works else []},
-        "-fails": {**result, "runs": fails + baseline if fails else []},
-        "-no-time": parts["-no-time"],
-    }
+    return split({**result, "runs": runs})
 
 
 def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
@@ -193,10 +198,10 @@ def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
     """Each figure and its caption, with its file stem, in page order.
 
-    In each setting, the arms with time come first, then the arms without.
+    In each setting, the arms that beat chance come first, then the rest, as
+    :func:`split` says.
     The linear-drift settings have no task strip, so their risk figures are one
-    panel each, and their arms with time split into those that work and those
-    that fail, as :func:`drift_parts` says. Each figure is drawn only when
+    panel each. Each figure is drawn only when
     reached, so the docs gallery draws only the first. A FLOPs figure is left
     out while no run of its part has trained, as at a live sweep's first
     checkpoint, t = 0, since :func:`counted` keeps no run to draw.
@@ -221,8 +226,8 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
 def main() -> None:
     """Draw the named setting's risk and FLOPs figures.
 
-    The arms with time and the arms without get figures of their own, as
-    ``{name}-risk.svg`` and ``{name}-risk-no-time.svg``, and the same for
+    The arms that beat chance and the rest get figures of their own, as
+    ``{name}-risk.svg`` and ``{name}-risk-fails.svg``, and the same for
     FLOPs. Each file is written whole and then moved into place, so a reader
     never sees half a figure.
     """

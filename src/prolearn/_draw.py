@@ -740,12 +740,17 @@ def legend_columns(
     other kind of time features, such as rotary steps, takes a column of its
     own beside it.
     Rows line up across columns, batch above online: harmonic features
-    first, then none. Arms that share a family, mode and time features, such
+    first, then none. Without a harmonic arm, the arms without time take
+    the first rows. Arms that share a family, mode and time features, such
     as polynomial features on different windows, fill their column's free
     rows in order of appearance, below the first of them. ``None`` marks a
     row a column has no arm for.
     """
-    rank = {"harmonic": 0, None: 1}
+    # Arms without time sit below the harmonic arms of their model. With no
+    # harmonic arm in the figure, they take its rows instead of leaving them
+    # blank.
+    harmonic = any(arm.time_features == "harmonic" for arm in arms)
+    rank = {"harmonic": 0, None: int(harmonic)}
     for features in TIME_MARKERS:
         rank.setdefault(features, len(rank))
     colors = list(dict.fromkeys(FAMILY_COLORS.values()))

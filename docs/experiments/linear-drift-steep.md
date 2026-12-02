@@ -1,10 +1,8 @@
-# A boundary that drifts past the gap
+# Infinitely many tasks: a boundary that drifts past the gap
 
 At step $t$, each sample's $x$ is uniform on $[\varepsilon t + 10, \varepsilon t + 11]$ or on $[\varepsilon t - 11, \varepsilon t - 10]$, chosen by a fair coin. The label is $y = \mathbf{1}\lbrace x < \varepsilon t \rbrace$, with $\varepsilon = 0.4$. {func}`prolearn.datasets.make_linear_drift` draws it, and $x$ is not rescaled. Each step holds 20 samples. The Bayes risk is 0, from the sign of $x - \varepsilon t$, and chance is 0.5.
 
 Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the whole gap between the classes. A boundary fitted midway between the classes at step $t$ misplaces the lower class from about step $t + 26$ on, when its samples land above it. Such a boundary has risk near 0.24 over the horizon. So tracking the drift without reading time is not enough here.
-
-**Why this slope.** At $\varepsilon = 0.1$, the boundary moves only 5 over the horizon, a quarter of the gap. There OMLP, which reads no time, has prospective risk 0 at every checkpoint after step 0, on every seed. It updates on its latest 8 samples, so it tracks the drift without forecasting it. That slope does not separate a learner that tracks the drift from one that forecasts it. Its runs are summarized [at the end of this page](#at-a-slope-of-0-1).
 
 **Evaluation.** As on [the Experiments index](index.md), with three changes. Each run lasts $T = 500$ steps, the horizon is $H = 50$, and checkpoints fall every 25 steps from $t = 0$. Each seed draws one stream of 550 steps. The setting runs 3 seeds. Pro-OMLP (mono, fit + H) ran after the checkpoints changed to every $T/10$ steps, so its checkpoints fall every 50 steps, from $t = 50$.
 
@@ -21,11 +19,15 @@ RoPE-TF, the batch Transformer of [the Experiments index](index.md) with rotary 
 
 A batch learner has no instantaneous risk at its first checkpoint, since it has not fitted yet. The result file records it as null.
 
-![Prospective risk over time, for the arms with time features that forecast the drift, against OMLP](figures/linear-drift-steep-risk.svg)
+Each figure holds the arms whose prospective risk at step 500 is significantly below chance, or the rest, as [the Experiments index](index.md) says.
 
-![Prospective risk over time, for the arms with time features that fail to forecast the drift, against OMLP](figures/linear-drift-steep-risk-fails.svg)
+![Prospective risk over time, for the arms that end significantly below chance](figures/linear-drift-steep-risk.svg)
 
-The same arms have figures of risk against training FLOPs, [for the arms that work](figures/linear-drift-steep-flops.svg) and [for the arms that fail](figures/linear-drift-steep-flops-fails.svg). The arms without time, MLP and OMLP, have figures of [risk over time](figures/linear-drift-steep-risk-no-time.svg) and of [risk against training FLOPs](figures/linear-drift-steep-flops-no-time.svg). Pro-MLP (Legendre), on its fixed window, is left out of the figures. Its runs stay in the result file.
+![Prospective risk over time, for the arms that do not end significantly below chance](figures/linear-drift-steep-risk-fails.svg)
+
+The same arms have figures of risk against training FLOPs, [for the arms below chance](figures/linear-drift-steep-flops.svg) and [for the rest](figures/linear-drift-steep-flops-fails.svg). Pro-MLP (Legendre), on its fixed window, is left out of the figures. Its runs stay in the result file.
+
+At step 500, five of the drawn arms end significantly below chance. Pro-MLP (mono, fit + H) ends at 0, 0 and 0.28. Pro-OMLP (mono, fit + H) and Pro-MLP (Legendre, fit + H) end at 0 on every seed. OMLP ends at 0.27, 0.26 and 0.29, and Pro-OMLP (Fourier) at 0.33, 0.26 and 0.26. MLP and Pro-MLP (Fourier) end at 0.50. RoPE-TF ends at 0.46, 0 and 0.50, not significantly below chance.
 
 **Results.** Means below are over the checkpoints from step 150 on, per seed.
 
@@ -40,15 +42,3 @@ Pro-OMLP (mono, fit + H) separates the features from batch training. It stays ne
 RoPE-TF scores 0.20, 0.20 and 0.13. It exceeds 0.05 at 7, 10 and 5 of 15 checkpoints, and reaches 0.50 at least once on every seed. Its risk swings between 0 and about 0.5, chance, from checkpoint to checkpoint. These runs do not show why.
 
 **Cost.** At $t = 500$ the cumulative training FLOPs per run were: OMLP about 1 billion, Pro-OMLP (Fourier) about 2 billion, MLP 13 to 21 billion, Pro-MLP (Fourier) 53 to 69 billion. The polynomial arms used: Pro-MLP (mono, fit + H) 24 to 51 billion, Pro-MLP (Legendre) 70 to 77 billion, Pro-MLP (Legendre, fit + H) 54 to 102 billion. Pro-OMLP (mono, fit + H) used about 1.1 billion, as OMLP does. RoPE-TF used 8.6 to 11.6 trillion.
-
-## At a slope of 0.1
-
-The same arms ran at $\varepsilon = 0.1$, with the same evaluation. Their runs are in `docs/experiments/results/linear-drift.json`, from `experiments/run_periodic.py linear-drift`. Means below are over the 17 checkpoints from step 100 on, per seed.
-
-OMLP has risk 0 at every checkpoint after step 0. MLP falls to 0 by step 50, then climbs as old samples come to overlap new ones. A learner that fits every sample since step 0 sees the classes overlap in $x$ once the stream is longer than 200 steps. MLP is at 0.50 at step 500 on every seed. Pro-MLP (Fourier) climbs more slowly but also ends near 0.50, since periodic features cannot extend a linear trend past the data. Pro-OMLP (Fourier) stays lower but drifts up late, and ends at 0.19, 0.20 and 0.13.
-
-Two of the three polynomial arms stay near 0. Pro-MLP (Legendre), on its fixed window, has means of 0.021, 0.034 and 0.018. Pro-MLP (mono, fit + H) has 0.008, 0.023 and 0.009, and a highest risk of 0.13. Its window needs only the steps seen and $H$, not $T$. Pro-MLP (Legendre, fit + H) does not stay near 0. Its means are 0.12, 0.18 and 0.13, and it exceeds 0.05 at 13, 15 and 16 of the 17 checkpoints.
-
-RoPE-TF is at 0 on every seed from step 25 to step 75. It climbs from step 100 to 300, at about the time MLP does, but not steadily. From step 325 on, every seed stays below 0.02, and all end at 0 at step 500. These runs do not show why it recovers. It spent 7.9 to 8.4 trillion training FLOPs by step 500, about 50 times Pro-MLP (Fourier)'s most.
-
-At $\varepsilon = 0.1$, Legendre polynomials on the fixed window and monomials on the fit + H window stay near 0. At $\varepsilon = 0.4$, only the monomials on the fit + H window do. Legendre polynomials on the fit + H window fail at both slopes.

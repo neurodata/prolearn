@@ -1040,9 +1040,10 @@ def test_tracker_styles_match_the_committed_figures(
     assert drawn == len(slugs)
 
 
-def test_drift_figures_split_what_works_from_what_fails() -> None:
-    """The drift arms with time split by outcome, OMLP joins both, and the
-    Fourier arms take their drift labels. Pro-MLP (Legendre) is left out."""
+def test_drift_figures_split_by_last_checkpoint() -> None:
+    """The drift arms split by whether they end significantly below chance,
+    the Fourier arms take their drift labels, and Pro-MLP (Legendre) is left
+    out."""
     pytest.importorskip("matplotlib")
     from prolearn.results import read_result
 
@@ -1052,34 +1053,40 @@ def test_drift_figures_split_what_works_from_what_fails() -> None:
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     path = ROOT / "docs" / "experiments" / "results" / "linear-drift-steep.json"
-    result = read_result(path)
-    mono = next(
-        r for r in result["runs"] if r["algorithm"] == "Pro-MLP (mono, fit + H)"
-    )
-    legendre = {**mono, "algorithm": "Pro-MLP (Legendre, fit + H)"}
-    parts = draw_periodic.drift_parts({**result, "runs": [*result["runs"], legendre]})
+    parts = draw_periodic.drift_parts(read_result(path))
 
     def names(part: str) -> set[str]:
         return {r["algorithm"] for r in parts[part]["runs"]}
 
-    assert names("") == {"Pro-MLP (mono, fit + H)", "Pro-OMLP (mono, fit + H)", "OMLP"}
-    assert names("-fails") == {
-        "Pro-MLP (Fourier)",
-        "Pro-OMLP (Fourier)",
+    assert names("") == {
+        "Pro-MLP (mono, fit + H)",
+        "Pro-OMLP (mono, fit + H)",
         "Pro-MLP (Legendre, fit + H)",
-        "RoPE-TF",
+        "Pro-OMLP (Fourier)",
         "OMLP",
     }
-    # RoPE-TF fails on the steep setting alone.
-    gentle = {**result["setting"], "name": "linear-drift"}
-    assert "RoPE-TF" in {
-        r["algorithm"]
-        for r in draw_periodic.drift_parts({**result, "setting": gentle})[""]["runs"]
-    }
-    assert names("-no-time") == {"MLP", "OMLP"}
+    assert names("-fails") == {"MLP", "Pro-MLP (Fourier)", "RoPE-TF"}
     assert all("Pro-MLP (Legendre)" not in names(p) for p in parts)
-    assert set(draw_periodic.DRIFT_FAILS) <= set(draw_periodic.DRIFT_COLORS)
-    assert {r["algorithm"] for r in result["runs"]} >= {"Pro-MLP", "Pro-OMLP"}
+
+
+def test_beats_chance_needs_a_margin_and_a_test() -> None:
+    """Seeds that agree closely just below chance do not beat it, one seed
+    cannot, and a mean well below chance with consistent seeds does."""
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+
+    def runs(*last: float | None) -> list[dict[str, Any]]:
+        return [{"series": [{"prospective_risk": v}]} for v in last]
+
+    assert not draw_periodic.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
+    assert not draw_periodic.beats_chance(runs(0.0), 0.5)
+    assert not draw_periodic.beats_chance(runs(0.46, 0.0, 0.5), 0.5)
+    assert not draw_periodic.beats_chance(runs(0.1, None, 0.1), 0.5)
+    assert draw_periodic.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
+    assert draw_periodic.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
 
 
 @pytest.mark.parametrize("name", ["linear-drift", "periodic-poisson"])

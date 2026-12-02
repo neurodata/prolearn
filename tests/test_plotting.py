@@ -952,6 +952,35 @@ def test_legend_pads_short_columns(resources: dict[str, Any]) -> None:
     assert all(h is not None and h.get_visible() for h in drawn)
 
 
+def test_arms_without_time_take_free_harmonic_rows(
+    resources: dict[str, Any],
+) -> None:
+    """With no harmonic arm, an arm without time takes the first rows."""
+    arms = [
+        ("poly batch", "batch MLP", "batch", "polynomial"),
+        ("poly online", "online MLP", "online", "polynomial"),
+        ("OMLP", "online MLP", "online", None),
+    ]
+    results = [
+        make(
+            resources,
+            algorithm=name,
+            family=family,
+            mode=mode,
+            time_features=features,
+            seed=s,
+        )
+        for name, family, mode, features in arms
+        for s in range(2)
+    ]
+    figure, _ = plot_risk(results)
+    assert legend_columns(figure) == [
+        ["", "OMLP"],
+        ["poly batch", "poly online"],
+        ["Chance", "Bayes-optimal"],
+    ]
+
+
 def test_legend_without_bayes_pads_references(resources: dict[str, Any]) -> None:
     """Without a Bayes level, chance alone tops the last column."""
     results = family_arms(resources, ["batch MLP", "online MLP"], bayes=None)
