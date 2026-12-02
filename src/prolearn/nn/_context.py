@@ -137,6 +137,10 @@ class _ContextClassifier:
         """
 
         def rebuild(state: dict[str, Any]) -> None:
+            # The network's shape can depend on learned attributes, such as
+            # the Transformer's fitted time features, so they come first.
+            # load_state sets them all again after the torch state.
+            vars(self).update(state)
             self._initialize(state["n_features_in_"], state["classes_"])
 
         # The device is this machine's, which rebuild picked, not the saved one.
