@@ -13,7 +13,12 @@ the shape of those in ``resources``. The
 file stores no summaries over seeds: plotting computes them. The JSON Schema
 ``result.schema.json``, shipped with the package, fixes the fields.
 
-:func:`write_result` validates before it writes, so no invalid file is saved.
+:func:`write_result` rounds the numbers, then validates before it writes, so
+no invalid file is saved. Each float keeps 4 significant figures, a float
+under ``1e-12`` in absolute value is written as 0, a whole-number float is
+kept as it is, and the total training FLOPs are written as an integer.
+Means, such as the inference FLOPs per sample, stay floats. More digits than
+these would claim precision the estimates lack.
 It writes a new file in the same folder and renames it into place, so a
 reader sees the old file or the new one, never part of one.
 :func:`add_runs` adds runs to a file under a lock, so jobs that run at once
@@ -25,6 +30,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import math
 import os
 import sys
 import uuid
@@ -45,6 +51,29 @@ else:
 __all__ = ["add_runs", "read_result", "write_result"]
 
 SCHEMA_FILE = "result.schema.json"
+
+SIGNIFICANT_FIGURES = 4
+"""Significant figures each float in a result file keeps."""
+
+ZERO = 1e-12
+"""A float smaller than this in absolute value is written as 0."""
+
+COUNTS = frozenset(
+    {
+        "train_flops",
+        "updates",
+        "state_bytes",
+        "peak_memory_bytes",
+        "device_peak_memory_bytes",
+        "python_peak_memory_bytes",
+        "worker_peak_memory_bytes",
+    }
+)
+"""Readings that are totals of discrete things, written as integers.
+
+Of these, only the training FLOPs are floats today: an estimate, such as a
+forest's, may be fractional.
+"""
 
 
 @cache
@@ -89,13 +118,53 @@ def _validate(result: dict[str, Any]) -> None:
         raise ValueError("invalid result:\n" + "\n".join(errors))
 
 
+def _round_float(value: float) -> float:
+    """``value`` to :data:`SIGNIFICANT_FIGURES`, or 0 when under :data:`ZERO`."""
+    if not math.isfinite(value):
+        return value  # left for json.dumps to refuse
+    if abs(value) < ZERO:
+        return 0.0
+    if value.is_integer():
+        return value  # exact already, and maybe in an integer field
+    rounded = float(f"{value:.{SIGNIFICANT_FIGURES}g}")
+    # Near the largest float, rounding up overflows, so keep the value.
+    return rounded if math.isfinite(rounded) else value
+
+
+def _rounded(item: Any, key: str | None = None) -> Any:
+    """A copy of ``item`` with its numbers rounded as :func:`write_result` does.
+
+    ``key`` names the field that holds ``item``, so a reading in
+    :data:`COUNTS` has its value written as an integer.
+    """
+    if isinstance(item, dict):
+        rounded = {name: _rounded(value, name) for name, value in item.items()}
+        value = item.get("value")
+        reading = item.keys() == {"value", "status"}
+        counted = key in COUNTS and reading and isinstance(value, float)
+        if counted and math.isfinite(value):
+            rounded["value"] = round(value)
+        return rounded
+    if isinstance(item, (list, tuple)):
+        return [_rounded(value) for value in item]
+    if isinstance(item, float):
+        return _round_float(item)
+    return item
+
+
 def _refuse_constant(name: str) -> None:
     """Refuse NaN and Infinity, which JSON does not allow."""
     raise ValueError(f"invalid result:\n(top): {name} is not JSON compliant")
 
 
 def write_result(path: str | Path, result: dict[str, Any]) -> Path:
-    """Validate a result and save it as JSON.
+    """Round a result's numbers, validate it and save it as JSON.
+
+    Each float keeps 4 significant figures, and a float under ``1e-12`` in
+    absolute value is written as 0. The total training FLOPs, a count, are
+    written as an integer, as are the other counts if they come as floats. A
+    float that is a whole number is kept as it is, since it holds no rounding
+    noise and may sit in an integer field. ``result`` itself is not changed.
 
     Parameters
     ----------
@@ -113,8 +182,12 @@ def write_result(path: str | Path, result: dict[str, Any]) -> Path:
     Raises
     ------
     ValueError
-        If the result is invalid. Nothing is written.
+        If the result is invalid, before or after rounding. Nothing is written.
     """
+    # Validate before rounding, so rounding cannot make an invalid value
+    # valid, and after, in case it makes a valid one invalid.
+    _validate(result)
+    result = _rounded(result)
     _validate(result)
     try:
         text = json.dumps(result, indent=2, allow_nan=False) + "\n"
