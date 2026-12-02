@@ -92,6 +92,10 @@ INVALID_SETS: list[tuple[list[Any], Any]] = [
     (["resources", "git", "sha"], "not-a-sha"),
     (["resources", "hardware", "gpu"], 3),
     (["resources", "energy", "other_load"], "yes"),
+    (["resources", "environment", "torch_threads"], 0),
+    (["resources", "environment", "uv_lock_sha256"], "not-a-hash"),
+    (["resources", "environment", "extra"], 1),
+    (["runs", 0, "environment"], {"torch_threads": 2}),
     (["extra"], {}),
 ]
 
@@ -117,6 +121,7 @@ INVALID_DROPS = [
     ["runs", 0, "series", 0, "instantaneous_risk"],
     ["resources", "versions", "torch"],
     ["resources", "energy", "idle_watts"],
+    ["resources", "environment", "torch_threads"],
 ]
 
 
@@ -127,6 +132,14 @@ def test_missing_fields_are_refused(keys: list[Any]) -> None:
     _drop(result, keys)
     with pytest.raises(ValueError, match="invalid result"):
         write_result("unused.json", result)
+
+
+def test_files_without_an_environment_are_valid(tmp_path: Path) -> None:
+    """Files written before the environment was recorded still read."""
+    result = make_result()
+    del result["resources"]["environment"]
+    path = write_result(tmp_path / "old.json", result)
+    assert "environment" not in read_result(path)["resources"]
 
 
 def test_times_must_match_checkpoints() -> None:

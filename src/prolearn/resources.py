@@ -26,6 +26,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import functools
+import hashlib
 import importlib
 import importlib.metadata
 import math
@@ -627,9 +628,11 @@ class ResourceMeter:
         Returns
         -------
         dict
-            ``energy``, ``hardware``, ``versions`` and ``git``.
-            ``energy`` gives the energy source, the idle power and whether
-            other work loaded the machine when the meter started.
+            ``energy``, ``hardware``, ``versions``, ``git`` and
+            ``environment``. ``energy`` gives the energy source, the idle
+            power and whether other work loaded the machine when the meter
+            started. ``environment`` gives torch's thread count and the
+            hash of the checkout's ``uv.lock``.
 
         """
         return {
@@ -641,6 +644,7 @@ class ResourceMeter:
             "hardware": _hardware(self.device, self._torch),
             "versions": _versions(),
             "git": _git_state(),
+            "environment": _environment(),
         }
 
     def close(self) -> None:
@@ -773,6 +777,43 @@ def _versions() -> dict[str, str | None]:
         except importlib.metadata.PackageNotFoundError:
             found[name] = None
     return found
+
+
+def _environment() -> dict[str, Any]:
+    """Return the details of the environment that change a run's numbers.
+
+    Returns
+    -------
+    dict
+        ``torch_threads``, the number of threads torch runs its CPU
+        operations on, null when torch is not installed, and
+        ``uv_lock_sha256``, the SHA-256 hash of the ``uv.lock`` at the top of
+        the checkout that holds the imported package, null when there is no
+        such checkout or file.
+    """
+    try:
+        torch = importlib.import_module("torch")
+    except ImportError:
+        threads = None
+    else:
+        threads = int(torch.get_num_threads())
+    return {"torch_threads": threads, "uv_lock_sha256": _lock_hash()}
+
+
+def _lock_hash() -> str | None:
+    """The SHA-256 hash of ``uv.lock`` in the package's checkout, or None."""
+    source = Path(__file__).resolve().parent
+    if shutil.which("git") is None:
+        return None
+    if _run(["git", "ls-files", "--error-unmatch", "__init__.py"], source) is None:
+        return None
+    top = _run(["git", "rev-parse", "--show-toplevel"], source)
+    if top is None:
+        return None
+    lock = Path(top) / "uv.lock"
+    if not lock.is_file():
+        return None
+    return hashlib.sha256(lock.read_bytes()).hexdigest()
 
 
 def _git_state() -> dict[str, Any]:

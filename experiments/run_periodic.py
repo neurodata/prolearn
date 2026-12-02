@@ -132,6 +132,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-monomial-fit",
             "batch-mlp-monomial",
             "batch-mlp-legendre",
+            # Rotary steps give relative position without a trend feature.
+            "batch-transformer-rotary",
         ],
     },
     "periodic-single": {
@@ -670,7 +672,7 @@ def main() -> None:
             "resources": resources,
             "runs": [],
         }
-    git = resources["git"]
+    git, environment = resources["git"], resources["environment"]
     plan = [(slug, seed) for slug in slugs for seed in SEEDS]
     # Every run's writer is made before the first run starts, so a tracker
     # can show the runs still waiting.
@@ -696,9 +698,10 @@ def main() -> None:
             writer = writers[i] if writers else contextlib.nullcontext()
             started = i + 1
             with writer as callback:
-                result["runs"].append(
-                    run(setting, slug, seed, git, callback, device=args.device)
-                )
+                record = run(setting, slug, seed, git, callback, device=args.device)
+                # Each run records its environment, as it does its commit,
+                # since runs appended to a file may come from another one.
+                result["runs"].append({**record, "environment": environment})
     except BaseException:
         # The runs that never started are left as interrupted, so no tracker
         # shows them waiting for good.
