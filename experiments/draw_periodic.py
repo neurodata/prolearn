@@ -83,6 +83,8 @@ def risk_figure(result: dict[str, Any]) -> tuple[Figure, str]:
         strip = figure.add_subplot(right[0], sharex=risk)
         draw_strip(strip, params["n_steps"], params["period"])
     _, caption = plot_risk(result, instantaneous=False, ax=risk)
+    # Risk is at most 1, so a spike above chance shows against the full range.
+    risk.set_ylim(top=1)
     return figure, caption
 
 
@@ -104,7 +106,8 @@ def counted(result: dict[str, Any]) -> dict[str, Any]:
 def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The result's arms with time, by features or rotary steps, and without.
 
-    The pretrained forecasters are baselines for both, so both include them.
+    The pretrained forecasters stay at chance, so they are drawn with the
+    arms without time alone.
     """
     runs = result["runs"]
     shared = [r for r in runs if "worker" in r]
@@ -112,7 +115,7 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     timed = [r for r in learners if r["time_features"] is not None]
     untimed = [r for r in learners if r["time_features"] is None]
     return {
-        "": {**result, "runs": timed + shared if timed else []},
+        "": {**result, "runs": timed},
         "-no-time": {**result, "runs": untimed + shared if untimed else []},
     }
 

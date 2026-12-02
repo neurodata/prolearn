@@ -6,11 +6,11 @@ A learner that ignores time has prospective risk 0.5, chance. Its prediction is 
 
 The evaluation is as on [the Experiments index](index.md). The Transformer arms run on the CPU, with torch on 4 threads.
 
-![Left: the label each task gives each input interval. Right: the active task at each step, above prospective risk over time, for the arms with time features or rotary steps, and Chronos-2](figures/periodic-single-risk.svg)
+![Left: the label each task gives each input interval. Right: the active task at each step, above prospective risk over time, for the arms with time features or rotary steps](figures/periodic-single-risk.svg)
 
 The arms without time, MLP, OMLP, Forest, OForest, TF and OTF, stay between 0.49 and 0.51. GRU and OGRU read the order of their context and each query's offset from its latest sample, but no step. Their means over seeds stay between 0.49 and 0.52, and their seeds between 0.46 and 0.53, so they stay at chance too. The arms without time have their own figures, of [risk over time](figures/periodic-single-risk-no-time.svg) and of [risk against training FLOPs](figures/periodic-single-flops-no-time.svg), not shown here.
 
-Chronos-2 is a pretrained forecaster. At each checkpoint it reads the whole history in context, the labels as a series with $x$ as a covariate, and trains on nothing, as {doc}`its Algorithms page <../algorithms/forecaster>` gives. As a baseline, it is drawn on both risk figures. Its means over seeds stay between 0.49 and 0.50, and its seeds between 0.49 and 0.51, so it stays at chance. It trains on nothing, so the training-FLOPs figures leave it out. Its inference takes 44 to 112 million FLOPs per predicted sample, more as the context grows, estimated from a profile of the model.
+Chronos-2 is a pretrained forecaster. At each checkpoint it reads the whole history in context, the labels as a series with $x$ as a covariate, and trains on nothing, as {doc}`its Algorithms page <../algorithms/forecaster>` gives. Its means over seeds stay between 0.49 and 0.50, and its seeds between 0.49 and 0.51, so it stays at chance. It is drawn with the arms without time, in their figures. It trains on nothing, so the training-FLOPs figures leave it out. Its inference takes 44 to 112 million FLOPs per predicted sample, more as the context grows, estimated from a profile of the model.
 
 Pro-MLP stays above 0.41 through step 200, then falls by step 250 on every seed. Its 3 seeds are at 0.07, 0.07 and 0.08 at step 250, and at 0.01, 0.02 and 0.004 at step 500. Seed 0 rises to 0.23 at step 450, and is back at 0.01 at step 500. Pro-OMLP falls steadily from step 50. Its 3 seeds are at 0.34, 0.39 and 0.40 at step 100, and at 0.02, 0.04 and 0.03 at step 500.
 
