@@ -47,6 +47,8 @@ draw the stream $\left(x_{t}, y_{t}\right)$, for $t \le T$, with the seed
 
 `# SL:` ordinary supervised learning evaluates test error on held-out data from one distribution. Here the held-out data are the future of the same stream.
 
+**Futures in the experiments.** The experiment scripts take one of the $K$ futures from checkpoint $t$ from the stream itself, its steps $t + 1$ to $t + H$, and draw the other $K - 1$ fresh from step $t$ on. So each seed draws one stream of $T + H$ steps, and the learner trains on its first $T$.
+
 **Several samples, or none, at a step.** A step's error is the share of its samples predicted wrongly. Prospective risk leaves out future steps with no samples and renormalizes the weights over the rest. Instantaneous risk is null at a step with no samples. It is also null at a batch learner's first checkpoint after step 0, since $\theta_{t-1}$ is then still $\theta_{0}$, which checkpoint 0 scores.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop. It predicts the samples of step $t$ before the learn ($g$) step, so that instantaneous risk uses $\theta_{t-1}$. The futures come from the same call that draws the stream, such as {func}`prolearn.datasets.make_bernoulli`. The comments `# step: evaluate.learn`, `# step: evaluate.prospective` and `# step: evaluate.instantaneous` mark the steps.

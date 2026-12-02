@@ -1040,9 +1040,10 @@ def test_tracker_styles_match_the_committed_figures(
     assert drawn == len(slugs)
 
 
-def test_drift_figures_split_what_works_from_what_fails() -> None:
-    """The drift arms with time split by outcome, OMLP joins both, and the
-    Fourier arms take their drift labels. Pro-MLP (Legendre) is left out."""
+def test_drift_figures_split_by_last_quarter() -> None:
+    """The drift arms split by whether they end significantly below chance,
+    the arms take their drift labels, and the fixed-window Legendre arm is
+    left out."""
     pytest.importorskip("matplotlib")
     from prolearn.results import read_result
 
@@ -1052,39 +1053,71 @@ def test_drift_figures_split_what_works_from_what_fails() -> None:
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     path = ROOT / "docs" / "experiments" / "results" / "linear-drift-steep.json"
-    result = read_result(path)
-    mono = next(
-        r for r in result["runs"] if r["algorithm"] == "Pro-MLP (mono, fit + H)"
-    )
-    legendre = {**mono, "algorithm": "Pro-MLP (Legendre, fit + H)"}
-    parts = draw_periodic.drift_parts({**result, "runs": [*result["runs"], legendre]})
+    parts = draw_periodic.drift_parts(read_result(path))
 
     def names(part: str) -> set[str]:
         return {r["algorithm"] for r in parts[part]["runs"]}
 
     assert names("") == {
-        "Pro-MLP (mono, fit + H)",
-        "Pro-OMLP (mono, fit + H)",
-        "Pro-TF (mono, fit + H)",
-        "OMLP",
-    }
-    assert names("-fails") == {
-        "Pro-MLP (Fourier)",
+        "Pro-MLP (monomial)",
+        "Pro-OMLP (monomial)",
+        "Pro-MLP (Legendre)",
+        "Pro-TF (monomial)",
         "Pro-OMLP (Fourier)",
-        "Pro-MLP (Legendre, fit + H)",
-        "RoPE-TF",
         "OMLP",
+        "RoPE-TF",
+        "TF",
     }
-    # RoPE-TF fails on the steep setting alone.
-    gentle = {**result["setting"], "name": "linear-drift"}
-    assert "RoPE-TF" in {
-        r["algorithm"]
-        for r in draw_periodic.drift_parts({**result, "setting": gentle})[""]["runs"]
-    }
-    assert names("-no-time") == {"MLP", "OMLP", "TF"}
-    assert all("Pro-MLP (Legendre)" not in names(p) for p in parts)
-    assert set(draw_periodic.DRIFT_FAILS) <= set(draw_periodic.DRIFT_COLORS)
-    assert {r["algorithm"] for r in result["runs"]} >= {"Pro-MLP", "Pro-OMLP"}
+    assert names("-fails") == {"MLP", "Pro-MLP (Fourier)"}
+    # The fixed-window Legendre arm's 3 seeds are left out, and its label
+    # goes to the 3 seeds of the arm on the window that reaches H steps ahead.
+    drawn = [r for p in parts.values() for r in p["runs"]]
+    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
+
+
+def test_beats_chance_needs_a_margin_and_a_test() -> None:
+    """Seeds that agree closely just below chance do not beat it, one seed
+    cannot, and a mean well below chance with consistent seeds does. Each
+    seed reads its mean over the last quarter of its checkpoints."""
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+
+    def runs(*late: float | None) -> list[dict[str, Any]]:
+        return [{"series": [{"t": 100, "prospective_risk": v}]} for v in late]
+
+    assert not draw_periodic.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
+    assert not draw_periodic.beats_chance(runs(0.0), 0.5)
+    assert not draw_periodic.beats_chance(runs(0.46, 0.0, 0.5), 0.5)
+    assert not draw_periodic.beats_chance(runs(0.1, None, 0.1), 0.5)
+    assert draw_periodic.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
+    assert draw_periodic.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
+
+
+def test_late_risk_averages_the_last_quarter() -> None:
+    """A swing at the last checkpoint is averaged with the rest of the last
+    quarter, and checkpoints before it are left out."""
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    series = [
+        {"t": t, "prospective_risk": v}
+        for t, v in [
+            (0, None),
+            (250, 0.5),
+            (350, 0.5),
+            (375, 0.0),
+            (450, 0.1),
+            (500, 0.5),
+        ]
+    ]
+    assert draw_periodic.late_risk({"series": series}) == pytest.approx(0.2)
+    empty = [{"t": 0, "prospective_risk": 0.1}, {"t": 100, "prospective_risk": None}]
+    assert draw_periodic.late_risk({"series": empty}) is None
 
 
 @pytest.mark.parametrize("name", ["linear-drift", "periodic-poisson"])

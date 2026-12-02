@@ -1,14 +1,16 @@
 # Prospective Context Learners
 
-A context learner runs the cycle of {doc}`the prospective learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context, so any model of a sequence can supply it. Each step's comment says how it differs from the same step of the prospective learner. Its notation is in the context learners section of {doc}`the notation <index>`.
+A context learner runs the cycle of {doc}`the prospective learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context, so any model of a sequence can supply it. Each step's comment says how it differs from the same step of the prospective learner. Its notation is in the context learners section of {doc}`the notation <notation>`.
 
-Here the model inside $f$ is a Transformer. Each context sample is one token, and the query is one more token whose label is replaced by a learned embedding. Three arms differ only in how time enters $f$:
+The experiments fill $f$ with a Transformer or a GRU. In the Transformer, each context sample is one token, and the query is one more token whose label is replaced by a learned embedding. Three arms differ only in how time enters $f$:
 
 - **TF:** no time. Rotary attention sees each token's place in the context.
 - **RoPE-TF:** rotary attention sees each token's step, so the query sees its offset to every context sample.
 - **Pro-TF:** each token carries the time features $\phi_{t}(s)$ of its step, as in the MLP. Rotary attention sees places, as in TF.
 
 Each runs in batch and online modes. OTF, RoPE-OTF and Pro-OTF are the online versions.
+
+In the GRU, a recurrent network reads the context oldest first, one sample at a time, as its input and label, and never sees a step. A head joins its final state, the query's input and a learned embedding of the query's offset from the context's latest sample. It trains as the Transformer does. GRU and OGRU are its batch and online versions.
 
 ## Algorithm: the context learner
 
@@ -79,4 +81,4 @@ $$\ell\big(f(\cdot \mid s, x_{s}, \mathcal K_{s - \Delta_{s}}; \theta), \ y_{s}\
 
 Each $\Delta_{s} \le H$ is drawn with probability proportional to $w_{\Delta}$, among the offsets $\mathcal S$ holds. The buffer holds a fixed $C + H + B$ samples. With one sample per step, each query can take a context that ends up to $H$ steps before it. With $k$ samples per step, the buffer spans fewer steps, so it reaches about $H \mathbin{/} k$ steps back and longer offsets drop out.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier`. Its `fit` takes `early_stopping`, `validation_fraction`, `tol`, `n_iter_no_change` and `max_iter`, and `n_queries` is $B$. Online, its `buffer_size` is $C + H + B$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps. Prediction, and the scoring of held-out samples in `fit`, compute each context token once per block, and each query attends to the context and to itself, so they compute only the attention the mask keeps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier` or {class}`prolearn.nn.TorchGRUClassifier`, which share these steps. Its `fit` takes `early_stopping`, `validation_fraction`, `tol`, `n_iter_no_change` and `max_iter`, and `n_queries` is $B$. Online, its `buffer_size` is $C + H + B$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps. Prediction, and the scoring of held-out samples in `fit`, compute each context token once per block, and each query attends to the context and to itself, so they compute only the attention the mask keeps.
