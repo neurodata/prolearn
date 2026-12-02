@@ -76,9 +76,11 @@ import functools
 import hashlib
 import importlib
 import importlib.util
+import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 from collections.abc import Callable
@@ -107,7 +109,7 @@ from prolearn.plotting import arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter
-from prolearn.results import add_runs, read_result, write_result
+from prolearn.results import _locked, add_runs, read_result, write_result
 from prolearn.weights import UniformWeights
 
 RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
@@ -925,17 +927,87 @@ def with_running(
     return [*joined, running]
 
 
+def merge_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The runs of every live job of a setting, as one figure shows them.
+
+    Each job holds its finished runs, earlier runs from the result file among
+    them, and its running run or ``None``. A finished run held by several
+    jobs appears once, and a running run takes the place of a finished copy.
+    A run running in two jobs at once, which two jobs given the same seeds
+    start, appears once, with its longer series. Each running run then joins
+    by `with_running`, longest first, so an arm with several running seeds
+    is cut to the checkpoints all of them reached. A running run off its
+    arm's checkpoints is left out, as `with_running` leaves it.
+    """
+    finished: dict[tuple[Any, ...], dict[str, Any]] = {}
+    running: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for job in jobs:
+        for run_ in job["runs"]:
+            finished.setdefault((*arm_key(run_), run_["seed"]), run_)
+        run_ = job["running"]
+        if run_ is not None:
+            key = (*arm_key(run_), run_["seed"])
+            if len(run_["checkpoints"]) > len(
+                running.get(key, {"checkpoints": []})["checkpoints"]
+            ):
+                running[key] = run_
+    runs = [run_ for key, run_ in finished.items() if key not in running]
+    for run_ in sorted(running.values(), key=lambda r: -len(r["checkpoints"])):
+        runs = with_running(runs, run_)
+    return runs
+
+
+def started(pid: int) -> str | None:
+    """When process ``pid`` started, as ``ps`` gives it, or ``None`` if none runs.
+
+    With the pid, it names a process, since a pid alone may be reused. The
+    time is in UTC and the C locale, so jobs with other settings agree on it.
+    """
+    shown = subprocess.run(
+        ["ps", "-o", "lstart=", "-p", str(pid)],
+        capture_output=True, text=True, check=False,
+        env={**os.environ, "LC_ALL": "C", "TZ": "UTC"},
+    )  # fmt: skip
+    return shown.stdout.strip() or None
+
+
+def alive(job: Path) -> bool:
+    """Whether the job that wrote ``job`` may still be running.
+
+    The job runs if a process with its pid runs on its host, started when
+    it did. A job on another host is taken to be running, since its process
+    cannot be checked from here, and so is one whose file cannot be read.
+    A file that is not a job's is taken to be a dead job's.
+    """
+    try:
+        text = job.read_text()
+    except OSError:
+        return True
+    try:
+        owner = json.loads(text)["job"]
+        if owner["host"] != socket.gethostname():
+            return True
+        pid = int(owner["pid"])
+    except (ValueError, KeyError, TypeError):
+        return False
+    now = started(pid) if pid > 0 else None
+    return now is not None and now == owner.get("started")
+
+
 class LiveFigures:
     """Write the result so far and redraw its figures as runs go.
 
-    The figures go to ``folder / name``, beside ``result.json``. The file
-    holds the finished runs, and the running run with its checkpoints so far.
-    An arm's seeds must share checkpoints in a figure, so the arm's finished
-    seeds are cut to the running seed's checkpoints. The arm's curve shrinks
-    back when a new seed saves its first checkpoint, and grows with it. Each
-    redraw runs ``draw_periodic.py`` in a process of its own, and
-    training never waits for one: while a redraw runs, later results are
-    saved, and the next update after it draws them.
+    Several jobs of one setting, such as seeds split across queue slots, may
+    run at once, and they share the folder ``folder / name``. Each job saves
+    its runs in a file of its own there, ``job-<host>-<pid>.json``, and leaves
+    the other jobs' files alone. Each redraw merges every job's file, by
+    `merge_jobs`, into ``result.json`` beside them, and draws its figures.
+    So the figures change whenever any job saves a checkpoint. An arm's seeds
+    must share checkpoints in a figure, so the arm's finished seeds are cut
+    to its running seeds' checkpoints. Each redraw runs ``draw_periodic.py``
+    in a process of its own, and training never waits for one: while a
+    redraw runs, later results are saved, and the next update after it
+    draws them.
     """
 
     def __init__(self, folder: Path, name: str) -> None:
@@ -943,28 +1015,69 @@ class LiveFigures:
         self.name = name
         self.drawing: subprocess.Popen[bytes] | None = None
         self.stale = False
-        # Figures from an earlier sweep would pass for this one's.
-        for old in [*self.folder.glob("*.svg"), self.folder / "result.json"]:
-            old.unlink(missing_ok=True)
+        pid = os.getpid()
+        self.owner = {"host": socket.gethostname(), "pid": pid, "started": started(pid)}
+        self.job = self.folder / f"job-{self.owner['host']}-{pid}.json"
+        with self.locked():
+            self.save({"runs": []}, None)
+            # The files of jobs that have ended, from this sweep or an
+            # earlier one, are removed. Their finished runs are in the result
+            # file, which a job that adds runs to it starts from.
+            others = [job for job in self.folder.glob("job-*.json") if job != self.job]
+            running = False
+            for job in others:
+                if alive(job):
+                    running = True
+                else:
+                    job.unlink(missing_ok=True)
+            # Figures from an earlier sweep would pass for this one's, but
+            # those of a job still running are this sweep's.
+            if not running:
+                for old in [*self.folder.glob("*.svg"), self.folder / "result.json"]:
+                    old.unlink(missing_ok=True)
+
+    def locked(self) -> contextlib.AbstractContextManager[None]:
+        """Hold the folder's lock, so jobs change its files one at a time.
+
+        Without it, a job could replace ``result.json`` with a merge older
+        than the one another job just wrote.
+        """
+        self.folder.mkdir(parents=True, exist_ok=True)
+        return _locked(self.folder / "result.json")
+
+    def save(self, result: dict[str, Any], running: dict[str, Any] | None) -> None:
+        """Save this job's runs, and ``running`` if any, to its own file."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        partial = self.job.with_name(f".{self.job.name}.tmp")
+        partial.write_text(
+            json.dumps(
+                {"job": self.owner, "runs": result["runs"], "running": running},
+                allow_nan=False,
+            )
+        )
+        os.replace(partial, self.job)
 
     def update(
         self, result: dict[str, Any], running: dict[str, Any] | None = None
     ) -> None:
         """Save ``result``, with ``running`` if it has a checkpoint, and redraw.
 
-        The finished runs of ``running``'s arm are cut to its checkpoints.
+        Every live job's runs are merged into the drawn result, by
+        `merge_jobs`.
         """
-        runs = list(result["runs"])
-        if running is not None and running["series"]:
-            runs = with_running(runs, running)
-        if not runs:
-            return
-        path = self.folder / "result.json"
-        # Another sweep of the setting may write here too.
-        partial = write_result(
-            path.with_name(f"result.json.{os.getpid()}.tmp"), {**result, "runs": runs}
-        )
-        os.replace(partial, path)
+        if running is not None and not running["series"]:
+            running = None
+        with self.locked():
+            self.save(result, running)
+            jobs = []
+            for job in sorted(self.folder.glob("job-*.json")):
+                with contextlib.suppress(OSError, ValueError, KeyError):
+                    saved = json.loads(job.read_text())
+                    jobs.append({"runs": saved["runs"], "running": saved["running"]})
+            runs = merge_jobs(jobs)
+            if not runs:
+                return
+            write_result(self.folder / "result.json", {**result, "runs": runs})
         self.stale = True
         if self.drawing is None or self.drawing.poll() is not None:
             self.draw()
