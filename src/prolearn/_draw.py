@@ -12,6 +12,7 @@ import logging
 import math
 import warnings
 import xml.etree.ElementTree as ET
+from collections import Counter
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -732,7 +733,9 @@ def legend_columns(
     :data:`FAMILY_COLORS` gives each model one color, shared by its batch
     family and its online counterpart, such as batch MLP and online MLP, or
     batch GBT and online ARF, and a column holds one model. A model may have
-    a batch family alone, as a pretrained forecaster does. The arms with
+    a batch family alone, as a forecaster does. The models with a batch
+    family alone share one column, one model to a row, in the palette's
+    order, as an online family sits below its batch family. The arms with
     harmonic features and the arms without share their model's column. Each
     other kind of time features, such as rotary steps, takes a column of its
     own beside it.
@@ -748,6 +751,13 @@ def legend_columns(
     colors = list(dict.fromkeys(FAMILY_COLORS.values()))
     model = {f: colors.index(c) for f, c in FAMILY_COLORS.items()}
     online = {f: int(f.split(maxsplit=1)[0] == "online") for f in FAMILY_COLORS}
+    # The families with no online counterpart share the first one's column,
+    # each a row below the last.
+    shared = Counter(FAMILY_COLORS.values())
+    alone = [f for f, c in FAMILY_COLORS.items() if shared[c] == 1]
+    for i, family in enumerate(alone):
+        model[family] = model[alone[0]]
+        online[family] = i
 
     def column(arm: Arm) -> tuple[int, int]:
         kind = rank[arm.time_features]
