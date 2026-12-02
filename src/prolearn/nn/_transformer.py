@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import functools
 import math
 from typing import Any, Protocol
@@ -349,7 +350,12 @@ class TorchTransformerClassifier(_ContextClassifier):
     time_features : object, optional
         A transformer whose ``transform(t)`` returns the features of each
         step, such as :class:`prolearn.preprocessing.SinusoidalTimeFeatures`.
-        They join each token's input, unscaled.
+        They join each token's input, unscaled. A copy with a ``fit(t)``
+        method is fit to the first
+        and last step seen: by :meth:`fit` to its steps, and by
+        :meth:`partial_fit` to every step since the model was set up, though
+        its buffer holds only the latest. Features with a fixed window ignore
+        the steps. The copy is ``time_features_``.
     weights : object, optional
         The weights over offsets, such as :class:`prolearn.weights.UniformWeights`,
         from which each training query's offset is drawn. Required to train.
@@ -394,6 +400,8 @@ class TorchTransformerClassifier(_ContextClassifier):
         The class labels.
     device_ : str
         The device the network runs on, set when the model is set up.
+    time_features_ : object or None
+        The fitted copy of ``time_features`` that computes the features.
     n_updates_ : int
         The number of gradient steps since the model was last set up.
     n_iter_ : int
@@ -487,7 +495,19 @@ class TorchTransformerClassifier(_ContextClassifier):
             raise ValueError("num_layers must be at least 1")
 
     def _build(self, torch: Any, n_features: int, n_classes: int) -> Any:
-        n_time = self._phi(np.ones(1, dtype=np.int64)).shape[1]
+        # Features fit to the steps have no window before any steps, so their
+        # width comes from n_features when they give it, and otherwise from a
+        # copy fit to two steps.
+        features = self.time_features_
+        n_time = getattr(features, "n_features", None)
+        if features is None:
+            n_time = 0
+        elif n_time is None:
+            probe = features
+            if not self._steps_seen.size and hasattr(features, "fit"):
+                probe = copy.deepcopy(features)
+                getattr(probe, "fit")(np.array([1.0, 2.0]))  # noqa: B009
+            n_time = np.asarray(probe.transform(np.ones(1))).shape[1]
         return _network(
             torch,
             n_features + n_time,
@@ -543,10 +563,23 @@ class TorchTransformerClassifier(_ContextClassifier):
         )
         return [muon, adamw]
 
+    def _see_steps(self, steps: NDArray[np.int64], *, restart: bool) -> None:
+        # step: batch_transformer.learn
+        # step: online_transformer.learn
+        if restart:
+            self.time_features_ = copy.deepcopy(self.time_features)
+            self._steps_seen = np.empty(0)
+        if steps.size:
+            seen = np.concatenate([self._steps_seen, steps.astype(np.float64)])
+            self._steps_seen = np.array([seen.min(), seen.max()])
+        fit = getattr(self.time_features_, "fit", None)
+        if fit is not None and self._steps_seen.size:
+            fit(self._steps_seen)
+
     def _phi(self, steps: NDArray[Any]) -> NDArray[np.float64]:
-        if self.time_features is None:
+        if self.time_features_ is None:
             return np.empty((steps.size, 0))
-        return np.asarray(self.time_features.transform(steps), dtype=np.float64)
+        return np.asarray(self.time_features_.transform(steps), dtype=np.float64)
 
     # Building sequences.
 

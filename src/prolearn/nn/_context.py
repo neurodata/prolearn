@@ -87,6 +87,13 @@ class _ContextClassifier:
         """The logits of each query, of shape (contexts, queries, classes)."""
         raise NotImplementedError
 
+    def _see_steps(self, steps: NDArray[np.int64], *, restart: bool) -> None:
+        """Take note of the steps a call trains on, before any set-up.
+
+        ``restart`` is true when the call trains from new weights. A model
+        whose inputs depend on the steps seen overrides this.
+        """
+
     # Setting up.
 
     def _import_torch(self) -> Any:
@@ -130,6 +137,10 @@ class _ContextClassifier:
         """
 
         def rebuild(state: dict[str, Any]) -> None:
+            # The network's shape can depend on learned attributes, such as
+            # the Transformer's fitted time features, so they come first.
+            # load_state sets them all again after the torch state.
+            vars(self).update(state)
             self._initialize(state["n_features_in_"], state["classes_"])
 
         # The device is this machine's, which rebuild picked, not the saved one.
@@ -378,6 +389,7 @@ class _ContextClassifier:
             if labels.size == 0:
                 raise ValueError("classes must be given when y is empty")
             classes = labels
+        self._see_steps(steps, restart=True)
         self._initialize(inputs.shape[1], np.unique(classes))
         index = self._labels(labels)
         if self.early_stopping and not 0 < self.validation_fraction < 1:
@@ -545,13 +557,18 @@ class _ContextClassifier:
         assert labels is not None
         if np.any(np.diff(steps) < 0):
             raise ValueError("t must never decrease")
-        if not hasattr(self, "classes_"):
+        first = not hasattr(self, "classes_")
+        if first:
             if classes is None:
                 raise ValueError("classes must be given on the first call")
+            self._see_steps(steps, restart=True)
             self._initialize(inputs.shape[1], np.unique(classes))
         if inputs.shape[1] != self.n_features_in_:
             raise ValueError(f"X must have {self.n_features_in_} columns")
         index = self._labels(labels)
+        # Only a call that passes its checks moves the steps seen.
+        if not first:
+            self._see_steps(steps, restart=False)
         # The buffers of successive calls overlap, so only samples at steps
         # not seen before update the running moments.
         new = steps > self._seen_step

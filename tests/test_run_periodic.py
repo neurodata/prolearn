@@ -640,15 +640,18 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the same arms as the slope-0.1 setting, plus Pro-TF, the online
-    arm with the window fit H ahead, and the trees, online Transformers and
-    GRUs of the periodic settings.
+    It runs the same arms as the slope-0.1 setting, plus the online arm with
+    the window fit H ahead, three more Transformers (TF, Pro-TF and Pro-TF
+    with that window), and the trees, online Transformers and GRUs of the
+    periodic settings.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
     gentle = set(script.SETTINGS["linear-drift"]["arms"])
     assert set(setting["arms"]) == gentle | {
+        "batch-transformer",
         "batch-transformer-harmonic",
+        "batch-transformer-monomial-ahead",
         "online-mlp-monomial-ahead",
         "batch-gbt-harmonic",
         "batch-gbt",
@@ -714,6 +717,37 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
     risks = [r["prospective_risk"] for r in run["series"]]
     assert len(risks) == 11
     assert all(0 <= r <= 1 for r in risks)
+
+
+def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pro-TF (mono, fit + H) has no window at step 0, and hands the
+    Transformer an unfit window that runs H past the steps it fits."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = model
+        seen.update(k)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["linear-drift-steep"]
+    run = script.run(setting, "batch-transformer-monomial-ahead", 0, git, device="cpu")
+    assert run["algorithm"] == "Pro-TF (mono, fit + H)"
+    assert seen["mode"] == "batch"
+    assert run["checkpoints"] == list(range(50, 501, 50))
+    assert run["time_feature_params"] == {
+        "basis": "monomial",
+        "degree": 4,
+        "window": None,
+        "ahead": 50,
+    }
+    features = seen["model"].time_features
+    assert isinstance(features, script.AheadTimeFeatures)
+    assert not hasattr(features, "window_")
 
 
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:
@@ -1116,6 +1150,38 @@ def test_drift_figures_split_what_works_from_what_fails() -> None:
     assert all("Pro-MLP (Legendre)" not in names(p) for p in parts)
     assert set(draw_periodic.DRIFT_FAILS) <= set(draw_periodic.DRIFT_COLORS)
     assert {r["algorithm"] for r in result["runs"]} >= {"Pro-MLP", "Pro-OMLP"}
+
+
+@pytest.mark.parametrize("name", ["linear-drift", "periodic-poisson"])
+def test_figures_leave_out_flops_before_any_training(name: str) -> None:
+    """At t = 0 no run has trained, so only the risk figures are drawn.
+
+    A live sweep redraws at its first checkpoint, where every training FLOPs
+    count is 0 and a FLOPs figure has no run to draw.
+    """
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    first = [
+        {**r, "checkpoints": r["checkpoints"][:1], "series": r["series"][:1]}
+        for r in result["runs"]
+        if r["checkpoints"][0] == 0
+    ]
+    assert first
+    stems = []
+    for stem, figure, _ in draw_periodic.figures(name, {**result, "runs": first}):
+        stems.append(stem)
+        plt.close(figure)
+    assert stems
+    assert not [stem for stem in stems if "flops" in stem]
 
 
 TINY = {

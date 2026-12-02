@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pickle
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -11,7 +12,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from prolearn.nn import TorchTransformerClassifier
-from prolearn.preprocessing import SinusoidalTimeFeatures
+from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.weights import UniformWeights
 
 torch = pytest.importorskip("torch")
@@ -200,6 +201,149 @@ def test_time_features_on_places_see_the_query_step() -> None:
     odd = fitted.predict_proba(queries, t=np.full(5, 31))
     even = fitted.predict_proba(queries, t=np.full(5, 32))
     assert not np.allclose(odd, even)
+
+
+def _features(fitted: TorchTransformerClassifier) -> Any:
+    """The fitted copy of the model's time features."""
+    return fitted.time_features_
+
+
+def _window(fitted: TorchTransformerClassifier) -> Any:
+    """The window the model's time features were fit to."""
+    return _features(fitted).window_
+
+
+def test_fit_fits_a_copy_of_the_time_features_to_its_steps() -> None:
+    """Learn: fit fits a copy of the time features to its first and last step.
+
+    The features passed in stay unfit, and a later fit refits the copy.
+    """
+    X, y, t = stream(30)
+    features = PolynomialTimeFeatures("monomial", degree=2)
+    fitted = model(positions="index", time_features=features).fit(X[5:], y[5:], t=t[5:])
+    assert not hasattr(features, "window_")
+    assert _window(fitted) == (6.0, 30.0)
+    assert fitted._network["inputs"].in_features == 3
+    proba = fitted.predict_proba(X[:3], t=np.full(3, 35))
+    np.testing.assert_allclose(proba.sum(axis=1), 1, rtol=1e-6)
+    assert _window(fitted.fit(X[:10], y[:10], t=t[:10])) == (1.0, 10.0)
+
+
+def test_partial_fit_fits_the_time_features_to_every_step_seen() -> None:
+    """Learn: online, the window starts at the first step seen, past the buffer."""
+    X, y, t = stream(40)
+    online = model(
+        positions="index",
+        time_features=PolynomialTimeFeatures("monomial", degree=2),
+    )
+    for end in range(12, 41, 4):
+        part = slice(end - 12, end)
+        online.partial_fit(X[part], y[part], t=t[part], classes=[0, 1])
+        assert _window(online) == (1.0, float(end))
+
+
+def test_a_fit_on_no_samples_sets_up_before_the_window_exists() -> None:
+    """Learn: set up on no samples, as the loop does before step 1, then fit."""
+    X, y, t = stream(20)
+    fitted = model(
+        positions="index", time_features=PolynomialTimeFeatures("monomial", degree=2)
+    ).fit(X[:0], y[:0], t=t[:0], classes=[0, 1])
+    assert fitted._network["inputs"].in_features == 3
+    assert _window(fitted.fit(X, y, t=t)) == (1.0, 20.0)
+
+
+class _FitFirst:
+    """Time features that must be fit first, and give no n_features."""
+
+    def fit(self, t: Any) -> _FitFirst:
+        self.start_ = float(np.min(t))
+        return self
+
+    def transform(self, t: Any) -> np.ndarray:
+        return (np.asarray(t, dtype=np.float64) - self.start_)[:, None]
+
+
+def test_set_up_on_no_samples_needs_no_n_features() -> None:
+    """Learn: features without n_features also set up on no samples."""
+    X, y, t = stream(20)
+    online = model(positions="index", time_features=_FitFirst()).partial_fit(
+        X[:0], y[:0], t=t[:0], classes=[0, 1]
+    )
+    assert online._network["inputs"].in_features == 2
+    online.partial_fit(X, y, t=t)
+    assert _features(online).start_ == 1.0
+
+
+def test_a_rejected_partial_fit_leaves_the_window() -> None:
+    """Learn: a call that fails its checks does not move the window."""
+    X, y, t = stream(30)
+    online = model(
+        positions="index", time_features=PolynomialTimeFeatures("monomial", degree=2)
+    ).partial_fit(X[:10], y[:10], t=t[:10], classes=[0, 1])
+    with pytest.raises(ValueError, match="columns"):
+        online.partial_fit(np.hstack([X, X])[10:], y[10:], t=t[10:])
+    assert _window(online) == (1.0, 10.0)
+
+
+def test_a_loaded_learner_keeps_the_window_it_saved(tmp_path: Path) -> None:
+    """Learn: load restores the fitted copy, so the window and predictions resume."""
+    X, y, t = stream(30)
+
+    def make() -> TorchTransformerClassifier:
+        return model(
+            positions="index",
+            time_features=PolynomialTimeFeatures("monomial", degree=2),
+        )
+
+    online = make().partial_fit(X[:20], y[:20], t=t[:20], classes=[0, 1])
+    online.save(tmp_path)
+    loaded = make().load(tmp_path)
+    assert _window(loaded) == (1.0, 20.0)
+    queries = np.linspace(-1, 1, 5)[:, None]
+    np.testing.assert_array_equal(
+        loaded.predict_proba(queries, t=np.full(5, 25)),
+        online.predict_proba(queries, t=np.full(5, 25)),
+    )
+    loaded.partial_fit(X[20:], y[20:], t=t[20:])
+    assert _window(loaded) == (1.0, 30.0)
+
+
+class _WidthFromWindow:
+    """Time features with one column on a short window and two on a long one."""
+
+    def fit(self, t: Any) -> _WidthFromWindow:
+        self.span_ = float(np.max(t) - np.min(t))
+        return self
+
+    def transform(self, t: Any) -> np.ndarray:
+        t = np.asarray(t, dtype=np.float64)[:, None]
+        return t if self.span_ < 5 else np.hstack([t, t**2])
+
+
+def test_a_loaded_learner_rebuilds_from_the_window_it_saved(tmp_path: Path) -> None:
+    """Learn: load builds the network from the saved fitted copy, not a probe."""
+    X, y, t = stream(20)
+    online = model(positions="index", time_features=_WidthFromWindow()).partial_fit(
+        X, y, t=t, classes=[0, 1]
+    )
+    assert online._network["inputs"].in_features == 3
+    online.save(tmp_path)
+    loaded = model(positions="index", time_features=_WidthFromWindow()).load(tmp_path)
+    assert loaded._network["inputs"].in_features == 3
+
+
+def test_harmonic_features_are_unchanged_by_the_fit() -> None:
+    """Learn: features with no window compute as given, so seeded fits repeat."""
+    X, y, t = stream(30)
+    features = SinusoidalTimeFeatures(n_features=4).fit()
+    first = model(positions="index", time_features=features).fit(X, y, t=t)
+    second = model(positions="index", time_features=features).fit(X, y, t=t)
+    queries = np.linspace(-1, 1, 5)[:, None]
+    np.testing.assert_array_equal(
+        first.predict_proba(queries, t=np.full(5, 31)),
+        second.predict_proba(queries, t=np.full(5, 31)),
+    )
+    np.testing.assert_array_equal(_features(first).transform(t), features.transform(t))
 
 
 def test_predictions_are_distributions() -> None:
