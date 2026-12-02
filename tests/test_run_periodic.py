@@ -812,6 +812,9 @@ def test_merge_jobs_shows_each_run_once(script: ModuleType) -> None:
     # A run that runs again in place of its finished copy, as with --replace.
     again = [{"runs": [earlier], "running": made("a", 0, 2)}]
     assert script.merge_jobs(again) == [made("a", 0, 2)]
+    # Two jobs given the same seed run it twice, and it is drawn once.
+    twice = [{"runs": [earlier], "running": made("a", 1, n)} for n in (1, 2)]
+    assert script.merge_jobs(twice) == [made("a", 0, 2), made("a", 1, 2)]
     assert script.merge_jobs([]) == []
 
 
@@ -820,8 +823,8 @@ def test_live_figures_merge_every_jobs_file(
 ) -> None:
     """Two jobs of one setting draw one figure of both, and keep each other's files.
 
-    A new job removes the files of jobs that have ended, and clears the
-    figures only when no other job is running.
+    A new job removes the files of jobs that have ended, as one whose pid a
+    later process took, and clears the figures only when no other job runs.
     """
     import json
     import socket
@@ -832,10 +835,10 @@ def test_live_figures_merge_every_jobs_file(
     ended = subprocess.Popen([sys.executable, "-c", ""])
     ended.wait()
 
-    def no_draw(*args: object, **kwargs: object) -> None:
+    def no_draw(self: object) -> None:
         return None
 
-    monkeypatch.setattr(script.subprocess, "Popen", no_draw)
+    monkeypatch.setattr(script.LiveFigures, "draw", no_draw)
     full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
     timed = [r for r in full["runs"] if r["time_features"] is not None]
     first = timed[0]
@@ -845,11 +848,13 @@ def test_live_figures_merge_every_jobs_file(
     folder.mkdir()
     host = socket.gethostname()
 
-    def job(pid: int, running: dict[str, Any] | None) -> Path:
+    def job(
+        pid: int, running: dict[str, Any] | None, started: str | None = None
+    ) -> Path:
         path = folder / f"job-{host}-{pid}.json"
-        path.write_text(json.dumps(
-            {"job": {"host": host, "pid": pid}, "runs": [], "running": running}
-        ))  # fmt: skip
+        owner = {"host": host, "pid": pid,
+                 "started": started or script.started(pid)}  # fmt: skip
+        path.write_text(json.dumps({"job": owner, "runs": [], "running": running}))
         return path
 
     def cut(run_: dict[str, Any], n: int) -> dict[str, Any]:
@@ -857,9 +862,11 @@ def test_live_figures_merge_every_jobs_file(
                 "series": run_["series"][:n]}  # fmt: skip
 
     dead = job(ended.pid, cut(b, 4))
+    reused = job(os.getppid(), cut(b, 4), started="Thu Jan  1 00:00:00 1970")
     (folder / "old-risk.svg").write_text("<svg/>")
     script.LiveFigures(tmp_path, "linear-drift")
     assert not dead.exists()
+    assert not reused.exists()
     assert not (folder / "old-risk.svg").exists()
 
     other = job(os.getppid(), cut(b, 3))
