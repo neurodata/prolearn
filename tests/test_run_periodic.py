@@ -1098,6 +1098,10 @@ def test_drift_figures_split_what_works_from_what_fails() -> None:
         "Pro-OMLP (Fourier)",
         "Pro-MLP (Legendre, fit + H)",
         "RoPE-TF",
+        "Pro-Forest",
+        "Pro-OForest",
+        "Pro-OTF",
+        "RoPE-OTF",
         "OMLP",
     }
     # RoPE-TF fails on the steep setting alone.
@@ -1106,7 +1110,9 @@ def test_drift_figures_split_what_works_from_what_fails() -> None:
         r["algorithm"]
         for r in draw_periodic.drift_parts({**result, "setting": gentle})[""]["runs"]
     }
-    assert names("-no-time") == {"MLP", "OMLP"}
+    assert names("-no-time") == {
+        "MLP", "OMLP", "Forest", "OForest", "OTF", "GRU", "OGRU",
+    }  # fmt: skip
     assert all("Pro-MLP (Legendre)" not in names(p) for p in parts)
     assert set(draw_periodic.DRIFT_FAILS) <= set(draw_periodic.DRIFT_COLORS)
     assert {r["algorithm"] for r in result["runs"]} >= {"Pro-MLP", "Pro-OMLP"}
