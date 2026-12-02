@@ -639,8 +639,9 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the same arms as the slope-0.1 setting, plus Pro-TF and the online
-    arm with the window fit H ahead.
+    It runs the same arms as the slope-0.1 setting, plus Pro-TF, the online
+    arm with the window fit H ahead, and the trees, online Transformers and
+    GRUs of the periodic settings.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
@@ -648,7 +649,48 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     assert set(setting["arms"]) == gentle | {
         "batch-transformer-harmonic",
         "online-mlp-monomial-ahead",
+        "batch-gbt-harmonic",
+        "batch-gbt",
+        "online-arf-harmonic",
+        "online-arf",
+        "online-transformer-harmonic",
+        "online-transformer-rotary",
+        "online-transformer",
+        "batch-gru",
+        "online-gru",
     }
+
+
+STEEP_NEW_ARMS = (
+    "batch-gbt-harmonic",
+    "batch-gbt",
+    "online-arf-harmonic",
+    "online-arf",
+    "online-transformer-harmonic",
+    "online-transformer-rotary",
+    "online-transformer",
+    "batch-gru",
+    "online-gru",
+)
+
+
+@pytest.mark.parametrize("slug", STEEP_NEW_ARMS)
+def test_steep_drift_arms_run_on_a_tiny_drift_stream(
+    script: ModuleType, slug: str
+) -> None:
+    """Each arm added to steep drift completes on 20 samples per step."""
+    if script.ARMS[slug][1] == "ARF":
+        pytest.importorskip("river")
+    else:
+        pytest.importorskip("torch")
+    steep = script.SETTINGS["linear-drift-steep"]
+    setting = {**steep, "n_steps": 10, "horizon": 5}
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    run = script.run(setting, slug, 0, git, device="cpu")
+    assert run["checkpoints"] == list(range(11))
+    risks = [r["prospective_risk"] for r in run["series"]]
+    assert len(risks) == 11
+    assert all(0 <= r <= 1 for r in risks)
 
 
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:

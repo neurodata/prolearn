@@ -9,6 +9,9 @@ Three settings, each from Bai et al. (AGI 2025):
 - ``linear-drift``, Fig. 3: two classes whose intervals drift by 0.1 per
   step and never return, with 20 samples per step. It adds MLP arms with
   polynomial time features, which can extend a trend.
+- ``linear-drift-steep``: the same task with a slope of 0.4. It runs every
+  learner arm of the periodic settings as well. The pretrained forecasters
+  read one value per step, so they run on neither drift setting.
 
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
@@ -186,6 +189,15 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-harmonic",
             "batch-transformer-rotary",
             "online-mlp-monomial-ahead",
+            "batch-gbt-harmonic",
+            "batch-gbt",
+            "online-arf-harmonic",
+            "online-arf",
+            "online-transformer-harmonic",
+            "online-transformer-rotary",
+            "online-transformer",
+            "batch-gru",
+            "online-gru",
         ],
     },
     "periodic-single": {
@@ -323,17 +335,16 @@ FORECASTERS = {"Chronos-2": Chronos2Classifier}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # Each setting's colors by algorithm, which replace the family colors in its
-# figures. The drift settings give each MLP arm its own color, since nine of
-# the ten arms are MLPs and the family's shades of red are hard to tell
-# apart. Mostly Okabe and Ito's palette. Lavender and lime replace its dark
-# blue, faint on the dark background, and its vermilion, close to the orange
-# of Pro-MLP. Light and mid gray mark the windows fit H steps ahead. RoPE-TF
-# is left out, so it keeps the Transformers' light green from the family
-# palette, as in the periodic settings.
+# figures. The drift settings give each MLP arm with time its own color, since
+# most of their MLP arms differ only in time features. Mostly Okabe and Ito's
+# palette. Lavender and lime replace its dark blue, faint on the dark
+# background, and its vermilion, close to the GRUs' orange. Light and mid gray
+# mark the windows fit H steps ahead. MLP and OMLP keep the MLPs' blue, and
+# Pro-MLP and Pro-OMLP share yellow, so the Transformers' green and the GRUs'
+# orange stay theirs, as in the periodic settings. The trees, the Transformers
+# and the GRUs are left out, so they keep their family colors.
 DRIFT_COLORS = {
-    "MLP": "#56B4E9",
-    "OMLP": "#009E73",
-    "Pro-MLP": "#E69F00",
+    "Pro-MLP": "#F0E442",
     "Pro-OMLP": "#F0E442",
     "Pro-MLP (mono, fit)": "#CC79A7",
     "Pro-MLP (mono)": "#9BE15D",
