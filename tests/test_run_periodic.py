@@ -642,7 +642,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
 
     It runs the same arms as the slope-0.1 setting, plus the online arm with
     the window fit H ahead and three more Transformers: TF, Pro-TF and Pro-TF
-    with that window.
+    with that window, and the three small Transformers.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
@@ -652,7 +652,41 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "batch-transformer-harmonic",
         "batch-transformer-monomial-ahead",
         "online-mlp-monomial-ahead",
+        *script.SMALL_TRANSFORMER_ARMS,
     }
+
+
+def test_small_transformer_has_about_the_mlps_weights(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The small Transformer runs with its sizes, records them, and has
+    within 10% of Pro-MLP's weights with harmonic features (#180)."""
+    torch = pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = model
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-single"]
+    run = script.run(setting, "batch-transformer-small-harmonic", 0, git, device="cpu")
+    assert run["algorithm"] == "Pro-TF (small)"
+    for name, value in script.SMALL_TRANSFORMER.items():
+        assert run[name] == value
+        assert getattr(seen["model"], name) == value
+    # One input and 50 harmonic features, two classes.
+    from prolearn.nn._transformer import _network
+
+    small = script.SMALL_TRANSFORMER
+    network = _network(
+        torch, 51, 2, small["d_model"], small["num_layers"], small["dim_feedforward"]
+    )
+    weights = sum(p.numel() for p in network.parameters())
+    mlp = (51 * 32 + 32) + (32 * 32 + 32) + (32 * 2 + 2)
+    assert weights == 2946
+    assert abs(weights - mlp) / mlp < 0.1
 
 
 def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(

@@ -198,6 +198,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp-monomial-ahead",
             "batch-transformer",
             "batch-transformer-monomial-ahead",
+            "batch-transformer-small-harmonic",
+            "batch-transformer-small-rotary",
+            "batch-transformer-small",
         ],
     },
     "periodic-single": {
@@ -225,6 +228,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-gru",
             "batch-chronos2",
             "batch-deepar",
+            "batch-transformer-small-harmonic",
+            "batch-transformer-small-rotary",
+            "batch-transformer-small",
         ],
     },
 }
@@ -243,6 +249,19 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-transformer-harmonic": ("Pro-TF", "Transformer", "batch", "harmonic"),
     "batch-transformer-rotary": ("RoPE-TF", "Transformer", "batch", "rotary"),
     "batch-transformer": ("TF", "Transformer", "batch", None),
+    "batch-transformer-small-harmonic": (
+        "Pro-TF (small)",
+        "Transformer",
+        "batch",
+        "harmonic",
+    ),
+    "batch-transformer-small-rotary": (
+        "RoPE-TF (small)",
+        "Transformer",
+        "batch",
+        "rotary",
+    ),
+    "batch-transformer-small": ("TF (small)", "Transformer", "batch", None),
     "online-transformer-harmonic": ("Pro-OTF", "Transformer", "online", "harmonic"),
     "online-transformer-rotary": ("RoPE-OTF", "Transformer", "online", "rotary"),
     "online-transformer": ("OTF", "Transformer", "online", None),
@@ -278,6 +297,22 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "polynomial",
     ),
 }
+# The small Transformer arms' sizes, in place of the defaults (#180). With 16
+# dimensions, one block and a feedforward of 32, the network has 2,946 weights
+# with harmonic features, about as many as Pro-MLP's 2,786. A context of 8
+# samples matches the online MLP's buffer of 8.
+SMALL_TRANSFORMER: dict[str, int] = {
+    "d_model": 16,
+    "nhead": 2,
+    "num_layers": 1,
+    "dim_feedforward": 32,
+    "context_length": 8,
+}
+SMALL_TRANSFORMER_ARMS = (
+    "batch-transformer-small-harmonic",
+    "batch-transformer-small-rotary",
+    "batch-transformer-small",
+)
 # Each polynomial arm's basis and window: "fit" to the first and last step
 # seen, "ahead" to the first step seen and H steps past the last, or "fixed"
 # to the setting's steps, 0 to T + H.
@@ -682,6 +717,7 @@ def run(
             early_stopping=mode == "batch",
             random_state=seed,
             device=torch_device,
+            **(SMALL_TRANSFORMER if slug in SMALL_TRANSFORMER_ARMS else {}),
         )
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
