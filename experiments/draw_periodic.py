@@ -120,11 +120,13 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
-# One color per linear-drift arm, the same in every figure, since nine of
-# the ten are MLPs and the family's shades of red are hard to tell apart.
-# Mostly Okabe and Ito's palette. Lavender and lime replace its dark blue,
-# faint on the dark background, and its vermilion, close to the orange of
-# Pro-MLP. Light and mid gray mark the windows fit H steps ahead.
+# One color per linear-drift MLP arm, the same in every figure, since nine
+# of the ten arms are MLPs and the family's shades of red are hard to tell
+# apart. Mostly Okabe and Ito's palette. Lavender and lime replace its dark
+# blue, faint on the dark background, and its vermilion, close to the orange
+# of Pro-MLP. Light and mid gray mark the windows fit H steps ahead. RoPE-TF
+# is left out, so it keeps the Transformers' light green from the family
+# palette, as in the periodic settings.
 DRIFT_COLORS = {
     "MLP": "#56B4E9",
     "OMLP": "#009E73",
@@ -135,7 +137,6 @@ DRIFT_COLORS = {
     "Pro-MLP (Legendre)": "#B6A6F5",
     "Pro-MLP (mono, fit + H)": "#DDDDDD",
     "Pro-MLP (Legendre, fit + H)": "#8C8C8C",
-    "RoPE-TF": "#FF5C8A",
 }
 
 
