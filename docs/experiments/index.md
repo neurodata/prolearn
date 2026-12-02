@@ -15,12 +15,11 @@ periodic-single
 
 ## A boundary that drifts linearly
 
-The boundary between two classes moves at a constant rate, 0.1 per step on the first page and 0.4 on the second. Batch MLPs read polynomial time features of $t$, against learners without time and with harmonic features.
+The boundary between two classes moves 0.4 per step, the whole gap between them over the horizon. Batch MLPs read polynomial time features of $t$, against learners without time and with harmonic features. The page also summarizes a slope of 0.1, where a learner that reads no time already scores 0.
 
 ```{toctree}
 :maxdepth: 1
 
-linear-drift
 linear-drift-steep
 ```
 
