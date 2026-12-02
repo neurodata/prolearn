@@ -219,7 +219,8 @@ def test_seeds_join_and_replace_by_arm_and_seed(
 
     def read_result(path: Path) -> Any:
         runs = [{"algorithm": "MLP", "seed": s, "new": False} for s in (0, 2)]
-        return {"resources": {"git": {}}, "runs": runs}
+        git: dict[str, Any] = {}
+        return {"resources": {"git": git}, "runs": runs}
 
     (tmp_path / "periodic-single.json").write_text("{}")
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
