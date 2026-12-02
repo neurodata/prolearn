@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import importlib
 import math
+from pathlib import Path
 from typing import Any, Protocol, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+
+from prolearn._state import load_state, save_state
 
 
 class _Weights(Protocol):
@@ -100,6 +103,45 @@ class _ContextClassifier:
             raise ImportError(
                 f"{type(self).__name__} needs torch: pip install 'prolearn[torch]'"
             ) from error
+
+    def save(self, path: str | Path) -> None:
+        """Save the learned state in the folder ``path``, to resume from.
+
+        The network's and the optimizers' ``state_dict`` go in ``torch.pt``, and
+        the other learned attributes, such as the context, the scaler's
+        moments and the random generator, in ``state.pkl``. The parameters
+        are described, so :meth:`load` refuses a learner made with others.
+
+        Parameters
+        ----------
+        path : str or Path
+            The folder. It is created if missing.
+        """
+        save_state(self, path, ("_network", "_optimizers"))
+
+    def load(self, path: str | Path) -> Self:
+        """Load the state :meth:`save` saved, so this learner continues from it.
+
+        Make this learner with the same parameters as the one saved. Load
+        only folders you saved: the state is unpickled.
+
+        Parameters
+        ----------
+        path : str or Path
+            The folder :meth:`save` wrote.
+
+        Returns
+        -------
+        TorchTransformerClassifier or TorchGRUClassifier
+            This learner.
+        """
+
+        def rebuild(state: dict[str, Any]) -> None:
+            self._initialize(state["n_features_in_"], state["classes_"])
+
+        # The device is this machine's, which rebuild picked, not the saved one.
+        load_state(self, path, rebuild, device=lambda: self._device, keep=("_device",))
+        return self
 
     def _initialize(self, n_features: int, classes: NDArray[Any]) -> None:
         torch = self._import_torch()

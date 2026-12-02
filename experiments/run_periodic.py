@@ -24,17 +24,22 @@ T + H steps, the same for every arm, so their risks pair by seed. At each
 checkpoint the arm is scored on K continuations: the stream's next H steps,
 and K - 1 drawn fresh. Run from the repo root, naming the setting:
 
-    uv run --extra torch python experiments/run_periodic.py periodic-poisson \
-        --arms batch-gbt-harmonic,batch-gbt
-    uv run --extra torch python experiments/run_periodic.py periodic-poisson \
-        --arms batch-mlp,online-mlp --replace
-    uv run --extra torch python experiments/run_periodic.py linear-drift
-    uv run --extra torch python experiments/run_periodic.py linear-drift \
-        --arms batch-mlp --seeds 0
-    uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
-        periodic-poisson --arms online-arf-harmonic,online-arf
-    uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
-        periodic-single --arms batch-mlp-harmonic,batch-mlp
+    uv run --extra torch --extra plot python experiments/run_periodic.py \
+        periodic-poisson --arms batch-gbt-harmonic,batch-gbt
+    uv run --extra torch --extra plot python experiments/run_periodic.py \
+        periodic-poisson --arms batch-mlp,online-mlp --replace
+    uv run --extra torch --extra plot python experiments/run_periodic.py \
+        linear-drift
+    uv run --extra torch --extra plot python experiments/run_periodic.py \
+        linear-drift --arms batch-mlp --seeds 0
+    uv run --extra torch --extra benchmarks --extra plot \
+        python experiments/run_periodic.py periodic-poisson \
+        --arms online-arf-harmonic,online-arf
+    uv run --extra torch --extra benchmarks --extra plot \
+        python experiments/run_periodic.py periodic-single \
+        --arms batch-mlp-harmonic,batch-mlp
+
+``--extra plot`` is needed only for ``--live``, below.
 
 ``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``,
 when it is set and not empty, and ``--progress ""`` turns it off. If the
@@ -42,23 +47,25 @@ writer it names cannot be imported, the script stops before any run starts.
 For example, to track every run with a tracker installed on its own:
 
     export PROLEARN_PROGRESS=tracker:writer
-    uv run --extra torch --with /path/to/tracker \
+    uv run --extra torch --extra plot --with /path/to/tracker \
         python experiments/run_periodic.py periodic-poisson
 
 Each run saves its checkpoints as it goes, in a run folder under ``--runs``,
 by default ``$PROLEARN_RUNS``, or ``runs/`` in the repo. Point it outside the
 worktree, so a run outlives its worktree. Run the same command again after a
-stop, and each batch run picks up after its last saved checkpoint, and each
-finished run is not run again. An online run starts over. ``--fresh`` starts
+stop, and each run picks up after its last saved checkpoint, and each
+finished run is not run again. A batch learner is refit to that checkpoint,
+and an online learner loads the state it saved there. ``--fresh`` starts
 every run over. The run folders are removed once their runs are in the
 result file.
 
 ``--live`` names a folder, by default ``$PROLEARN_LIVE``, for figures drawn
-while the sweep runs. After each run, the result so far is written to
-``<folder>/<setting>/result.json`` and ``draw_periodic.py`` redraws the
-setting's figures beside it, in a process of its own, so the next run does
-not wait. The figures are the Experiments page's, from fewer runs. They need
-matplotlib: add ``--extra plot``.
+while the sweep runs. At each checkpoint of each run, the result so far is
+written to ``<folder>/<setting>/result.json`` and ``draw_periodic.py``
+redraws the setting's figures beside it, in a process of its own, so the run
+does not wait. The figures are the Experiments page's, from fewer runs. They
+need matplotlib: add ``--extra plot``. A sweep stopped by SIGTERM draws its
+last checkpoint before it exits.
 """
 
 from __future__ import annotations
@@ -69,8 +76,11 @@ import functools
 import hashlib
 import importlib
 import importlib.util
+import json
 import os
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 from collections.abc import Callable
@@ -84,6 +94,7 @@ from scipy.stats import poisson
 from prolearn.benchmarks import (
     ARFClassifier,
     Chronos2Classifier,
+    DeepARClassifier,
     WorkerClassifier,
 )
 from prolearn.datasets import make_linear_drift, make_periodic
@@ -98,7 +109,7 @@ from prolearn.plotting import arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter
-from prolearn.results import add_runs, read_result, write_result
+from prolearn.results import _locked, add_runs, read_result, write_result
 from prolearn.weights import UniformWeights
 
 RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
@@ -213,6 +224,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-gru",
             "online-gru",
             "batch-chronos2",
+            "batch-deepar",
         ],
     },
 }
@@ -237,6 +249,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gru": ("GRU", "GRU", "batch", None),
     "online-gru": ("OGRU", "GRU", "online", None),
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
+    "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
     "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
     "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
@@ -326,10 +339,16 @@ class AheadTimeFeatures(PolynomialTimeFeatures):
         return self
 
 
-# The pretrained forecasters: each runs in its own environment through a
-# worker, reads the whole history in context at each checkpoint, and trains
-# on nothing. They read one sample per step, so only periodic-single.
-FORECASTERS = {"Chronos-2": Chronos2Classifier}
+# The forecasters: each runs in its own environment through a worker and
+# reads the whole history at each checkpoint. Chronos-2 is pretrained and
+# trains on nothing. DeepAR trains on the history from new initial weights,
+# seeded by the run's seed. They read one sample per step, so only
+# periodic-single.
+FORECASTERS: dict[str, type[WorkerClassifier]] = {
+    "Chronos-2": Chronos2Classifier,
+    "DeepAR": DeepARClassifier,
+}
+TRAINED_FORECASTERS = {"DeepAR"}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # Each setting's colors by algorithm, which replace the family colors in its
@@ -578,12 +597,28 @@ def arf_params(model: ARFClassifier) -> dict[str, Any]:
     }
 
 
-def forecaster_params(model: Chronos2Classifier, kind: str) -> dict[str, Any]:
-    """The forecaster's settings, as its run records them."""
+def torch_threads() -> int | None:
+    """This process's torch threads, or None without torch."""
+    try:
+        torch = importlib.import_module("torch")
+    except ImportError:  # pragma: no cover - depends on the install
+        return None
+    return int(torch.get_num_threads())
+
+
+def forecaster_params(model: WorkerClassifier, kind: str) -> dict[str, Any]:
+    """The forecaster's settings, as its run records them.
+
+    A pretrained forecaster records its weights' license. A trained one has
+    no weights before the stream, so it records none.
+    """
+    licenses = (
+        {"weights_license": WEIGHTS_LICENSES[kind]} if kind in WEIGHTS_LICENSES else {}
+    )
     return {
         "worker": model.worker_name,
         "point_forecast": "median",
-        "weights_license": WEIGHTS_LICENSES[kind],
+        **licenses,
         **{k: v for k, v in model.get_params().items() if k not in LAUNCH_PARAMS},
     }
 
@@ -607,9 +642,10 @@ def run(
     ``device`` is ``"auto"`` or ``"cpu"``, as `transformer_device` takes it.
 
     ``folder``, if given, is the run's `RunFolder`, which saves each
-    checkpoint. A batch run picks up after the last checkpoint saved there,
-    unless ``fresh``. An online run starts over, since its learner's state
-    is not saved yet. The run keeps the git state of its first attempt. When
+    checkpoint. A run picks up after the last checkpoint saved there, unless
+    ``fresh``. A batch learner is refit to that checkpoint. An online learner
+    saves its state in each checkpoint's ``learner/`` folder, and loads it
+    from the last. The run keeps the git state of its first attempt. When
     a later attempt ran other code, the run lists that code's git states as
     ``resumed_git``.
     """
@@ -655,7 +691,17 @@ def run(
     elif kind in FORECASTERS:
         if setting["samples_per_step"] != 1:
             raise ValueError(f"{algorithm} needs one sample per step")
-        model = FORECASTERS[kind]()
+        # A trained forecaster takes the run's seed, and the worker runs on
+        # as many threads as this process, which its environment records.
+        model = (
+            DeepARClassifier(
+                horizon=horizon,
+                random_state=seed,
+                n_threads=torch_threads(),
+            )
+            if kind in TRAINED_FORECASTERS
+            else FORECASTERS[kind]()
+        )
         params = forecaster_params(model, kind)
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training
@@ -683,7 +729,7 @@ def run(
         if isinstance(features, AheadTimeFeatures):
             params["time_feature_params"]["ahead"] = features.ahead
     reads_steps = kind in ("Transformer", "GRU") or kind in FORECASTERS
-    learner = model if reads_steps else ProspectiveClassifier(model, features)
+    learner: Any = model if reads_steps else ProspectiveClassifier(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
     closing: contextlib.AbstractContextManager[object] = (
         contextlib.closing(model)
@@ -707,14 +753,17 @@ def run(
     }
     saved: RunFolder | None = None
     if folder is not None:
-        # An online learner's state is not saved yet, so it starts over.
-        saved = RunFolder(folder, {"run": run_}, fresh=fresh or mode == "online")
+        saved = RunFolder(folder, {"run": run_}, fresh=fresh)
     with contextlib.ExitStack() as stack:
         restored: list[dict[str, Any]] = []
         if saved is not None:
             stack.enter_context(saved)
             run_ = {**run_, "git": saved.config["run"]["git"]}
             restored = saved.finished()
+            if mode == "online" and restored and len(restored) < len(grid):
+                # An online learner's state depends on every update before
+                # the checkpoint, so it is loaded, not refit.
+                learner.load(saved.folders()[-1] / "learner")
         series_so_far = [entry["record"] for entry in restored]
         stack.enter_context(closing)
         meter = stack.enter_context(
@@ -726,7 +775,13 @@ def run(
         def checkpoint(record: dict[str, Any]) -> None:
             if saved is not None:
                 entry = {"record": record, "meter": meter.state_dict(), "git": git}
-                saved.save(record["t"], entry)
+                files = None
+                if mode == "online":
+
+                    def files(folder: Path) -> None:
+                        learner.save(folder / "learner")
+
+                saved.save(record["t"], entry, files)
             series_so_far.append(record)
             if on_checkpoint is not None:
                 done = len(series_so_far)
@@ -785,8 +840,11 @@ def figure_part(run_: dict[str, Any], *, forecaster: bool = False) -> str:
     Runs with time features or rotary steps go in the main figure, and runs
     without in the ``-no-time`` one. The pretrained forecasters stay at
     chance, so they go with the runs without time. A run's ``worker`` field,
-    or ``forecaster``, marks one.
+    or ``forecaster``, marks one. The trained forecasters leave chance, so
+    they go in the main figure, with the arms that learn the task.
     """
+    if run_.get("algorithm") in TRAINED_FORECASTERS:
+        return ""
     if forecaster or "worker" in run_ or run_["time_features"] is None:
         return "-no-time"
     return ""
@@ -857,16 +915,108 @@ def arm_key(run_: dict[str, Any]) -> tuple[Any, ...]:
     return tuple(run_[k] for k in ("algorithm", "family", "time_features", "mode"))
 
 
+def with_running(
+    runs: list[dict[str, Any]], running: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """``runs`` and ``running``, with the runs of its arm cut to its checkpoints.
+
+    Every per-checkpoint value is in ``series``, so a cut run is the run as it
+    stood at the running run's last checkpoint. If a run of the arm does not
+    share those checkpoints, ``runs`` is returned as is.
+    """
+    n = len(running["checkpoints"])
+    joined = []
+    for run_ in runs:
+        if arm_key(run_) == arm_key(running):
+            if run_["checkpoints"][:n] != running["checkpoints"]:
+                return runs
+            checkpoints, series = run_["checkpoints"][:n], run_["series"][:n]
+            run_ = {**run_, "checkpoints": checkpoints, "series": series}
+        joined.append(run_)
+    return [*joined, running]
+
+
+def merge_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The runs of every live job of a setting, as one figure shows them.
+
+    Each job holds its finished runs, earlier runs from the result file among
+    them, and its running run or ``None``. A finished run held by several
+    jobs appears once, and a running run takes the place of a finished copy.
+    A run running in two jobs at once, which two jobs given the same seeds
+    start, appears once, with its longer series. Each running run then joins
+    by `with_running`, longest first, so an arm with several running seeds
+    is cut to the checkpoints all of them reached. A running run off its
+    arm's checkpoints is left out, as `with_running` leaves it.
+    """
+    finished: dict[tuple[Any, ...], dict[str, Any]] = {}
+    running: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for job in jobs:
+        for run_ in job["runs"]:
+            finished.setdefault((*arm_key(run_), run_["seed"]), run_)
+        run_ = job["running"]
+        if run_ is not None:
+            key = (*arm_key(run_), run_["seed"])
+            if len(run_["checkpoints"]) > len(
+                running.get(key, {"checkpoints": []})["checkpoints"]
+            ):
+                running[key] = run_
+    runs = [run_ for key, run_ in finished.items() if key not in running]
+    for run_ in sorted(running.values(), key=lambda r: -len(r["checkpoints"])):
+        runs = with_running(runs, run_)
+    return runs
+
+
+def started(pid: int) -> str | None:
+    """When process ``pid`` started, as ``ps`` gives it, or ``None`` if none runs.
+
+    With the pid, it names a process, since a pid alone may be reused. The
+    time is in UTC and the C locale, so jobs with other settings agree on it.
+    """
+    shown = subprocess.run(
+        ["ps", "-o", "lstart=", "-p", str(pid)],
+        capture_output=True, text=True, check=False,
+        env={**os.environ, "LC_ALL": "C", "TZ": "UTC"},
+    )  # fmt: skip
+    return shown.stdout.strip() or None
+
+
+def alive(job: Path) -> bool:
+    """Whether the job that wrote ``job`` may still be running.
+
+    The job runs if a process with its pid runs on its host, started when
+    it did. A job on another host is taken to be running, since its process
+    cannot be checked from here, and so is one whose file cannot be read.
+    A file that is not a job's is taken to be a dead job's.
+    """
+    try:
+        text = job.read_text()
+    except OSError:
+        return True
+    try:
+        owner = json.loads(text)["job"]
+        if owner["host"] != socket.gethostname():
+            return True
+        pid = int(owner["pid"])
+    except (ValueError, KeyError, TypeError):
+        return False
+    now = started(pid) if pid > 0 else None
+    return now is not None and now == owner.get("started")
+
+
 class LiveFigures:
     """Write the result so far and redraw its figures as runs go.
 
-    The figures go to ``folder / name``, beside ``result.json``. The file
-    holds the finished runs, and a running run whose arm has none finished,
-    with its checkpoints so far. An arm's seeds must share checkpoints in a
-    figure, so a running seed of an arm with finished seeds waits until it
-    ends. Each redraw runs ``draw_periodic.py`` in a process of its own, and
-    training never waits for one: while a redraw runs, later results are
-    saved, and the next update after it draws them.
+    Several jobs of one setting, such as seeds split across queue slots, may
+    run at once, and they share the folder ``folder / name``. Each job saves
+    its runs in a file of its own there, ``job-<host>-<pid>.json``, and leaves
+    the other jobs' files alone. Each redraw merges every job's file, by
+    `merge_jobs`, into ``result.json`` beside them, and draws its figures.
+    So the figures change whenever any job saves a checkpoint. An arm's seeds
+    must share checkpoints in a figure, so the arm's finished seeds are cut
+    to its running seeds' checkpoints. Each redraw runs ``draw_periodic.py``
+    in a process of its own, and training never waits for one: while a
+    redraw runs, later results are saved, and the next update after it
+    draws them.
     """
 
     def __init__(self, folder: Path, name: str) -> None:
@@ -874,25 +1024,69 @@ class LiveFigures:
         self.name = name
         self.drawing: subprocess.Popen[bytes] | None = None
         self.stale = False
-        # Figures from an earlier sweep would pass for this one's.
-        for old in [*self.folder.glob("*.svg"), self.folder / "result.json"]:
-            old.unlink(missing_ok=True)
+        pid = os.getpid()
+        self.owner = {"host": socket.gethostname(), "pid": pid, "started": started(pid)}
+        self.job = self.folder / f"job-{self.owner['host']}-{pid}.json"
+        with self.locked():
+            self.save({"runs": []}, None)
+            # The files of jobs that have ended, from this sweep or an
+            # earlier one, are removed. Their finished runs are in the result
+            # file, which a job that adds runs to it starts from.
+            others = [job for job in self.folder.glob("job-*.json") if job != self.job]
+            running = False
+            for job in others:
+                if alive(job):
+                    running = True
+                else:
+                    job.unlink(missing_ok=True)
+            # Figures from an earlier sweep would pass for this one's, but
+            # those of a job still running are this sweep's.
+            if not running:
+                for old in [*self.folder.glob("*.svg"), self.folder / "result.json"]:
+                    old.unlink(missing_ok=True)
+
+    def locked(self) -> contextlib.AbstractContextManager[None]:
+        """Hold the folder's lock, so jobs change its files one at a time.
+
+        Without it, a job could replace ``result.json`` with a merge older
+        than the one another job just wrote.
+        """
+        self.folder.mkdir(parents=True, exist_ok=True)
+        return _locked(self.folder / "result.json")
+
+    def save(self, result: dict[str, Any], running: dict[str, Any] | None) -> None:
+        """Save this job's runs, and ``running`` if any, to its own file."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        partial = self.job.with_name(f".{self.job.name}.tmp")
+        partial.write_text(
+            json.dumps(
+                {"job": self.owner, "runs": result["runs"], "running": running},
+                allow_nan=False,
+            )
+        )
+        os.replace(partial, self.job)
 
     def update(
         self, result: dict[str, Any], running: dict[str, Any] | None = None
     ) -> None:
-        """Save ``result``, with ``running`` if it may join, and redraw."""
-        runs = list(result["runs"])
-        done = {arm_key(r) for r in runs}
-        if running is not None and running["series"] and arm_key(running) not in done:
-            runs.append(running)
-        if not runs:
-            return
-        path = self.folder / "result.json"
-        partial = write_result(
-            path.with_name("result.json.tmp"), {**result, "runs": runs}
-        )
-        os.replace(partial, path)
+        """Save ``result``, with ``running`` if it has a checkpoint, and redraw.
+
+        Every live job's runs are merged into the drawn result, by
+        `merge_jobs`.
+        """
+        if running is not None and not running["series"]:
+            running = None
+        with self.locked():
+            self.save(result, running)
+            jobs = []
+            for job in sorted(self.folder.glob("job-*.json")):
+                with contextlib.suppress(OSError, ValueError, KeyError):
+                    saved = json.loads(job.read_text())
+                    jobs.append({"runs": saved["runs"], "running": saved["running"]})
+            runs = merge_jobs(jobs)
+            if not runs:
+                return
+            write_result(self.folder / "result.json", {**result, "runs": runs})
         self.stale = True
         if self.drawing is None or self.drawing.poll() is not None:
             self.draw()
@@ -907,9 +1101,12 @@ class LiveFigures:
         )  # fmt: skip
 
     def wait(self) -> None:
-        """Wait for the redraws, then draw the latest saved result if needed."""
-        if self.drawing is not None:
-            self.drawing.wait()
+        """Wait for the redraws, then draw the latest saved result if needed.
+
+        A redraw that failed, as one killed with the sweep does, is run again.
+        """
+        if self.drawing is not None and self.drawing.wait() != 0:
+            self.stale = True
         if self.stale:
             self.draw()
             assert self.drawing is not None
@@ -1161,5 +1358,18 @@ def main() -> None:
             shutil.rmtree(folder)
 
 
+def stop(signum: int, frame: object) -> None:
+    """Raise `SystemExit` for a signal, so the cleanup a stop runs runs too.
+
+    Python ends on SIGTERM without unwinding, so without this a killed sweep
+    would skip its last live redraw, and leave its unstarted runs waiting in
+    a tracker. Later signals are ignored, so a second one does not cut that
+    cleanup short.
+    """
+    signal.signal(signum, signal.SIG_IGN)
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, stop)
     main()
