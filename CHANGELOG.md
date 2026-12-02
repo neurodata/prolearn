@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- The linear-drift setting adds RoPE-TF (`batch-transformer-rotary`) to its arms, as a baseline, drawn in the left panel of its figures. On `periodic-single`, the six Transformer arms are run, and on linear drift RoPE-TF, each on the CPU with 3 seeds. Their figures are redrawn.
 - `TorchTransformerClassifier.fit` with `early_stopping` scores its held-out samples through the prediction path: the context's keys and values once per block, and each query against the context and itself. Held-out losses match the masked computation up to floating-point tolerance, so the chosen epoch count and risk do not change, and batch training FLOPs fall. `_ContextClassifier` gains a `_held_out_logits` hook, whose default keeps the masked path for the GRU. `experiments/run_periodic.py` takes `--device auto` or `--device cpu`, for the Transformer arms.
 - The linear-drift figures give each of the seven arms its own color, the same in both panels, since all are MLPs and the family's shades of red were hard to tell apart. Line style still marks the mode and markers the time features. The figures' drawing takes a `palette` that maps an arm to its color.
 - `ProspectiveClassifier.fit` fits a copy of its time features on the training steps, kept as `time_features_`, and predicts with it. The harmonic features learn nothing in `fit`, so their arms do not change. `partial_fit` makes an unfitted copy.
