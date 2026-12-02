@@ -12,7 +12,9 @@ draw the stream $\left(x_{t}, y_{t}\right)$, for $t \le T$, with the seed
 
 > restore the records to $c$ and the learn ($g$) totals at $c$
 >
-> $\theta_{c} \gets g(\text{every sample to step } c)$, not metered, since the totals already hold it
+> **batch:** $\theta_{c} \gets g(\text{every sample to step } c)$, not metered, since the totals already hold it
+>
+> **online:** load $\theta_{c}$, the state saved at $c$, and refill the buffer with the latest samples to step $c$
 >
 > start the loop below at $t = c + 1$
 
@@ -38,7 +40,7 @@ draw the stream $\left(x_{t}, y_{t}\right)$, for $t \le T$, with the seed
 > >     - $\hat y_{t} = \arg\max_{y}$ $f(y \mid \phi(t), x_{t}; \theta_{t-1})$
 > >     - $c_{t} \gets \mathbf 1\lbrace \hat y_{t} \ne y_{t}\rbrace$
 > > 4. record the risks, and the learn ($g$), predict ($f$) and memory readings at $t$
-> > 5. save the record and the learn ($g$) totals, so a stopped run can resume after $t$
+> > 5. save the record and the learn ($g$) totals, and an online learner's $\theta_{t}$, so a stopped run can resume after $t$
 >
 > **end if**
 
@@ -52,4 +54,4 @@ write the result file, with the Bayes and chance levels when they are known
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop. It predicts the samples of step $t$ before the learn ($g$) step, so that instantaneous risk uses $\theta_{t-1}$. The futures come from the same call that draws the stream, such as {func}`prolearn.datasets.make_bernoulli`. The comments `# step: evaluate.learn`, `# step: evaluate.prospective`, `# step: evaluate.instantaneous`, `# step: evaluate.record` and `# step: evaluate.resume` mark the steps.
 
-**Resume.** Only a batch learner resumes so far. It fits from new weights at each checkpoint, with a seed that fixes its draws, so refitting on every sample to $c$ gives back $\theta_{c}$. An online learner's $\theta_{c}$ depends on every update before it, so it will save and load its own state. Until then, a stopped online run starts over. The experiment scripts save each checkpoint with `RunFolder`, in `experiments/run_folder.py`. A save writes a completion marker last, so a resume skips a save cut short.
+**Resume.** A batch learner fits from new weights at each checkpoint, with a seed that fixes its draws, so refitting on every sample to $c$ gives back $\theta_{c}$. An online learner's $\theta_{c}$ depends on every update before it, so it saves its state at each checkpoint with `save` and loads it with `load`, including the random generator its updates draw from. Its buffer depends only on the stream, so it is refilled, not saved. The experiment scripts save each checkpoint with `RunFolder`, in `experiments/run_folder.py`. A save writes a completion marker last, so a resume skips a save cut short.

@@ -32,12 +32,13 @@ import subprocess
 import weakref
 from collections.abc import Callable
 from pathlib import Path
-from typing import IO, Any, ClassVar
+from typing import IO, Any, ClassVar, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn import _arf_flops
+from prolearn._state import load_state, save_state
 from prolearn.resources import _run
 
 __all__ = [
@@ -137,6 +138,39 @@ class ARFClassifier:
         if hasattr(self, "_count"):
             _ = self.flops_
         return self.__dict__.copy()
+
+    def save(self, path: str | Path) -> None:
+        """Save the learned state in the folder ``path``, to resume from.
+
+        The River forest and the other learned attributes are pickled in
+        ``state.pkl``. The parameters are not saved: :meth:`load` takes a learner
+        made with the same ones.
+
+        Parameters
+        ----------
+        path : str or Path
+            The folder. It is created if missing.
+        """
+        save_state(self, path)
+
+    def load(self, path: str | Path) -> Self:
+        """Load the state :meth:`save` saved, so this learner continues from it.
+
+        Make this learner with the same parameters as the one saved. Load
+        only folders you saved: the state is unpickled.
+
+        Parameters
+        ----------
+        path : str or Path
+            The folder :meth:`save` wrote.
+
+        Returns
+        -------
+        ARFClassifier
+            This learner.
+        """
+        load_state(self, path)
+        return self
 
     @property
     def flops_(self) -> float:

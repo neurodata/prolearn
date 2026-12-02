@@ -9,7 +9,9 @@ features it is the plain estimator.
 from __future__ import annotations
 
 import copy
-from typing import Any, Protocol
+import pickle
+from pathlib import Path
+from typing import Any, Protocol, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -161,6 +163,55 @@ class ProspectiveClassifier:
         phi = self._phi(t, inputs.shape[0])
         self.estimator_.partial_fit(inputs, y, phi=phi, classes=classes)
         self.classes_ = self.estimator_.classes_
+        return self
+
+    def save(self, path: str | Path) -> None:
+        """Save the state :meth:`partial_fit` built in the folder ``path``.
+
+        The estimator saves its own state in ``estimator/``, with its
+        ``save``. The steps seen and the classes are pickled in
+        ``state.pkl``. The time features are not saved: :meth:`load` fits
+        them again on the steps seen, as :meth:`partial_fit` does.
+
+        Parameters
+        ----------
+        path : str or Path
+            The folder. It is created if missing.
+        """
+        if not hasattr(self, "steps_seen_"):
+            raise RuntimeError("save keeps the state partial_fit builds: call it first")
+        folder = Path(path)
+        folder.mkdir(parents=True, exist_ok=True)
+        self.estimator_.save(folder / "estimator")
+        state = {"steps_seen_": self.steps_seen_, "classes_": self.classes_}
+        with open(folder / "state.pkl", "wb") as file:
+            pickle.dump(state, file)
+
+    def load(self, path: str | Path) -> Self:
+        """Load the state :meth:`save` saved, so this learner continues from it.
+
+        Make this learner with the same estimator and time features as the
+        one saved. Load only folders you saved: the state is unpickled.
+
+        Parameters
+        ----------
+        path : str or Path
+            The folder :meth:`save` wrote.
+
+        Returns
+        -------
+        ProspectiveClassifier
+            This learner.
+        """
+        folder = Path(path)
+        with open(folder / "state.pkl", "rb") as file:
+            state = pickle.load(file)
+        self.estimator_ = copy.deepcopy(self.estimator).load(folder / "estimator")
+        self.time_features_ = copy.deepcopy(self.time_features)
+        self.steps_seen_ = state["steps_seen_"]
+        self.classes_ = state["classes_"]
+        if self.time_features_ is not None:
+            self.time_features_.fit(self.steps_seen_)
         return self
 
     def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:

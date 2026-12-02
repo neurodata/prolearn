@@ -149,10 +149,12 @@ def evaluate_over_time(
         as ``on_checkpoint`` got them. The run picks up after the last of
         them, and ``meter`` must already hold the training totals it had
         then, from :meth:`~prolearn.resources.ResourceMeter.load_state_dict`.
-        The learner, made afresh with the same seed, is refit without
-        metering on every sample to that checkpoint, which gives back the
-        state the stopped run had. Batch mode only: an online learner's state
-        depends on every update before it. ``callback`` gets each restored
+        In batch mode, the learner, made afresh with the same seed, is refit
+        without metering on every sample to that checkpoint, which gives back
+        the state the stopped run had. In online mode, its state depends on
+        every update before it, so the caller must already have loaded the
+        state it saved at that checkpoint, as with ``load``. The online
+        buffer is rebuilt from the stream. ``callback`` gets each restored
         checkpoint first, from its record, so a tracker that starts the run
         over still draws its whole curve. ``on_checkpoint`` is not called
         for them. When they cover every checkpoint, they are returned as
@@ -195,8 +197,6 @@ def evaluate_over_time(
     starts = np.searchsorted(steps, np.arange(1, n_steps + 2))
     restored = list(resume or [])
     if restored:
-        if not batch:
-            raise ValueError("only a batch learner can resume")
         times = [record["t"] for record in restored]
         if times != checkpoints[: len(times)].tolist():
             raise ValueError(
@@ -250,8 +250,18 @@ def evaluate_over_time(
         # this one. Its seed fixes the fit, so fitting again gives back its
         # state. The meter's totals already hold that fit.
         first = int(restored[-1]["t"]) + 1
-        buffer = np.arange(starts[first - 1], dtype=np.int64)
-        estimator.fit(inputs[buffer], labels[buffer], t=steps[buffer], classes=classes)
+        if batch:
+            buffer = np.arange(starts[first - 1], dtype=np.int64)
+            estimator.fit(
+                inputs[buffer], labels[buffer], t=steps[buffer], classes=classes
+            )
+        else:
+            # An online learner's state was loaded by the caller. Its buffer
+            # holds the latest samples to the checkpoint, as perceive left it.
+            buffer = np.arange(0, dtype=np.int64)
+            for s in range(1, first):
+                new = np.arange(starts[s - 1], starts[s])
+                buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
     else:
         # Set up the parameters before step 1.
         first = 0

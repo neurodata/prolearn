@@ -48,8 +48,9 @@ For example, to track every run with a tracker installed on its own:
 Each run saves its checkpoints as it goes, in a run folder under ``--runs``,
 by default ``$PROLEARN_RUNS``, or ``runs/`` in the repo. Point it outside the
 worktree, so a run outlives its worktree. Run the same command again after a
-stop, and each batch run picks up after its last saved checkpoint, and each
-finished run is not run again. An online run starts over. ``--fresh`` starts
+stop, and each run picks up after its last saved checkpoint, and each
+finished run is not run again. A batch learner is refit to that checkpoint,
+and an online learner loads the state it saved there. ``--fresh`` starts
 every run over. The run folders are removed once their runs are in the
 result file.
 
@@ -596,9 +597,10 @@ def run(
     ``device`` is ``"auto"`` or ``"cpu"``, as `transformer_device` takes it.
 
     ``folder``, if given, is the run's `RunFolder`, which saves each
-    checkpoint. A batch run picks up after the last checkpoint saved there,
-    unless ``fresh``. An online run starts over, since its learner's state
-    is not saved yet. The run keeps the git state of its first attempt. When
+    checkpoint. A run picks up after the last checkpoint saved there, unless
+    ``fresh``. A batch learner is refit to that checkpoint. An online learner
+    saves its state in each checkpoint's ``learner/`` folder, and loads it
+    from the last. The run keeps the git state of its first attempt. When
     a later attempt ran other code, the run lists that code's git states as
     ``resumed_git``.
     """
@@ -674,7 +676,7 @@ def run(
         if isinstance(features, AheadTimeFeatures):
             params["time_feature_params"]["ahead"] = features.ahead
     reads_steps = kind in ("Transformer", "GRU") or kind in FORECASTERS
-    learner = model if reads_steps else ProspectiveClassifier(model, features)
+    learner: Any = model if reads_steps else ProspectiveClassifier(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
     closing: contextlib.AbstractContextManager[object] = (
         contextlib.closing(model)
@@ -698,14 +700,17 @@ def run(
     }
     saved: RunFolder | None = None
     if folder is not None:
-        # An online learner's state is not saved yet, so it starts over.
-        saved = RunFolder(folder, {"run": run_}, fresh=fresh or mode == "online")
+        saved = RunFolder(folder, {"run": run_}, fresh=fresh)
     with contextlib.ExitStack() as stack:
         restored: list[dict[str, Any]] = []
         if saved is not None:
             stack.enter_context(saved)
             run_ = {**run_, "git": saved.config["run"]["git"]}
             restored = saved.finished()
+            if mode == "online" and restored and len(restored) < len(grid):
+                # An online learner's state depends on every update before
+                # the checkpoint, so it is loaded, not refit.
+                learner.load(saved.folders()[-1] / "learner")
         series_so_far = [entry["record"] for entry in restored]
         stack.enter_context(closing)
         meter = stack.enter_context(
@@ -717,7 +722,13 @@ def run(
         def checkpoint(record: dict[str, Any]) -> None:
             if saved is not None:
                 entry = {"record": record, "meter": meter.state_dict(), "git": git}
-                saved.save(record["t"], entry)
+                files = None
+                if mode == "online":
+
+                    def files(folder: Path) -> None:
+                        learner.save(folder / "learner")
+
+                saved.save(record["t"], entry, files)
             series_so_far.append(record)
             if on_checkpoint is not None:
                 done = len(series_so_far)
