@@ -27,7 +27,7 @@ import itertools
 import json
 import os
 import sys
-import tempfile
+import uuid
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from functools import cache
@@ -37,7 +37,9 @@ from typing import Any
 
 import jsonschema
 
-if sys.platform != "win32":
+if sys.platform == "win32":
+    import msvcrt
+else:
     import fcntl
 
 __all__ = ["add_runs", "read_result", "write_result"]
@@ -120,15 +122,17 @@ def write_result(path: str | Path, result: dict[str, Any]) -> Path:
         raise ValueError(f"invalid result:\n(top): {error}") from error
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
-    )
+    # A new file follows the umask, as one opened in place would, and a
+    # replacement keeps the mode of the file it replaces.
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        with os.fdopen(handle, "w") as file:
+        with open(temporary, "x") as file:
             file.write(text)
+        if path.exists():
+            os.chmod(temporary, path.stat().st_mode)
         os.replace(temporary, path)
     except BaseException:
-        Path(temporary).unlink(missing_ok=True)
+        temporary.unlink(missing_ok=True)
         raise
     return path
 
@@ -138,11 +142,21 @@ def _locked(path: Path) -> Generator[None]:
     """Hold an exclusive lock on ``path`` while the block runs.
 
     The lock is taken on ``<name>.lock`` beside the file, since the file
-    itself is replaced, not rewritten. On Windows no lock is taken.
+    itself is replaced, not rewritten. It is released when the lock file is
+    closed.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_name(path.name + ".lock"), "a") as lock:
-        if sys.platform != "win32":
+    with open(path.with_name(path.name + ".lock"), "a+") as lock:
+        if sys.platform == "win32":  # pragma: no cover, CI runs on Linux
+            lock.seek(0)
+            while True:
+                # LK_LOCK gives up after about 10 seconds, so try again.
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    continue
+        else:
             fcntl.flock(lock, fcntl.LOCK_EX)
         yield
 

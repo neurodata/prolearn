@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -270,6 +271,21 @@ def empty() -> dict[str, Any]:
     """The result of make_result, with no runs."""
     runs: list[dict[str, Any]] = []
     return {**make_result(), "runs": runs}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_a_rewrite_keeps_the_file_mode(tmp_path: Path) -> None:
+    """A new file follows the umask, and a rewrite keeps the file's mode."""
+    path = tmp_path / "s.json"
+    umask = os.umask(0o022)
+    try:
+        write_result(path, make_result())
+        assert path.stat().st_mode & 0o777 == 0o644
+        path.chmod(0o640)
+        write_result(path, make_result())
+    finally:
+        os.umask(umask)
+    assert path.stat().st_mode & 0o777 == 0o640
 
 
 def seeded(seed: int, algorithm: str = "test") -> dict[str, Any]:
