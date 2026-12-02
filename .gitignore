@@ -14,3 +14,4 @@ coverage.xml
 .DS_Store
 docs/sg_execution_times.rst
 *.json.lock
+runs/
