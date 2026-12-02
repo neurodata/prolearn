@@ -496,10 +496,18 @@ class TorchTransformerClassifier(_ContextClassifier):
 
     def _build(self, torch: Any, n_features: int, n_classes: int) -> Any:
         # Features fit to the steps have no window before any steps, so their
-        # width comes from n_features when they give it.
-        n_time = getattr(self.time_features_, "n_features", None)
-        if n_time is None:
-            n_time = self._phi(np.ones(1, dtype=np.int64)).shape[1]
+        # width comes from n_features when they give it, and otherwise from a
+        # copy fit to two steps.
+        features = self.time_features_
+        n_time = getattr(features, "n_features", None)
+        if features is None:
+            n_time = 0
+        elif n_time is None:
+            probe = features
+            if not self._steps_seen.size and hasattr(features, "fit"):
+                probe = copy.deepcopy(features)
+                getattr(probe, "fit")(np.array([1.0, 2.0]))  # noqa: B009
+            n_time = np.asarray(probe.transform(np.ones(1))).shape[1]
         return _network(
             torch,
             n_features + n_time,

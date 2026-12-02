@@ -251,6 +251,28 @@ def test_a_fit_on_no_samples_sets_up_before_the_window_exists() -> None:
     assert _window(fitted.fit(X, y, t=t)) == (1.0, 20.0)
 
 
+class _FitFirst:
+    """Time features that must be fit first, and give no n_features."""
+
+    def fit(self, t: Any) -> _FitFirst:
+        self.start_ = float(np.min(t))
+        return self
+
+    def transform(self, t: Any) -> np.ndarray:
+        return (np.asarray(t, dtype=np.float64) - self.start_)[:, None]
+
+
+def test_set_up_on_no_samples_needs_no_n_features() -> None:
+    """Learn: features without n_features also set up on no samples."""
+    X, y, t = stream(20)
+    online = model(positions="index", time_features=_FitFirst()).partial_fit(
+        X[:0], y[:0], t=t[:0], classes=[0, 1]
+    )
+    assert online._network["inputs"].in_features == 2
+    online.partial_fit(X, y, t=t)
+    assert _features(online).start_ == 1.0
+
+
 def test_harmonic_features_are_unchanged_by_the_fit() -> None:
     """Learn: features with no window compute as given, so seeded fits repeat."""
     X, y, t = stream(30)
