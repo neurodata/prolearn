@@ -684,3 +684,46 @@ def test_mps_trains_online_and_in_batch() -> None:
         assert fitted.n_updates_ > 0
         proba = fitted.predict_proba(X[:3], t=[41, 42, 43])
         np.testing.assert_allclose(proba.sum(axis=1), 1, rtol=1e-6)
+
+
+def test_label_rows_match_the_embedding_lookup() -> None:
+    """Labels: the one-hot product gives the lookup's rows and gradients, bit
+    for bit on the CPU, and the FLOP counter counts it as a lookup."""
+    from torch.utils.flop_counter import FlopCounterMode
+
+    from prolearn.nn._transformer import _label_rows
+
+    label_rows = _label_rows(torch)[1]
+    torch.manual_seed(0)
+    lookup = torch.nn.Embedding(3, 8)
+    weight = lookup.weight.detach().clone().requires_grad_(True)
+    labels = torch.randint(0, 3, (4, 10))
+    upstream = torch.randn(4, 10, 8)
+    lookup(labels).backward(upstream)
+    with FlopCounterMode(display=False) as counter:
+        rows = label_rows(labels, weight)
+        rows.backward(upstream)
+    assert counter.get_total_flops() == 0
+    torch.testing.assert_close(rows, lookup(labels), rtol=0, atol=0)
+    assert weight.grad is not None
+    assert lookup.weight.grad is not None
+    torch.testing.assert_close(weight.grad, lookup.weight.grad, rtol=0, atol=0)
+
+
+@MPS
+def test_mps_fits_repeat() -> None:
+    """Device: two seeded fits on MPS train the same weights, in batch with
+    early stopping and online."""
+    X, y, t = stream(60)
+    queries, steps = X[:6], np.arange(61, 67)
+
+    def fits() -> list[np.ndarray]:
+        batch = model(device="mps", early_stopping=True).fit(X, y, t=t)
+        online = model(device="mps")
+        for start in range(0, 60, 10):
+            part = slice(start, start + 10)
+            online.partial_fit(X[part], y[part], t=t[part], classes=[0, 1])
+        return [m.predict_proba(queries, t=steps) for m in (batch, online)]
+
+    for first, second in zip(fits(), fits(), strict=True):
+        np.testing.assert_array_equal(first, second)
