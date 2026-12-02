@@ -106,15 +106,21 @@ def _label_rows(torch: Any) -> Any:
     It computes ``one_hot(labels) @ weight``, and its backward pass
     ``one_hot(labels).T @ grad``. The backward pass of ``nn.Embedding`` has
     no deterministic implementation on MPS, so two runs of one commit there
-    differ. These products are deterministic, and on the CPU they give the
-    same rows and gradients as the lookup.
+    differ. These products are deterministic. On the CPU, with the model's
+    int64 labels and float32 weights, they give the same rows and gradients
+    as the lookup. Other dtypes are not checked: ``one_hot`` takes only int64
+    labels, and other float dtypes can sum the gradient in another order.
 
     The products are one operator of their own, ``prolearn::label_rows``,
     which torch's FLOP counter has no formula for, so it counts them as a
-    lookup: no FLOPs. The operator is defined on first use, and the library
-    that holds it is kept with it.
+    lookup: no FLOPs. The operator is defined on first use, in a fragment of
+    the ``prolearn`` namespace, so other ``prolearn`` operators can share it.
+    If the operator is already defined, as after a reload of this module, it
+    is reused. The library that holds it is kept with it.
     """
-    library = torch.library.Library("prolearn", "DEF")
+    if hasattr(torch.ops.prolearn, "label_rows"):
+        return None, torch.ops.prolearn.label_rows
+    library = torch.library.Library("prolearn", "FRAGMENT")
     library.define("label_rows(Tensor labels, Tensor weight) -> Tensor")
     library.define("label_rows_grad(Tensor labels, Tensor grad, int n) -> Tensor")
 
