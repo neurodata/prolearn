@@ -201,6 +201,45 @@ def test_seeds_runs_only_the_named_seeds(
         script.main()
 
 
+def test_seeds_join_and_replace_by_arm_and_seed(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A seed joins a file holding the arm's other seeds, refuses one it
+    holds, and --replace drops only the seeds it runs."""
+    written: dict[str, Any] = {}
+
+    def fake_run(
+        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
+    ) -> Any:
+        return {"algorithm": script.ARMS[slug][0], "seed": seed, "new": True}
+
+    def write_result(path: Path, result: Any) -> str:
+        written.update(result=result)
+        return str(path)
+
+    def read_result(path: Path) -> Any:
+        runs = [{"algorithm": "MLP", "seed": s, "new": False} for s in (0, 2)]
+        return {"resources": {"git": {}}, "runs": runs}
+
+    (tmp_path / "periodic-single.json").write_text("{}")
+    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
+    monkeypatch.setattr(script, "run", fake_run)
+    monkeypatch.setattr(script, "write_result", write_result)
+    monkeypatch.setattr(script, "read_result", read_result)
+    argv = ["run_periodic.py", "periodic-single", str(tmp_path), "--arms", "batch-mlp"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "1"])
+    script.main()
+    runs = written["result"]["runs"]
+    assert [(r["seed"], r["new"]) for r in runs] == [(0, False), (2, False), (1, True)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "2"])
+    with pytest.raises(SystemExit):
+        script.main()
+    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "2", "--replace"])
+    script.main()
+    runs = written["result"]["runs"]
+    assert [(r["seed"], r["new"]) for r in runs] == [(0, False), (2, True)]
+
+
 def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
     """Each of the T + H steps of a periodic-single stream holds one sample,
     and each continuation of H steps holds H."""

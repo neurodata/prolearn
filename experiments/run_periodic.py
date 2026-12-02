@@ -687,15 +687,19 @@ def main() -> None:
     result: dict[str, Any]
     if args.arms and path.exists():
         result = read_result(path)
-        names = {ARMS[slug][0] for slug in slugs}
+        # Runs are matched by arm and seed, so seeds run apart can join.
+        pairs = {(ARMS[slug][0], seed) for slug in slugs for seed in seeds}
         if args.replace:
             result["runs"] = [
-                run for run in result["runs"] if run["algorithm"] not in names
+                run
+                for run in result["runs"]
+                if (run["algorithm"], run.get("seed")) not in pairs
             ]
-        present = {run["algorithm"] for run in result["runs"]}
-        repeated = sorted(present & names)
+        present = {(run["algorithm"], run.get("seed")) for run in result["runs"]}
+        repeated = sorted(present & pairs)
         if repeated:
-            parser.error(f"{path.name} already has {', '.join(repeated)}")
+            have = ", ".join(f"{a} seed {s}" for a, s in repeated)
+            parser.error(f"{path.name} already has {have}")
         for old in result["runs"]:
             old.setdefault("git", result["resources"]["git"])
     else:
