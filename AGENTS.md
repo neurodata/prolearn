@@ -25,7 +25,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Branch from the latest `origin/main`. Do not edit the main checkout.
 - Claim a task before starting: assign its sub-issue, or open a draft pull request for it. Leave tasks another agent has claimed.
 - At most two questions are open at once. Do not start a task while three agent pull requests wait on review.
-- An issue waits on the maintainer while a question comment in it has no last line starting with **Answer:**. A later comment that starts with an **Answer** line also answers it.
+- An issue waits on the maintainer while a question comment in it has no last line starting with **Answer:**. A later comment that starts with an **Answer** line also answers it. An agent writes an **Answer** line only to record the maintainer's decision.
 - An issue is blocked by issue N when its body or a comment says "Blocked by #N". No labels mark either state.
 - Keep each pull request to one purpose, and add its user-facing changes to `CHANGELOG.md` under "Unreleased".
 - Before asking to merge, update the branch from `main` and rerun the checks.
