@@ -848,53 +848,33 @@ def arm_fields(slug: str) -> dict[str, Any]:
     }
 
 
-def figure_part(run_: dict[str, Any], *, forecaster: bool = False) -> str:
-    """The suffix of the figure that draws a run: with time, or ``-no-time``.
-
-    Runs with time features or rotary steps go in the main figure, and runs
-    without in the ``-no-time`` one. The pretrained forecasters stay at
-    chance, so they go with the runs without time. A run's ``worker`` field,
-    or ``forecaster``, marks one. The trained forecasters leave chance, so
-    they go in the main figure, with the arms that learn the task.
-    """
-    if run_.get("algorithm") in TRAINED_FORECASTERS:
-        return ""
-    if forecaster or "worker" in run_ or run_["time_features"] is None:
-        return "-no-time"
-    return ""
-
-
 def tracker_styles(
     name: str, result: dict[str, Any], slugs: list[str]
 ) -> dict[str, dict[str, str]]:
     """Each planned arm's style for a progress tracker, keyed by slug.
 
-    Each figure picks its arms' styles on its own, so the arms are grouped by
-    :func:`figure_part` as ``draw_periodic.py`` splits them. Within a figure,
-    the file's earlier arms come first, then the planned ones, in the order
-    the figure meets them, and :func:`prolearn.plotting.arm_styles` styles
-    them. Each style adds ``label``, the arm's algorithm.
+    A tracker draws a setting's arms together, while the figures split them
+    by result, which a tracker cannot know ahead of time. So the setting's
+    arms are styled as one figure: the file's earlier arms first, then the
+    planned ones, in order, by :func:`prolearn.plotting.arm_styles`. No two
+    arms of a setting then share color, line style and marker. Each style
+    adds ``label``, the arm's algorithm.
     """
     keys = ("algorithm", "family", "mode", "time_features")
-    parts: dict[str, dict[tuple[Any, ...], dict[str, Any]]] = {}
+    arms: dict[tuple[Any, ...], dict[str, Any]] = {}
     for run_ in result["runs"]:
-        arms = parts.setdefault(figure_part(run_), {})
         arms.setdefault(tuple(run_[k] for k in keys), {k: run_[k] for k in keys})
     where = {}
     for slug in slugs:
         fields = arm_fields(slug)
-        part = figure_part(fields, forecaster=ARMS[slug][1] in FORECASTERS)
         key = tuple(fields[k] for k in keys)
-        parts.setdefault(part, {}).setdefault(key, fields)
-        where[slug] = (part, key)
-    palette = PALETTES.get(name)
-    styled = {
-        part: dict(zip(arms, arm_styles(list(arms.values()), palette), strict=True))
-        for part, arms in parts.items()
-    }
+        arms.setdefault(key, fields)
+        where[slug] = key
+    styled = dict(
+        zip(arms, arm_styles(list(arms.values()), PALETTES.get(name)), strict=True)
+    )
     return {
-        slug: {**styled[part][key], "label": ARMS[slug][0]}
-        for slug, (part, key) in where.items()
+        slug: {**styled[key], "label": ARMS[slug][0]} for slug, key in where.items()
     }
 
 

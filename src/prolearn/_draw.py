@@ -41,7 +41,7 @@ from matplotlib.ticker import (
 )
 from numpy.typing import NDArray
 
-from prolearn.plotting import FAMILY_COLORS, TIME_MARKERS, arm_styles
+from prolearn.plotting import _TIME_FEATURES, FAMILY_COLORS, arm_styles
 from prolearn.results import _validate
 
 FONTS = Path(__file__).parent / "fonts"
@@ -255,8 +255,8 @@ def colors(
     """Pick each arm's color, line style and marker, by :func:`arm_styles`.
 
     ``palette`` maps an arm's algorithm to a color that replaces its
-    family's. Line style and marker still follow the mode and the time
-    features.
+    family's. Line style still follows the mode, and markers tell apart the
+    arms that share a color and line style.
     """
     styles = arm_styles(
         [
@@ -751,7 +751,7 @@ def legend_columns(
     # blank.
     harmonic = any(arm.time_features == "harmonic" for arm in arms)
     rank = {"harmonic": 0, None: int(harmonic)}
-    for features in TIME_MARKERS:
+    for features in _TIME_FEATURES:
         rank.setdefault(features, len(rank))
     colors = list(dict.fromkeys(FAMILY_COLORS.values()))
     model = {f: colors.index(c) for f, c in FAMILY_COLORS.items()}
