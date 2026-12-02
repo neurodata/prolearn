@@ -112,7 +112,8 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
     Each run goes to the figure :func:`run_periodic.figure_part` names. The
     pretrained forecasters stay at chance, so they are drawn with the arms
-    without time, and only when there are such arms.
+    without time, and only when there are such arms. DeepAR, a trained
+    forecaster, learns the task, so it is drawn with the arms with time.
     """
     parts: dict[str, list[dict[str, Any]]] = {"": [], "-no-time": []}
     for run in result["runs"]:
