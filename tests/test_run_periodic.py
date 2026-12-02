@@ -788,6 +788,8 @@ def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
     assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
     assert script.figure_part({"time_features": "harmonic"}) == ""
     assert script.figure_part({"time_features": None}) == "-no-time"
+    deepar = {"algorithm": "DeepAR", "time_features": None, "worker": "deepar"}
+    assert script.figure_part(deepar) == ""
     assert script.figure_part({"time_features": "harmonic", "worker": "w"}) == (
         "-no-time"
     )

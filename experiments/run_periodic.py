@@ -822,8 +822,11 @@ def figure_part(run_: dict[str, Any], *, forecaster: bool = False) -> str:
     Runs with time features or rotary steps go in the main figure, and runs
     without in the ``-no-time`` one. The pretrained forecasters stay at
     chance, so they go with the runs without time. A run's ``worker`` field,
-    or ``forecaster``, marks one.
+    or ``forecaster``, marks one. The trained forecasters leave chance, so
+    they go in the main figure, with the arms that learn the task.
     """
+    if run_.get("algorithm") in TRAINED_FORECASTERS:
+        return ""
     if forecaster or "worker" in run_ or run_["time_features"] is None:
         return "-no-time"
     return ""
