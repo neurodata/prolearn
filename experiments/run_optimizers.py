@@ -69,6 +69,8 @@ ARMS: dict[str, tuple[str, Literal["batch", "online"], str, str, float, float]] 
     "online-sgd-invscaling": ("Pro-OMLP", "online", "sgd", "invscaling", 0.1, 0.01),
 }
 DEFAULTS = {"Pro-MLP": "batch-sgd-0.1", "Pro-OMLP": "online-adagrad-0.1"}
+# The setting's Bayes and chance risks, for the file and a progress tracker.
+REFERENCE = {"bayes": {"value": 0.0}, "chance": {"value": 0.5}}
 
 
 def make_writer(spec: str, slug: str, seed: int, git: dict[str, Any]) -> Any:
@@ -82,6 +84,7 @@ def make_writer(spec: str, slug: str, seed: int, git: dict[str, Any]) -> Any:
         commit=git["sha"],
         dirty=git["dirty"],
         curve_metric="eval/prospective_risk",
+        levels={level: entry["value"] for level, entry in REFERENCE.items()},
     )
 
 
@@ -246,7 +249,7 @@ def main() -> None:
                 "samples_per_step": describe(setting["samples_per_step"]),
             },
         },
-        "reference": {"bayes": {"value": 0.0}, "chance": {"value": 0.5}},
+        "reference": REFERENCE,
         "resources": resources,
         "runs": runs,
     }

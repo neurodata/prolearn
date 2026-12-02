@@ -634,6 +634,35 @@ def test_the_sweep_records_its_workers_thread_count(
     assert seen == [1]
 
 
+def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
+    """Each planned arm gets its figure style, the palette and its label."""
+    from prolearn.plotting import arm_styles
+
+    result: dict[str, Any] = {"runs": [], "reference": {"chance": {"value": 0.5},
+              "bayes": {"value": None, "reason": "unknown"}}}  # fmt: skip
+    slugs = ["batch-mlp-harmonic", "online-mlp", "batch-transformer-rotary"]
+    styles = script.tracker_styles("linear-drift", result, slugs)
+    palette = script.PALETTES["linear-drift"]
+    assert styles["batch-mlp-harmonic"] == {
+        "color": palette["Pro-MLP"], "dash": "--", "marker": "", "label": "Pro-MLP"
+    }  # fmt: skip
+    expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
+    assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}
+    # Arms already in the file come first, so shades match the figure.
+    old = {**script.arm_fields("batch-mlp-monomial"), "seed": 0}
+    later = script.tracker_styles(
+        "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre"]
+    )
+    both = arm_styles(
+        [
+            script.arm_fields("batch-mlp-monomial"),
+            script.arm_fields("batch-mlp-legendre"),
+        ]
+    )
+    assert later["batch-mlp-legendre"]["color"] == both[1]["color"]
+    assert script.tracker_levels(result) == {"chance": 0.5}
+
+
 def test_live_figures_draw_the_result_so_far(
     script: ModuleType, tmp_path: Path
 ) -> None:
@@ -678,3 +707,56 @@ def test_live_figures_draw_the_result_so_far(
     assert read_result(folder / "result.json")["runs"] == [first]
     assert not list(folder.glob("*.tmp"))
     assert not list(folder.glob(".*.tmp"))
+
+
+def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
+    """A figure with one family is red, so its arms are red to a tracker."""
+    from prolearn.plotting import SINGLE_FAMILY_COLOR
+
+    styles = script.tracker_styles(
+        "periodic-poisson", {"runs": []}, ["batch-mlp-harmonic", "batch-transformer"]
+    )
+    assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
+    assert script.figure_part({"time_features": "harmonic"}) == ""
+    assert script.figure_part({"time_features": None}) == "-no-time"
+    assert script.figure_part({"time_features": "harmonic", "worker": "w"}) == (
+        "-no-time"
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["periodic-poisson", "periodic-single", "linear-drift", "linear-drift-steep"],
+)
+def test_tracker_styles_match_the_committed_figures(
+    script: ModuleType, name: str
+) -> None:
+    """Each arm of a committed file gets the style its figure draws it in."""
+    pytest.importorskip("matplotlib")
+    from prolearn import _draw
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    by_algorithm = {fields[0]: slug for slug, fields in script.ARMS.items()}
+    slugs = list(dict.fromkeys(by_algorithm[r["algorithm"]] for r in result["runs"]))
+    tracker = script.tracker_styles(name, {**result, "runs": []}, slugs)
+    palette = script.PALETTES.get(name)
+    drawn = 0
+    for part in draw_periodic.split(result).values():
+        if not part["runs"]:
+            continue
+        arms = _draw.group(_draw.expand(part))
+        for arm, (color, dash, marker) in _draw.colors(arms, palette).items():
+            style = tracker[by_algorithm[arm.algorithm]]
+            assert (style["color"], style["dash"], style["marker"]) == (
+                color,
+                dash,
+                marker,
+            )
+            drawn += 1
+    assert drawn == len(slugs)

@@ -61,9 +61,11 @@ if TYPE_CHECKING:
 __all__ = [
     "FAMILY_COLORS",
     "MODE_STYLES",
+    "SHARED_TINT_SPAN",
     "SINGLE_FAMILY_COLOR",
     "TIME_MARKERS",
     "VARIANT_TINT",
+    "arm_styles",
     "plot_paired_differences",
     "plot_risk",
     "save_svg",
@@ -120,8 +122,110 @@ crosses, with rotary attention on steps circles, and with polynomial
 features squares.
 """
 
+SHARED_TINT_SPAN = 0.3
+"""How far toward white the last of several arms that would share a color,
+line style and marker moves, such as polynomial features on different windows.
+The arms between take even steps."""
+
 AGAINST = ("t", "train_flops", "train_joules")
 """The x axes :func:`plot_risk` accepts."""
+
+
+def arm_styles(
+    arms: Sequence[Mapping[str, Any]], palette: Mapping[str, str] | None = None
+) -> list[dict[str, str]]:
+    """Return each arm's color, line style and marker, as the figures draw it.
+
+    This is the rule every risk figure follows, so a tracker such as a live
+    dashboard can draw arms the same way. It needs no matplotlib.
+
+    Parameters
+    ----------
+    arms : sequence of dict
+        Each arm's ``family``, ``mode`` and ``time_features``, and
+        ``algorithm`` when ``palette`` is given, as a result file's runs
+        hold them. List the arms in the order the figure meets them: several
+        arms that would share a style take lighter shades in that order.
+    palette : dict, optional
+        Maps an algorithm to a color that replaces its family's.
+
+    Returns
+    -------
+    list of dict
+        One dict per arm, in order, with ``color`` (a hex string), ``dash``
+        (from :data:`MODE_STYLES`) and ``marker`` (from
+        :data:`TIME_MARKERS`).
+
+    Raises
+    ------
+    ValueError
+        If an arm's family, mode or time features have no fixed style.
+
+    Notes
+    -----
+    A figure of one family draws it in :data:`SINGLE_FAMILY_COLOR`. Time
+    features other than harmonic or none move the color
+    :data:`VARIANT_TINT` toward white. Arms that would still share color,
+    line and marker move up to :data:`SHARED_TINT_SPAN` further, in even
+    steps.
+    """
+    for arm in arms:
+        name = _arm_name(arm)
+        if arm.get("family") not in FAMILY_COLORS:
+            raise ValueError(
+                f"{name}: family {arm.get('family')!r} has no fixed color. "
+                f"Known families: {', '.join(FAMILY_COLORS)}"
+            )
+        if arm.get("mode") not in MODE_STYLES:
+            raise ValueError(f"{name}: mode {arm.get('mode')!r} has no line style")
+        if arm.get("time_features") not in TIME_MARKERS:
+            raise ValueError(
+                f"{name}: time features {arm.get('time_features')!r} have no "
+                "fixed marker"
+            )
+    single = len({FAMILY_COLORS[arm["family"]] for arm in arms}) == 1
+    shared: dict[tuple[str, str, str | None], list[int]] = {}
+    for i, arm in enumerate(arms):
+        key = (arm["family"], arm["mode"], arm["time_features"])
+        shared.setdefault(key, []).append(i)
+    styles: list[dict[str, str]] = [{} for _ in arms]
+    for members in shared.values():
+        step = SHARED_TINT_SPAN / max(len(members) - 1, 1)
+        for rank, i in enumerate(members):
+            arm = arms[i]
+            plain = arm["time_features"] in ("harmonic", None)
+            base = 0.0 if plain else VARIANT_TINT
+            color = _tint(
+                SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm["family"]],
+                base + rank * step if len(members) > 1 else base,
+            )
+            if palette and arm.get("algorithm") in palette:
+                color = palette[arm["algorithm"]]
+            styles[i] = {
+                "color": color,
+                "dash": MODE_STYLES[arm["mode"]],
+                "marker": TIME_MARKERS[arm["time_features"]],
+            }
+    return styles
+
+
+def _arm_name(arm: Mapping[str, Any]) -> str:
+    """Describe an arm in an error message."""
+    return (
+        f"arm {arm.get('algorithm')!r} (family {arm.get('family')!r}, "
+        f"mode {arm.get('mode')!r}, time features {arm.get('time_features')!r})"
+    )
+
+
+def _tint(color: str, amount: float) -> str:
+    """Move a ``#rrggbb`` color toward white by ``amount``, from 0 to 1.
+
+    Rounds as matplotlib's ``to_hex`` does, so figures and trackers agree.
+    """
+    channels = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    return "#" + "".join(
+        format(round((c + (1.0 - c) * amount) * 255), "02x") for c in channels
+    )
 
 
 def _draw() -> ModuleType:
