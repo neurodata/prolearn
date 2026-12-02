@@ -31799,11 +31799,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": null,
           "train_flops": {
-            "value": 55788800.0,
+            "value": 55788800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 6.7543980872724205,
+            "value": 6.754,
             "status": "measured"
           },
           "train_joules": {
@@ -31819,7 +31819,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 4.3802457861602307e-07,
+            "value": 4.38e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -31853,11 +31853,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 145862400.0,
+            "value": 145862400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 8.293767212657258,
+            "value": 8.294,
             "status": "measured"
           },
           "train_joules": {
@@ -31873,7 +31873,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.2348863440075057e-07,
+            "value": 3.235e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -31907,11 +31907,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 270220800.0,
+            "value": 270220800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 10.302796254632995,
+            "value": 10.3,
             "status": "measured"
           },
           "train_joules": {
@@ -31927,7 +31927,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.973821853864636e-07,
+            "value": 2.974e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -31961,11 +31961,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 436032000.0,
+            "value": 436032000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 13.330359005834907,
+            "value": 13.33,
             "status": "measured"
           },
           "train_joules": {
@@ -31981,7 +31981,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.215840229363447e-07,
+            "value": 3.216e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32015,11 +32015,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 625376000.0,
+            "value": 625376000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 16.721589504741132,
+            "value": 16.72,
             "status": "measured"
           },
           "train_joules": {
@@ -32035,7 +32035,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.8350371917699654e-07,
+            "value": 2.835e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32066,14 +32066,14 @@
         },
         {
           "t": 150,
-          "prospective_risk": 0.019919999999999997,
+          "prospective_risk": 0.01992,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 852588800.0,
+            "value": 852588800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 22.472639170708135,
+            "value": 22.47,
             "status": "measured"
           },
           "train_joules": {
@@ -32089,7 +32089,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 1.2853029494111811e-06,
+            "value": 1.285e-06,
             "status": "measured"
           },
           "inference_joules": {
@@ -32120,14 +32120,14 @@
         },
         {
           "t": 175,
-          "prospective_risk": 0.21628,
+          "prospective_risk": 0.2163,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 1117670400.0,
+            "value": 1117670400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 29.00824971171096,
+            "value": 29.01,
             "status": "measured"
           },
           "train_joules": {
@@ -32143,7 +32143,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.7861719734592813e-07,
+            "value": 3.786e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32174,14 +32174,14 @@
         },
         {
           "t": 200,
-          "prospective_risk": 0.17483000000000004,
+          "prospective_risk": 0.1748,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 1420620800.0,
+            "value": 1420620800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 34.564375292975456,
+            "value": 34.56,
             "status": "measured"
           },
           "train_joules": {
@@ -32197,7 +32197,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.862081676977822e-07,
+            "value": 3.862e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32228,14 +32228,14 @@
         },
         {
           "t": 225,
-          "prospective_risk": 0.14231000000000002,
+          "prospective_risk": 0.1423,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 1761440000.0,
+            "value": 1761440000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 39.74492033501156,
+            "value": 39.74,
             "status": "measured"
           },
           "train_joules": {
@@ -32251,7 +32251,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.091681647507209e-07,
+            "value": 3.092e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32282,14 +32282,14 @@
         },
         {
           "t": 250,
-          "prospective_risk": 0.15068000000000004,
+          "prospective_risk": 0.1507,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 8462240000.0,
+            "value": 8462240000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 154.47405337868258,
+            "value": 154.5,
             "status": "measured"
           },
           "train_joules": {
@@ -32305,7 +32305,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.262709978378682e-07,
+            "value": 3.263e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32336,14 +32336,14 @@
         },
         {
           "t": 275,
-          "prospective_risk": 0.12876000000000004,
+          "prospective_risk": 0.1288,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 15833120000.0,
+            "value": 15833120000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 233.32013350329362,
+            "value": 233.3,
             "status": "measured"
           },
           "train_joules": {
@@ -32359,7 +32359,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 4.932959219509722e-07,
+            "value": 4.933e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32390,14 +32390,14 @@
         },
         {
           "t": 300,
-          "prospective_risk": 0.13568,
+          "prospective_risk": 0.1357,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 23874080000.0,
+            "value": 23874080000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 320.93083296134137,
+            "value": 320.9,
             "status": "measured"
           },
           "train_joules": {
@@ -32413,7 +32413,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.367909807004921e-07,
+            "value": 2.368e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32447,11 +32447,11 @@
           "prospective_risk": 0.09442,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 32585120000.0,
+            "value": 32585120000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 415.2510855018627,
+            "value": 415.3,
             "status": "measured"
           },
           "train_joules": {
@@ -32467,7 +32467,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.491830739586908e-07,
+            "value": 2.492e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32498,14 +32498,14 @@
         },
         {
           "t": 350,
-          "prospective_risk": 0.10661999999999998,
+          "prospective_risk": 0.1066,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 41966240000.0,
+            "value": 41966240000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 524.3816780853085,
+            "value": 524.4,
             "status": "measured"
           },
           "train_joules": {
@@ -32521,7 +32521,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.964257035077429e-07,
+            "value": 2.964e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32555,11 +32555,11 @@
           "prospective_risk": 0.1063,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 52017440000.0,
+            "value": 52017440000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 633.7501768334769,
+            "value": 633.8,
             "status": "measured"
           },
           "train_joules": {
@@ -32575,7 +32575,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.589078061021917e-07,
+            "value": 2.589e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32606,14 +32606,14 @@
         },
         {
           "t": 400,
-          "prospective_risk": 0.21796000000000004,
+          "prospective_risk": 0.218,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 53538387200.0,
+            "value": 53538387200,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 651.7811776215676,
+            "value": 651.8,
             "status": "measured"
           },
           "train_joules": {
@@ -32629,7 +32629,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.553193442075044e-07,
+            "value": 3.553e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32660,14 +32660,14 @@
         },
         {
           "t": 425,
-          "prospective_risk": 0.23387,
+          "prospective_risk": 0.2339,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 56688256000.0,
+            "value": 56688256000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 708.6423098722007,
+            "value": 708.6,
             "status": "measured"
           },
           "train_joules": {
@@ -32683,7 +32683,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 5.285272138613006e-07,
+            "value": 5.285e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32714,14 +32714,14 @@
         },
         {
           "t": 450,
-          "prospective_risk": 0.12843,
+          "prospective_risk": 0.1284,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 58576038400.0,
+            "value": 58576038400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 752.2104167470243,
+            "value": 752.2,
             "status": "measured"
           },
           "train_joules": {
@@ -32737,7 +32737,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 1.4060267042968303e-06,
+            "value": 1.406e-06,
             "status": "measured"
           },
           "inference_joules": {
@@ -32768,14 +32768,14 @@
         },
         {
           "t": 475,
-          "prospective_risk": 0.13815000000000002,
+          "prospective_risk": 0.1382,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 59295545600.0,
+            "value": 59295545600,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 770.8203718285076,
+            "value": 770.8,
             "status": "measured"
           },
           "train_joules": {
@@ -32791,7 +32791,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 8.085945394308037e-07,
+            "value": 8.086e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32825,11 +32825,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 72697145600.0,
+            "value": 72697145600,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 1060.0420828296337,
+            "value": 1060.0,
             "status": "measured"
           },
           "train_joules": {
@@ -32845,7 +32845,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.7174565062475094e-07,
+            "value": 2.717e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32941,11 +32941,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": null,
           "train_flops": {
-            "value": 55788800.0,
+            "value": 55788800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 1.1229662499390543,
+            "value": 1.123,
             "status": "measured"
           },
           "train_joules": {
@@ -32961,7 +32961,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.71099170204252e-07,
+            "value": 2.711e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -32995,11 +32995,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 145862400.0,
+            "value": 145862400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 2.665727041196078,
+            "value": 2.666,
             "status": "measured"
           },
           "train_joules": {
@@ -33015,7 +33015,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.3172907443734627e-07,
+            "value": 2.317e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33046,14 +33046,14 @@
         },
         {
           "t": 75,
-          "prospective_risk": 0.022510000000000002,
+          "prospective_risk": 0.02251,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 270220800.0,
+            "value": 270220800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 4.048894710605964,
+            "value": 4.049,
             "status": "measured"
           },
           "train_joules": {
@@ -33069,7 +33069,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.0038158482157024e-07,
+            "value": 2.004e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33103,11 +33103,11 @@
           "prospective_risk": 0.06944,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 436032000.0,
+            "value": 436032000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 6.180357626173645,
+            "value": 6.18,
             "status": "measured"
           },
           "train_joules": {
@@ -33123,7 +33123,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.331537991788978e-07,
+            "value": 2.332e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33154,14 +33154,14 @@
         },
         {
           "t": 125,
-          "prospective_risk": 0.11282,
+          "prospective_risk": 0.1128,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 625376000.0,
+            "value": 625376000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 8.36781824938953,
+            "value": 8.368,
             "status": "measured"
           },
           "train_joules": {
@@ -33177,7 +33177,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 4.762197566088129e-07,
+            "value": 4.762e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33208,14 +33208,14 @@
         },
         {
           "t": 150,
-          "prospective_risk": 0.11606999999999999,
+          "prospective_risk": 0.1161,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 852588800.0,
+            "value": 852588800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 11.321734245866537,
+            "value": 11.32,
             "status": "measured"
           },
           "train_joules": {
@@ -33231,7 +33231,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.417424821269331e-07,
+            "value": 2.417e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33262,14 +33262,14 @@
         },
         {
           "t": 175,
-          "prospective_risk": 0.21081999999999998,
+          "prospective_risk": 0.2108,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 1117670400.0,
+            "value": 1117670400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 14.660810954635963,
+            "value": 14.66,
             "status": "measured"
           },
           "train_joules": {
@@ -33285,7 +33285,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.3037309782016017e-07,
+            "value": 2.304e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33316,14 +33316,14 @@
         },
         {
           "t": 200,
-          "prospective_risk": 0.21807000000000007,
+          "prospective_risk": 0.2181,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 1420620800.0,
+            "value": 1420620800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 18.453143493738025,
+            "value": 18.45,
             "status": "measured"
           },
           "train_joules": {
@@ -33339,7 +33339,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.019029591881354e-07,
+            "value": 2.019e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33370,14 +33370,14 @@
         },
         {
           "t": 225,
-          "prospective_risk": 0.29897000000000007,
+          "prospective_risk": 0.299,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 1761440000.0,
+            "value": 1761440000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 22.657949534244835,
+            "value": 22.66,
             "status": "measured"
           },
           "train_joules": {
@@ -33393,7 +33393,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.0971597554227325e-07,
+            "value": 3.097e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33424,14 +33424,14 @@
         },
         {
           "t": 250,
-          "prospective_risk": 0.25381000000000004,
+          "prospective_risk": 0.2538,
           "instantaneous_risk": 0.65,
           "train_flops": {
-            "value": 6598496000.0,
+            "value": 6598496000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 90.68363816011697,
+            "value": 90.68,
             "status": "measured"
           },
           "train_joules": {
@@ -33447,7 +33447,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.0668158375786035e-07,
+            "value": 3.067e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33478,14 +33478,14 @@
         },
         {
           "t": 275,
-          "prospective_risk": 0.31413,
+          "prospective_risk": 0.3141,
           "instantaneous_risk": 0.05,
           "train_flops": {
-            "value": 9320582400.0,
+            "value": 9320582400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 135.06787832663395,
+            "value": 135.1,
             "status": "measured"
           },
           "train_joules": {
@@ -33501,7 +33501,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.558938201708308e-07,
+            "value": 2.559e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33532,14 +33532,14 @@
         },
         {
           "t": 300,
-          "prospective_risk": 0.17948000000000003,
+          "prospective_risk": 0.1795,
           "instantaneous_risk": 0.65,
           "train_flops": {
-            "value": 13473849600.0,
+            "value": 13473849600,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 188.92976941121742,
+            "value": 188.9,
             "status": "measured"
           },
           "train_joules": {
@@ -33555,7 +33555,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.4981586490898364e-07,
+            "value": 2.498e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33586,14 +33586,14 @@
         },
         {
           "t": 325,
-          "prospective_risk": 0.19210999999999998,
+          "prospective_risk": 0.1921,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 22184889600.0,
+            "value": 22184889600,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 285.7657623263076,
+            "value": 285.8,
             "status": "measured"
           },
           "train_joules": {
@@ -33609,7 +33609,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.9653069611442876e-07,
+            "value": 2.965e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33640,14 +33640,14 @@
         },
         {
           "t": 350,
-          "prospective_risk": 0.18547999999999998,
+          "prospective_risk": 0.1855,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 31566009600.0,
+            "value": 31566009600,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 400.96653036936186,
+            "value": 401.0,
             "status": "measured"
           },
           "train_joules": {
@@ -33663,7 +33663,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.196144085981576e-07,
+            "value": 2.196e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33694,14 +33694,14 @@
         },
         {
           "t": 375,
-          "prospective_risk": 0.16421000000000002,
+          "prospective_risk": 0.1642,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 41617209600.0,
+            "value": 41617209600,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 500.43239999655634,
+            "value": 500.4,
             "status": "measured"
           },
           "train_joules": {
@@ -33717,7 +33717,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.69373634320227e-07,
+            "value": 2.694e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33748,14 +33748,14 @@
         },
         {
           "t": 400,
-          "prospective_risk": 0.20571,
+          "prospective_risk": 0.2057,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 46618835200.0,
+            "value": 46618835200,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 551.9991427487694,
+            "value": 552.0,
             "status": "measured"
           },
           "train_joules": {
@@ -33771,7 +33771,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.93204691048754e-07,
+            "value": 2.932e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33802,14 +33802,14 @@
         },
         {
           "t": 425,
-          "prospective_risk": 0.00044000000000000007,
+          "prospective_risk": 0.00044,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 58010195200.0,
+            "value": 58010195200,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 674.9686597480904,
+            "value": 675.0,
             "status": "measured"
           },
           "train_joules": {
@@ -33825,7 +33825,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.9092305549378514e-07,
+            "value": 2.909e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33856,14 +33856,14 @@
         },
         {
           "t": 450,
-          "prospective_risk": 0.21342000000000003,
+          "prospective_risk": 0.2134,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 60444947200.0,
+            "value": 60444947200,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 700.538792995736,
+            "value": 700.5,
             "status": "measured"
           },
           "train_joules": {
@@ -33879,7 +33879,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.5221914411636976e-07,
+            "value": 2.522e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33913,11 +33913,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 73176467200.0,
+            "value": 73176467200,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 837.3160389107652,
+            "value": 837.3,
             "status": "measured"
           },
           "train_joules": {
@@ -33933,7 +33933,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.188120789149539e-07,
+            "value": 3.188e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -33964,14 +33964,14 @@
         },
         {
           "t": 500,
-          "prospective_risk": 0.2678500000000001,
+          "prospective_risk": 0.2679,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 73933843200.0,
+            "value": 73933843200,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 845.6349477439653,
+            "value": 845.6,
             "status": "measured"
           },
           "train_joules": {
@@ -33987,7 +33987,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.584128978222138e-07,
+            "value": 2.584e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34083,11 +34083,11 @@
           "prospective_risk": 0.0,
           "instantaneous_risk": null,
           "train_flops": {
-            "value": 55788800.0,
+            "value": 55788800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 0.6794317499734461,
+            "value": 0.6794,
             "status": "measured"
           },
           "train_joules": {
@@ -34103,7 +34103,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.5513333035632965e-07,
+            "value": 2.551e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34137,11 +34137,11 @@
           "prospective_risk": 0.00555,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 145862400.0,
+            "value": 145862400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 1.7002374602016062,
+            "value": 1.7,
             "status": "measured"
           },
           "train_joules": {
@@ -34157,7 +34157,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.8865352005565006e-07,
+            "value": 2.887e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34188,14 +34188,14 @@
         },
         {
           "t": 75,
-          "prospective_risk": 0.009980000000000003,
+          "prospective_risk": 0.00998,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 270220800.0,
+            "value": 270220800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 3.1145877118688077,
+            "value": 3.115,
             "status": "measured"
           },
           "train_joules": {
@@ -34211,7 +34211,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.5543016315451073e-07,
+            "value": 2.554e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34242,14 +34242,14 @@
         },
         {
           "t": 100,
-          "prospective_risk": 0.007510000000000002,
+          "prospective_risk": 0.00751,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 436032000.0,
+            "value": 436032000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 5.250557919964194,
+            "value": 5.251,
             "status": "measured"
           },
           "train_joules": {
@@ -34265,7 +34265,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.8732836405156113e-07,
+            "value": 2.873e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34296,14 +34296,14 @@
         },
         {
           "t": 125,
-          "prospective_risk": 0.10355,
+          "prospective_risk": 0.1036,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 625376000.0,
+            "value": 625376000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 7.579926921054721,
+            "value": 7.58,
             "status": "measured"
           },
           "train_joules": {
@@ -34319,7 +34319,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.688458103703704e-07,
+            "value": 2.688e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34350,14 +34350,14 @@
         },
         {
           "t": 150,
-          "prospective_risk": 0.09445000000000002,
+          "prospective_risk": 0.09445,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 852588800.0,
+            "value": 852588800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 10.316474754130468,
+            "value": 10.32,
             "status": "measured"
           },
           "train_joules": {
@@ -34373,7 +34373,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 4.599871612240543e-07,
+            "value": 4.6e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34404,14 +34404,14 @@
         },
         {
           "t": 175,
-          "prospective_risk": 0.14509000000000002,
+          "prospective_risk": 0.1451,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 1117670400.0,
+            "value": 1117670400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 12.945863168453798,
+            "value": 12.95,
             "status": "measured"
           },
           "train_joules": {
@@ -34427,7 +34427,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.3096005591159582e-07,
+            "value": 2.31e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34458,14 +34458,14 @@
         },
         {
           "t": 200,
-          "prospective_risk": 0.14359000000000002,
+          "prospective_risk": 0.1436,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 1420620800.0,
+            "value": 1420620800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 16.54608433507383,
+            "value": 16.55,
             "status": "measured"
           },
           "train_joules": {
@@ -34481,7 +34481,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.0837541621515834e-07,
+            "value": 3.084e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34512,14 +34512,14 @@
         },
         {
           "t": 225,
-          "prospective_risk": 0.16057000000000002,
+          "prospective_risk": 0.1606,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 7451340800.0,
+            "value": 7451340800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 87.85461137793027,
+            "value": 87.85,
             "status": "measured"
           },
           "train_joules": {
@@ -34535,7 +34535,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.505290641385516e-07,
+            "value": 2.505e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34566,14 +34566,14 @@
         },
         {
           "t": 250,
-          "prospective_risk": 0.14954,
+          "prospective_risk": 0.1495,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 14152140800.0,
+            "value": 14152140800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 163.8072342122905,
+            "value": 163.8,
             "status": "measured"
           },
           "train_joules": {
@@ -34589,7 +34589,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.2727412707437707e-07,
+            "value": 2.273e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34620,14 +34620,14 @@
         },
         {
           "t": 275,
-          "prospective_risk": 0.11842000000000003,
+          "prospective_risk": 0.1184,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 21523020800.0,
+            "value": 21523020800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 251.45521784061566,
+            "value": 251.5,
             "status": "measured"
           },
           "train_joules": {
@@ -34643,7 +34643,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.1542108518791613e-07,
+            "value": 3.154e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34674,14 +34674,14 @@
         },
         {
           "t": 300,
-          "prospective_risk": 0.12608000000000005,
+          "prospective_risk": 0.1261,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 29563980800.0,
+            "value": 29563980800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 366.2140548808966,
+            "value": 366.2,
             "status": "measured"
           },
           "train_joules": {
@@ -34697,7 +34697,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.4348630263903834e-07,
+            "value": 2.435e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34728,14 +34728,14 @@
         },
         {
           "t": 325,
-          "prospective_risk": 0.14093,
+          "prospective_risk": 0.1409,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 38275020800.0,
+            "value": 38275020800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 491.68537250394,
+            "value": 491.7,
             "status": "measured"
           },
           "train_joules": {
@@ -34751,7 +34751,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.879169958605811e-07,
+            "value": 2.879e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34785,11 +34785,11 @@
           "prospective_risk": 0.1222,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 44152422400.0,
+            "value": 44152422400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 575.5665513793938,
+            "value": 575.6,
             "status": "measured"
           },
           "train_joules": {
@@ -34805,7 +34805,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.621729849313491e-07,
+            "value": 3.622e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34836,14 +34836,14 @@
         },
         {
           "t": 375,
-          "prospective_risk": 0.12581,
+          "prospective_risk": 0.1258,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 49142982400.0,
+            "value": 49142982400,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 646.6176961322781,
+            "value": 646.6,
             "status": "measured"
           },
           "train_joules": {
@@ -34859,7 +34859,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.127761947211207e-07,
+            "value": 3.128e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34890,14 +34890,14 @@
         },
         {
           "t": 400,
-          "prospective_risk": 0.16197000000000003,
+          "prospective_risk": 0.162,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 55216736000.0,
+            "value": 55216736000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 732.7989000948146,
+            "value": 732.8,
             "status": "measured"
           },
           "train_joules": {
@@ -34913,7 +34913,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.1531318743582656e-07,
+            "value": 3.153e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34944,14 +34944,14 @@
         },
         {
           "t": 425,
-          "prospective_risk": 0.15979000000000004,
+          "prospective_risk": 0.1598,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 57516224000.0,
+            "value": 57516224000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 766.3603522200137,
+            "value": 766.4,
             "status": "measured"
           },
           "train_joules": {
@@ -34967,7 +34967,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 3.2342615282400275e-07,
+            "value": 3.234e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -34998,14 +34998,14 @@
         },
         {
           "t": 450,
-          "prospective_risk": 0.20039000000000004,
+          "prospective_risk": 0.2004,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 60127692800.0,
+            "value": 60127692800,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 803.7489381371997,
+            "value": 803.7,
             "status": "measured"
           },
           "train_joules": {
@@ -35021,7 +35021,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 2.9799707058479706e-07,
+            "value": 2.98e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -35052,14 +35052,14 @@
         },
         {
           "t": 475,
-          "prospective_risk": 0.13829,
+          "prospective_risk": 0.1383,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 60847200000.0,
+            "value": 60847200000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 813.5186837201472,
+            "value": 813.5,
             "status": "measured"
           },
           "train_joules": {
@@ -35075,7 +35075,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 4.5104604084070766e-07,
+            "value": 4.51e-07,
             "status": "measured"
           },
           "inference_joules": {
@@ -35109,11 +35109,11 @@
           "prospective_risk": 0.06989,
           "instantaneous_risk": 0.0,
           "train_flops": {
-            "value": 61604576000.0,
+            "value": 61604576000,
             "status": "measured"
           },
           "train_seconds": {
-            "value": 824.0562607236207,
+            "value": 824.1,
             "status": "measured"
           },
           "train_joules": {
@@ -35129,7 +35129,7 @@
             "status": "measured"
           },
           "inference_seconds": {
-            "value": 1.8438354035486725e-07,
+            "value": 1.844e-07,
             "status": "measured"
           },
           "inference_joules": {
