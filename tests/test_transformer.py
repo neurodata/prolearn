@@ -273,6 +273,17 @@ def test_set_up_on_no_samples_needs_no_n_features() -> None:
     assert _features(online).start_ == 1.0
 
 
+def test_a_rejected_partial_fit_leaves_the_window() -> None:
+    """Learn: a call that fails its checks does not move the window."""
+    X, y, t = stream(30)
+    online = model(
+        positions="index", time_features=PolynomialTimeFeatures("monomial", degree=2)
+    ).partial_fit(X[:10], y[:10], t=t[:10], classes=[0, 1])
+    with pytest.raises(ValueError, match="columns"):
+        online.partial_fit(np.hstack([X, X])[10:], y[10:], t=t[10:])
+    assert _window(online) == (1.0, 10.0)
+
+
 def test_harmonic_features_are_unchanged_by_the_fit() -> None:
     """Learn: features with no window compute as given, so seeded fits repeat."""
     X, y, t = stream(30)

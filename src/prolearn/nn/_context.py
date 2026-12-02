@@ -514,16 +514,18 @@ class _ContextClassifier:
         assert labels is not None
         if np.any(np.diff(steps) < 0):
             raise ValueError("t must never decrease")
-        if not hasattr(self, "classes_"):
+        first = not hasattr(self, "classes_")
+        if first:
             if classes is None:
                 raise ValueError("classes must be given on the first call")
             self._see_steps(steps, restart=True)
             self._initialize(inputs.shape[1], np.unique(classes))
-        else:
-            self._see_steps(steps, restart=False)
         if inputs.shape[1] != self.n_features_in_:
             raise ValueError(f"X must have {self.n_features_in_} columns")
         index = self._labels(labels)
+        # Only a call that passes its checks moves the steps seen.
+        if not first:
+            self._see_steps(steps, restart=False)
         # The buffers of successive calls overlap, so only samples at steps
         # not seen before update the running moments.
         new = steps > self._seen_step
