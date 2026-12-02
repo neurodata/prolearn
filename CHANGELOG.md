@@ -59,6 +59,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- The docs home page lists the five prospective learning papers, the people behind them with links to their pages, and the funding.
 - pre-commit refuses a new file over 1,000 KB, unless Git LFS tracks it and `git-lfs` is installed. Without `git-lfs`, a tracked file over the limit is refused too. A new `.gitattributes` has Git LFS track PNG, JPEG, PDF, NumPy (`.npy`, `.npz`), Parquet, safetensors and PyTorch (`.pt`, `.pth`) files. CI and release checkouts fetch Git LFS files, so tests, docs and builds see file contents, not LFS pointers.
 - A result's `resources` block records an `environment`: `torch_threads`, the number of threads torch runs its CPU operations on, null without torch, and `uv_lock_sha256`, the SHA-256 hash of the checkout's `uv.lock`, null outside a checkout. `experiments/run_periodic.py` also records the environment in each run, as it records the commit, since runs appended to a file may come from another environment. Both fields are optional in the schema, so earlier result files stay valid.
 - The linear-drift setting gains Pro-MLP (mono, fit + H), whose window runs from the first step seen to $H$ steps past the last, so it needs no $T$. A second setting and page, `linear-drift-steep`, runs the same arms at slope 0.4, where the boundary moves the whole class gap over the horizon. There the harmonic arms sit at or above OMLP's risk, and only the fit + H window stays near 0.
