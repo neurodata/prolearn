@@ -168,6 +168,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-legendre-ahead",
             "batch-mlp-monomial",
             "batch-mlp-legendre",
+            "batch-transformer-rotary",
         ],
     },
     "periodic-single": {
