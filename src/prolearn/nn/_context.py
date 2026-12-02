@@ -84,6 +84,13 @@ class _ContextClassifier:
         """The logits of each query, of shape (contexts, queries, classes)."""
         raise NotImplementedError
 
+    def _see_steps(self, steps: NDArray[np.int64], *, restart: bool) -> None:
+        """Take note of the steps a call trains on, before any set-up.
+
+        ``restart`` is true when the call trains from new weights. A model
+        whose inputs depend on the steps seen overrides this.
+        """
+
     # Setting up.
 
     def _import_torch(self) -> Any:
@@ -338,6 +345,7 @@ class _ContextClassifier:
             if labels.size == 0:
                 raise ValueError("classes must be given when y is empty")
             classes = labels
+        self._see_steps(steps, restart=True)
         self._initialize(inputs.shape[1], np.unique(classes))
         index = self._labels(labels)
         if self.early_stopping and not 0 < self.validation_fraction < 1:
@@ -509,7 +517,10 @@ class _ContextClassifier:
         if not hasattr(self, "classes_"):
             if classes is None:
                 raise ValueError("classes must be given on the first call")
+            self._see_steps(steps, restart=True)
             self._initialize(inputs.shape[1], np.unique(classes))
+        else:
+            self._see_steps(steps, restart=False)
         if inputs.shape[1] != self.n_features_in_:
             raise ValueError(f"X must have {self.n_features_in_} columns")
         index = self._labels(labels)

@@ -6,7 +6,7 @@ The model inside $f$ is a Transformer. Each context sample is one token, and the
 
 - **TF:** no time. Rotary attention sees each token's place in the context.
 - **RoPE-TF:** rotary attention sees each token's step, so the query sees its offset to every context sample.
-- **Pro-TF:** each token carries the time features $\phi(s)$ of its step, as in the MLP. Rotary attention sees places, as in TF.
+- **Pro-TF:** each token carries the time features $\phi_{t}(s)$ of its step, as in the MLP. Rotary attention sees places, as in TF.
 
 Each runs in batch and online modes. OTF, RoPE-OTF and Pro-OTF are the online versions.
 
@@ -18,6 +18,7 @@ Keeps the samples of its latest $m$ steps, each with its raw step, updates its p
 
 - $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
 - $f(\cdot \mid s, x, \mathcal K; \theta)$: a predictive distribution from a Transformer
+- $\phi$: time features, for Pro-TF. Some fit a window to the steps seen, such as polynomial features
 - $C$: the context length
 - $H$ and $w_{\Delta}$: the horizon and the offset weights
 - a mode: batch or online
@@ -49,15 +50,18 @@ initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
 >     - $\mathcal K_{t} \gets$ the last $C$ samples of $\mathcal D_{t-m+1:t}$
 > 3. **learn ($g$):**
 >     - **if** $t \in \mathcal U$ **then**
+>         - $\phi_{t} \gets$ $\phi$ fit to the steps seen, $1, \ldots, t$ `# fixed features ignore them`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's fit, with the update and held-out loss below. Batch: prospective rule. Online: no hold-out and one iteration, so one update`
->     - **else** $\theta_{t} \gets \theta_{t-1}$
+>         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's fit, with the update and held-out loss below, each token of step s carrying phi_t(s). Batch: prospective rule. Online: no hold-out and one iteration, so one update`
+>     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
 > 4. **predict ($f$):** `# the learner predicts from its parameters alone`
->     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$ **end for**
+>     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$, each token of step $s^{\prime}$ carrying $\phi_{t}(s^{\prime})$ **end for**
 
 **end for**
 
-With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive.
+With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive. Its time features stay $\phi_{t}$ of the last checkpoint until the next one.
+
+Online, the time features are fit to every step seen, though the buffer keeps only the latest $m$ samples, as in {doc}`the learner <learner>`. Each update recomputes the features of the buffer's tokens under $\phi_{t}$.
 
 **The batch update.** $\mathrm{update}(\theta, \mathcal S)$ is one epoch of gradient steps from $\theta$ on the loss below, with $t^{\prime}$ the last step of $\mathcal S$. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the predict ($f$) step: a context that ends at some step, and a query some offset later.
 
