@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -184,8 +185,10 @@ def main() -> None:
     for stem, figure, caption in figures(name, result):
         path = args.out / f"{stem}.svg"
         # Each draw has a temporary file of its own, since the live jobs of
-        # one setting may draw into one folder at once.
-        partial = save_svg(figure, path.with_name(f".{stem}.svg.{os.getpid()}.tmp"))
+        # one setting, on one host or several, may draw into one folder at once.
+        partial = save_svg(
+            figure, path.with_name(f".{stem}.svg.{uuid.uuid4().hex}.tmp")
+        )
         plt.close(figure)
         os.replace(partial, path)
         print(path, caption)
