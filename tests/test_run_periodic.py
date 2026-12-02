@@ -641,8 +641,9 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
     It runs the same arms as the slope-0.1 setting, plus the online arm with
-    the window fit H ahead and three more Transformers: TF, Pro-TF and Pro-TF
-    with that window.
+    the window fit H ahead, three more Transformers (TF, Pro-TF and Pro-TF
+    with that window), and the trees, online Transformers and GRUs of the
+    periodic settings.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
@@ -652,7 +653,70 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "batch-transformer-harmonic",
         "batch-transformer-monomial-ahead",
         "online-mlp-monomial-ahead",
+        "batch-gbt-harmonic",
+        "batch-gbt",
+        "online-arf-harmonic",
+        "online-arf",
+        "online-transformer-harmonic",
+        "online-transformer-rotary",
+        "online-transformer",
+        "batch-gru",
+        "online-gru",
     }
+
+
+def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> None:
+    """MLP and OMLP take the MLPs' blue, and no drift color is that of
+    another model on steep drift: the trees, Transformers and GRUs."""
+    from prolearn.plotting import FAMILY_COLORS
+
+    palette = script.PALETTES["linear-drift-steep"]
+    assert palette["MLP"] == palette["OMLP"] == FAMILY_COLORS["batch MLP"]
+    families = {
+        f"{mode} {kind}"
+        for _, kind, mode, _ in map(
+            script.ARMS.get, script.SETTINGS["linear-drift-steep"]["arms"]
+        )
+        if kind != "MLP"
+    }
+    assert families == {
+        "batch GBT", "online ARF", "batch Transformer", "online Transformer",
+        "batch GRU", "online GRU",
+    }  # fmt: skip
+    others = {FAMILY_COLORS[family] for family in families}
+    assert not set(palette.values()) & others
+
+
+STEEP_NEW_ARMS = (
+    "batch-gbt-harmonic",
+    "batch-gbt",
+    "online-arf-harmonic",
+    "online-arf",
+    "online-transformer-harmonic",
+    "online-transformer-rotary",
+    "online-transformer",
+    "batch-gru",
+    "online-gru",
+)
+
+
+@pytest.mark.parametrize("slug", STEEP_NEW_ARMS)
+def test_steep_drift_arms_run_on_a_tiny_drift_stream(
+    script: ModuleType, slug: str
+) -> None:
+    """Each arm added to steep drift completes on 20 samples per step."""
+    if script.ARMS[slug][1] == "ARF":
+        pytest.importorskip("river")
+    else:
+        pytest.importorskip("torch")
+    steep = script.SETTINGS["linear-drift-steep"]
+    setting = {**steep, "n_steps": 10, "horizon": 5}
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    run = script.run(setting, slug, 0, git, device="cpu")
+    assert run["checkpoints"] == list(range(11))
+    risks = [r["prospective_risk"] for r in run["series"]]
+    assert len(risks) == 11
+    assert all(0 <= r <= 1 for r in risks)
 
 
 def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
@@ -1067,8 +1131,21 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "OMLP",
         "RoPE-TF",
         "TF",
+        "OTF",
+        "Pro-OTF",
+        "RoPE-OTF",
+        "GRU",
     }
-    assert names("-fails") == {"MLP", "Pro-MLP (Fourier)"}
+    assert names("-fails") == {
+        "MLP",
+        "Pro-MLP (Fourier)",
+        "Pro-TF (Fourier)",
+        "Forest",
+        "Pro-Forest",
+        "OForest",
+        "Pro-OForest",
+        "OGRU",
+    }
     # The fixed-window Legendre arm's 3 seeds are left out, and its label
     # goes to the 3 seeds of the arm on the window that reaches H steps ahead.
     drawn = [r for p in parts.values() for r in p["runs"]]
