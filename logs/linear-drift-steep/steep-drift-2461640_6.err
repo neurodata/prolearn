@@ -1,0 +1,17 @@
+Installed 1 package in 158ms
+Traceback (most recent call last):
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/experiments/run_periodic.py", line 1178, in <module>
+    main()
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/experiments/run_periodic.py", line 1142, in main
+    record = run(
+             ^^^^
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/experiments/run_periodic.py", line 749, in run
+    series = evaluate_over_time(
+             ^^^^^^^^^^^^^^^^^^^
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/src/prolearn/model_selection.py", line 341, in evaluate_over_time
+    on_checkpoint(record)
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/experiments/run_periodic.py", line 747, in checkpoint
+    on_checkpoint(partial)
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/experiments/run_periodic.py", line 908, in update
+    os.replace(partial, path)
+FileNotFoundError: [Errno 2] No such file or directory: '/weka/scratch/jhu/jvogels3/runboard/runs/_figures/linear-drift-steep/result.json.tmp' -> '/weka/scratch/jhu/jvogels3/runboard/runs/_figures/linear-drift-steep/result.json'

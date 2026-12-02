@@ -1,0 +1,21 @@
+Traceback (most recent call last):
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/experiments/draw_periodic.py", line 192, in <module>
+    main()
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/experiments/draw_periodic.py", line 183, in main
+    for stem, figure, caption in figures(name, result):
+                                 ^^^^^^^^^^^^^^^^^^^^^
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/experiments/draw_periodic.py", line 162, in figures
+    yield f"{name}-flops{suffix}", *drift_risk(part, "train_flops")
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/experiments/draw_periodic.py", line 137, in drift_risk
+    figure, caption = _draw.plot_risk(
+                      ^^^^^^^^^^^^^^^^
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/src/prolearn/_draw.py", line 848, in plot_risk
+    results = expand(result)
+              ^^^^^^^^^^^^^^
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/src/prolearn/_draw.py", line 183, in expand
+    _validate(dict(result))
+  File "/weka/scratch/jhu/jvogels3/prolearn-wt/steep-drift-dfbbd5c/src/prolearn/results.py", line 118, in _validate
+    raise ValueError("invalid result:\n" + "\n".join(errors))
+ValueError: invalid result:
+runs: [] should be non-empty
