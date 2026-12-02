@@ -242,6 +242,27 @@ def _addmm_activation_flops(
     return 2 * m * k * b_shape[1]
 
 
+def _linear_backward_flops(
+    input_shape: Any,
+    grad_output_shape: Any,
+    weight_shape: Any,
+    output_mask: Any,
+    *_args: Any,
+    **_kwargs: Any,
+) -> int:
+    """The gradients of ``input @ weight.T + bias`` that ``output_mask`` asks for.
+
+    MPS runs a linear layer's backward pass as this one operator, where the
+    CPU runs a matrix product for each gradient. Each of the input and weight
+    gradients costs ``2 * m * k * n`` for ``m`` rows of ``k`` inputs and ``n``
+    outputs, as torch counts ``mm``. The bias gradient is a sum, which torch
+    does not count on the CPU either.
+    """
+    rows = math.prod(input_shape[:-1])
+    product = 2 * rows * input_shape[-1] * weight_shape[0]
+    return product * (int(output_mask[0]) + int(output_mask[1]))
+
+
 def _flop_formulas(torch: Any) -> dict[Any, Any]:
     """Formulas for products torch's FLOP counter has none for (decision 167)."""
     aten = torch.ops.aten
@@ -250,6 +271,7 @@ def _flop_formulas(torch: Any) -> dict[Any, Any]:
         aten.dot: _dot_flops,
         aten.addmv: _addmv_flops,
         aten._addmm_activation: _addmm_activation_flops,
+        aten.linear_backward: _linear_backward_flops,
     }
 
 
@@ -270,7 +292,8 @@ class ResourceMeter:
         ``torch.utils.flop_counter.FlopCounterMode``, labeled measured. That
         counter covers the operators it has formulas for, such as matrix
         products and convolutions, plus the meter's own formulas for
-        matrix-vector and dot products. Ops without a formula, such as elementwise
+        matrix-vector and dot products and for MPS's fused backward pass of a
+        linear layer. Ops without a formula, such as elementwise
         ops, add nothing. Code outside torch, such as an optimizer's update
         written in Python, is not seen. Needs ``prolearn[torch]``.
     energy : bool, default=False
@@ -557,6 +580,49 @@ class ResourceMeter:
             "train_flops": _reading(train.flops, _empty_ok(train.flops_status, train)),
             "train_seconds": _reading(train.seconds, "measured"),
         }
+
+    def state_dict(self) -> dict[str, Any]:
+        """Return the training totals so far, to restore in a resumed run.
+
+        The totals are the sums the training readings come from: seconds,
+        FLOPs, joules, updates and their labels. They are kept unrounded, so
+        a run that restores them records what an unstopped run would. The
+        inference totals start over at each snapshot, and the peaks are each
+        process's own, so neither is kept.
+
+        Returns
+        -------
+        dict
+            ``{"train": ...}``, which :func:`json.dumps` can write.
+        """
+        train = dataclasses.replace(self._train)
+        if self._finished is not None and self._finished[0] is self._train:
+            train.add(self._finished[1])
+            train.joules += self._finished[2]
+            train.joules_status = _combine(train.joules_status, self._finished[3])
+        return {"train": dataclasses.asdict(train)}
+
+    def load_state_dict(self, state: dict[str, Any]) -> None:
+        """Restore training totals from :meth:`state_dict`, before any call.
+
+        Parameters
+        ----------
+        state : dict
+            What :meth:`state_dict` returned.
+
+        Raises
+        ------
+        RuntimeError
+            If the meter has already recorded a call.
+        """
+        if (
+            self._current is not None
+            or self._finished is not None
+            or self._train.n_calls
+            or self._infer.n_calls
+        ):
+            raise RuntimeError("load_state_dict must come before the meter's calls")
+        self._train = _Totals(**state["train"])
 
     def snapshot(self, learner: object | None = None) -> dict[str, Reading]:
         """Return the readings at this checkpoint.

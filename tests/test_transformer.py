@@ -684,3 +684,81 @@ def test_mps_trains_online_and_in_batch() -> None:
         assert fitted.n_updates_ > 0
         proba = fitted.predict_proba(X[:3], t=[41, 42, 43])
         np.testing.assert_allclose(proba.sum(axis=1), 1, rtol=1e-6)
+
+
+def test_label_rows_match_the_embedding_lookup() -> None:
+    """Labels: the one-hot product gives the lookup's rows bit for bit on the
+    CPU, its gradients to float32 rounding, and the FLOP counter counts it as
+    a lookup.
+
+    The gradients sum the same terms in another order, so whether they agree
+    bit for bit depends on the CPU's BLAS kernel. CI runners differ by up to
+    1e-5 relative.
+
+    The shapes are a training minibatch at the defaults: 32 contexts of 64
+    samples and 8 queries, width 64, two classes and the unknown label.
+    """
+    flop_counter = pytest.importorskip("torch.utils.flop_counter")
+
+    from prolearn.nn._transformer import _label_rows
+
+    label_rows = _label_rows(torch)[1]
+    torch.manual_seed(0)
+    lookup = torch.nn.Embedding(3, 64)
+    weight = lookup.weight.detach().clone().requires_grad_(True)
+    labels = torch.randint(0, 3, (32, 72))
+    upstream = torch.randn(32, 72, 64)
+    lookup(labels).backward(upstream)
+    with flop_counter.FlopCounterMode(display=False) as counter:
+        rows = label_rows(labels, weight)
+        rows.backward(upstream)
+    assert counter.get_total_flops() == 0
+    torch.testing.assert_close(rows, lookup(labels), rtol=0, atol=0)
+    assert weight.grad is not None
+    assert lookup.weight.grad is not None
+    torch.testing.assert_close(weight.grad, lookup.weight.grad, rtol=1e-4, atol=0)
+
+
+@MPS
+def test_mps_fits_repeat() -> None:
+    """Device: two seeded fits on MPS train the same weights, in batch with
+    early stopping and online, and so predict the same."""
+    X, y, t = stream(60)
+    queries, steps = X[:6], np.arange(61, 67)
+
+    def fits() -> list[TorchTransformerClassifier]:
+        batch = model(device="mps", early_stopping=True).fit(X, y, t=t)
+        online = model(device="mps")
+        for start in range(0, 60, 10):
+            part = slice(start, start + 10)
+            online.partial_fit(X[part], y[part], t=t[part], classes=[0, 1])
+        return [batch, online]
+
+    for first, second in zip(fits(), fits(), strict=True):
+        assert first.n_updates_ == second.n_updates_ > 0
+        weights = first._network.state_dict()
+        for name, value in second._network.state_dict().items():
+            torch.testing.assert_close(value, weights[name], rtol=0, atol=0)
+        np.testing.assert_array_equal(
+            first.predict_proba(queries, t=steps),
+            second.predict_proba(queries, t=steps),
+        )
+
+
+def test_label_rows_are_defined_once() -> None:
+    """Labels: asking for the operator again after its cache is cleared, as
+    after a reload of the module, gives a working operator, reused while the
+    first library lives and defined again once it is gone."""
+    from prolearn.nn._transformer import _label_rows
+
+    before = _label_rows(torch)
+    _label_rows.cache_clear()
+    library, after = _label_rows(torch)
+    assert library is None
+    assert after._qualified_op_name == before[1]._qualified_op_name
+    del before
+    _label_rows.cache_clear()
+    library, after = _label_rows(torch)
+    assert library is not None
+    labels = torch.tensor([0, 2])
+    torch.testing.assert_close(after(labels, torch.eye(3)), torch.eye(3)[labels])

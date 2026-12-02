@@ -120,8 +120,44 @@ def test_fit_fits_a_copy_of_the_time_features() -> None:
     assert fitted.window_ == (1.0, 21.0)
 
 
-def test_partial_fit_cannot_fit_a_window() -> None:
-    """Online, a window taken from the steps is refused."""
+def test_partial_fit_fits_the_window_to_every_step_seen() -> None:
+    """Online, the window runs from the first step seen to the latest.
+
+    Each call fits it again, so the buffer's features follow the latest fit,
+    though the buffer no longer holds the first step.
+    """
+    features = PolynomialTimeFeatures(degree=1)
+    learner = ProspectiveClassifier(Recorder(), features)
+    learner.partial_fit(np.ones((0, 1)), [], t=[], classes=[0, 1])
+    assert learner.steps_seen_.size == 0
+    learner.partial_fit(np.ones((2, 1)), [0, 1], t=[1, 3], classes=[0, 1])
+    fitted = learner.time_features_
+    assert isinstance(fitted, PolynomialTimeFeatures)
+    assert fitted.window_ == (1.0, 3.0)
+    learner.partial_fit(np.ones((2, 1)), [0, 1], t=[3, 5], classes=[0, 1])
+    assert fitted.window_ == (1.0, 5.0)
+    np.testing.assert_array_equal(learner.steps_seen_, [1, 5])
+    learner.predict(np.ones((1, 1)), t=[9])
+    first, second, third, predict = learner.estimator_.calls
+    assert first["phi"].shape == (0, 1)
+    np.testing.assert_allclose(second["phi"], [[-1], [1]])
+    np.testing.assert_allclose(third["phi"], [[0], [1]])
+    np.testing.assert_allclose(predict["phi"], [[3]])
+    assert not hasattr(features, "window_")
+
+
+def test_partial_fit_after_fit_keeps_the_fit_steps() -> None:
+    """An update after a fit counts the fit's steps as seen."""
+    learner = ProspectiveClassifier(Recorder(), PolynomialTimeFeatures(degree=1))
+    learner.fit(np.ones((2, 1)), [0, 1], t=[2, 4])
+    learner.partial_fit(np.ones((1, 1)), [0], t=[6], classes=[0, 1])
+    fitted = learner.time_features_
+    assert isinstance(fitted, PolynomialTimeFeatures)
+    assert fitted.window_ == (2.0, 6.0)
+
+
+def test_partial_fit_with_steps_of_the_wrong_shape() -> None:
+    """Online, t needs one step per row before any window is fit."""
     learner = ProspectiveClassifier(Recorder(), PolynomialTimeFeatures())
-    with pytest.raises(RuntimeError, match="call fit"):
-        learner.partial_fit(np.ones((2, 1)), [0, 1], t=[1, 2], classes=[0, 1])
+    with pytest.raises(ValueError, match="one step per row"):
+        learner.partial_fit(np.ones((2, 1)), [0, 1], t=[[1, 2]], classes=[0, 1])

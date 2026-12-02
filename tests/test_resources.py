@@ -375,6 +375,85 @@ def test_torch_flops_of_vector_products(product: str, flops: int) -> None:
     assert meter.snapshot()["train_flops"] == {"value": flops, "status": "measured"}
 
 
+@pytest.mark.parametrize(
+    ("mask", "products"),
+    [
+        ((True, True, True), 2),
+        ((False, True, True), 1),
+        ((True, False, False), 1),
+        ((False, False, True), 0),
+    ],
+)
+def test_linear_backward_flops_count_each_gradient_product(
+    mask: tuple[bool, bool, bool], products: int
+) -> None:
+    """MPS's fused linear backward costs one mm per input or weight gradient."""
+    flops = resources._linear_backward_flops((4, 16, 64), (4, 16, 32), (32, 64), mask)
+    assert flops == products * 2 * 4 * 16 * 64 * 32
+
+
+@pytest.mark.parametrize(
+    ("mask", "products"), [((True, True, True), 2), ((False, True, False), 1)]
+)
+def test_the_meter_counts_linear_backward_as_torch_calls_it(
+    mask: list[bool], products: int
+) -> None:
+    """torch's counter hands the formula shapes and the mask, off MPS too.
+
+    ``aten.linear_backward`` has kernels only for MPS, so this test gives it a
+    CPU kernel for its duration. That runs the formula through
+    ``FlopCounterMode`` on any machine, as MPS training does.
+    """
+    torch = pytest.importorskip("torch")
+
+    def kernel(x: Any, grad: Any, weight: Any, output_mask: list[bool]) -> Any:
+        rows = grad.reshape(-1, grad.shape[-1])
+        return (
+            grad @ weight if output_mask[0] else None,
+            rows.T @ x.reshape(-1, x.shape[-1]) if output_mask[1] else None,
+            rows.sum(0) if output_mask[2] else None,
+        )
+
+    library = torch.library.Library("aten", "IMPL")
+    library.impl("linear_backward", kernel, "CPU")
+    try:
+        x, grad, weight = (
+            torch.ones(4, 16, 64),
+            torch.ones(4, 16, 32),
+            torch.ones(32, 64),
+        )
+        meter = ResourceMeter(torch_flops=True)
+        with meter.measure("learn"):
+            torch.ops.aten.linear_backward(x, grad, weight, list(mask))
+    finally:
+        library._destroy()
+    assert meter.snapshot()["train_flops"] == {
+        "value": products * 2 * 4 * 16 * 64 * 32,
+        "status": "measured",
+    }
+
+
+@pytest.mark.parametrize("shape", [(16, 64), (4, 16, 64)])
+@pytest.mark.parametrize("input_grad", [False, True])
+def test_linear_layer_flops_match_between_cpu_and_mps(
+    shape: tuple[int, ...], input_grad: bool
+) -> None:
+    """A linear layer's forward and backward count the same on MPS as on the CPU."""
+    torch = pytest.importorskip("torch")
+    if not torch.backends.mps.is_available():
+        pytest.skip("needs MPS")
+
+    def train_flops(device: str) -> float:
+        layer = torch.nn.Linear(64, 32).to(device)
+        x = torch.ones(*shape, device=device, requires_grad=input_grad)
+        meter = ResourceMeter(torch_flops=True)
+        with meter.measure("learn"):
+            layer(x).sum().backward()
+        return meter.snapshot()["train_flops"]["value"]
+
+    assert train_flops("mps") == train_flops("cpu") > 0
+
+
 @pytest.mark.parametrize("device", ["cuda", "mps"])
 def test_device_syncs_at_each_call_edge(
     monkeypatch: pytest.MonkeyPatch, device: str

@@ -14,6 +14,19 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clear the variables that turn on progress writers, live figures and
+    run folders outside the repo.
+
+    A machine that sets them for its real runs would otherwise hand them to
+    the faked runs here. A test that needs one sets it itself.
+    """
+    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
+    monkeypatch.delenv("PROLEARN_LIVE", raising=False)
+    monkeypatch.delenv("PROLEARN_RUNS", raising=False)
+
+
 @pytest.fixture(scope="module")
 def script() -> ModuleType:
     """The run script, imported from its file."""
@@ -23,6 +36,9 @@ def script() -> ModuleType:
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    # Registered as an import would be, so pickle finds the classes the
+    # script defines, such as AheadTimeFeatures, as these objects.
+    sys.modules["run_periodic"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -75,7 +91,7 @@ def run_main(
 
     monkeypatch.setattr(script, "run", fake_run)
 
-    def write_result(path: Path, result: Any) -> str:
+    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
         return str(path)
 
     def load_writer(spec: str) -> Any:
@@ -84,7 +100,7 @@ def run_main(
 
         return make
 
-    monkeypatch.setattr(script, "write_result", write_result)
+    monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "load_writer", load_writer)
     monkeypatch.setattr(script, "SEEDS", range(2))
     argv = ["run_periodic.py", "periodic-poisson", str(tmp_path)]
@@ -149,13 +165,13 @@ def test_arms_start_a_file_when_there_is_none(
     ) -> Any:
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
-    def write_result(path: Path, result: Any) -> str:
-        written.update(path=path, result=result)
+    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
+        written.update(path=path, result={**new, "runs": runs}, **kwargs)
         return str(path)
 
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.setattr(script, "run", fake_run)
-    monkeypatch.setattr(script, "write_result", write_result)
+    monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(2))
     argv = ["run_periodic.py", "periodic-single", str(tmp_path)]
     monkeypatch.setattr(sys, "argv", [*argv, "--arms", "batch-mlp,online-mlp"])
@@ -172,73 +188,138 @@ def test_arms_start_a_file_when_there_is_none(
     assert algorithms == [("MLP", 0), ("MLP", 1), ("OMLP", 0), ("OMLP", 1)]
     environment = result["resources"]["environment"]
     assert all(run["environment"] == environment for run in result["runs"])
+    assert written["drop"] is None
+    assert written["restart"] is False
 
 
-def test_seeds_runs_only_the_named_seeds(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """--seeds runs only those seeds, and refuses one outside the three."""
-    written: dict[str, Any] = {}
+def run_adding(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *flags: str,
+) -> dict[str, Any]:
+    """Run main on periodic-single with the given flags and every arm faked.
+
+    Returns the arguments passed to ``add_runs``, and the planned runs as
+    ``plan``.
+    """
+    written: dict[str, Any] = {"plan": []}
 
     def fake_run(
         setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
     ) -> Any:
+        written["plan"].append((slug, seed))
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
-    def write_result(path: Path, result: Any) -> str:
-        written.update(result=result)
+    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
+        written.update(path=path, runs=runs, new=new, **kwargs)
         return str(path)
 
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.setattr(script, "run", fake_run)
-    monkeypatch.setattr(script, "write_result", write_result)
-    argv = ["run_periodic.py", "periodic-single", str(tmp_path), "--arms", "batch-mlp"]
-    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "2"])
+    monkeypatch.setattr(script, "add_runs", add_runs)
+    monkeypatch.setattr(script, "SEEDS", range(3))
+    argv = ["run_periodic.py", "periodic-single", str(tmp_path), *flags]
+    monkeypatch.setattr(sys, "argv", argv)
     script.main()
-    assert [run["seed"] for run in written["result"]["runs"]] == [2]
-    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "3"])
-    with pytest.raises(SystemExit):
-        script.main()
+    return written
 
 
-def test_seeds_join_and_replace_by_arm_and_seed(
+def test_seeds_run_every_arm_on_the_named_seeds(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """A seed joins a file holding the arm's other seeds, refuses one it
-    holds, and --replace drops only the seeds it runs."""
-    written: dict[str, Any] = {}
+    """--seeds alone runs every arm on those seeds, and adds to the file."""
+    written = run_adding(script, monkeypatch, tmp_path, "--seeds", "2,0")
+    arms = list(script.SETTINGS["periodic-single"]["arms"])
+    assert written["plan"] == [(slug, seed) for slug in arms for seed in (2, 0)]
+    assert written["restart"] is False
+    assert written["drop"] is None
 
-    def fake_run(
-        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
-    ) -> Any:
-        return {"algorithm": script.ARMS[slug][0], "seed": seed, "new": True}
 
-    def write_result(path: Path, result: Any) -> str:
-        written.update(result=result)
-        return str(path)
+def test_no_flags_start_a_new_file(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Without --arms or --seeds, the runs start a new file."""
+    written = run_adding(script, monkeypatch, tmp_path)
+    assert written["restart"] is True
 
-    def read_result(path: Path) -> Any:
-        runs = [{"algorithm": "MLP", "seed": s, "new": False} for s in (0, 2)]
-        git: dict[str, Any] = {}
-        return {"resources": {"git": git}, "runs": runs}
 
-    (tmp_path / "periodic-single.json").write_text("{}")
-    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
-    monkeypatch.setattr(script, "run", fake_run)
-    monkeypatch.setattr(script, "write_result", write_result)
-    monkeypatch.setattr(script, "read_result", read_result)
-    argv = ["run_periodic.py", "periodic-single", str(tmp_path), "--arms", "batch-mlp"]
-    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "1"])
-    script.main()
-    runs = written["result"]["runs"]
-    assert [(r["seed"], r["new"]) for r in runs] == [(0, False), (2, False), (1, True)]
-    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "2"])
+def test_replace_drops_only_the_named_arms_and_seeds(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With --replace, the runs dropped are those of the named arms and seeds."""
+    written = run_adding(
+        script,
+        monkeypatch,
+        tmp_path,
+        "--arms",
+        "batch-mlp",
+        "--seeds",
+        "1",
+        "--replace",
+    )
+    drop = written["drop"]
+    assert drop({"algorithm": "MLP", "seed": 1})
+    assert not drop({"algorithm": "MLP", "seed": 0})
+    assert not drop({"algorithm": "OMLP", "seed": 1})
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        (["--seeds", "3"], "seeds not in periodic-single: 3"),
+        (["--seeds", "a"], "--seeds takes whole numbers"),
+        (["--replace"], "--replace needs --arms or --seeds"),
+        (["--seeds", "0,0"], "--seeds names a seed twice"),
+        (["--arms", "batch-mlp,batch-mlp"], "--arms names an arm twice"),
+    ],
+)
+def test_bad_seed_flags_are_refused(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+    message: str,
+) -> None:
+    """Seeds outside the setting's, and --replace with nothing to replace,
+    stop the script."""
     with pytest.raises(SystemExit):
-        script.main()
-    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "2", "--replace"])
-    script.main()
-    runs = written["result"]["runs"]
-    assert [(r["seed"], r["new"]) for r in runs] == [(0, False), (2, True)]
+        run_adding(script, monkeypatch, tmp_path, *flags)
+    assert message in capsys.readouterr().err
+
+
+def test_a_repeated_arm_and_seed_stops_before_any_run(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A run of an arm and seed already in the file stops the script before
+    any run starts. Other seeds of the same arm may still be added."""
+    (tmp_path / "periodic-single.json").touch()
+
+    def read_result(path: Path) -> dict[str, Any]:
+        return {"runs": [{"algorithm": "MLP", "seed": 1}]}
+
+    monkeypatch.setattr(script, "read_result", read_result)
+    with pytest.raises(SystemExit):
+        run_adding(script, monkeypatch, tmp_path, "--arms", "batch-mlp")
+    assert "already has MLP seed 1" in capsys.readouterr().err
+    written = run_adding(
+        script, monkeypatch, tmp_path, "--arms", "batch-mlp", "--seeds", "0,2"
+    )
+    assert written["plan"] == [("batch-mlp", 0), ("batch-mlp", 2)]
+
+
+def test_every_setting_checkpoints_every_tenth_of_t(script: ModuleType) -> None:
+    """Each setting is scored at 0, T/10, ..., T: 11 checkpoints."""
+    for setting in script.SETTINGS.values():
+        n_steps = setting["n_steps"]
+        grid = script.checkpoints(setting)
+        assert grid == [k * n_steps // 10 for k in range(11)]
+    with pytest.raises(ValueError, match="10 intervals"):
+        script.checkpoints({"n_steps": 505})
 
 
 def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
@@ -275,11 +356,11 @@ def test_an_empty_flag_turns_the_environment_off(
     def run(*args: Any, **kwargs: Any) -> Any:
         return {"algorithm": "x"}
 
-    def write_result(path: Path, result: Any) -> str:
+    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
         return str(path)
 
     monkeypatch.setattr(script, "run", run)
-    monkeypatch.setattr(script, "write_result", write_result)
+    monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(1))
     argv = ["run_periodic.py", "periodic-poisson", str(tmp_path), "--progress", ""]
     monkeypatch.setattr(sys, "argv", argv)
@@ -406,7 +487,7 @@ def test_linear_drift_stream(script: ModuleType) -> None:
     _, _, t, futures = script.split_stream(setting, seed=0)
     assert np.array_equal(t, np.repeat(np.arange(1, setting["n_steps"] + 1), 20))
     grid = script.checkpoints(setting)
-    assert grid == list(range(0, 501, 25))
+    assert grid == list(range(0, 501, 50))
     horizon = setting["horizon"]
     assert len(futures["t"]) == len(grid) * script.N_FUTURES * horizon * 20
 
@@ -429,13 +510,145 @@ def test_fitted_window_arm_skips_checkpoint_zero(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     fitted = script.run(setting, "batch-mlp-monomial-fit", 0, git)
     fixed = script.run(setting, "batch-mlp", 0, git)
-    assert fitted["checkpoints"] == list(range(25, 501, 25))
-    assert fixed["checkpoints"] == list(range(0, 501, 25))
+    assert fitted["checkpoints"] == list(range(50, 501, 50))
+    assert fixed["checkpoints"] == list(range(0, 501, 50))
     assert fitted["time_feature_params"]["window"] is None
     ours, theirs = seen["PolynomialTimeFeatures"], seen["NoneType"]
     keep = theirs["checkpoint"] != 0
     for key in ours:
         assert np.array_equal(ours[key], theirs[key][keep])
+
+
+def test_ahead_window_runs_h_steps_past_the_last_step_seen(
+    script: ModuleType,
+) -> None:
+    """The window fit ahead spans the steps seen and H more, not T."""
+    features = script.AheadTimeFeatures(ahead=50)
+    features.fit(np.arange(1, 101))
+    assert features.window_ == (1.0, 150.0)
+    # Step 150, the last a forecast from step 100 scores, maps to the edge.
+    assert features.transform(np.array([150]))[0, 0] == pytest.approx(1.0)
+    features.fit(np.array([7]))
+    assert features.window_ == (7.0, 57.0)
+    features.fit(np.array([], dtype=float))
+    assert not hasattr(features, "window_")
+    with pytest.raises(ValueError, match="width 0"):
+        script.AheadTimeFeatures().fit(np.array([3, 3]))
+
+
+def test_ahead_window_checks_basis_degree_and_steps(script: ModuleType) -> None:
+    """A bad basis, degree or shape of steps fails as it does in the parent."""
+    with pytest.raises(ValueError, match="basis"):
+        script.AheadTimeFeatures(basis="chebyshev").fit([1, 2])
+    with pytest.raises(ValueError, match="degree"):
+        script.AheadTimeFeatures(degree=0).fit([1, 2])
+    with pytest.raises(ValueError, match="one-dimensional"):
+        script.AheadTimeFeatures().fit([[1, 2]])
+
+
+def test_ahead_window_refits_inside_the_prospective_classifier(
+    script: ModuleType,
+) -> None:
+    """Unmocked: the fitted copy's window ends H past the last step trained on."""
+    rng = np.random.default_rng(0)
+    t = np.repeat(np.arange(10, 30), 4)
+    X = rng.normal(size=(t.size, 1))
+    y = (X[:, 0] > 0).astype(int)
+    model = script.ProspectiveClassifier(
+        script.HistGradientBoostingClassifier(max_iter=5),
+        script.AheadTimeFeatures(ahead=50),
+    )
+    model.fit(X, y, t=t)
+    assert model.time_features_.window_ == (10.0, 79.0)
+    assert model.predict(X[:3], t=np.full(3, 79)).shape == (3,)
+
+
+def test_ahead_arm_skips_checkpoint_zero_and_records_h(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ahead arm, like the fitted one, has no window at step 0."""
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    arms = {
+        "batch-mlp-monomial-ahead": "monomial",
+        "batch-mlp-legendre-ahead": "legendre",
+    }
+    for name in ("linear-drift", "linear-drift-steep"):
+        setting = script.SETTINGS[name]
+        for slug, basis in arms.items():
+            run = script.run(setting, slug, 0, git)
+            assert run["checkpoints"] == list(range(50, 501, 50))
+            assert run["time_feature_params"] == {
+                "basis": basis,
+                "degree": 4,
+                "window": None,
+                "ahead": 50,
+            }
+
+
+def test_online_ahead_window_starts_at_the_first_step_seen(
+    script: ModuleType,
+) -> None:
+    """Unmocked: online, the window keeps the first step and ends H past the last.
+
+    The buffer holds only the latest samples, as in the online loop, yet the
+    window starts where a batch fit on every sample would start it.
+    """
+    rng = np.random.default_rng(0)
+    model = script.ProspectiveClassifier(
+        script.TorchMLPClassifier(random_state=0),
+        script.AheadTimeFeatures(ahead=50),
+    )
+    for step in range(1, 6):
+        X = rng.normal(size=(4, 1))
+        y = (X[:, 0] > 0).astype(int)
+        model.partial_fit(X, y, t=np.full(4, step), classes=[0, 1])
+        assert model.time_features_.window_ == (1.0, step + 50.0)
+    X = rng.normal(size=(3, 1))
+    assert model.predict(X, t=np.full(3, 55)).shape == (3,)
+
+
+def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The online ahead arm has no window at step 0, and trains online."""
+    seen: dict[str, Any] = {}
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        seen.update(k)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["linear-drift-steep"]
+    run = script.run(setting, "online-mlp-monomial-ahead", 0, git)
+    assert seen["mode"] == "online"
+    assert run["checkpoints"] == list(range(50, 501, 50))
+    assert run["time_feature_params"] == {
+        "basis": "monomial",
+        "degree": 4,
+        "window": None,
+        "ahead": 50,
+    }
+
+
+def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
+    """On the steep setting the boundary moves 20 over H, the classes' gap.
+
+    It runs the same arms as the slope-0.1 setting, plus Pro-TF and the online
+    arm with the window fit H ahead.
+    """
+    setting = script.SETTINGS["linear-drift-steep"]
+    assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
+    gentle = set(script.SETTINGS["linear-drift"]["arms"])
+    assert set(setting["arms"]) == gentle | {
+        "batch-transformer-harmonic",
+        "online-mlp-monomial-ahead",
+    }
 
 
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:
@@ -488,3 +701,339 @@ def test_a_trained_forecaster_records_no_weights_license(
     assert params["random_state"] == 2
     assert params["input_size"] == 100
     assert "batch-deepar" in script.SETTINGS["periodic-single"]["arms"]
+
+
+def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
+    """Each planned arm gets its figure style, the palette and its label."""
+    from prolearn.plotting import arm_styles
+
+    result: dict[str, Any] = {"runs": [], "reference": {"chance": {"value": 0.5},
+              "bayes": {"value": None, "reason": "unknown"}}}  # fmt: skip
+    slugs = ["batch-mlp-harmonic", "online-mlp", "batch-transformer-rotary"]
+    styles = script.tracker_styles("linear-drift", result, slugs)
+    palette = script.PALETTES["linear-drift"]
+    assert styles["batch-mlp-harmonic"] == {
+        "color": palette["Pro-MLP"], "dash": "--", "marker": "", "label": "Pro-MLP"
+    }  # fmt: skip
+    expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
+    assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}
+    # Arms already in the file come first, so shades match the figure.
+    old = {**script.arm_fields("batch-mlp-monomial"), "seed": 0}
+    later = script.tracker_styles(
+        "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre"]
+    )
+    both = arm_styles(
+        [
+            script.arm_fields("batch-mlp-monomial"),
+            script.arm_fields("batch-mlp-legendre"),
+        ]
+    )
+    assert later["batch-mlp-legendre"]["color"] == both[1]["color"]
+    assert script.tracker_levels(result) == {"chance": 0.5}
+
+
+def test_live_figures_draw_the_result_so_far(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    """The live folder holds the result so far and its figures.
+
+    A running run joins only while its arm has no finished seed, with its
+    checkpoints so far.
+    """
+    pytest.importorskip("matplotlib")
+    from prolearn.results import read_result
+
+    full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
+    folder = tmp_path / "linear-drift"
+    folder.mkdir()
+    (folder / "stale-risk.svg").write_text("<svg/>")
+    live = script.LiveFigures(tmp_path, "linear-drift")
+    assert not (folder / "stale-risk.svg").exists()
+    live.update({**full, "runs": []})
+    assert live.drawing is None
+    assert not (folder / "result.json").exists()
+
+    timed = [r for r in full["runs"] if r["time_features"] is not None]
+    first, same_arm = (
+        timed[0],
+        next(r for r in timed[1:] if script.arm_key(r) == script.arm_key(timed[0])),
+    )
+    running = {**first, "checkpoints": first["checkpoints"][:3],
+               "series": first["series"][:3]}  # fmt: skip
+    result: dict[str, Any] = {**full, "runs": []}
+    live.update(result, running)
+    live.wait()
+    assert read_result(folder / "result.json")["runs"] == [running]
+    assert sorted(p.name for p in folder.glob("*.svg")) == [
+        "linear-drift-flops.svg",
+        "linear-drift-risk.svg",
+    ]
+    result["runs"].append(first)
+    partial = {**same_arm, "checkpoints": same_arm["checkpoints"][:2],
+               "series": same_arm["series"][:2]}  # fmt: skip
+    live.update(result, partial)
+    live.wait()
+    assert read_result(folder / "result.json")["runs"] == [first]
+    assert not list(folder.glob("*.tmp"))
+    assert not list(folder.glob(".*.tmp"))
+
+
+def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
+    """A figure with one family is red, so its arms are red to a tracker."""
+    from prolearn.plotting import SINGLE_FAMILY_COLOR
+
+    styles = script.tracker_styles(
+        "periodic-poisson", {"runs": []}, ["batch-mlp-harmonic", "batch-transformer"]
+    )
+    assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
+    assert script.figure_part({"time_features": "harmonic"}) == ""
+    assert script.figure_part({"time_features": None}) == "-no-time"
+    assert script.figure_part({"time_features": "harmonic", "worker": "w"}) == (
+        "-no-time"
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["periodic-poisson", "periodic-single", "linear-drift", "linear-drift-steep"],
+)
+def test_tracker_styles_match_the_committed_figures(
+    script: ModuleType, name: str
+) -> None:
+    """Each arm of a committed file gets the style its figure draws it in."""
+    pytest.importorskip("matplotlib")
+    from prolearn import _draw
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    by_algorithm = {fields[0]: slug for slug, fields in script.ARMS.items()}
+    slugs = list(dict.fromkeys(by_algorithm[r["algorithm"]] for r in result["runs"]))
+    tracker = script.tracker_styles(name, {**result, "runs": []}, slugs)
+    palette = script.PALETTES.get(name)
+    drawn = 0
+    for part in draw_periodic.split(result).values():
+        if not part["runs"]:
+            continue
+        arms = _draw.group(_draw.expand(part))
+        for arm, (color, dash, marker) in _draw.colors(arms, palette).items():
+            style = tracker[by_algorithm[arm.algorithm]]
+            assert (style["color"], style["dash"], style["marker"]) == (
+                color,
+                dash,
+                marker,
+            )
+            drawn += 1
+    assert drawn == len(slugs)
+
+
+TINY = {
+    "generator": None,  # set from the script
+    "params": {"period": 10},
+    "n_steps": 20,
+    "samples_per_step": 1,
+    "horizon": 5,
+}
+EXACT = (
+    "t",
+    "prospective_risk",
+    "instantaneous_risk",
+    "train_flops",
+    "inference_flops",
+    "updates",
+    "state_bytes",
+    "epochs",
+)
+
+
+class Stop(Exception):
+    """Stands for a kill after a checkpoint is saved."""
+
+
+def stop_after(n: int) -> Any:
+    """An on_checkpoint that stops the run once it has n checkpoints."""
+
+    def check(partial: dict[str, Any]) -> None:
+        if len(partial["series"]) == n:
+            raise Stop
+
+    return check
+
+
+def exact(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The readings a resumed run repeats: all but time, energy and peaks."""
+    return [{key: record.get(key) for key in EXACT} for record in series]
+
+
+def test_a_stopped_batch_run_resumes_from_its_folder(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    """A batch run stopped after its fourth checkpoint picks up there when
+    run again, and records what an unstopped run records. A later attempt
+    at other code keeps the first git state and lists its own."""
+    setting = {**TINY, "generator": script.make_periodic}
+    first, later = {"sha": "a", "dirty": False}, {"sha": "b", "dirty": False}
+    whole = script.run(setting, "batch-gbt-harmonic", 0, first)
+    folder = tmp_path / "run"
+    with pytest.raises(Stop):
+        script.run(
+            setting, "batch-gbt-harmonic", 0, first,
+            on_checkpoint=stop_after(4), folder=folder,
+        )  # fmt: skip
+    assert len(list(folder.glob("step-*/.done"))) == 4
+    resumed = script.run(setting, "batch-gbt-harmonic", 0, later, folder=folder)
+    assert exact(resumed["series"]) == exact(whole["series"])
+    assert resumed["checkpoints"] == whole["checkpoints"]
+    assert resumed["git"] == first
+    assert resumed["resumed_git"] == [later]
+    again = script.run(setting, "batch-gbt-harmonic", 0, first, folder=folder)
+    assert again["series"] == resumed["series"]
+
+
+def close_sizes(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The readings a resumed online run repeats exactly: all but time,
+    energy, peaks and the state size, a pickle's length, which moves with
+    what the state shares (see `test_model_selection.assert_sizes_close`)."""
+    return [
+        {key: record.get(key) for key in EXACT if key != "state_bytes"}
+        for record in series
+    ]
+
+
+@pytest.mark.parametrize(
+    "slug",
+    [
+        "online-mlp-harmonic",
+        "online-mlp-monomial-ahead",
+        "online-transformer-harmonic",
+        "online-gru",
+        "online-arf-harmonic",
+    ],
+)
+def test_a_stopped_online_run_resumes_from_its_folder(
+    script: ModuleType, tmp_path: Path, slug: str
+) -> None:
+    """An online run stopped after its fourth checkpoint saves its learner
+    there, loads it when run again, and records what an unstopped run
+    records. The window fit H steps ahead is fit again on load."""
+    if "arf" in slug:
+        pytest.importorskip("river")
+    setting = {**TINY, "generator": script.make_periodic}
+    git = {"sha": "a", "dirty": False}
+    whole = script.run(setting, slug, 0, git, device="cpu")
+    folder = tmp_path / "run"
+    with pytest.raises(Stop):
+        script.run(
+            setting, slug, 0, git, device="cpu",
+            on_checkpoint=stop_after(4), folder=folder,
+        )  # fmt: skip
+    assert all((step / "learner").is_dir() for step in folder.glob("step-*"))
+    resumed = script.run(setting, slug, 0, git, device="cpu", folder=folder)
+    assert close_sizes(resumed["series"]) == close_sizes(whole["series"])
+    for a, b in zip(resumed["series"], whole["series"], strict=True):
+        assert a["state_bytes"]["value"] == pytest.approx(
+            b["state_bytes"]["value"], rel=0.02
+        )
+
+
+def test_a_save_cut_short_is_skipped_on_resume(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run stopped while it saves its learner at the fourth checkpoint,
+    after the record and part of the learner are written, leaves that
+    checkpoint without its marker. The resume skips it, loads the third,
+    and records what an unstopped run records."""
+    setting = {**TINY, "generator": script.make_periodic}
+    git = {"sha": "a", "dirty": False}
+    slug = "online-mlp-harmonic"
+    whole = script.run(setting, slug, 0, git)
+    save = script.ProspectiveClassifier.save
+    calls = {"n": 0}
+
+    def cut_short(self: Any, path: Path) -> None:
+        calls["n"] += 1
+        if calls["n"] == 4:
+            self.estimator_.save(Path(path) / "estimator")
+            raise Stop
+        save(self, path)
+
+    folder = tmp_path / "run"
+    monkeypatch.setattr(script.ProspectiveClassifier, "save", cut_short)
+    with pytest.raises(Stop):
+        script.run(setting, slug, 0, git, folder=folder)
+    monkeypatch.setattr(script.ProspectiveClassifier, "save", save)
+    steps = sorted(folder.glob("step-*"))
+    assert len(steps) == 4
+    assert (steps[-1] / "checkpoint.json").exists()
+    assert not (steps[-1] / ".done").exists()
+    seen: list[int] = []
+
+    def count(partial: dict[str, Any]) -> None:
+        seen.append(len(partial["series"]))
+
+    resumed = script.run(setting, slug, 0, git, folder=folder, on_checkpoint=count)
+    assert seen[0] == 4
+    assert close_sizes(resumed["series"]) == close_sizes(whole["series"])
+
+
+def test_a_fresh_run_starts_over(script: ModuleType, tmp_path: Path) -> None:
+    """With fresh, a run's saved checkpoints are dropped, and it runs from
+    its first checkpoint."""
+    setting = {**TINY, "generator": script.make_periodic}
+    git = {"sha": "a", "dirty": False}
+    for slug in ("online-mlp", "batch-gbt"):
+        folder = tmp_path / slug
+        with pytest.raises(Stop):
+            script.run(
+                setting, slug, 0, git, on_checkpoint=stop_after(3), folder=folder
+            )
+        seen: list[int] = []
+
+        def count(partial: dict[str, Any], seen: list[int] = seen) -> None:
+            seen.append(len(partial["series"]))
+
+        script.run(setting, slug, 0, git, on_checkpoint=count, folder=folder,
+                   fresh=True)  # fmt: skip
+        assert seen == list(range(1, 12))
+
+
+def test_main_saves_runs_in_folders_and_removes_them_after(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Each run gets a folder under --runs, named for its setting, arm, seed
+    and result file. The folders go once the runs are in the result file."""
+    folders: list[Path] = []
+
+    def fake_run(
+        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
+    ) -> Any:
+        kwargs["folder"].mkdir(parents=True)
+        folders.append(kwargs["folder"])
+        return {"algorithm": script.ARMS[slug][0], "seed": seed}
+
+    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
+        assert all(folder.exists() for folder in folders)
+        return str(path)
+
+    monkeypatch.setattr(script, "run", fake_run)
+    monkeypatch.setattr(script, "add_runs", add_runs)
+    runs = tmp_path / "runs"
+    argv = ["run_periodic.py", "periodic-single", str(tmp_path / "out")]
+    flags = ["--arms", "batch-mlp", "--seeds", "0,1", "--runs", str(runs)]
+    monkeypatch.setattr(sys, "argv", [*argv, *flags])
+    script.main()
+    assert [f.parent for f in folders] == [runs / "periodic-single"] * 2
+    assert [f.name[: -len("-12345678")] for f in folders] == [
+        "batch-mlp-seed0",
+        "batch-mlp-seed1",
+    ]
+    assert not any(folder.exists() for folder in folders)
+    other = script.run_folder(runs, "periodic-single", tmp_path / "x.json", "a", 0)
+    assert (
+        other.name
+        != script.run_folder(runs, "periodic-single", tmp_path / "y.json", "a", 0).name
+    )

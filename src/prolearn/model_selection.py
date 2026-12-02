@@ -10,7 +10,7 @@ and the comments ``# step: ...`` mark where each of its steps runs.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Literal
 
 import numpy as np
@@ -69,6 +69,8 @@ def evaluate_over_time(
     classes: ArrayLike | None = None,
     meter: ResourceMeter | None = None,
     callback: Callable[[dict[str, Any]], object] | None = None,
+    on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
+    resume: Sequence[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     r"""Run a learner through a stream, and evaluate it at checkpoints.
 
@@ -137,6 +139,26 @@ def evaluate_over_time(
         and runs outside every metered call, so it changes no count of
         FLOPs, seconds or updates. Memory it allocates can raise the peak
         memory readings. Its return value is ignored.
+    on_checkpoint : callable, optional
+        Called after each checkpoint with that checkpoint's record, as the
+        returned list holds it, so a caller can save the series so far. It
+        runs outside every metered call, as ``callback`` does. Its return
+        value is ignored.
+    resume : sequence of dict, optional
+        The records of the first checkpoints, which a stopped run finished,
+        as ``on_checkpoint`` got them. The run picks up after the last of
+        them, and ``meter`` must already hold the training totals it had
+        then, from :meth:`~prolearn.resources.ResourceMeter.load_state_dict`.
+        In batch mode, the learner, made afresh with the same seed, is refit
+        without metering on every sample to that checkpoint, which gives back
+        the state the stopped run had. In online mode, its state depends on
+        every update before it, so the caller must already have loaded the
+        state it saved at that checkpoint, as with ``load``. The online
+        buffer is rebuilt from the stream. ``callback`` gets each restored
+        checkpoint first, from its record, so a tracker that starts the run
+        over still draws its whole curve. ``on_checkpoint`` is not called
+        for them. When they cover every checkpoint, they are returned as
+        they are, and the learner is not fit.
 
     Returns
     -------
@@ -173,14 +195,24 @@ def evaluate_over_time(
     n_steps = int(max(steps.max(initial=0), checkpoints.max(initial=0)))
     # Each step's rows: [starts[s], starts[s + 1]).
     starts = np.searchsorted(steps, np.arange(1, n_steps + 2))
+    restored = list(resume or [])
+    if restored:
+        times = [record["t"] for record in restored]
+        if times != checkpoints[: len(times)].tolist():
+            raise ValueError(
+                f"resume must hold the first checkpoints in order, not {times}"
+            )
 
     def report(
-        s: int, prospective: float | None = None, instantaneous: float | None = None
+        s: int,
+        prospective: float | None = None,
+        instantaneous: float | None = None,
+        totals: dict[str, Any] | None = None,
     ) -> None:
         if callback is None:
             return
         update: dict[str, Any] = {"step": s, "progress/n_steps": n_steps}
-        for name, reading in meter.totals().items():
+        for name, reading in (totals or meter.totals()).items():
             if reading["status"] != "absent":
                 update["train/" + name.removeprefix("train_")] = reading["value"]
         if prospective is not None:
@@ -200,15 +232,45 @@ def evaluate_over_time(
                 meter.add_updates(after - before)
         _declare_flops(meter, estimator)
 
-    # Set up the parameters before step 1.
-    learn(np.arange(0, dtype=np.int64), refit=batch)
-    buffer = np.arange(0, dtype=np.int64)
-    series: list[dict[str, Any]] = []
+    series: list[dict[str, Any]] = restored
+    for record in restored if callback is not None else []:
+        # A tracker may start a resumed run over, so it gets the curve so far.
+        totals = {name: record[name] for name in ("train_flops", "train_seconds")}
+        report(
+            record["t"],
+            record["prospective_risk"],
+            record["instantaneous_risk"],
+            totals,
+        )
+    if len(restored) == checkpoints.size:
+        return series
+    if restored:
+        # A batch learner fit at each checkpoint, last on every sample to
+        # this one. Its seed fixes the fit, so fitting again gives back its
+        # state. The meter's totals already hold that fit.
+        first = int(restored[-1]["t"]) + 1
+        if batch:
+            buffer = np.arange(starts[first - 1], dtype=np.int64)
+            estimator.fit(
+                inputs[buffer], labels[buffer], t=steps[buffer], classes=classes
+            )
+        else:
+            # An online learner's state was loaded by the caller. Its buffer
+            # holds the latest samples to the checkpoint, as perceive left it.
+            buffer = np.arange(0, dtype=np.int64)
+            for s in range(1, first):
+                new = np.arange(starts[s - 1], starts[s])
+                buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
+    else:
+        # Set up the parameters before step 1.
+        first = 0
+        learn(np.arange(0, dtype=np.int64), refit=batch)
+        buffer = np.arange(0, dtype=np.int64)
     # Whether a batch learner has fit on any sample. Before that it holds the
     # untrained parameters, which checkpoint 0 scores, so it has no
     # instantaneous risk.
-    fitted = False
-    for s in range(n_steps + 1):
+    fitted = bool(buffer.size)
+    for s in range(first, n_steps + 1):
         # Step 0 has no samples, and evaluates the untrained parameters.
         new = np.arange(starts[s - 1] if s else 0, starts[s] if s else 0)
         evaluated = bool(np.isin(s, checkpoints))
@@ -226,11 +288,9 @@ def evaluate_over_time(
             with meter.measure("perceive"):
                 # step: batch.perceive
                 # step: batch_transformer.perceive
-                # step: batch_gru.perceive
                 buffer = np.concatenate([buffer, new])
                 if not refit and new.size and hasattr(estimator, "update_context"):
                     # step: batch_transformer.infer
-                    # step: batch_gru.infer
                     estimator.update_context(inputs[new], labels[new], t=steps[new])
                 # Appending and copying samples do no arithmetic.
                 meter.add_flops(0, status="measured")
@@ -244,7 +304,6 @@ def evaluate_over_time(
             with meter.measure("perceive"):
                 # step: online.perceive
                 # step: online_transformer.perceive
-                # step: online_gru.perceive
                 buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
                 meter.add_flops(0, status="measured")
             if new.size:
@@ -270,16 +329,16 @@ def evaluate_over_time(
             np.asarray(futures["future"], dtype=np.int64)[rows],
             w,
         )
-        # step: evaluate.record
-        series.append(
-            {
-                "t": s,
-                "prospective_risk": risk,
-                "instantaneous_risk": instantaneous,
-                **meter.snapshot(estimator),
-                **({"epochs": epochs} if batch else {}),
-            }
-        )
+        record = {
+            "t": s,
+            "prospective_risk": risk,
+            "instantaneous_risk": instantaneous,
+            **meter.snapshot(estimator),
+            **({"epochs": epochs} if batch else {}),
+        }
+        series.append(record)
+        if on_checkpoint is not None:
+            on_checkpoint(record)
         report(s, risk, instantaneous)
     return series
 

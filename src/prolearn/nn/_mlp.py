@@ -6,10 +6,13 @@ import copy
 import importlib
 import itertools
 import math
-from typing import Any
+from pathlib import Path
+from typing import Any, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+
+from prolearn._state import load_state, save_state
 
 
 def _import_torch() -> Any:
@@ -405,6 +408,46 @@ class TorchMLPClassifier:
         ):
             raise ValueError("y has a label outside classes_")
         return index.astype(np.int64)
+
+    def save(self, path: str | Path) -> None:
+        """Save the learned state in the folder ``path``, to resume from.
+
+        The network's and the optimizer's ``state_dict`` go in ``torch.pt``, and
+        the other learned attributes, such as the scaler's moments and the
+        random generator, in ``state.pkl``. The parameters are
+        described, so :meth:`load` refuses a learner made with others.
+
+        Parameters
+        ----------
+        path : str or Path
+            The folder. It is created if missing.
+        """
+        save_state(self, path, ("_network", "_optimizer"))
+
+    def load(self, path: str | Path) -> Self:
+        """Load the state :meth:`save` saved, so this learner continues from it.
+
+        Make this learner with the same parameters as the one saved. Load
+        only folders you saved: the state is unpickled.
+
+        Parameters
+        ----------
+        path : str or Path
+            The folder :meth:`save` wrote.
+
+        Returns
+        -------
+        TorchMLPClassifier
+            This learner.
+        """
+
+        def rebuild(state: dict[str, Any]) -> None:
+            self._initialize(
+                state["n_features_in_"], state["n_time_features_"], state["classes_"]
+            )
+
+        load_state(self, path, rebuild)
+        return self
 
     def _make_optimizer(self, torch: Any) -> Any:
         """The optimizer that ``solver`` names, over the network's weights."""

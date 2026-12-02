@@ -13,10 +13,12 @@ Three settings, each from Bai et al. (AGI 2025):
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
 second argument. With ``--arms``, it runs only the named arms and appends
-their runs to the setting's file, or starts the file if it has none. With
-``--replace`` as well, it first drops those arms' earlier runs from the file.
-With ``--seeds``, it runs only the named seeds, so that seeds can run side by
-side, each into its own folder.
+their runs to the setting's file, or starts the file if it has none.
+``--seeds`` does the same for the named seeds, so one setting's runs can
+split across jobs that run at once. With ``--replace`` as well, it first
+drops the earlier runs of those arms and seeds from the file. Jobs that run
+at once on one setting each keep their runs, unless one runs without
+``--arms`` or ``--seeds``, which starts a new file in place of the setting's.
 Every run records the git commit it ran at. Each seed draws one stream of
 T + H steps, the same for every arm, so their risks pair by seed. At each
 checkpoint the arm is scored on K continuations: the stream's next H steps,
@@ -27,6 +29,8 @@ and K - 1 drawn fresh. Run from the repo root, naming the setting:
     uv run --extra torch python experiments/run_periodic.py periodic-poisson \
         --arms batch-mlp,online-mlp --replace
     uv run --extra torch python experiments/run_periodic.py linear-drift
+    uv run --extra torch python experiments/run_periodic.py linear-drift \
+        --arms batch-mlp --seeds 0
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
         periodic-poisson --arms online-arf-harmonic,online-arf
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
@@ -40,19 +44,42 @@ For example, to track every run with a tracker installed on its own:
     export PROLEARN_PROGRESS=tracker:writer
     uv run --extra torch --with /path/to/tracker \
         python experiments/run_periodic.py periodic-poisson
+
+Each run saves its checkpoints as it goes, in a run folder under ``--runs``,
+by default ``$PROLEARN_RUNS``, or ``runs/`` in the repo. Point it outside the
+worktree, so a run outlives its worktree. Run the same command again after a
+stop, and each run picks up after its last saved checkpoint, and each
+finished run is not run again. A batch learner is refit to that checkpoint,
+and an online learner loads the state it saved there. ``--fresh`` starts
+every run over. The run folders are removed once their runs are in the
+result file.
+
+``--live`` names a folder, by default ``$PROLEARN_LIVE``, for figures drawn
+while the sweep runs. After each run, the result so far is written to
+``<folder>/<setting>/result.json`` and ``draw_periodic.py`` redraws the
+setting's figures beside it, in a process of its own, so the next run does
+not wait. The figures are the Experiments page's, from fewer runs. They need
+matplotlib: add ``--extra plot``.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
+import hashlib
 import importlib
+import importlib.util
 import os
+import shutil
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
+from run_folder import RunFolder
 from scipy.stats import poisson
 
 from prolearn.benchmarks import (
@@ -69,10 +96,11 @@ from prolearn.nn import (
     TorchMLPClassifier,
     TorchTransformerClassifier,
 )
+from prolearn.plotting import arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter
-from prolearn.results import read_result, write_result
+from prolearn.results import add_runs, read_result, write_result
 from prolearn.weights import UniformWeights
 
 RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
@@ -83,6 +111,11 @@ ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
 SEEDS = range(3)
 PROGRESS_ENV = "PROLEARN_PROGRESS"
+LIVE_ENV = "PROLEARN_LIVE"
+RUNS_ENV = "PROLEARN_RUNS"
+# Where run folders go when $PROLEARN_RUNS is not set: gitignored.
+RUNS = Path(__file__).resolve().parents[1] / "runs"
+DRAW = Path(__file__).resolve().with_name("draw_periodic.py")
 # The parameters that set how a worker runs, not what it computes.
 LAUNCH_PARAMS = ("benchmarks_dir", "timeout", "log_file")
 # The factor on nanochat's rates for the Transformers: its rates, unscaled.
@@ -100,7 +133,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "n_steps": 500,
         "samples_per_step": poisson(1),
         "horizon": 200,
-        "every": 50,
         "arms": [
             "batch-mlp-harmonic",
             "batch-mlp",
@@ -126,17 +158,35 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "n_steps": 500,
         "samples_per_step": 20,
         "horizon": 50,
-        "every": 25,
         "arms": [
             "batch-mlp-harmonic",
             "batch-mlp",
             "online-mlp-harmonic",
             "online-mlp",
-            "batch-mlp-monomial-fit",
-            "batch-mlp-monomial",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
             "batch-mlp-legendre",
             # Rotary steps give relative position without a trend feature.
             "batch-transformer-rotary",
+        ],
+    },
+    "linear-drift-steep": {
+        "generator": make_linear_drift,
+        "params": {"slope": 0.4},
+        "n_steps": 500,
+        "samples_per_step": 20,
+        "horizon": 50,
+        "arms": [
+            "batch-mlp-harmonic",
+            "batch-mlp",
+            "online-mlp-harmonic",
+            "online-mlp",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
+            "batch-mlp-legendre",
+            "batch-transformer-harmonic",
+            "batch-transformer-rotary",
+            "online-mlp-monomial-ahead",
         ],
     },
     "periodic-single": {
@@ -145,7 +195,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "n_steps": 500,
         "samples_per_step": 1,
         "horizon": 200,
-        "every": 50,
         "arms": [
             "batch-mlp-harmonic",
             "batch-mlp",
@@ -193,14 +242,83 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
     "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
+    "batch-mlp-monomial-ahead": (
+        "Pro-MLP (mono, fit + H)",
+        "MLP",
+        "batch",
+        "polynomial",
+    ),
+    "batch-mlp-legendre-ahead": (
+        "Pro-MLP (Legendre, fit + H)",
+        "MLP",
+        "batch",
+        "polynomial",
+    ),
+    "online-mlp-monomial-ahead": (
+        "Pro-OMLP (mono, fit + H)",
+        "MLP",
+        "online",
+        "polynomial",
+    ),
 }
-# Each polynomial arm's basis, and whether its window is fit to the steps
-# seen or fixed to the setting's steps, 0 to T + H.
-POLYNOMIAL = {
-    "batch-mlp-monomial-fit": ("monomial", False),
-    "batch-mlp-monomial": ("monomial", True),
-    "batch-mlp-legendre": ("legendre", True),
+# Each polynomial arm's basis and window: "fit" to the first and last step
+# seen, "ahead" to the first step seen and H steps past the last, or "fixed"
+# to the setting's steps, 0 to T + H.
+POLYNOMIAL: dict[str, tuple[str, Literal["fit", "ahead", "fixed"]]] = {
+    "batch-mlp-monomial-fit": ("monomial", "fit"),
+    "batch-mlp-monomial-ahead": ("monomial", "ahead"),
+    "batch-mlp-legendre-ahead": ("legendre", "ahead"),
+    # Online, the window is fit again at every update, to the first step
+    # seen and H past the latest, as the batch arm fits it at each checkpoint.
+    "online-mlp-monomial-ahead": ("monomial", "ahead"),
+    "batch-mlp-monomial": ("monomial", "fixed"),
+    "batch-mlp-legendre": ("legendre", "fixed"),
 }
+
+
+class AheadTimeFeatures(PolynomialTimeFeatures):
+    """Polynomial features on a window fit to the steps seen, then H past them.
+
+    The window runs from the first step `fit` sees to ``ahead`` steps past
+    its last, so the steps a forecast scores fall inside it. It needs only
+    the steps seen and the horizon, not the run's length.
+
+    Parameters
+    ----------
+    basis : {"monomial", "legendre"}, default="monomial"
+        As in `PolynomialTimeFeatures`.
+    degree : int, default=4
+        As in `PolynomialTimeFeatures`.
+    ahead : int, default=0
+        Steps the window runs past the last step seen.
+    """
+
+    def __init__(self, basis: str = "monomial", degree: int = 4, ahead: int = 0):
+        super().__init__(basis, degree)
+        self.ahead = ahead
+
+    def fit(self, t: Any = None) -> AheadTimeFeatures:
+        """Fit the window to ``t``, then extend it ``ahead`` steps.
+
+        No steps leave no window. One step is enough when ``ahead`` is
+        positive, since the extension gives the window its width.
+        """
+        self._check()
+        if t is None:
+            raise ValueError("the window comes from the steps, so pass t")
+        steps = np.asarray(t, dtype=float)
+        if steps.ndim != 1:
+            raise ValueError("t must be one-dimensional")
+        if steps.size == 0:
+            self.__dict__.pop("window_", None)
+            return self
+        a, b = float(steps.min()), float(steps.max()) + self.ahead
+        if not b > a:
+            raise ValueError(f"the window ({a}, {b}) has width 0")
+        self.window_ = (a, b)
+        return self
+
+
 # The forecasters: each runs in its own environment through a worker and
 # reads the whole history at each checkpoint. Chronos-2 is pretrained and
 # trains on nothing. DeepAR trains on the history from new initial weights,
@@ -213,6 +331,32 @@ FORECASTERS: dict[str, type[WorkerClassifier]] = {
 TRAINED_FORECASTERS = {"DeepAR"}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
+# Each setting's colors by algorithm, which replace the family colors in its
+# figures. The drift settings give each MLP arm its own color, since nine of
+# the ten arms are MLPs and the family's shades of red are hard to tell
+# apart. Mostly Okabe and Ito's palette. Lavender and lime replace its dark
+# blue, faint on the dark background, and its vermilion, close to the orange
+# of Pro-MLP. Light and mid gray mark the windows fit H steps ahead. RoPE-TF
+# is left out, so it keeps the Transformers' light green from the family
+# palette, as in the periodic settings.
+DRIFT_COLORS = {
+    "MLP": "#56B4E9",
+    "OMLP": "#009E73",
+    "Pro-MLP": "#E69F00",
+    "Pro-OMLP": "#F0E442",
+    "Pro-MLP (mono, fit)": "#CC79A7",
+    "Pro-MLP (mono)": "#9BE15D",
+    "Pro-MLP (Legendre)": "#B6A6F5",
+    "Pro-MLP (mono, fit + H)": "#DDDDDD",
+    "Pro-MLP (Legendre, fit + H)": "#8C8C8C",
+    # The online arm shares its batch arm's color, and its solid line marks
+    # it online.
+    "Pro-OMLP (mono, fit + H)": "#DDDDDD",
+}
+PALETTES: dict[str, dict[str, str]] = {
+    "linear-drift": DRIFT_COLORS,
+    "linear-drift-steep": DRIFT_COLORS,
+}
 # How each MLP and tree arm stops early: by the latest data with time
 # features, and by data drawn at random without.
 EARLY_STOPPING = {
@@ -223,29 +367,44 @@ EARLY_STOPPING = {
     "Pro-Forest": "prospective",
     "Forest": "classical",
     "Pro-MLP (mono, fit)": "prospective",
+    "Pro-MLP (mono, fit + H)": "prospective",
+    "Pro-MLP (Legendre, fit + H)": "prospective",
+    "Pro-OMLP (mono, fit + H)": "prospective",
     "Pro-MLP (mono)": "prospective",
     "Pro-MLP (Legendre)": "prospective",
 }
 
 
+# Each setting is scored at this many even intervals of its T steps.
+N_INTERVALS = 10
+
+
 def checkpoints(setting: dict[str, Any]) -> list[int]:
-    """Every ``every`` steps from 0 to T."""
-    return list(range(0, setting["n_steps"] + 1, setting["every"]))
+    """Every T/10 steps from 0 to T, 11 checkpoints."""
+    n_steps = setting["n_steps"]
+    if n_steps % N_INTERVALS:
+        raise ValueError(f"T = {n_steps} does not split into {N_INTERVALS} intervals")
+    return list(range(0, n_steps + 1, n_steps // N_INTERVALS))
 
 
 def time_features(slug: str, setting: dict[str, Any]) -> Any:
     """The arm's time features: harmonic, polynomial or none.
 
     A fixed polynomial window spans steps 0 to T + H, every step a learner is
-    trained or scored on. It comes from the setting, not from the data.
+    trained or scored on. It comes from the setting, not from the data. A
+    window fit ahead takes the steps seen and H, not T.
     """
     kind = ARMS[slug][3]
     if kind == "harmonic":
         return SinusoidalTimeFeatures()
     if kind == "polynomial":
-        basis, fixed = POLYNOMIAL[slug]
-        window = (0, setting["n_steps"] + setting["horizon"]) if fixed else None
-        return PolynomialTimeFeatures(basis, window=window)
+        basis, window = POLYNOMIAL[slug]
+        if window == "ahead":
+            return AheadTimeFeatures(basis, ahead=setting["horizon"])
+        if window == "fixed":
+            span = (0, setting["n_steps"] + setting["horizon"])
+            return PolynomialTimeFeatures(basis, window=span)
+        return PolynomialTimeFeatures(basis)
     return None
 
 
@@ -451,17 +610,30 @@ def run(
     git: dict[str, Any],
     callback: Callable[[dict[str, Any]], object] | None = None,
     device: str = "auto",
+    on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
+    folder: Path | None = None,
+    fresh: bool = False,
 ) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file.
 
     ``callback``, if given, gets one dict per step from `evaluate_over_time`.
+    ``on_checkpoint``, if given, gets the run as its file entry would hold it
+    after each checkpoint, with the checkpoints and series so far.
     ``device`` is ``"auto"`` or ``"cpu"``, as `transformer_device` takes it.
+
+    ``folder``, if given, is the run's `RunFolder`, which saves each
+    checkpoint. A run picks up after the last checkpoint saved there, unless
+    ``fresh``. A batch learner is refit to that checkpoint. An online learner
+    saves its state in each checkpoint's ``learner/`` folder, and loads it
+    from the last. The run keeps the git state of its first attempt. When
+    a later attempt ran other code, the run lists that code's git states as
+    ``resumed_git``.
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
     X, y, t, futures = split_stream(setting, seed)
     grid = checkpoints(setting)
-    if slug in POLYNOMIAL and not POLYNOMIAL[slug][1]:
+    if slug in POLYNOMIAL and POLYNOMIAL[slug][1] != "fixed":
         # A window fit to the data has no steps to fit before any data, so
         # this arm skips checkpoint 0. Its other checkpoints keep the same
         # futures as every other arm, so their risks still pair by seed.
@@ -536,8 +708,10 @@ def run(
             "degree": features.degree,
             "window": None if features.window is None else list(features.window),
         }
+        if isinstance(features, AheadTimeFeatures):
+            params["time_feature_params"]["ahead"] = features.ahead
     reads_steps = kind in ("Transformer", "GRU") or kind in FORECASTERS
-    learner = model if reads_steps else ProspectiveClassifier(model, features)
+    learner: Any = model if reads_steps else ProspectiveClassifier(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
     closing: contextlib.AbstractContextManager[object] = (
         contextlib.closing(model)
@@ -545,20 +719,7 @@ def run(
         else contextlib.nullcontext()
     )
     torch_flops = kind in ("MLP", "Transformer", "GRU")
-    with closing, ResourceMeter(torch_flops=torch_flops, device=torch_device) as meter:
-        series = evaluate_over_time(
-            learner,
-            X,
-            y,
-            t,
-            futures,
-            UniformWeights(horizon),
-            mode=mode,
-            buffer_size=params.get("buffer_size", BUFFER_SIZE),
-            meter=meter,
-            callback=callback,
-        )
-    return {
+    run_ = {
         "algorithm": algorithm,
         "family": f"{mode} {kind}",
         "time_features": feature_kind,
@@ -571,7 +732,143 @@ def run(
         "n_futures": N_FUTURES,
         **params,
         "git": git,
-        "series": series,
+    }
+    saved: RunFolder | None = None
+    if folder is not None:
+        saved = RunFolder(folder, {"run": run_}, fresh=fresh)
+    with contextlib.ExitStack() as stack:
+        restored: list[dict[str, Any]] = []
+        if saved is not None:
+            stack.enter_context(saved)
+            run_ = {**run_, "git": saved.config["run"]["git"]}
+            restored = saved.finished()
+            if mode == "online" and restored and len(restored) < len(grid):
+                # An online learner's state depends on every update before
+                # the checkpoint, so it is loaded, not refit.
+                learner.load(saved.folders()[-1] / "learner")
+        series_so_far = [entry["record"] for entry in restored]
+        stack.enter_context(closing)
+        meter = stack.enter_context(
+            ResourceMeter(torch_flops=torch_flops, device=torch_device)
+        )
+        if restored:
+            meter.load_state_dict(restored[-1]["meter"])
+
+        def checkpoint(record: dict[str, Any]) -> None:
+            if saved is not None:
+                entry = {"record": record, "meter": meter.state_dict(), "git": git}
+                files = None
+                if mode == "online":
+
+                    def files(folder: Path) -> None:
+                        learner.save(folder / "learner")
+
+                saved.save(record["t"], entry, files)
+            series_so_far.append(record)
+            if on_checkpoint is not None:
+                done = len(series_so_far)
+                partial = {**run_, "checkpoints": grid[:done], "series": series_so_far}
+                on_checkpoint(partial)
+
+        series = evaluate_over_time(
+            learner,
+            X,
+            y,
+            t,
+            futures,
+            UniformWeights(horizon),
+            mode=mode,
+            buffer_size=params.get("buffer_size", BUFFER_SIZE),
+            meter=meter,
+            callback=callback,
+            on_checkpoint=checkpoint,
+            resume=series_so_far[:],
+        )
+        if saved is not None:
+            others: list[dict[str, Any]] = []
+            for entry in saved.finished():
+                if entry["git"] != run_["git"] and entry["git"] not in others:
+                    others.append(entry["git"])
+            if others:
+                run_ = {**run_, "resumed_git": others}
+    return {**run_, "series": series}
+
+
+def run_folder(root: Path, name: str, result: Path, slug: str, seed: int) -> Path:
+    """The folder that saves a run's checkpoints.
+
+    It names the setting, the arm and the seed, and ends with a hash of the
+    result file's path, so jobs that write other result files, such as from
+    other worktrees, keep runs of their own.
+    """
+    digest = hashlib.sha256(str(result.resolve()).encode()).hexdigest()[:8]
+    return root / name / f"{slug}-seed{seed}-{digest}"
+
+
+def arm_fields(slug: str) -> dict[str, Any]:
+    """The arm's algorithm, family, mode and time features, as its runs hold them."""
+    algorithm, kind, mode, feature_kind = ARMS[slug]
+    return {
+        "algorithm": algorithm,
+        "family": f"{mode} {kind}",
+        "mode": mode,
+        "time_features": feature_kind,
+    }
+
+
+def figure_part(run_: dict[str, Any], *, forecaster: bool = False) -> str:
+    """The suffix of the figure that draws a run: with time, or ``-no-time``.
+
+    Runs with time features or rotary steps go in the main figure, and runs
+    without in the ``-no-time`` one. The pretrained forecasters stay at
+    chance, so they go with the runs without time. A run's ``worker`` field,
+    or ``forecaster``, marks one.
+    """
+    if forecaster or "worker" in run_ or run_["time_features"] is None:
+        return "-no-time"
+    return ""
+
+
+def tracker_styles(
+    name: str, result: dict[str, Any], slugs: list[str]
+) -> dict[str, dict[str, str]]:
+    """Each planned arm's style for a progress tracker, keyed by slug.
+
+    Each figure picks its arms' styles on its own, so the arms are grouped by
+    :func:`figure_part` as ``draw_periodic.py`` splits them. Within a figure,
+    the file's earlier arms come first, then the planned ones, in the order
+    the figure meets them, and :func:`prolearn.plotting.arm_styles` styles
+    them. Each style adds ``label``, the arm's algorithm.
+    """
+    keys = ("algorithm", "family", "mode", "time_features")
+    parts: dict[str, dict[tuple[Any, ...], dict[str, Any]]] = {}
+    for run_ in result["runs"]:
+        arms = parts.setdefault(figure_part(run_), {})
+        arms.setdefault(tuple(run_[k] for k in keys), {k: run_[k] for k in keys})
+    where = {}
+    for slug in slugs:
+        fields = arm_fields(slug)
+        part = figure_part(fields, forecaster=ARMS[slug][1] in FORECASTERS)
+        key = tuple(fields[k] for k in keys)
+        parts.setdefault(part, {}).setdefault(key, fields)
+        where[slug] = (part, key)
+    palette = PALETTES.get(name)
+    styled = {
+        part: dict(zip(arms, arm_styles(list(arms.values()), palette), strict=True))
+        for part, arms in parts.items()
+    }
+    return {
+        slug: {**styled[part][key], "label": ARMS[slug][0]}
+        for slug, (part, key) in where.items()
+    }
+
+
+def tracker_levels(result: dict[str, Any]) -> dict[str, float]:
+    """The file's chance and Bayes levels that have a value, for a tracker."""
+    return {
+        level: entry["value"]
+        for level, entry in result["reference"].items()
+        if level in ("chance", "bayes") and entry.get("value") is not None
     }
 
 
@@ -590,6 +887,70 @@ def load_writer(spec: str) -> Callable[..., Any]:
     if not module or not name:
         raise ValueError(f"--progress takes MODULE:FUNCTION, not {spec!r}")
     return getattr(importlib.import_module(module), name)
+
+
+def arm_key(run_: dict[str, Any]) -> tuple[Any, ...]:
+    """The fields that group runs into one arm in a figure."""
+    return tuple(run_[k] for k in ("algorithm", "family", "time_features", "mode"))
+
+
+class LiveFigures:
+    """Write the result so far and redraw its figures as runs go.
+
+    The figures go to ``folder / name``, beside ``result.json``. The file
+    holds the finished runs, and a running run whose arm has none finished,
+    with its checkpoints so far. An arm's seeds must share checkpoints in a
+    figure, so a running seed of an arm with finished seeds waits until it
+    ends. Each redraw runs ``draw_periodic.py`` in a process of its own, and
+    training never waits for one: while a redraw runs, later results are
+    saved, and the next update after it draws them.
+    """
+
+    def __init__(self, folder: Path, name: str) -> None:
+        self.folder = folder / name
+        self.name = name
+        self.drawing: subprocess.Popen[bytes] | None = None
+        self.stale = False
+        # Figures from an earlier sweep would pass for this one's.
+        for old in [*self.folder.glob("*.svg"), self.folder / "result.json"]:
+            old.unlink(missing_ok=True)
+
+    def update(
+        self, result: dict[str, Any], running: dict[str, Any] | None = None
+    ) -> None:
+        """Save ``result``, with ``running`` if it may join, and redraw."""
+        runs = list(result["runs"])
+        done = {arm_key(r) for r in runs}
+        if running is not None and running["series"] and arm_key(running) not in done:
+            runs.append(running)
+        if not runs:
+            return
+        path = self.folder / "result.json"
+        partial = write_result(
+            path.with_name("result.json.tmp"), {**result, "runs": runs}
+        )
+        os.replace(partial, path)
+        self.stale = True
+        if self.drawing is None or self.drawing.poll() is not None:
+            self.draw()
+
+    def draw(self) -> None:
+        """Start drawing the saved result."""
+        self.stale = False
+        self.drawing = subprocess.Popen(
+            [sys.executable, str(DRAW), self.name, "--result",
+             str(self.folder / "result.json"), "--out", str(self.folder)],
+            stdout=subprocess.DEVNULL,
+        )  # fmt: skip
+
+    def wait(self) -> None:
+        """Wait for the redraws, then draw the latest saved result if needed."""
+        if self.drawing is not None:
+            self.drawing.wait()
+        if self.stale:
+            self.draw()
+            assert self.drawing is not None
+            self.drawing.wait()
 
 
 def add_progress(parser: argparse.ArgumentParser, help: str) -> None:
@@ -632,10 +993,13 @@ def main() -> None:
     """Run the named setting's arms and seeds, then write or extend its file.
 
     Every run finishes, and the git state is read, before the file is written,
-    so a new result file does not mark the checkout dirty. With ``--arms``,
-    the new runs join the setting's file, or start it if there is none. The
-    file's earlier runs keep their own git
-    commit, which a run from before runs recorded one takes from the file.
+    so a new result file does not mark the checkout dirty. With ``--arms`` or
+    ``--seeds``, the new runs join the setting's file, or start it if there is
+    none. They join under a lock, after the file is read again, so jobs that
+    run at once on one setting each keep their runs. The file's earlier runs
+    keep their own git commit, which a run from before runs recorded one takes
+    from the file. Without either flag, the runs start a new file in place of
+    the setting's.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -646,13 +1010,15 @@ def main() -> None:
         "--arms", help="comma-separated arms to run and append to the file"
     )
     parser.add_argument(
-        "--replace",
-        action="store_true",
-        help="with --arms, drop those arms' earlier runs from the file first",
+        "--seeds",
+        help="comma-separated seeds to run and append to the file, "
+        f"from {SEEDS.start} to {SEEDS.stop - 1}",
     )
     parser.add_argument(
-        "--seeds",
-        help="comma-separated seeds to run, of 0 to 2. By default, all three",
+        "--replace",
+        action="store_true",
+        help="with --arms or --seeds, drop the earlier runs of those arms and "
+        "seeds from the file first",
     )
     parser.add_argument(
         "--device",
@@ -669,59 +1035,106 @@ def main() -> None:
         "as its callback. If a run raises, the writers of the runs not "
         "yet started are entered and left as interrupted",
     )
+    parser.add_argument(
+        "--live",
+        default=os.environ.get(LIVE_ENV) or None,
+        help="a folder for the setting's figures, redrawn after each run. "
+        f"By default ${LIVE_ENV}, and '' for none",
+    )
+    parser.add_argument(
+        "--runs",
+        type=Path,
+        default=Path(os.environ.get(RUNS_ENV) or RUNS),
+        help="a folder for the run folders, which save each checkpoint so a "
+        f"stopped run can resume. By default ${RUNS_ENV}, or runs/ in the repo",
+    )
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="start every run over, removing the checkpoints it saved before",
+    )
     args = parser.parse_args()
     check_progress(parser, args.progress)
+    args.live = Path(args.live) if args.live else None
+    if args.live is not None and importlib.util.find_spec("matplotlib") is None:
+        parser.error(
+            f"--live {str(args.live)!r}, from the flag or ${LIVE_ENV}, draws "
+            "figures with matplotlib: add --extra plot"
+        )
     name, setting = args.setting, SETTINGS[args.setting]
     path = args.out / f"{name}.json"
     slugs = args.arms.split(",") if args.arms else list(setting["arms"])
     unknown = sorted(set(slugs) - set(setting["arms"]))
     if unknown:
         parser.error(f"arms not in {name}: {', '.join(unknown)}")
-    if args.replace and not args.arms:
-        parser.error("--replace needs --arms")
-    seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else list(SEEDS)
-    if not set(seeds) <= set(SEEDS):
-        parser.error(f"seeds must be among {', '.join(map(str, SEEDS))}")
+    if len(set(slugs)) < len(slugs):
+        parser.error(f"--arms names an arm twice: {args.arms}")
+    seeds = list(SEEDS)
+    if args.seeds:
+        try:
+            seeds = [int(seed) for seed in args.seeds.split(",")]
+        except ValueError:
+            parser.error(f"--seeds takes whole numbers: {args.seeds}")
+        if len(set(seeds)) < len(seeds):
+            parser.error(f"--seeds names a seed twice: {args.seeds}")
+        outside = sorted({seed for seed in seeds if seed not in SEEDS})
+        if outside:
+            parser.error(f"seeds not in {name}: {', '.join(map(str, outside))}")
+    adding = bool(args.arms or args.seeds)
+    if args.replace and not adding:
+        parser.error("--replace needs --arms or --seeds")
+    plan = [(slug, seed) for slug in slugs for seed in seeds]
+    folders = {
+        (slug, seed): run_folder(args.runs, name, path, slug, seed)
+        for slug, seed in plan
+    }
+    planned = {(ARMS[slug][0], seed) for slug, seed in plan}
+
+    def drop(old: dict[str, Any]) -> bool:
+        return (old["algorithm"], old["seed"]) in planned
+
+    replace = drop if args.replace else None
+    # The file as it was when the job started, which the live figures show
+    # with the new runs.
+    before: list[dict[str, Any]] = []
+    if adding and path.exists():
+        before = read_result(path)["runs"]
+        if replace is not None:
+            before = [run for run in before if not replace(run)]
+    # The same check runs again when the runs are added. This one stops a
+    # job that repeats a run before any training.
+    present = {(run["algorithm"], run["seed"]) for run in before}
+    repeated = sorted(present & planned)
+    if repeated:
+        parser.error(
+            f"{path.name} already has "
+            + ", ".join(f"{algorithm} seed {seed}" for algorithm, seed in repeated)
+        )
     with ResourceMeter() as meter:
         resources = meter.resources()
-    result: dict[str, Any]
-    if args.arms and path.exists():
-        result = read_result(path)
-        # Runs are matched by arm and seed, so seeds run apart can join.
-        pairs = {(ARMS[slug][0], seed) for slug in slugs for seed in seeds}
-        if args.replace:
-            result["runs"] = [
-                run
-                for run in result["runs"]
-                if (run["algorithm"], run.get("seed")) not in pairs
-            ]
-        present = {(run["algorithm"], run.get("seed")) for run in result["runs"]}
-        repeated = sorted(present & pairs)
-        if repeated:
-            have = ", ".join(f"{a} seed {s}" for a, s in repeated)
-            parser.error(f"{path.name} already has {have}")
-        for old in result["runs"]:
-            old.setdefault("git", result["resources"]["git"])
-    else:
-        result = {
-            "schema_version": 2,
-            "setting": {
-                "name": name,
-                "params": {
-                    "n_steps": setting["n_steps"],
-                    **setting["params"],
-                    "samples_per_step": describe(setting["samples_per_step"]),
-                },
+    new: dict[str, Any] = {
+        "schema_version": 2,
+        "setting": {
+            "name": name,
+            "params": {
+                "n_steps": setting["n_steps"],
+                **setting["params"],
+                "samples_per_step": describe(setting["samples_per_step"]),
             },
-            "reference": {
-                "bayes": {"value": 0.0},
-                "chance": {"value": 0.5},
-            },
-            "resources": resources,
-            "runs": [],
-        }
+        },
+        "reference": {
+            "bayes": {"value": 0.0},
+            "chance": {"value": 0.5},
+        },
+        "resources": resources,
+        "runs": [],
+    }
     git, environment = resources["git"], resources["environment"]
-    plan = [(slug, seed) for slug in slugs for seed in seeds]
+    runs: list[dict[str, Any]] = []
+    shown = {**new, "runs": list(before)}
+    live = LiveFigures(args.live, name) if args.live is not None else None
+    if live is not None:
+        live.update(shown)
     # Every run's writer is made before the first run starts, so a tracker
     # can show the runs still waiting.
     writers: list[Any] = []
@@ -729,6 +1142,8 @@ def main() -> None:
     try:
         if args.progress:
             make = load_writer(args.progress)
+            styles = tracker_styles(name, shown, slugs)
+            levels = tracker_levels(shown)
             for slug, seed in plan:
                 writers.append(
                     make(
@@ -740,23 +1155,47 @@ def main() -> None:
                         commit=git["sha"],
                         dirty=git["dirty"],
                         curve_metric="eval/prospective_risk",
+                        style=styles[slug],
+                        levels=levels,
                     )
                 )
         for i, (slug, seed) in enumerate(plan):
             writer = writers[i] if writers else contextlib.nullcontext()
             started = i + 1
             with writer as callback:
-                record = run(setting, slug, seed, git, callback, device=args.device)
+                record = run(
+                    setting,
+                    slug,
+                    seed,
+                    git,
+                    callback,
+                    device=args.device,
+                    on_checkpoint=None
+                    if live is None
+                    else functools.partial(live.update, shown),
+                    folder=folders[slug, seed],
+                    fresh=args.fresh,
+                )
                 # Each run records its environment, as it does its commit,
                 # since runs appended to a file may come from another one.
-                result["runs"].append({**record, "environment": environment})
+                runs.append({**record, "environment": environment})
+                shown["runs"].append(runs[-1])
+            if live is not None:
+                live.update(shown)
     except BaseException:
         # The runs that never started are left as interrupted, so no tracker
         # shows them waiting for good.
         for writer in writers[started:]:
             close_unrun(writer)
         raise
-    print(write_result(path, result))
+    finally:
+        if live is not None:
+            live.wait()
+    print(add_runs(path, runs, new, drop=replace, restart=not adding))
+    # The runs are in the result file now, so their checkpoints are not needed.
+    for folder in folders.values():
+        if folder.exists():
+            shutil.rmtree(folder)
 
 
 if __name__ == "__main__":
