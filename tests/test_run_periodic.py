@@ -489,3 +489,49 @@ def test_the_sweep_records_its_workers_thread_count(
     finally:
         torch.set_num_threads(before)
     assert seen == [1]
+
+
+def test_live_figures_draw_the_result_so_far(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    """The live folder holds the result so far and its figures.
+
+    A running run joins only while its arm has no finished seed, with its
+    checkpoints so far.
+    """
+    pytest.importorskip("matplotlib")
+    from prolearn.results import read_result
+
+    full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
+    folder = tmp_path / "linear-drift"
+    folder.mkdir()
+    (folder / "stale-risk.svg").write_text("<svg/>")
+    live = script.LiveFigures(tmp_path, "linear-drift")
+    assert not (folder / "stale-risk.svg").exists()
+    live.update({**full, "runs": []})
+    assert live.drawing is None
+    assert not (folder / "result.json").exists()
+
+    timed = [r for r in full["runs"] if r["time_features"] is not None]
+    first, same_arm = (
+        timed[0],
+        next(r for r in timed[1:] if script.arm_key(r) == script.arm_key(timed[0])),
+    )
+    running = {**first, "checkpoints": first["checkpoints"][:3],
+               "series": first["series"][:3]}  # fmt: skip
+    result: dict[str, Any] = {**full, "runs": []}
+    live.update(result, running)
+    live.wait()
+    assert read_result(folder / "result.json")["runs"] == [running]
+    assert sorted(p.name for p in folder.glob("*.svg")) == [
+        "linear-drift-flops.svg",
+        "linear-drift-risk.svg",
+    ]
+    result["runs"].append(first)
+    partial = {**same_arm, "checkpoints": same_arm["checkpoints"][:2],
+               "series": same_arm["series"][:2]}  # fmt: skip
+    live.update(result, partial)
+    live.wait()
+    assert read_result(folder / "result.json")["runs"] == [first]
+    assert not list(folder.glob("*.tmp"))
+    assert not list(folder.glob(".*.tmp"))
