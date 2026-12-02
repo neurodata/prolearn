@@ -16,6 +16,8 @@ and the estimator talks to it over a pipe. Each baseline subclasses it.
 :class:`Chronos2Classifier` is one such baseline: a pretrained forecaster
 that reads the label series with the inputs as covariates, in context, and
 trains on nothing. It runs as a batch learner, and needs one sample per step.
+:class:`DeepARClassifier` is another: a recurrent forecaster that trains on
+the history from new initial weights at each checkpoint.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ from prolearn.resources import _run
 __all__ = [
     "ARFClassifier",
     "Chronos2Classifier",
+    "DeepARClassifier",
     "WorkerClassifier",
     "WorkerError",
 ]
@@ -1075,6 +1078,66 @@ class Chronos2Classifier(WorkerClassifier):
         self.revision = revision
         self.device = device
         self.batch_size = batch_size
+        super().__init__(
+            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+        )
+
+
+class DeepARClassifier(WorkerClassifier):
+    """DeepAR's forecast of the label series, as a classifier.
+
+    DeepAR (Salinas et al. 2020, International Journal of Forecasting 36(3),
+    arXiv 1704.04110) is an autoregressive recurrent forecaster. It runs
+    through ``neuralforecast``, with its default sizes: two LSTM layers of
+    128 units and a Student-t likelihood. Each :meth:`fit` keeps the
+    history, the labels as a series with the inputs as future exogenous
+    columns, and trains on it from new initial weights. To predict, it splits
+    the rows into continuations wherever the step fails to increase, takes
+    each continuation's inputs as known, with a missing input as 0, and
+    forecasts the median of the series. The median, clipped to the interval
+    from 0 to 1, is the probability of the second class, and a row is
+    predicted that class when it exceeds one half. With no history, it
+    predicts the first class. The worker is ``benchmarks/deepar/``.
+
+    Parameters
+    ----------
+    horizon : int, default=200
+        The steps ahead each forecast covers, at most.
+    input_size : int, default=100
+        The steps the network reads before each label.
+    max_steps : int, default=1000
+        The training steps of each fit.
+    random_state : int, default=0
+        The seed of each fit's initial weights.
+    device : str, default="cpu"
+        Where the model trains and runs.
+    n_threads : int or None, default=None
+        Torch's CPU threads in the worker. By default, torch's own choice.
+    benchmarks_dir, timeout, log_file
+        As for :class:`WorkerClassifier`.
+    """
+
+    worker_name: ClassVar[str] = "deepar"
+
+    def __init__(
+        self,
+        horizon: int = 200,
+        input_size: int = 100,
+        max_steps: int = 1000,
+        random_state: int = 0,
+        device: str = "cpu",
+        n_threads: int | None = None,
+        *,
+        benchmarks_dir: str | os.PathLike[str] | None = None,
+        timeout: float | None = None,
+        log_file: str | os.PathLike[str] | None = None,
+    ) -> None:
+        self.horizon = horizon
+        self.input_size = input_size
+        self.max_steps = max_steps
+        self.random_state = random_state
+        self.device = device
+        self.n_threads = n_threads
         super().__init__(
             benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
         )

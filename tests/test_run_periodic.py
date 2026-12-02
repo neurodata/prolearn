@@ -407,3 +407,17 @@ def test_the_sweep_records_its_workers_thread_count(
     finally:
         torch.set_num_threads(before)
     assert seen == [1]
+
+
+def test_a_trained_forecaster_records_no_weights_license(
+    script: ModuleType,
+) -> None:
+    """DeepAR has no weights before the stream, and records its settings."""
+    model = script.DeepARClassifier(random_state=2)
+    params = script.forecaster_params(model, "DeepAR")
+    assert params["worker"] == "deepar"
+    assert params["point_forecast"] == "median"
+    assert "weights_license" not in params
+    assert params["random_state"] == 2
+    assert params["input_size"] == 100
+    assert "batch-deepar" in script.SETTINGS["periodic-single"]["arms"]
