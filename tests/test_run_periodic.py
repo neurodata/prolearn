@@ -723,8 +723,8 @@ def test_live_figures_draw_the_result_so_far(
 ) -> None:
     """The live folder holds the result so far and its figures.
 
-    A running run joins only while its arm has no finished seed, with its
-    checkpoints so far.
+    A running run joins with its checkpoints so far, and its arm's finished
+    seeds are cut to them.
     """
     pytest.importorskip("matplotlib")
     from prolearn.results import read_result
@@ -759,9 +759,40 @@ def test_live_figures_draw_the_result_so_far(
                "series": same_arm["series"][:2]}  # fmt: skip
     live.update(result, partial)
     live.wait()
+    cut = {**first, "checkpoints": first["checkpoints"][:2],
+           "series": first["series"][:2]}  # fmt: skip
+    assert read_result(folder / "result.json")["runs"] == [cut, partial]
+    live.update(result)
+    live.wait()
     assert read_result(folder / "result.json")["runs"] == [first]
     assert not list(folder.glob("*.tmp"))
     assert not list(folder.glob(".*.tmp"))
+
+
+def test_with_running_cuts_only_its_arm(script: ModuleType) -> None:
+    """Only the running run's arm is cut, and an arm off its grid is left out."""
+    grid = [10, 20, 30]
+
+    def made(algorithm: str, seed: int, n: int) -> dict[str, Any]:
+        return {"algorithm": algorithm, "family": "mlp", "time_features": None,
+                "mode": "batch", "seed": seed, "checkpoints": grid[:n],
+                "series": [{"t": t} for t in grid[:n]]}  # fmt: skip
+
+    same, other, running = made("a", 0, 3), made("b", 0, 3), made("a", 1, 1)
+    joined = script.with_running([same, other], running)
+    assert joined == [made("a", 0, 1), other, running]
+    assert same == made("a", 0, 3)
+    off = {**running, "checkpoints": [15], "series": [{"t": 15}]}
+    assert script.with_running([same, other], off) == [same, other]
+
+
+def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
+    """A killed sweep unwinds, so its cleanup and last redraw run."""
+    import signal
+
+    with pytest.raises(SystemExit) as stopped:
+        script.stop(signal.SIGTERM, None)
+    assert stopped.value.code == 128 + signal.SIGTERM
 
 
 def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
