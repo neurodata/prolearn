@@ -23,6 +23,13 @@ class _TimeFeatures(Protocol):
     def transform(self, t: ArrayLike) -> NDArray[np.float64]: ...
 
 
+def _span(steps: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The first and last of the steps, or none when there are none."""
+    if steps.size == 0:
+        return np.empty(0)
+    return np.array([steps.min(), steps.max()])
+
+
 class ProspectiveClassifier:
     """Add time features to a classifier's inputs.
 
@@ -39,8 +46,9 @@ class ProspectiveClassifier:
         features of each step, such as
         :class:`prolearn.preprocessing.SinusoidalTimeFeatures`. :meth:`fit`
         fits a new copy of it on the training steps, and the first call to
-        :meth:`partial_fit` makes an unfitted copy. The copy is
-        ``time_features_``. Without it, the estimator sees no time.
+        :meth:`partial_fit` makes a copy that each call fits again on the
+        first and last step seen so far. The copy is ``time_features_``.
+        Without it, the estimator sees no time.
 
     Attributes
     ----------
@@ -48,6 +56,8 @@ class ProspectiveClassifier:
         The trained copy of ``estimator``.
     time_features_ : object or None
         The copy of ``time_features`` that computes the features.
+    steps_seen_ : ndarray of shape (0,) or (2,)
+        The first and last step trained on, or none before any sample.
     classes_ : ndarray of shape (n_classes,)
         The class labels.
     """
@@ -94,6 +104,7 @@ class ProspectiveClassifier:
         """
         inputs = np.asarray(X, dtype=np.float64)
         self.time_features_ = copy.deepcopy(self.time_features)
+        self.steps_seen_ = _span(np.asarray(t, dtype=np.float64))
         if self.time_features_ is not None:
             self.time_features_.fit(np.asarray(t))
         phi = self._phi(t, inputs.shape[0])
@@ -112,6 +123,11 @@ class ProspectiveClassifier:
     ) -> ProspectiveClassifier:
         """Update the estimator on samples and their steps.
 
+        Each call first fits the time features again on the first and last
+        step seen so far, then computes the features of the samples under
+        that fit. Features that ignore the steps, such as harmonic ones or a
+        fixed window, are unchanged.
+
         Parameters
         ----------
         X : array-like of shape (n_samples, n_features)
@@ -129,9 +145,19 @@ class ProspectiveClassifier:
             This learner.
         """
         inputs = np.asarray(X, dtype=np.float64)
+        steps = np.asarray(t, dtype=np.float64)
+        if steps.shape != (inputs.shape[0],):
+            raise ValueError("t must have one step per row of X")
         if not hasattr(self, "estimator_"):
             self.estimator_ = copy.deepcopy(self.estimator)
             self.time_features_ = copy.deepcopy(self.time_features)
+            self.steps_seen_ = np.empty(0)
+        # The buffer holds only the latest samples, so the steps seen so far
+        # are kept here. A window fit to them starts at the first step seen,
+        # as a batch fit on every sample does.
+        self.steps_seen_ = _span(np.concatenate([self.steps_seen_, steps]))
+        if self.time_features_ is not None:
+            self.time_features_.fit(self.steps_seen_)
         phi = self._phi(t, inputs.shape[0])
         self.estimator_.partial_fit(inputs, y, phi=phi, classes=classes)
         self.classes_ = self.estimator_.classes_

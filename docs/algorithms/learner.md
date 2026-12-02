@@ -8,7 +8,7 @@ Keeps the samples of its latest $m$ steps, updates its parameters on them at its
 
 - $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
 - $f(\cdot \mid \phi(t), x; \theta)$: a predictive distribution, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
-- $\phi$: time features
+- $\phi$: time features. Some fit a window to the steps seen, such as polynomial features
 - a mode: batch or online
 - $m$: the buffer size. Batch: $m = t$
 - $\mathcal U$: the update steps. Batch: the checkpoints $\mathcal C$. Online: every step
@@ -16,7 +16,7 @@ Keeps the samples of its latest $m$ steps, updates its parameters on them at its
 **Output:**
 
 - $\theta_{t}$ for each $t = 1, \ldots, T$: parameters
-- $\hat y_{s}$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\theta_{t}$
+- $\hat y_{s}$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\phi_{t}$ and $\theta_{t}$
 
 initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
 
@@ -30,18 +30,21 @@ initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
 <!-- step: online.predict -->
 
 > 1. **perceive ($h$):** `# SL: store (x_t, y_t), without t`
->     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(\phi(t), x_{t}, y_{t}\right)$ `# drops step t - m`
+>     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$ `# drops step t - m`
 > 2. **learn ($g$):** `# SL: same fit, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
+>         - $\phi_{t} \gets$ $\phi$ fit to the steps seen, $1, \ldots, t$ `# fixed features ignore them`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$
->     - **else** $\theta_{t} \gets \theta_{t-1}$
+>         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$, each sample $(s, x_{s}, y_{s})$ entering as $\left(\phi_{t}(s), x_{s}, y_{s}\right)$
+>     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
 > 3. **predict ($f$):** `# SL: predict from x alone`
->     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s),x_{s};\theta_{t})$ **end for**
+>     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y} f(y \mid \phi_{t}(s),x_{s};\theta_{t})$ **end for**
 
 **end for**
 
 With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$.
+
+An online learner keeps only its latest $m$ samples, but fits its time features to every step seen. Each update recomputes the features of the buffer's samples under $\phi_{t}$. A window that moves therefore changes the features of samples the weights have already trained on.
 
 A step may hold several samples or none. The online buffer then counts samples, not steps. Perceive ($h$) keeps the latest $m$ samples, or every sample of step $t$ when it holds more than $m$. At a step with no samples, an online learner skips learn ($g$): $\theta_{t} \gets \theta_{t-1}$. A batch learner still fits at each checkpoint once it holds a sample, since its data may have grown since the last one.
 
