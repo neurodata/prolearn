@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 from typing import Any, Protocol
 
@@ -62,7 +63,7 @@ def _network(
         {
             "inputs": linear(n_inputs, d_model),
             # One row per class, and a last row that stands for a query's
-            # unknown label.
+            # unknown label. Only its weights are used, by _embed.
             "labels": nn.Embedding(n_classes + 1, d_model),
             "blocks": blocks,
             "head": linear(d_model, n_classes),
@@ -98,9 +99,68 @@ def _norm(torch: Any, x: Any) -> Any:
     return torch.nn.functional.rms_norm(x, (x.shape[-1],))
 
 
+@functools.cache
+def _label_rows(torch: Any) -> Any:
+    """The operator that looks up each label's row of the label weights.
+
+    It computes ``one_hot(labels) @ weight``, and its backward pass
+    ``one_hot(labels).T @ grad``. The backward pass of ``nn.Embedding`` has
+    no deterministic implementation on MPS, so two runs of one commit there
+    differ. These products are deterministic. On the CPU, with the model's
+    int64 labels and float32 weights, they give the same rows as the lookup.
+    The gradients sum the same terms in another order, so they match the
+    lookup's to float32 rounding, and bit for bit only on some CPUs.
+    Other dtypes are not checked: ``one_hot`` takes only int64 labels.
+
+    The products are one operator of their own, ``prolearn::label_rows``,
+    which torch's FLOP counter has no formula for, so it counts them as a
+    lookup: no FLOPs. The operator is defined on first use, in a fragment of
+    the ``prolearn`` namespace, so other ``prolearn`` operators can share it.
+    If the operator is already defined, as after a reload of this module, it
+    is reused. The library that holds it is kept with it.
+    """
+    if hasattr(torch.ops.prolearn, "label_rows"):
+        return None, torch.ops.prolearn.label_rows
+    library = torch.library.Library("prolearn", "FRAGMENT")
+    library.define("label_rows(Tensor labels, Tensor weight) -> Tensor")
+    library.define("label_rows_grad(Tensor labels, Tensor grad, int n) -> Tensor")
+
+    def one_hot(labels: Any, n: int, dtype: Any) -> Any:
+        return torch.nn.functional.one_hot(labels, n).to(dtype)
+
+    def rows(labels: Any, weight: Any) -> Any:
+        return one_hot(labels, weight.shape[0], weight.dtype) @ weight
+
+    def rows_grad(labels: Any, grad: Any, n: int) -> Any:
+        hot = one_hot(labels, n, grad.dtype).reshape(-1, n)
+        return hot.T @ grad.reshape(-1, grad.shape[-1])
+
+    def setup_context(ctx: Any, inputs: Any, output: Any) -> None:
+        ctx.save_for_backward(inputs[0])
+        ctx.n = inputs[1].shape[0]
+
+    def backward(ctx: Any, grad: Any) -> tuple[None, Any]:
+        (labels,) = ctx.saved_tensors
+        return None, torch.ops.prolearn.label_rows_grad(labels, grad, ctx.n)
+
+    library.impl("label_rows", rows, "CompositeExplicitAutograd")
+    library.impl("label_rows_grad", rows_grad, "CompositeExplicitAutograd")
+    torch.library.register_autograd(
+        "prolearn::label_rows", backward, setup_context=setup_context, lib=library
+    )
+    return library, torch.ops.prolearn.label_rows
+
+
 def _embed(torch: Any, network: Any, features: Any, labels: Any) -> Any:
-    """Each token's first residual stream, from its features and label."""
-    return _norm(torch, network["inputs"](features) + network["labels"](labels))
+    """Each token's first residual stream, from its features and label.
+
+    The label rows come from :func:`_label_rows`, not from calling the
+    ``nn.Embedding``, which only holds the weights. Keeping the module keeps
+    the draws of the initial weights, and the names in the state dict.
+    """
+    label_rows = _label_rows(torch)[1]
+    embedded = label_rows(labels, network["labels"].weight)
+    return _norm(torch, network["inputs"](features) + embedded)
 
 
 def _rotation(
