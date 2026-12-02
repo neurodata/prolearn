@@ -6,7 +6,19 @@
 
 draw the stream $\left(x_{t}, y_{t}\right)$, for $t \le T$, with the seed
 
-**if** $\mathcal C \ni 0$ **then** record the prospective risk of $\theta_{0}$, as in step 2 with $t = 0$, and a null instantaneous risk, since step 0 has no samples
+**if** the run stopped after a finished checkpoint $c$ **then**
+
+<!-- step: evaluate.resume -->
+
+> restore the records to $c$ and the learn ($g$) totals at $c$
+>
+> $\theta_{c} \gets g(\text{every sample to step } c)$, not metered, since the totals already hold it
+>
+> start the loop below at $t = c + 1$
+
+**else if** $\mathcal C \ni 0$ **then** record the prospective risk of $\theta_{0}$, as in step 2 with $t = 0$, and a null instantaneous risk, since step 0 has no samples
+
+**end if**
 
 **for** $t = 1, 2, \ldots, T$ **do**
 
@@ -26,6 +38,7 @@ draw the stream $\left(x_{t}, y_{t}\right)$, for $t \le T$, with the seed
 > >     - $\hat y_{t} = \arg\max_{y}$ $f(y \mid \phi(t), x_{t}; \theta_{t-1})$
 > >     - $c_{t} \gets \mathbf 1\lbrace \hat y_{t} \ne y_{t}\rbrace$
 > > 4. record the risks, and the learn ($g$), predict ($f$) and memory readings at $t$
+> > 5. save the record and the learn ($g$) totals, so a stopped run can resume after $t$
 >
 > **end if**
 
@@ -37,4 +50,6 @@ write the result file, with the Bayes and chance levels when they are known
 
 **Several samples, or none, at a step.** A step's error is the share of its samples predicted wrongly. Prospective risk leaves out future steps with no samples and renormalizes the weights over the rest. Instantaneous risk is null at a step with no samples. It is also null at a batch learner's first checkpoint after step 0, since $\theta_{t-1}$ is then still $\theta_{0}$, which checkpoint 0 scores.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop. It predicts the samples of step $t$ before the learn ($g$) step, so that instantaneous risk uses $\theta_{t-1}$. The futures come from the same call that draws the stream, such as {func}`prolearn.datasets.make_bernoulli`. The comments `# step: evaluate.learn`, `# step: evaluate.prospective`, `# step: evaluate.instantaneous` and `# step: evaluate.record` mark the steps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop. It predicts the samples of step $t$ before the learn ($g$) step, so that instantaneous risk uses $\theta_{t-1}$. The futures come from the same call that draws the stream, such as {func}`prolearn.datasets.make_bernoulli`. The comments `# step: evaluate.learn`, `# step: evaluate.prospective`, `# step: evaluate.instantaneous`, `# step: evaluate.record` and `# step: evaluate.resume` mark the steps.
+
+**Resume.** Only a batch learner resumes so far. It fits from new weights at each checkpoint, with a seed that fixes its draws, so refitting on every sample to $c$ gives back $\theta_{c}$. An online learner's $\theta_{c}$ depends on every update before it, so it will save and load its own state. Until then, a stopped online run starts over. {class}`prolearn.checkpoints.RunFolder` saves each checkpoint. A save writes a completion marker last, so a resume skips a save cut short.

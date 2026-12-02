@@ -10,7 +10,7 @@ and the comments ``# step: ...`` mark where each of its steps runs.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Literal
 
 import numpy as np
@@ -70,6 +70,7 @@ def evaluate_over_time(
     meter: ResourceMeter | None = None,
     callback: Callable[[dict[str, Any]], object] | None = None,
     on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
+    resume: Sequence[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     r"""Run a learner through a stream, and evaluate it at checkpoints.
 
@@ -143,6 +144,17 @@ def evaluate_over_time(
         returned list holds it, so a caller can save the series so far. It
         runs outside every metered call, as ``callback`` does. Its return
         value is ignored.
+    resume : sequence of dict, optional
+        The records of the first checkpoints, which a stopped run finished,
+        as ``on_checkpoint`` got them. The run picks up after the last of
+        them, and ``meter`` must already hold the training totals it had
+        then, from :meth:`~prolearn.resources.ResourceMeter.load_state_dict`.
+        The learner, made afresh with the same seed, is refit without
+        metering on every sample to that checkpoint, which gives back the
+        state the stopped run had. Batch mode only: an online learner's state
+        depends on every update before it. Neither callback is called for
+        the restored checkpoints. When they cover every checkpoint, they are
+        returned as they are, and the learner is not fit.
 
     Returns
     -------
@@ -179,6 +191,15 @@ def evaluate_over_time(
     n_steps = int(max(steps.max(initial=0), checkpoints.max(initial=0)))
     # Each step's rows: [starts[s], starts[s + 1]).
     starts = np.searchsorted(steps, np.arange(1, n_steps + 2))
+    restored = list(resume or [])
+    if restored:
+        if not batch:
+            raise ValueError("only a batch learner can resume")
+        times = [record["t"] for record in restored]
+        if times != checkpoints[: len(times)].tolist():
+            raise ValueError(
+                f"resume must hold the first checkpoints in order, not {times}"
+            )
 
     def report(
         s: int, prospective: float | None = None, instantaneous: float | None = None
@@ -206,15 +227,27 @@ def evaluate_over_time(
                 meter.add_updates(after - before)
         _declare_flops(meter, estimator)
 
-    # Set up the parameters before step 1.
-    learn(np.arange(0, dtype=np.int64), refit=batch)
-    buffer = np.arange(0, dtype=np.int64)
-    series: list[dict[str, Any]] = []
+    series: list[dict[str, Any]] = restored
+    if len(restored) == checkpoints.size:
+        return series
+    if restored:
+        # step: evaluate.resume
+        # A batch learner fit at each checkpoint, last on every sample to
+        # this one. Its seed fixes the fit, so fitting again gives back its
+        # state. The meter's totals already hold that fit.
+        first = int(restored[-1]["t"]) + 1
+        buffer = np.arange(starts[first - 1], dtype=np.int64)
+        estimator.fit(inputs[buffer], labels[buffer], t=steps[buffer], classes=classes)
+    else:
+        # Set up the parameters before step 1.
+        first = 0
+        learn(np.arange(0, dtype=np.int64), refit=batch)
+        buffer = np.arange(0, dtype=np.int64)
     # Whether a batch learner has fit on any sample. Before that it holds the
     # untrained parameters, which checkpoint 0 scores, so it has no
     # instantaneous risk.
-    fitted = False
-    for s in range(n_steps + 1):
+    fitted = bool(buffer.size)
+    for s in range(first, n_steps + 1):
         # Step 0 has no samples, and evaluates the untrained parameters.
         new = np.arange(starts[s - 1] if s else 0, starts[s] if s else 0)
         evaluated = bool(np.isin(s, checkpoints))

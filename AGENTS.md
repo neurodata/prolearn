@@ -30,7 +30,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Before asking to merge, update the branch from `main` and rerun the checks.
 - Before running code for results, have a model from a different lab review it, and fix what it finds. Results from unreviewed code are not committed or reported.
 - A pull request merges after CI passes and a model from a different lab reviews it. The maintainer merges.
-- Keep runtime state (run folders, caches, databases) inside your worktree. Run any server on a free port.
+- Keep runtime state (run folders, caches, databases) inside your worktree. Run any server on a free port. The exception is the checkpoints of experiment runs, which go under `$PROLEARN_RUNS`, outside every worktree, so a run outlives its worktree.
 - Remove your worktree after its pull request merges or closes.
 
 ## Results and figures
