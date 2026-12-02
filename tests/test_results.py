@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +13,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from prolearn.resources import ResourceMeter
-from prolearn.results import read_result, write_result
+from prolearn.results import add_runs, read_result, write_result
 
 
 def make_result(checkpoints: tuple[int, ...] = (1, 2, 3)) -> dict[str, Any]:
@@ -237,3 +239,126 @@ def test_any_increasing_checkpoints_are_valid(checkpoints: list[int]) -> None:
     from prolearn.results import _validate
 
     _validate(result)
+
+
+def test_writing_leaves_no_temporary_file(tmp_path: Path) -> None:
+    """The file is written whole and renamed into place, with nothing left."""
+    path = tmp_path / "s.json"
+    write_result(path, make_result())
+    write_result(path, make_result())
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["s.json"]
+
+
+def test_a_failed_rename_leaves_no_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If the rename fails, the old file stays and the new one is removed."""
+    path = tmp_path / "s.json"
+    path.write_text("old")
+
+    def fail(*args: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("prolearn.results.os.replace", fail)
+    with pytest.raises(OSError, match="disk full"):
+        write_result(path, make_result())
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["s.json"]
+    assert path.read_text() == "old"
+
+
+def empty() -> dict[str, Any]:
+    """The result of make_result, with no runs."""
+    runs: list[dict[str, Any]] = []
+    return {**make_result(), "runs": runs}
+
+
+def seeded(seed: int, algorithm: str = "test") -> dict[str, Any]:
+    """The run of make_result, with another seed and algorithm."""
+    return {**make_result()["runs"][0], "seed": seed, "algorithm": algorithm}
+
+
+def test_add_runs_starts_and_extends_a_file(tmp_path: Path) -> None:
+    """The first runs start the file from ``new``, and later runs join it."""
+    path = tmp_path / "s.json"
+    new = empty()
+    add_runs(path, [seeded(0)], new)
+    add_runs(path, [seeded(1)], {**new, "setting": {"name": "ignored"}})
+    result = read_result(path)
+    assert result["setting"] == new["setting"]
+    assert [run["seed"] for run in result["runs"]] == [0, 1]
+
+
+def test_old_runs_take_the_file_commit(tmp_path: Path) -> None:
+    """A run with no commit of its own keeps the file's when others join."""
+    path = tmp_path / "s.json"
+    write_result(path, {**make_result(), "runs": [seeded(0)]})
+    new = empty()
+    add_runs(path, [{**seeded(1), "git": {"sha": None, "dirty": True}}], new)
+    first, second = read_result(path)["runs"]
+    assert first["git"] == read_result(path)["resources"]["git"]
+    assert second["git"] == {"sha": None, "dirty": True}
+
+
+def test_add_runs_refuses_a_repeat(tmp_path: Path) -> None:
+    """A run that repeats an arm and seed in the file is refused, and the
+    file is left as it was."""
+    path = tmp_path / "s.json"
+    new = empty()
+    add_runs(path, [seeded(0)], new)
+    before = path.read_text()
+    with pytest.raises(ValueError, match="already has runs of test seed 0"):
+        add_runs(path, [seeded(1), seeded(0)], new)
+    assert path.read_text() == before
+
+
+def test_add_runs_drops_and_restarts(tmp_path: Path) -> None:
+    """``drop`` removes runs before the new ones join, and ``restart`` starts
+    the file again from ``new``."""
+    path = tmp_path / "s.json"
+    new = empty()
+    add_runs(path, [seeded(0), seeded(1), seeded(0, "other")], new)
+    add_runs(
+        path,
+        [seeded(0)],
+        new,
+        drop=lambda run: run["algorithm"] == "test" and run["seed"] == 0,
+    )
+    runs = read_result(path)["runs"]
+    assert [(run["algorithm"], run["seed"]) for run in runs] == [
+        ("test", 1),
+        ("other", 0),
+        ("test", 0),
+    ]
+    add_runs(path, [seeded(2)], new, restart=True)
+    assert [run["seed"] for run in read_result(path)["runs"]] == [2]
+
+
+def test_jobs_adding_at_once_each_keep_their_runs(tmp_path: Path) -> None:
+    """Jobs that add runs to one file at the same time all keep their runs.
+
+    Each job pauses between reading the file and writing it, which loses
+    runs without the lock.
+    """
+    path = tmp_path / "s.json"
+    new = empty()
+    start = threading.Barrier(6)
+    errors: list[BaseException] = []
+
+    def pause(run: dict[str, Any]) -> bool:
+        time.sleep(0.01)
+        return False
+
+    def job(seed: int) -> None:
+        start.wait()
+        try:
+            add_runs(path, [seeded(seed)], new, drop=pause)
+        except BaseException as error:  # pragma: no cover, reported below
+            errors.append(error)
+
+    threads = [threading.Thread(target=job, args=(seed,)) for seed in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert not errors
+    assert sorted(run["seed"] for run in read_result(path)["runs"]) == list(range(6))

@@ -13,8 +13,12 @@ Three settings, each from Bai et al. (AGI 2025):
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
 second argument. With ``--arms``, it runs only the named arms and appends
-their runs to the setting's file, or starts the file if it has none. With
-``--replace`` as well, it first drops those arms' earlier runs from the file.
+their runs to the setting's file, or starts the file if it has none.
+``--seeds`` does the same for the named seeds, so one setting's runs can
+split across jobs that run at once. With ``--replace`` as well, it first
+drops the earlier runs of those arms and seeds from the file. Jobs that run
+at once on one setting each keep their runs, unless one runs without
+``--arms`` or ``--seeds``, which starts a new file in place of the setting's.
 Every run records the git commit it ran at. Each seed draws one stream of
 T + H steps, the same for every arm, so their risks pair by seed. At each
 checkpoint the arm is scored on K continuations: the stream's next H steps,
@@ -25,6 +29,8 @@ and K - 1 drawn fresh. Run from the repo root, naming the setting:
     uv run --extra torch python experiments/run_periodic.py periodic-poisson \
         --arms batch-mlp,online-mlp --replace
     uv run --extra torch python experiments/run_periodic.py linear-drift
+    uv run --extra torch python experiments/run_periodic.py linear-drift \
+        --arms batch-mlp --seeds 0
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
         periodic-poisson --arms online-arf-harmonic,online-arf
     uv run --extra torch --extra benchmarks python experiments/run_periodic.py \
@@ -69,7 +75,7 @@ from prolearn.nn import (
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter
-from prolearn.results import read_result, write_result
+from prolearn.results import add_runs, read_result
 from prolearn.weights import UniformWeights
 
 RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
@@ -685,10 +691,13 @@ def main() -> None:
     """Run the named setting's arms and seeds, then write or extend its file.
 
     Every run finishes, and the git state is read, before the file is written,
-    so a new result file does not mark the checkout dirty. With ``--arms``,
-    the new runs join the setting's file, or start it if there is none. The
-    file's earlier runs keep their own git
-    commit, which a run from before runs recorded one takes from the file.
+    so a new result file does not mark the checkout dirty. With ``--arms`` or
+    ``--seeds``, the new runs join the setting's file, or start it if there is
+    none. They join under a lock, after the file is read again, so jobs that
+    run at once on one setting each keep their runs. The file's earlier runs
+    keep their own git commit, which a run from before runs recorded one takes
+    from the file. Without either flag, the runs start a new file in place of
+    the setting's.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -699,9 +708,15 @@ def main() -> None:
         "--arms", help="comma-separated arms to run and append to the file"
     )
     parser.add_argument(
+        "--seeds",
+        help="comma-separated seeds to run and append to the file, "
+        f"from {SEEDS.start} to {SEEDS.stop - 1}",
+    )
+    parser.add_argument(
         "--replace",
         action="store_true",
-        help="with --arms, drop those arms' earlier runs from the file first",
+        help="with --arms or --seeds, drop the earlier runs of those arms and "
+        "seeds from the file first",
     )
     parser.add_argument(
         "--device",
@@ -726,44 +741,51 @@ def main() -> None:
     unknown = sorted(set(slugs) - set(setting["arms"]))
     if unknown:
         parser.error(f"arms not in {name}: {', '.join(unknown)}")
-    if args.replace and not args.arms:
-        parser.error("--replace needs --arms")
+    seeds = list(SEEDS)
+    if args.seeds:
+        try:
+            seeds = [int(seed) for seed in args.seeds.split(",")]
+        except ValueError:
+            parser.error(f"--seeds takes whole numbers: {args.seeds}")
+        outside = sorted({seed for seed in seeds if seed not in SEEDS})
+        if outside:
+            parser.error(f"seeds not in {name}: {', '.join(map(str, outside))}")
+    adding = bool(args.arms or args.seeds)
+    if args.replace and not adding:
+        parser.error("--replace needs --arms or --seeds")
+    plan = [(slug, seed) for slug in slugs for seed in seeds]
+    planned = {(ARMS[slug][0], seed) for slug, seed in plan}
+    if adding and not args.replace and path.exists():
+        # The same check runs again when the runs are added. This one stops
+        # a job that repeats a run before any training.
+        present = {(run["algorithm"], run["seed"]) for run in read_result(path)["runs"]}
+        repeated = sorted(present & planned)
+        if repeated:
+            parser.error(
+                f"{path.name} already has "
+                + ", ".join(f"{algorithm} seed {seed}" for algorithm, seed in repeated)
+            )
     with ResourceMeter() as meter:
         resources = meter.resources()
-    result: dict[str, Any]
-    if args.arms and path.exists():
-        result = read_result(path)
-        names = {ARMS[slug][0] for slug in slugs}
-        if args.replace:
-            result["runs"] = [
-                run for run in result["runs"] if run["algorithm"] not in names
-            ]
-        present = {run["algorithm"] for run in result["runs"]}
-        repeated = sorted(present & names)
-        if repeated:
-            parser.error(f"{path.name} already has {', '.join(repeated)}")
-        for old in result["runs"]:
-            old.setdefault("git", result["resources"]["git"])
-    else:
-        result = {
-            "schema_version": 2,
-            "setting": {
-                "name": name,
-                "params": {
-                    "n_steps": setting["n_steps"],
-                    **setting["params"],
-                    "samples_per_step": describe(setting["samples_per_step"]),
-                },
+    new: dict[str, Any] = {
+        "schema_version": 2,
+        "setting": {
+            "name": name,
+            "params": {
+                "n_steps": setting["n_steps"],
+                **setting["params"],
+                "samples_per_step": describe(setting["samples_per_step"]),
             },
-            "reference": {
-                "bayes": {"value": 0.0},
-                "chance": {"value": 0.5},
-            },
-            "resources": resources,
-            "runs": [],
-        }
+        },
+        "reference": {
+            "bayes": {"value": 0.0},
+            "chance": {"value": 0.5},
+        },
+        "resources": resources,
+        "runs": [],
+    }
     git, environment = resources["git"], resources["environment"]
-    plan = [(slug, seed) for slug in slugs for seed in SEEDS]
+    runs: list[dict[str, Any]] = []
     # Every run's writer is made before the first run starts, so a tracker
     # can show the runs still waiting.
     writers: list[Any] = []
@@ -791,14 +813,19 @@ def main() -> None:
                 record = run(setting, slug, seed, git, callback, device=args.device)
                 # Each run records its environment, as it does its commit,
                 # since runs appended to a file may come from another one.
-                result["runs"].append({**record, "environment": environment})
+                runs.append({**record, "environment": environment})
     except BaseException:
         # The runs that never started are left as interrupted, so no tracker
         # shows them waiting for good.
         for writer in writers[started:]:
             close_unrun(writer)
         raise
-    print(write_result(path, result))
+
+    def drop(old: dict[str, Any]) -> bool:
+        return (old["algorithm"], old["seed"]) in planned
+
+    replace = drop if args.replace else None
+    print(add_runs(path, runs, new, drop=replace, restart=not adding))
 
 
 if __name__ == "__main__":
