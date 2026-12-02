@@ -580,7 +580,7 @@ def arf_params(model: ARFClassifier) -> dict[str, Any]:
 def torch_threads() -> int | None:
     """This process's torch threads, or None without torch."""
     try:
-        import torch
+        torch = importlib.import_module("torch")
     except ImportError:  # pragma: no cover - depends on the install
         return None
     return int(torch.get_num_threads())
