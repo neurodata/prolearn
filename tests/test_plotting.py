@@ -1571,3 +1571,52 @@ def test_arms_that_differ_only_in_mode_keep_both_entries() -> None:
         Arm("b", "batch MLP", "harmonic", "online", (0,), ()),
     ]
     assert legend_columns(arms, {a: a.algorithm for a in arms}) == [["a", "b"]]
+
+
+@given(
+    st.sampled_from(sorted(set(FAMILY_COLORS.values()))),
+    st.floats(min_value=0.0, max_value=1.0),
+)
+def test_tint_matches_matplotlib(color: str, amount: float) -> None:
+    """The tracker-side tint rounds as matplotlib's to_hex does."""
+    r, g, b = (c + (1.0 - c) * amount for c in to_rgb(color))
+    expected = to_hex((r, g, b))
+    assert plotting._tint(color, amount) == expected
+
+
+def test_arm_styles_match_the_figures() -> None:
+    """arm_styles gives each arm the color, line and marker a figure draws."""
+    arms = [
+        {"algorithm": "Pro-MLP", "family": "batch MLP", "mode": "batch",
+         "time_features": "harmonic"},
+        {"algorithm": "OMLP", "family": "online MLP", "mode": "online",
+         "time_features": None},
+        {"algorithm": "mono", "family": "batch MLP", "mode": "batch",
+         "time_features": "polynomial"},
+        {"algorithm": "Legendre", "family": "batch MLP", "mode": "batch",
+         "time_features": "polynomial"},
+        {"algorithm": "RoPE-TF", "family": "batch Transformer", "mode": "batch",
+         "time_features": "rotary"},
+    ]  # fmt: skip
+    styles = plotting.arm_styles(arms)
+    mlp = FAMILY_COLORS["batch MLP"]
+    assert styles[0] == {"color": mlp.lower(), "dash": "--", "marker": ""}
+    assert styles[1] == {"color": mlp.lower(), "dash": "-", "marker": "x"}
+    # Two polynomial arms share family, mode and features: lighter in turn.
+    assert styles[2]["color"] == plotting._tint(mlp, VARIANT_TINT)
+    assert styles[3]["color"] == plotting._tint(
+        mlp, VARIANT_TINT + plotting.SHARED_TINT_SPAN
+    )
+    assert styles[4]["marker"] == "o"
+    # One family alone is drawn red, and a palette overrides by algorithm.
+    alone = plotting.arm_styles(arms[:2])
+    assert alone[0]["color"] == SINGLE_FAMILY_COLOR.lower()
+    swapped = plotting.arm_styles(arms, {"OMLP": "#009E73"})
+    assert swapped[1] == {**styles[1], "color": "#009E73"}
+    assert swapped[0] == styles[0]
+    with pytest.raises(ValueError, match="no fixed color"):
+        plotting.arm_styles([{**arms[0], "family": "batch SVM"}])
+    with pytest.raises(ValueError, match="no line style"):
+        plotting.arm_styles([{**arms[0], "mode": "streaming"}])
+    with pytest.raises(ValueError, match="no fixed marker"):
+        plotting.arm_styles([{**arms[0], "time_features": "wavelet"}])
