@@ -1,6 +1,6 @@
 # Prospective Context Learners
 
-A context learner runs the cycle of {doc}`the prospective learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context, so any model of a sequence can supply it. Each step's comment says how it differs from the same step of the prospective learner. Its notation is in the context learners section of {doc}`the notation <index>`.
+A context learner runs the cycle of {doc}`the prospective learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context, so any model of a sequence can supply it. Each step's comment says how it differs from the same step of the prospective learner. Its notation is in the context learners section of {doc}`the notation <notation>`.
 
 Here the model inside $f$ is a Transformer. Each context sample is one token, and the query is one more token whose label is replaced by a learned embedding. Three arms differ only in how time enters $f$:
 
