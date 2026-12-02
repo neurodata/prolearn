@@ -33,6 +33,7 @@ These people developed the ideas behind prospective learning:
 - [Pratik Chaudhari](https://pratikac.github.io/)
 - [Konrad Kording](https://koerding.com/)
 - [Timothy Verstynen](https://www.cognitiveaxon.com/)
+- [Joshua T. Vogelstein](https://neurodata.io/about/jovo/)
 
 ## Funding
 
