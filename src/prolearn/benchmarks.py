@@ -1213,9 +1213,9 @@ class AstraClassifier(WorkerClassifier):
     n_retries : int, default=2
         How many times a bad reply is asked again.
     n_failures : int, default=5
-        How many times a call that fails outright, such as on a rate limit,
-        is tried again, with waits that double from ``backoff``, before the
-        call raises :class:`WorkerError`.
+        How many calls in a row that fail outright, such as on a rate limit,
+        make the call raise :class:`WorkerError`. Before that, each failure
+        waits, from ``backoff`` seconds and doubling, and tries again.
     backoff : float, default=30.0
         The first wait after a failed call, in seconds.
     call_timeout : float, default=1800.0

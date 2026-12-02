@@ -203,6 +203,16 @@ def test_rows_left_unlabeled_count_as_errors(codex: Any) -> None:
     np.testing.assert_array_equal(proba, np.full((3, 2), 0.5))
 
 
+def test_unlabeled_rows_are_errors_with_unsigned_classes(codex: Any) -> None:
+    """The unlabeled value does not wrap into a class of an unsigned type."""
+    path, _ = codex("bad")
+    astra = AstraModel(codex=path, backoff=0.0, n_retries=0)
+    X, y, t = history()
+    astra.fit(X, np.where(y == 1, 255, 0).astype(np.uint8), t)
+    labels = astra.predict(*futures())
+    assert not np.isin(labels, [0, 255]).any()
+
+
 def test_a_failed_call_is_tried_again_then_raises(codex: Any) -> None:
     """Failures are not replies: they wait, retry, and in the end raise."""
     path, _ = codex("fail", "good")
@@ -211,9 +221,10 @@ def test_a_failed_call_is_tried_again_then_raises(codex: Any) -> None:
     astra.predict(X[:3], t[:3])
     assert astra.usage()["failed_calls"] == 1
     assert astra.usage()["bad_replies"] == 0
-    path, _ = codex("fail")
-    with pytest.raises(RuntimeError, match="failed 3 times"):
+    path, log = codex("fail")
+    with pytest.raises(RuntimeError, match="failed 2 times"):
         model(path, n_failures=2).predict(X[:3], t[:3])
+    assert len(log.read_text().splitlines()) == 2
 
 
 def test_history_grows_and_keeps_several_samples_per_step() -> None:
@@ -230,8 +241,11 @@ def test_history_grows_and_keeps_several_samples_per_step() -> None:
 
 
 def test_unlabeled_value_lies_outside_the_classes() -> None:
-    """Numeric classes get one below the least, strings a new string."""
+    """Integers get one below the least, without wrapping, floats NaN, and
+    strings a new string."""
     assert astra_model.unlabeled_value(np.array([3, 7])) == 2
+    assert astra_model.unlabeled_value(np.array([0, 255], dtype=np.uint8)) == -1
+    assert np.isnan(astra_model.unlabeled_value(np.array([0.0, 1.0])))
     value = astra_model.unlabeled_value(np.array(["<unlabeled>", "b"]))
     assert value not in ("<unlabeled>", "b")
 

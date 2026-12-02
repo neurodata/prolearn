@@ -205,8 +205,9 @@ class AstraModel:
     n_retries : int, default=2
         How many times a bad reply is asked again.
     n_failures : int, default=5
-        How many times a failed call is tried again, after waiting
-        ``backoff`` seconds, then twice that, and so on, before it raises.
+        How many failed calls in a row make it raise. After each failure
+        before that, it waits ``backoff`` seconds, then twice that, and so on,
+        and tries again.
     backoff : float, default=30.0
         The first wait after a failed call, in seconds.
     call_timeout : float, default=1800.0
@@ -358,7 +359,7 @@ class AstraModel:
                     break
                 usage.add("failed_calls", 1)
                 failures += 1
-                if failures > self.n_failures:
+                if failures >= self.n_failures:
                     raise RuntimeError(
                         f"codex failed {failures} times in a row: {reply.failed}"
                     )
@@ -425,9 +426,10 @@ class AstraModel:
         """Return each row's label, or one outside the classes if unlabeled."""
         index = self._labels(X, t)
         outside = unlabeled_value(self.classes)
-        return np.where(index < 0, outside, self.classes[np.clip(index, 0, 1)]).astype(
-            np.result_type(self.classes, np.asarray(outside))
-        )
+        dtype = np.result_type(self.classes, np.asarray(outside))
+        labels = self.classes[np.clip(index, 0, 1)].astype(dtype)
+        labels[index < 0] = outside
+        return labels
 
     def predict_proba(self, X: Any, t: Any) -> np.ndarray:
         """Return 1 for the label given, and one half each where none is."""
@@ -447,11 +449,14 @@ class AstraModel:
 def unlabeled_value(classes: np.ndarray) -> Any:
     """A label outside the classes, so an unlabeled row counts as an error.
 
-    For numeric classes, one less than the smallest. For strings, a string
-    that is not among them.
+    For integer classes, one less than the smallest, as a Python integer,
+    so it cannot wrap around in the classes' type. For other numbers, NaN,
+    which equals nothing. For strings, a string that is not among them.
     """
+    if np.issubdtype(classes.dtype, np.integer) or classes.dtype == bool:
+        return int(classes.min()) - 1
     if np.issubdtype(classes.dtype, np.number):
-        return classes.min() - 1
+        return float("nan")
     value = "<unlabeled>"
     while value in set(classes.tolist()):
         value += "_"
