@@ -1,6 +1,14 @@
 # prolearn
 
-`prolearn` is a Python package for prospective learning. It is in early development.
+Prospective learning is supervised learning for a world that changes. Supervised learning typically assumes that past and future data come from one fixed distribution. In practice the process drifts, cycles or switches. A predictor fit to the past does not account for that change.
+
+Reinforcement learning models a changing world and a learner that acts in it. It does so by casting each problem as a partially observed Markov decision process. Prospective learning stays within supervised learning and generalizes its theory and code.
+
+It makes three changes. The learner takes time as an input, so a hypothesis maps a time and an input to a prediction. The loss scores the predictor on future steps, not on the current example. When the learner acts on the world, a counterfactual loss scores the actions it did not take.
+
+Under conditions on the process, prospective empirical risk minimization on past data selects a predictor whose future risk approaches the prospective Bayes risk ([De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html)). A learner that also acts on the world reaches the Bayes-optimal risk under its own conditions ([Bai et al., 2026](https://proceedings.mlr.press/v331/bai26a.html)).
+
+`prolearn` implements prospective learners in Python. It is in early development. For the ideas, theory and results, see the [slides from the November 2026 Columbia talk](https://neurodata.io/static/docs/talks/prospective-learning-columbia/index.html).
 
 The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynamic Future" is in [neurodata/prolearn0](https://github.com/neurodata/prolearn0).
 
