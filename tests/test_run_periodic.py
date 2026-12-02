@@ -1152,6 +1152,38 @@ def test_drift_figures_split_by_last_quarter() -> None:
     assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
 
 
+def test_parameters_figure_waits_for_counts() -> None:
+    """The parameters figure is left out of a result without parameter
+    counts, and drawn once runs carry them, with every arm."""
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    path = ROOT / "docs" / "experiments" / "results" / "periodic-single.json"
+    result = read_result(path)
+    stems = [stem for stem, figure, _ in draw_periodic.figures("x", result)]
+    plt.close("all")
+    assert "x-parameters" not in stems
+    for i, run in enumerate(result["runs"]):
+        for record in run["series"]:
+            record["parameters"] = {"value": 1000 + 10 * i, "status": "measured"}
+    result["runs"][0]["series"][-1]["parameters"] = {"value": None, "status": "absent"}
+    assert len(draw_periodic.sized(result)["runs"]) == len(result["runs"]) - 1
+    drawn = {stem: (f, c) for stem, f, c in draw_periodic.figures("x", result)}
+    figure, caption = drawn["x-parameters"]
+    arms = {(r["algorithm"], r["mode"]) for r in draw_periodic.sized(result)["runs"]}
+    assert len(figure.axes[0].get_yticklabels()) == len(arms)
+    assert figure.axes[0].get_xscale() == "log"
+    assert caption.startswith("Parameters, the learned numbers prediction reads")
+    plt.close("all")
+
+
 def test_beats_chance_needs_a_margin_and_a_test() -> None:
     """Seeds that agree closely just below chance do not beat it, one seed
     cannot, and a mean well below chance with consistent seeds does. Each

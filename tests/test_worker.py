@@ -241,6 +241,7 @@ def test_replies_carry_the_meters_counts(model: MajorityWorker) -> None:
     assert model.n_updates_ == 3
     assert model.n_iter_ == 1
     assert model.state_bytes_ == 2 * 8 + 2 * 8
+    assert (model.parameters_, model.model_bytes_) == (2, 2 * 8)
     assert model.worker_peak_memory_bytes_ is not None
     assert model.worker_peak_memory_bytes_ > 1_000_000
 
@@ -566,6 +567,8 @@ def test_evaluate_over_time_meters_the_worker(mode: Literal["online", "batch"]) 
     assert last["inference_flops"]["status"] == "estimated"
     assert last["worker_peak_memory_bytes"]["status"] == "measured"
     assert last["state_bytes"] == {"value": 32, "status": "measured"}
+    assert last["parameters"] == {"value": 2, "status": "measured"}
+    assert last["model_bytes"] == {"value": 16, "status": "measured"}
     assert last["updates"]["status"] == "measured"
     assert last["peak_memory_bytes"]["status"] == "measured"
 

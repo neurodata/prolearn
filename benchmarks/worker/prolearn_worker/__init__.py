@@ -208,6 +208,11 @@ def _answer(
             value = size()
             if value is not None:
                 fields["state_bytes"] = int(value)
+        size = getattr(model, "model_size", None)
+        if size is not None:
+            value = size()
+            if value is not None:
+                fields["parameters"], fields["model_bytes"] = map(int, value)
     fields["peak_rss_bytes"] = peak_rss_bytes()
     return out, fields
 
@@ -227,6 +232,8 @@ def serve(
       baseline's profiling run, or None. The parent labels them estimated.
     - ``state_bytes()`` returns the size of the model's state after a
       training call, or None.
+    - ``model_size()`` returns the weights prediction reads and their bytes
+      as stored, as a pair, after a training call, or None.
     - ``n_updates`` and ``n_iter`` give the parameter updates and epochs
       after a training call.
 

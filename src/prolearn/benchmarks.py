@@ -548,6 +548,12 @@ class WorkerClassifier:
     state_bytes_ : int or None
         The size of the worker's model after the last training call, as the
         worker measured it, which the meter records as ``state_bytes``.
+    parameters_ : int or None
+        The weights the worker's model predicts with, after the last
+        training call, which the meter records as ``parameters``.
+    model_bytes_ : int or None
+        The bytes of those weights as stored, which the meter records as
+        ``model_bytes``.
     n_updates_ : int
         The parameter updates since the last :meth:`fit`, when the worker
         reports them.
@@ -580,6 +586,8 @@ class WorkerClassifier:
     flops_status_: str | None = None
     worker_peak_memory_bytes_: int | None = None
     state_bytes_: int | None = None
+    parameters_: int | None = None
+    model_bytes_: int | None = None
 
     def __init__(
         self,
@@ -726,6 +734,8 @@ class WorkerClassifier:
             "flops_",
             "flops_status_",
             "state_bytes_",
+            "parameters_",
+            "model_bytes_",
         ):
             self.__dict__.pop(name, None)
 
@@ -784,6 +794,8 @@ class WorkerClassifier:
         self.flops_ = None
         if call in ("fit", "partial_fit"):
             self.state_bytes_ = None
+            self.parameters_ = None
+            self.model_bytes_ = None
         lost = f"the worker was lost during {call}"
         if self.timeout is None:
             try:
@@ -841,6 +853,10 @@ class WorkerClassifier:
             )
         if "state_bytes" in header:
             self.state_bytes_ = int(header["state_bytes"])
+        if "parameters" in header:
+            self.parameters_ = int(header["parameters"])
+        if "model_bytes" in header:
+            self.model_bytes_ = int(header["model_bytes"])
         if "n_updates" in header:
             self.n_updates_ = int(header["n_updates"])
         if "n_iter" in header:

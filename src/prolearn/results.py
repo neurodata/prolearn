@@ -63,6 +63,8 @@ COUNTS = frozenset(
         "train_flops",
         "updates",
         "state_bytes",
+        "parameters",
+        "model_bytes",
         "peak_memory_bytes",
         "device_peak_memory_bytes",
         "python_peak_memory_bytes",

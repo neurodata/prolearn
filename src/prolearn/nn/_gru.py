@@ -84,6 +84,11 @@ class TorchGRUClassifier(_ContextClassifier):
     n_iter_ : int
         The number of epochs of the last call to :meth:`fit`: with
         ``early_stopping``, the epochs of its final refit.
+    parameters_ : int
+        The network's weights, the numbers prediction reads.
+    model_bytes_ : int
+        The bytes of the network's ``state_dict`` as stored, without the
+        optimizer's state, the context or the scaler.
     """
 
     def __init__(

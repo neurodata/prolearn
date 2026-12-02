@@ -34,6 +34,7 @@ import torch  # noqa: E402
 from neuralforecast import NeuralForecast  # noqa: E402
 from neuralforecast.models import DeepAR  # noqa: E402
 from prolearn_worker.forecast import ForecasterModel  # noqa: E402
+from prolearn_worker.size import network_size  # noqa: E402
 from torch.utils.flop_counter import FlopCounterMode  # noqa: E402
 
 # Lightning reports each fit on the log, which would flood the worker's.
@@ -88,6 +89,7 @@ class DeepARModel(ForecasterModel):
         self.device = device
         self.forecaster: NeuralForecast | None = None
         self.weight_bytes = 0
+        self._size: tuple[int, int] | None = None
         self.n_updates = 0
 
     def _frame(self, y: np.ndarray, X: np.ndarray) -> pd.DataFrame:
@@ -120,6 +122,7 @@ class DeepARModel(ForecasterModel):
         self.weight_bytes = sum(
             p.numel() * p.element_size() for p in trained.parameters()
         )
+        self._size = network_size(trained)
         self.n_updates = self.max_steps
         return float(counter.get_total_flops())
 
@@ -164,6 +167,11 @@ class DeepARModel(ForecasterModel):
     def state_bytes(self) -> int:
         """Return the size of the weights and the history the model holds."""
         return self.weight_bytes + super().state_bytes()
+
+    def model_size(self) -> tuple[int, int] | None:
+        """Return the weights and the bytes of the trained network's
+        ``state_dict``, or None before training."""
+        return self._size
 
 
 if __name__ == "__main__":
