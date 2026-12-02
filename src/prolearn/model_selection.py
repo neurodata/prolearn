@@ -69,6 +69,7 @@ def evaluate_over_time(
     classes: ArrayLike | None = None,
     meter: ResourceMeter | None = None,
     callback: Callable[[dict[str, Any]], object] | None = None,
+    on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
 ) -> list[dict[str, Any]]:
     r"""Run a learner through a stream, and evaluate it at checkpoints.
 
@@ -137,6 +138,11 @@ def evaluate_over_time(
         and runs outside every metered call, so it changes no count of
         FLOPs, seconds or updates. Memory it allocates can raise the peak
         memory readings. Its return value is ignored.
+    on_checkpoint : callable, optional
+        Called after each checkpoint with that checkpoint's record, as the
+        returned list holds it, so a caller can save the series so far. It
+        runs outside every metered call, as ``callback`` does. Its return
+        value is ignored.
 
     Returns
     -------
@@ -271,15 +277,16 @@ def evaluate_over_time(
             w,
         )
         # step: evaluate.record
-        series.append(
-            {
-                "t": s,
-                "prospective_risk": risk,
-                "instantaneous_risk": instantaneous,
-                **meter.snapshot(estimator),
-                **({"epochs": epochs} if batch else {}),
-            }
-        )
+        record = {
+            "t": s,
+            "prospective_risk": risk,
+            "instantaneous_risk": instantaneous,
+            **meter.snapshot(estimator),
+            **({"epochs": epochs} if batch else {}),
+        }
+        series.append(record)
+        if on_checkpoint is not None:
+            on_checkpoint(record)
         report(s, risk, instantaneous)
     return series
 
