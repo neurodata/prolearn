@@ -31,6 +31,7 @@ classifiers = [
 [project.optional-dependencies]
 plot = ["matplotlib>=3.9"]
 torch = ["torch>=2.6"]
+torch-cuda = ["torch>=2.6"]
 benchmarks = ["river>=0.27"]
 energy = [
     "zeus>=0.17; sys_platform != 'darwin'",
@@ -77,15 +78,28 @@ required-environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
+# The two torch extras pick different builds on Linux, so one
+# environment takes at most one of them.
+conflicts = [[{ extra = "torch" }, { extra = "torch-cuda" }]]
 
-# CI installs the CPU build of torch on Linux. Other systems use PyPI.
+# On Linux, the torch extra installs the CPU build, as CI does, and the
+# torch-cuda extra the CUDA 13.2 build, for GPU clusters. Other systems
+# use PyPI for both.
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
 [tool.uv.sources]
-torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torch = [
+    { index = "pytorch-cpu", extra = "torch", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu132", extra = "torch-cuda", marker = "sys_platform == 'linux'" },
+]
 
 [tool.ruff]
 line-length = 88
