@@ -1,0 +1,12 @@
+[project]
+name = "prolearn-chronos2-worker"
+version = "0.1.0"
+description = "Chronos-2, a pretrained forecaster with covariates, as a prolearn baseline"
+requires-python = ">=3.11,<3.14"
+dependencies = ["prolearn-worker", "chronos-forecasting>=2.0", "torch", "pandas"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+prolearn-worker = { path = "../worker", editable = true }

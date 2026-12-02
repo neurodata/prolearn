@@ -12,6 +12,10 @@ environment, such as one with heavy dependencies or weights under their own
 license. The baseline runs as a worker process in its own pinned ``uv``
 environment under ``benchmarks/<name>/`` of a checkout, outside the wheel,
 and the estimator talks to it over a pipe. Each baseline subclasses it.
+
+:class:`Chronos2Classifier` is one such baseline: a pretrained forecaster
+that reads the label series with the inputs as covariates, in context, and
+trains on nothing. It runs as a batch learner, and needs one sample per step.
 """
 
 from __future__ import annotations
@@ -36,7 +40,12 @@ from numpy.typing import ArrayLike, NDArray
 from prolearn import _arf_flops
 from prolearn.resources import _run
 
-__all__ = ["ARFClassifier", "WorkerClassifier", "WorkerError"]
+__all__ = [
+    "ARFClassifier",
+    "Chronos2Classifier",
+    "WorkerClassifier",
+    "WorkerError",
+]
 
 
 def _import_river_forest() -> Any:
@@ -1022,3 +1031,50 @@ class WorkerClassifier:
                 "close it first"
             )
         return dict(self.__dict__)
+
+
+class Chronos2Classifier(WorkerClassifier):
+    """Chronos-2's forecast of the label series, as a classifier.
+
+    Chronos-2 (Ansari et al. 2025, arXiv 2510.15821) is a pretrained
+    forecaster that reads past and known future covariates. Each :meth:`fit`
+    keeps the history, the labels as a series with the inputs as past
+    covariates, and trains nothing. To predict, it splits the rows into
+    continuations wherever the step fails to increase, takes each
+    continuation's inputs as known future covariates, and forecasts the
+    median of the series. The median, clipped to the interval from 0 to 1,
+    is the probability of the second class, and a row is predicted that
+    class when it exceeds one half. With no history, it predicts the first
+    class. The worker is ``benchmarks/chronos2/``, and its weights,
+    ``amazon/chronos-2``, are under the Apache License 2.0.
+
+    Parameters
+    ----------
+    revision : str
+        The weights' commit on the Hugging Face Hub.
+    device : str, default="cpu"
+        Where the model runs.
+    batch_size : int, default=256
+        The series per forward pass, counting each covariate as a series.
+    benchmarks_dir, timeout, log_file
+        As for :class:`WorkerClassifier`.
+    """
+
+    worker_name: ClassVar[str] = "chronos2"
+
+    def __init__(
+        self,
+        revision: str = "29ec3766d36d6f73f0696f85560a422f50e8498c",
+        device: str = "cpu",
+        batch_size: int = 256,
+        *,
+        benchmarks_dir: str | os.PathLike[str] | None = None,
+        timeout: float | None = None,
+        log_file: str | os.PathLike[str] | None = None,
+    ) -> None:
+        self.revision = revision
+        self.device = device
+        self.batch_size = batch_size
+        super().__init__(
+            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+        )

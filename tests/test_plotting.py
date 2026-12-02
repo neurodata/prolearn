@@ -319,13 +319,19 @@ def test_palette_replaces_family_colors_by_algorithm(
 
 
 def test_batch_and_online_share_a_color() -> None:
-    """Each batch family is listed just before its online one, in one color."""
+    """Each online family follows its batch counterpart, in its color.
+
+    A model may have a batch family alone, as a pretrained forecaster does,
+    and each model has a color of its own.
+    """
     families = list(FAMILY_COLORS)
-    for batch, online in zip(families[::2], families[1::2], strict=True):
-        assert batch.split()[0] == "batch"
-        assert online.split()[0] == "online"
-        assert FAMILY_COLORS[batch] == FAMILY_COLORS[online]
-    assert len(set(FAMILY_COLORS.values())) == len(families) // 2
+    batches = [f for f in families if f.split()[0] == "batch"]
+    for i, family in enumerate(families):
+        assert family.split()[0] in ("batch", "online")
+        if family.split()[0] == "online":
+            assert families[i - 1].split()[0] == "batch"
+            assert FAMILY_COLORS[family] == FAMILY_COLORS[families[i - 1]]
+    assert len(set(FAMILY_COLORS.values())) == len(batches)
 
 
 @pytest.mark.parametrize(("mode", "style"), [("batch", "--"), ("online", "-")])
@@ -974,7 +980,7 @@ def test_legend_fits_every_family(resources: dict[str, Any]) -> None:
     ]
     figure, _ = plot_risk(results)
     (legend,) = figure.legends
-    assert len(legend_columns(figure)) == len(FAMILY_COLORS) // 2 + 1
+    assert len(legend_columns(figure)) == len(set(FAMILY_COLORS.values())) + 1
     box = legend.get_window_extent()
     assert box.x0 >= 0
     assert box.x1 <= figure.bbox.width
@@ -1436,6 +1442,40 @@ def test_axes_grid_is_flattened(resources: dict[str, Any]) -> None:
     figure, _ = plot_paired_differences(two_arms(resources), pairs=[pair] * 4, ax=axes)
     assert all(ax.get_title() == "with time minus without time" for ax in axes.ravel())
     assert figure is axes[0, 0].get_figure()
+
+
+def test_a_batch_only_model_keeps_the_columns_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A model with a batch family alone takes one column, before a pair."""
+    from prolearn import _draw
+
+    palette = {
+        "batch MLP": "#000001",
+        "online MLP": "#000001",
+        "batch Chronos-2": "#000002",
+        "batch GRU": "#000003",
+        "online GRU": "#000003",
+    }
+    monkeypatch.setattr(_draw, "FAMILY_COLORS", palette)
+
+    def arm(name: str, family: str, features: str | None) -> Any:
+        return _draw.Arm(name, family, features, family.split()[0], (), ())
+
+    arms = [
+        arm("Pro-MLP", "batch MLP", "harmonic"),
+        arm("Pro-OMLP", "online MLP", "harmonic"),
+        arm("Chronos-2", "batch Chronos-2", None),
+        arm("GRU", "batch GRU", None),
+        arm("OGRU", "online GRU", None),
+    ]
+    names = {a: a.algorithm for a in arms}
+    columns = _draw.legend_columns(arms, names)
+    assert columns == [
+        ["Pro-MLP", "Pro-OMLP", None, None],
+        [None, None, "Chronos-2", None],
+        [None, None, "GRU", "OGRU"],
+    ]
 
 
 def test_arms_that_share_a_style_take_lighter_shades(

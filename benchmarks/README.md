@@ -11,6 +11,9 @@ worker and talks to it over a pipe.
   `worker.py` that builds its model from the JSON object on its command line
   and passes it to `prolearn_worker.serve`.
 
+- `chronos2/` runs Chronos-2 through `prolearn_worker.forecast`, the part
+  any pretrained forecaster shares.
+
 The worker starts with `uv run --project benchmarks/<name> --locked`, so it
 runs in the pinned environment. `tests/worker/` holds a minimal worker that
 the tests use.

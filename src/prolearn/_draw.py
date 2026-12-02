@@ -767,11 +767,13 @@ def legend_columns(
 ) -> list[list[str | None]]:
     """Lay the arms' labels out in legend columns, one per model and variant.
 
-    :data:`FAMILY_COLORS` lists each batch family before its online
-    counterpart, such as batch MLP and online MLP, or batch GBT and online
-    ARF, and a column holds one such pair. The arms with harmonic features
-    and the arms without share their model's column. Each other kind of time
-    features, such as rotary steps, takes a column of its own beside it.
+    :data:`FAMILY_COLORS` gives each model one color, shared by its batch
+    family and its online counterpart, such as batch MLP and online MLP, or
+    batch GBT and online ARF, and a column holds one model. A model may have
+    a batch family alone, as a pretrained forecaster does. The arms with
+    harmonic features and the arms without share their model's column. Each
+    other kind of time features, such as rotary steps, takes a column of its
+    own beside it.
     Rows line up across columns, batch above online: harmonic features
     first, then none. Arms that share a family, mode and time features, such
     as polynomial features on different windows, fill their column's free
@@ -781,15 +783,17 @@ def legend_columns(
     rank = {"harmonic": 0, None: 1}
     for features in TIME_MARKERS:
         rank.setdefault(features, len(rank))
-    order = {family: i for i, family in enumerate(FAMILY_COLORS)}
+    colors = list(dict.fromkeys(FAMILY_COLORS.values()))
+    model = {f: colors.index(c) for f, c in FAMILY_COLORS.items()}
+    online = {f: int(f.split(maxsplit=1)[0] == "online") for f in FAMILY_COLORS}
 
     def column(arm: Arm) -> tuple[int, int]:
         kind = rank[arm.time_features]
-        return order[arm.family] // 2, kind if kind > 1 else 0
+        return model[arm.family], kind if kind > 1 else 0
 
     def row(arm: Arm) -> tuple[int, int]:
         kind = rank[arm.time_features]
-        return kind if kind <= 1 else 0, order[arm.family] % 2
+        return kind if kind <= 1 else 0, online[arm.family]
 
     # Each arm's place among the arms that would take its legend slot, so
     # that no arm takes another's.
@@ -859,10 +863,11 @@ def add_legend(
         loc="outside lower center",
         ncol=len(groups),
         frameon=False,
-        # Narrower than matplotlib's 2 and 2, so a column per model fits
+        # Narrower than matplotlib's 2, 2 and 0.8, so a column per model fits
         # every family of the palette across the figure.
-        handlelength=1.5,
-        columnspacing=1.0,
+        handlelength=1.2,
+        columnspacing=0.8,
+        handletextpad=0.5,
     )
 
 

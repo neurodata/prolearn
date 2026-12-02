@@ -53,7 +53,11 @@ from typing import Any, Literal
 import numpy as np
 from scipy.stats import poisson
 
-from prolearn.benchmarks import ARFClassifier
+from prolearn.benchmarks import (
+    ARFClassifier,
+    Chronos2Classifier,
+    WorkerClassifier,
+)
 from prolearn.datasets import make_linear_drift, make_periodic
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
@@ -76,6 +80,8 @@ ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
 SEEDS = range(3)
 PROGRESS_ENV = "PROLEARN_PROGRESS"
+# The parameters that set how a worker runs, not what it computes.
+LAUNCH_PARAMS = ("benchmarks_dir", "timeout", "log_file")
 # The factor on nanochat's rates for the Transformers: its rates, unscaled.
 TRANSFORMER_RATE_SCALE = 1.0
 # Queries per online Transformer or GRU step: the latest 64 samples, which span more
@@ -171,6 +177,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-transformer",
             "batch-gru",
             "online-gru",
+            "batch-chronos2",
         ],
     },
 }
@@ -194,6 +201,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-transformer": ("OTF", "Transformer", "online", None),
     "batch-gru": ("GRU", "GRU", "batch", None),
     "online-gru": ("OGRU", "GRU", "online", None),
+    "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
     "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
     "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
@@ -255,6 +263,12 @@ class AheadTimeFeatures(PolynomialTimeFeatures):
         return self
 
 
+# The pretrained forecasters: each runs in its own environment through a
+# worker, reads the whole history in context at each checkpoint, and trains
+# on nothing. They read one sample per step, so only periodic-single.
+FORECASTERS = {"Chronos-2": Chronos2Classifier}
+# The license of each forecaster's weights, as its run records it.
+WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # How each MLP and tree arm stops early: by the latest data with time
 # features, and by data drawn at random without.
 EARLY_STOPPING = {
@@ -463,6 +477,16 @@ def arf_params(model: ARFClassifier) -> dict[str, Any]:
     }
 
 
+def forecaster_params(model: Chronos2Classifier, kind: str) -> dict[str, Any]:
+    """The forecaster's settings, as its run records them."""
+    return {
+        "worker": model.worker_name,
+        "point_forecast": "median",
+        "weights_license": WEIGHTS_LICENSES[kind],
+        **{k: v for k, v in model.get_params().items() if k not in LAUNCH_PARAMS},
+    }
+
+
 def run(
     setting: dict[str, Any],
     slug: str,
@@ -515,6 +539,11 @@ def run(
             random_state=seed,
         )
         params = gru_params(model, mode, horizon)
+    elif kind in FORECASTERS:
+        if setting["samples_per_step"] != 1:
+            raise ValueError(f"{algorithm} needs one sample per step")
+        model = FORECASTERS[kind]()
+        params = forecaster_params(model, kind)
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training
         # time includes the import.
@@ -529,7 +558,8 @@ def run(
             random_state=seed,
         )
         params = mlp_params(model, mode)
-    # The Transformer and the GRU read steps themselves, so they need no wrapper.
+    # The Transformer, the GRU and the forecasters read steps themselves, so
+    # they need no wrapper.
     features = time_features(slug, setting)
     if isinstance(features, PolynomialTimeFeatures):
         params["time_feature_params"] = {
@@ -539,11 +569,16 @@ def run(
         }
         if isinstance(features, AheadTimeFeatures):
             params["time_feature_params"]["ahead"] = features.ahead
-    reads_steps = kind in ("Transformer", "GRU")
+    reads_steps = kind in ("Transformer", "GRU") or kind in FORECASTERS
     learner = model if reads_steps else ProspectiveClassifier(model, features)
-    with ResourceMeter(
-        torch_flops=kind in ("MLP", "Transformer", "GRU"), device=device
-    ) as meter:
+    # A forecaster's worker closes when its run ends, even on an error.
+    closing: contextlib.AbstractContextManager[object] = (
+        contextlib.closing(model)
+        if isinstance(model, WorkerClassifier)
+        else contextlib.nullcontext()
+    )
+    torch_flops = kind in ("MLP", "Transformer", "GRU")
+    with closing, ResourceMeter(torch_flops=torch_flops, device=device) as meter:
         series = evaluate_over_time(
             learner,
             X,
