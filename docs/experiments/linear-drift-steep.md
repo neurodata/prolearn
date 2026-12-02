@@ -32,7 +32,7 @@ The monomials help the Transformer too, but less than the MLPs. Pro-TF (monomial
 
 The harmonic features do not help the other families either. Pro-Forest and Pro-OForest sit at chance with Forest and OForest. Pro-OTF ends above OTF, and RoPE-OTF ends above OTF on two seeds and near it on the third.
 
-GRU is at 0 from step 150 on, on every seed. Each of its queries carries its offset from the latest step in its context, through a learned embedding (`TorchGRUClassifier`), which the batch Transformer lacks. Fit on steps 1 to 150 of seed 0, GRU moves its boundary with the offset, about 0.36 per step against the drift's 0.4, and the gap of 20 between the classes absorbs the lag over 50 steps. With every query given an offset of 1, its error on the same futures rises to 0.37. OGRU reads the same offsets and stays just below chance. These runs do not show why.
+GRU is at 0 from step 150 on, on every seed. Each of its queries carries its offset from the latest step in its context, through a learned embedding (`TorchGRUClassifier`), which TF lacks. Fit on steps 1 to 150 of seed 0, GRU moves its boundary with the offset, about 0.36 per step against the drift's 0.4, and the gap of 20 between the classes absorbs the lag over 50 steps. With every query given an offset of 1, its error on the same futures rises to 0.37. OGRU reads the same offsets and stays just below chance. These runs do not show why.
 
 **Cost.** The online MLPs spend the fewest training FLOPs, and Pro-OMLP (monomial) costs no more than OMLP. The batch MLPs spend 10 to 100 times more, and the Transformers hundreds of times more again.
 
