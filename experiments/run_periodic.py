@@ -842,12 +842,16 @@ def main() -> None:
     unknown = sorted(set(slugs) - set(setting["arms"]))
     if unknown:
         parser.error(f"arms not in {name}: {', '.join(unknown)}")
+    if len(set(slugs)) < len(slugs):
+        parser.error(f"--arms names an arm twice: {args.arms}")
     seeds = list(SEEDS)
     if args.seeds:
         try:
             seeds = [int(seed) for seed in args.seeds.split(",")]
         except ValueError:
             parser.error(f"--seeds takes whole numbers: {args.seeds}")
+        if len(set(seeds)) < len(seeds):
+            parser.error(f"--seeds names a seed twice: {args.seeds}")
         outside = sorted({seed for seed in seeds if seed not in SEEDS})
         if outside:
             parser.error(f"seeds not in {name}: {', '.join(map(str, outside))}")

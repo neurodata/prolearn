@@ -254,6 +254,8 @@ def test_replace_drops_only_the_named_arms_and_seeds(
         (["--seeds", "3"], "seeds not in periodic-single: 3"),
         (["--seeds", "a"], "--seeds takes whole numbers"),
         (["--replace"], "--replace needs --arms or --seeds"),
+        (["--seeds", "0,0"], "--seeds names a seed twice"),
+        (["--arms", "batch-mlp,batch-mlp"], "--arms names an arm twice"),
     ],
 )
 def test_bad_seed_flags_are_refused(
