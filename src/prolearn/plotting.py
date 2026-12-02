@@ -85,16 +85,18 @@ FAMILY_COLORS: Mapping[str, str] = MappingProxyType(
         "online GRU": "#E69F00",
         "batch Chronos-2": "#F0E442",
         "batch DeepAR": "#6A3D9A",
+        "batch LLM": "#AA3377",
     }
 )
 """The color of each method family, one per model: the MLPs blue, the trees
 red, the Transformers green, the CNNs pink, the GRUs orange and the
 pretrained forecaster Chronos-2 yellow, and the recurrent forecaster DeepAR
-purple. Each online family is listed just after its batch counterpart, and
+purple, and the language models that label each future in context, such as
+Astra, wine. Each online family is listed just after its batch counterpart, and
 the two share a color. Chronos-2 and DeepAR each have a batch family alone.
 The blue, green, pink, orange and yellow are from the Okabe-Ito palette, the
-red from Paul Tol's bright scheme, and the purple from ColorBrewer's Paired
-scheme.
+red from Paul Tol's bright scheme, the purple from ColorBrewer's Paired
+scheme, and the wine from Paul Tol's bright scheme.
 
 A family not listed here is refused, so each family keeps one color in every
 figure.
@@ -116,13 +118,14 @@ Dotted is left to the chance line.
 """
 
 TIME_MARKERS: Mapping[str | None, str] = MappingProxyType(
-    {"harmonic": "", None: "x", "rotary": "o", "polynomial": "s"}
+    {"harmonic": "", None: "x", "rotary": "o", "polynomial": "s", "steps": "D"}
 )
 """The marker on each checkpoint for each value of ``run.time_features``.
 
 With harmonic features an arm has no markers. Without time features it has
-crosses, with rotary attention on steps circles, and with polynomial
-features squares.
+crosses, with rotary attention on steps circles, with polynomial
+features squares, and reading the raw steps as text, as a language model in
+context does, diamonds.
 """
 
 SHARED_TINT_SPAN = 0.3

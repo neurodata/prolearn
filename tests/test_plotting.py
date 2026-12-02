@@ -1009,11 +1009,12 @@ def test_legend_fits_every_family(resources: dict[str, Any]) -> None:
     ]
     figure, _ = plot_risk(results)
     (legend,) = figure.legends
-    # The forecasters, batch families alone, share one column.
-    alone = 2
+    # The forecasters and the language models, batch families alone, share
+    # one column.
+    alone = 3
     columns = legend_columns(figure)
     assert len(columns) == len(set(FAMILY_COLORS.values())) - alone + 2
-    assert any({"Arm10", "Arm11"} <= set(c) for c in columns)
+    assert any({"Arm10", "Arm11", "Arm12"} <= set(c) for c in columns)
     box = legend.get_window_extent()
     assert box.x0 >= 0
     assert box.x1 <= figure.bbox.width

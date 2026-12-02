@@ -1,0 +1,39 @@
+# Language Models in Context
+
+## Algorithm: labeling futures in context
+
+Gives a language model the history as text, and asks it for the labels of one future's rows. The model's weights never change, and it trains on nothing. Each future is its own call, so the rows of one future never see another's. Astra, {class}`prolearn.benchmarks.AstraClassifier`, runs it with OpenAI's GPT-6.2 Astra.
+
+A sample keeps its raw step here, as for the context learners: the history $\mathcal D_{1:t}$ holds $\left(s, x_{s}, y_{s}\right)$ for $s = 1, \ldots, t$.
+
+**Input:**
+
+- the history $\mathcal D_{1:t}$
+- the $K$ futures' query rows $\left(t+\Delta, x_{t+\Delta}^{(k)}\right)$ for $\Delta = 1, \ldots, H$
+- a language model, for example GPT-6.2 Astra
+- $R$: the number of retries
+
+**Output:**
+
+- $\hat y_{t+\Delta}^{(k)} \in \mathcal Y$ for each $k$ and $\Delta$: predicted labels
+
+<!-- step: in_context.learn -->
+<!-- step: in_context.prompt -->
+<!-- step: in_context.ask -->
+<!-- step: in_context.predict -->
+
+1. **learn:** keep $\mathcal D_{1:t}$. Nothing is trained `# SL: fitting sets weights. Here it only stores rows`
+2. **for** $k = 1, \ldots, K$ **do**
+    1. **prompt:** write as text the task, the rows of $\mathcal D_{1:t}$, and the $H$ query rows of future $k$
+    2. **for** $r = 0, 1, \ldots, R$ **do**
+        1. **ask:** send the prompt to the model, and read one label per query row from its reply
+        2. stop if every query row has a label and no command ran
+    3. **end for**
+    4. **predict:** $\hat y_{t+\Delta}^{(k)}$ is the label read for row $t+\Delta$. A row still unlabeled after $R$ retries counts as an error
+3. **end for**
+
+**Other cases.** At $t = 0$ the history is empty, and the prompt holds only the query rows. Instantaneous risk asks once, with the history $\mathcal D_{1:t-1}$ and the rows of step $t$ as the queries. When a step holds several samples, the history holds a row for each, and a future's query rows are all of its samples over the $H$ steps.
+
+**Text.** The history's rows are `t,x,y`, one sample per line in step order, and the query rows are `t,x`. Numbers are written to 4 significant figures, and steps as integers. The prompt gives no hint that the rule changes over time. It asks for one line per query row, holding only its label, and asks the model to answer without running commands. A reply is bad if it has not exactly one label of 0 or 1 per row, or if the model ran a command or used another tool.
+
+**Code.** The worker in `benchmarks/astra/` runs each call through `codex exec`, on the caller's Codex login, at most 8 at a time. A call that fails outright, such as on a rate limit, is not a reply: it is tried again after a wait, and raises after 5 failures in a row, so the run stops and can resume. The model's FLOPs are unknown. Each checkpoint records the tokens, calls, bad replies, unlabeled rows and the dollars they cost at OpenAI's published prices. The comments `# step: in_context.learn`, `# step: in_context.prompt`, `# step: in_context.ask` and `# step: in_context.predict` mark the steps.

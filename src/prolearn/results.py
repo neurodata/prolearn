@@ -67,6 +67,15 @@ COUNTS = frozenset(
         "device_peak_memory_bytes",
         "python_peak_memory_bytes",
         "worker_peak_memory_bytes",
+        "input_tokens",
+        "cached_input_tokens",
+        "cache_write_input_tokens",
+        "output_tokens",
+        "reasoning_output_tokens",
+        "api_calls",
+        "bad_replies",
+        "failed_calls",
+        "unlabeled_samples",
     }
 )
 """Readings that are totals of discrete things, written as integers.

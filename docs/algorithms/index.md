@@ -4,7 +4,7 @@ The Learners section names the learners the experiments run. Each pseudocode pag
 
 ## Learners
 
-The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD in batch and by AdaGrad online. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, and an adaptive random forest, {class}`prolearn.benchmarks.ARFClassifier`, from River. The Transformers, {class}`prolearn.nn.TorchTransformerClassifier`, and the GRUs, {class}`prolearn.nn.TorchGRUClassifier`, read a context of recent samples. Two forecasters run in their own environments as baselines. The batch and online learners follow [the learner pseudocode](learner.md), and the Transformers and GRUs follow [the context-learner pseudocode](transformer.md).
+The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD in batch and by AdaGrad online. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, and an adaptive random forest, {class}`prolearn.benchmarks.ARFClassifier`, from River. The Transformers, {class}`prolearn.nn.TorchTransformerClassifier`, and the GRUs, {class}`prolearn.nn.TorchGRUClassifier`, read a context of recent samples. Two forecasters run in their own environments as baselines, and a language model labels each future from the history in context. The batch and online learners follow [the learner pseudocode](learner.md), and the Transformers and GRUs follow [the context-learner pseudocode](transformer.md).
 
 **Names.** A *Pro-* arm is its base learner, prospective: it also reads 50 harmonic time features, $\left(\sin \omega_{j} t, \cos \omega_{j} t\right)$ with $\omega_{j} = \pi / j$ for $j = 1, \ldots, 25$, and a Transformer adds them to each token. A Pro- arm that stops early holds out its latest data instead of a random draw: the latest 20% of steps in batch, and the latest 2 samples for OMLP. A suffix in parentheses names other time features, such as Pro-MLP (monomial), and where those run, the harmonic arms are called Pro-MLP (Fourier) and Pro-OMLP (Fourier). A *RoPE-* arm is a Transformer with rotary attention on each sample's step, so a query sees its offset to every context sample, and no time features.
 
@@ -25,6 +25,7 @@ An *O-* arm runs online: at each step with samples it updates from its last para
 | GRU | Batch, as the TF, with a gated recurrent network of 64 units in place of the Transformer. It reads the order of its context and each query's offset from its latest sample, but no step |
 | Chronos-2 | A pretrained forecaster, {class}`prolearn.benchmarks.Chronos2Classifier`. At each checkpoint it reads the whole history in context, the labels as a series with $x$ as a covariate, and trains on nothing |
 | DeepAR | An autoregressive recurrent forecaster (Salinas et al. 2020), {class}`prolearn.benchmarks.DeepARClassifier`, from `neuralforecast`. At each checkpoint it trains from new weights on the whole history, the labels as a series with $x$ as a known input, and forecasts each step's median. It needs one sample per step |
+| Astra | OpenAI's GPT-6.2 Astra, at low reasoning effort, {class}`prolearn.benchmarks.AstraClassifier`. At each checkpoint it reads the whole history as text, rows of $t$, $x$ and $y$, and labels each future's rows of $t$ and $x$ in one call, following [the in-context pseudocode](in-context.md). It trains on nothing, and its FLOPs are unknown |
 
 **Training FLOPs.** The MLPs', Transformers' and GRUs' training FLOPs are measured by torch's FLOP counter. The trees' are estimated: the Forest's from its node counts, and the OForest's from River's source and each tree's node snapshot. DeepAR's are estimated by torch's FLOP counter, with oneDNN off so the counter sees the recurrent layer's matrix products.
 
@@ -36,5 +37,6 @@ An *O-* arm runs online: at each step with samples it updates from its last para
 notation
 learner
 transformer
+in-context
 evaluate
 ```

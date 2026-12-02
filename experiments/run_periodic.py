@@ -93,6 +93,7 @@ from scipy.stats import poisson
 
 from prolearn.benchmarks import (
     ARFClassifier,
+    AstraClassifier,
     Chronos2Classifier,
     DeepARClassifier,
     WorkerClassifier,
@@ -225,6 +226,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-gru",
             "batch-chronos2",
             "batch-deepar",
+            "batch-astra",
         ],
     },
 }
@@ -250,6 +252,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-gru": ("OGRU", "GRU", "online", None),
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
     "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
+    "batch-astra": ("Astra", "LLM", "batch", "steps"),
     "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
     "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
@@ -351,6 +354,14 @@ FORECASTERS: dict[str, type[WorkerClassifier]] = {
 TRAINED_FORECASTERS = {"DeepAR"}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
+# The language models: each reads the history as text at each checkpoint, and
+# labels each future in context. Astra runs through `codex exec` and bills by
+# the token, so it runs only when --arms names it.
+LANGUAGE_MODELS: dict[str, type[AstraClassifier]] = {"Astra": AstraClassifier}
+NAMED_ONLY = {"batch-astra"}
+# Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
+# requests under 272K input tokens, read from its model page on 2026-12-02.
+ASTRA_PRICES = {"input": 8.0, "cached_input": 0.4, "cache_write": 10.0, "output": 40.0}
 # Each setting's colors by algorithm, which replace the family colors in its
 # figures. The drift settings give each MLP arm its own color, since nine of
 # the ten arms are MLPs and the family's shades of red are hard to tell
@@ -627,6 +638,37 @@ def forecaster_params(model: WorkerClassifier, kind: str) -> dict[str, Any]:
     }
 
 
+def codex_version() -> str | None:
+    """The version `codex --version` prints, or None without codex."""
+    try:
+        done = subprocess.run(
+            ["codex", "--version"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout.strip() or None
+
+
+def language_model_params(model: WorkerClassifier) -> dict[str, Any]:
+    """The language model's settings, as its run records them.
+
+    The run records the worker, how the history reaches the model, and the
+    version of `codex` that called it.
+    """
+    return {
+        "worker": model.worker_name,
+        "context": "rows of t, x and y as text, then one future's rows of t and x",
+        "number_format": "4 significant figures",
+        "codex_version": codex_version(),
+        **{k: v for k, v in model.get_params().items() if k not in LAUNCH_PARAMS},
+    }
+
+
 def run(
     setting: dict[str, Any],
     slug: str,
@@ -707,6 +749,9 @@ def run(
             else FORECASTERS[kind]()
         )
         params = forecaster_params(model, kind)
+    elif kind == "LLM":
+        model = LANGUAGE_MODELS[algorithm](prices=ASTRA_PRICES)
+        params = language_model_params(model)
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training
         # time includes the import.
@@ -721,8 +766,8 @@ def run(
             random_state=seed,
         )
         params = mlp_params(model, mode)
-    # The Transformer, the GRU and the forecasters read steps themselves, so
-    # they need no wrapper.
+    # The Transformer, the GRU, the forecasters and the language models read
+    # steps themselves, so they need no wrapper.
     features = time_features(slug, setting)
     if isinstance(features, PolynomialTimeFeatures):
         params["time_feature_params"] = {
@@ -732,7 +777,7 @@ def run(
         }
         if isinstance(features, AheadTimeFeatures):
             params["time_feature_params"]["ahead"] = features.ahead
-    reads_steps = kind in ("Transformer", "GRU") or kind in FORECASTERS
+    reads_steps = kind in ("Transformer", "GRU", "LLM") or kind in FORECASTERS
     learner: Any = model if reads_steps else ProspectiveClassifier(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
     closing: contextlib.AbstractContextManager[object] = (
@@ -845,9 +890,10 @@ def figure_part(run_: dict[str, Any], *, forecaster: bool = False) -> str:
     without in the ``-no-time`` one. The pretrained forecasters stay at
     chance, so they go with the runs without time. A run's ``worker`` field,
     or ``forecaster``, marks one. The trained forecasters leave chance, so
-    they go in the main figure, with the arms that learn the task.
+    they go in the main figure, with the arms that learn the task. So do the
+    language models, which read each step.
     """
-    if run_.get("algorithm") in TRAINED_FORECASTERS:
+    if run_.get("algorithm") in TRAINED_FORECASTERS | set(LANGUAGE_MODELS):
         return ""
     if forecaster or "worker" in run_ or run_["time_features"] is None:
         return "-no-time"
@@ -1227,7 +1273,11 @@ def main() -> None:
         )
     name, setting = args.setting, SETTINGS[args.setting]
     path = args.out / f"{name}.json"
-    slugs = args.arms.split(",") if args.arms else list(setting["arms"])
+    slugs = (
+        args.arms.split(",")
+        if args.arms
+        else [slug for slug in setting["arms"] if slug not in NAMED_ONLY]
+    )
     unknown = sorted(set(slugs) - set(setting["arms"]))
     if unknown:
         parser.error(f"arms not in {name}: {', '.join(unknown)}")
