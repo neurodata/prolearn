@@ -7,6 +7,7 @@ the Algorithms pages.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -617,3 +618,223 @@ def test_callback_reports_each_step_and_changes_no_record(
     for report in reports:
         if report["step"] not in checkpoints:
             assert not any(key.startswith("eval/") for key in report)
+
+
+class Stop(Exception):
+    """Stands for a kill after a checkpoint is saved."""
+
+
+def stopped_and_resumed(
+    make: Any,
+    data: tuple[Any, Any, Any, Any],
+    weights: Any,
+    n_done: int,
+    **kwargs: Any,
+) -> list[dict[str, Any]]:
+    """Run until ``n_done`` checkpoints are saved, stop, then resume afresh.
+
+    Each checkpoint saves its record and the meter's totals, through JSON as
+    a run folder does, and the resumed run starts from the last of them with
+    a new learner and a new meter.
+    """
+    saved: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    meter = ResourceMeter()
+
+    def save(record: dict[str, Any]) -> None:
+        saved.append((record, meter.state_dict()))
+        if len(saved) == n_done:
+            raise Stop
+
+    with pytest.raises(Stop):
+        evaluate_over_time(
+            make(), *data, weights, meter=meter, on_checkpoint=save, **kwargs
+        )
+    # A run folder keeps them as JSON.
+    saved = json.loads(json.dumps(saved))
+    resumed = ResourceMeter()
+    resumed.load_state_dict(saved[-1][1])
+    records = [record for record, _ in saved]
+    return evaluate_over_time(
+        make(), *data, weights, meter=resumed, resume=records, **kwargs
+    )
+
+
+def deterministic(
+    series: list[dict[str, Any]], *, size: bool = True
+) -> list[dict[str, Any]]:
+    """The readings a stopped run must repeat: all but time, energy and peaks.
+
+    Without ``size``, the learner's state size is left out too. The toy
+    learners log every call they get, so their size grows with their history.
+    """
+    keys = [*DETERMINISTIC, "epochs"]
+    if not size:
+        keys.remove("state_bytes")
+    return [{key: record[key] for key in keys if key in record} for record in series]
+
+
+@settings(deadline=None, max_examples=50)
+@given(
+    problems(),
+    st.sampled_from([ParityMemory, CountingParity, LatestLabel]),
+    st.integers(1, 20),
+)
+def test_a_resumed_batch_run_matches_an_unstopped_one(
+    problem: dict[str, Any], learner: type, stop: int
+) -> None:
+    """evaluate.resume: a batch run stopped after any checkpoint and resumed
+    records what an unstopped run records, FLOPs and updates included."""
+    data = (*stream_from(problem["stream"]), futures_from(problem["futures"]))
+    weights = ArrayWeights(problem["weights"])
+    kwargs: dict[str, Any] = {"mode": "batch", "classes": [0, 1]}
+    whole = evaluate_over_time(learner(), *data, weights, **kwargs)
+    stop = min(stop, len(whole))
+    resumed = stopped_and_resumed(learner, data, weights, stop, **kwargs)
+    assert deterministic(resumed, size=False) == deterministic(whole, size=False)
+
+
+@pytest.mark.parametrize("stop", [1, 2, 3])
+@pytest.mark.parametrize("model", ["mlp", "trees", "transformer"])
+def test_a_resumed_run_of_a_real_learner_matches_on_the_cpu(
+    model: str, stop: int
+) -> None:
+    """A stopped and resumed batch run of each kind of learner repeats an
+    unstopped run's records exactly on the CPU. The Transformer also moves
+    its context between checkpoints.
+
+    A torch learner's state size is left out. Pickling a torch storage
+    names it by its memory address, ``str(storage._cdata)`` in torch's legacy
+    save, so the pickle's length moves by a few bytes with the address,
+    between any two runs, stopped or not.
+    """
+    if model == "trees":
+        from prolearn.ensemble import HistGradientBoostingClassifier
+        from prolearn.preprocessing import SinusoidalTimeFeatures
+        from prolearn.prospective import ProspectiveClassifier
+
+        def make() -> Any:
+            return ProspectiveClassifier(
+                HistGradientBoostingClassifier(random_state=0),
+                SinusoidalTimeFeatures(n_features=2),
+            )
+    else:
+        pytest.importorskip("torch")
+        from prolearn.nn import TorchMLPClassifier, TorchTransformerClassifier
+        from prolearn.preprocessing import SinusoidalTimeFeatures
+        from prolearn.prospective import ProspectiveClassifier
+
+        def make() -> Any:
+            if model == "mlp":
+                return ProspectiveClassifier(
+                    TorchMLPClassifier(random_state=0, max_iter=20),
+                    SinusoidalTimeFeatures(n_features=2),
+                )
+            return TorchTransformerClassifier(
+                d_model=16,
+                nhead=2,
+                num_layers=1,
+                dim_feedforward=16,
+                context_length=8,
+                n_queries=4,
+                max_iter=5,
+                weights=UniformWeights(5),
+                random_state=0,
+                device="cpu",
+            )
+
+    X, y, t, futures = make_bernoulli(
+        30,
+        0.2,
+        alternating=True,
+        checkpoints=[0, 10, 20, 30],
+        horizon=5,
+        n_futures=2,
+        random_state=0,
+    )
+    data = (X, y, t, futures)
+    weights = UniformWeights(5)
+    whole = evaluate_over_time(make(), *data, weights, mode="batch")
+    resumed = stopped_and_resumed(make, data, weights, stop, mode="batch")
+    size = model == "trees"
+    assert deterministic(resumed, size=size) == deterministic(whole, size=size)
+
+
+def test_resume_needs_a_batch_learner_and_the_first_checkpoints() -> None:
+    """An online run cannot resume, and the records must be the first ones."""
+    X, y, t = stream_from([(1, 1), (2, 0), (3, 1)])
+    futures = futures_from([(1, 0, 2, 0), (2, 0, 3, 1), (3, 0, 4, 0)])
+    with pytest.raises(ValueError, match="only a batch learner"):
+        evaluate_over_time(
+            ParityMemory(), X, y, t, futures, UniformWeights(1), resume=[{"t": 1}]
+        )
+    with pytest.raises(ValueError, match="the first checkpoints"):
+        evaluate_over_time(
+            ParityMemory(),
+            X,
+            y,
+            t,
+            futures,
+            UniformWeights(1),
+            mode="batch",
+            resume=[{"t": 2}],
+        )
+
+
+def test_resume_with_every_checkpoint_returns_the_records() -> None:
+    """When every checkpoint is restored, the records come back unchanged and
+    the learner is not fit."""
+    X, y, t = stream_from([(1, 1), (2, 0)])
+    futures = futures_from([(1, 0, 2, 0), (2, 0, 3, 1)])
+    records = [{"t": 1, "mark": "a"}, {"t": 2, "mark": "b"}]
+    learner = LatestLabel()
+    series = evaluate_over_time(
+        learner, X, y, t, futures, UniformWeights(1), mode="batch", resume=records
+    )
+    assert series == records
+    assert learner.fitted == []
+
+
+def test_a_resumed_run_reports_its_restored_checkpoints_first() -> None:
+    """callback gets each restored checkpoint from its record, then every
+    later step, so it sees the updates an unstopped run gives it at those
+    steps."""
+    X, y, t = stream_from([(1, 1), (2, 0), (3, 1), (4, 0)])
+    futures = futures_from([(1, 0, 2, 0), (2, 0, 3, 1), (4, 0, 5, 1)])
+    kwargs: dict[str, Any] = {"mode": "batch", "classes": [0, 1]}
+    whole: list[dict[str, Any]] = []
+    evaluate_over_time(
+        CountingParity(), X, y, t, futures, UniformWeights(1),
+        callback=whole.append, **kwargs,
+    )  # fmt: skip
+    saved: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    meter = ResourceMeter()
+
+    def save(record: dict[str, Any]) -> None:
+        saved.append((record, meter.state_dict()))
+        if len(saved) == 2:
+            raise Stop
+
+    with pytest.raises(Stop):
+        evaluate_over_time(
+            CountingParity(), X, y, t, futures, UniformWeights(1),
+            meter=meter, on_checkpoint=save, **kwargs,
+        )  # fmt: skip
+    resumed = ResourceMeter()
+    resumed.load_state_dict(saved[-1][1])
+    seen: list[dict[str, Any]] = []
+    evaluate_over_time(
+        CountingParity(), X, y, t, futures, UniformWeights(1),
+        meter=resumed, resume=[r for r, _ in saved], callback=seen.append,
+        **kwargs,
+    )  # fmt: skip
+
+    def steady(updates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{k: v for k, v in u.items() if k != "train/seconds"} for u in updates]
+
+    checkpoints = {1, 2, 4}
+    expected = [u for u in whole if u["step"] in (1, 2)] + [
+        u for u in whole if u["step"] > 2
+    ]
+    assert [u["step"] for u in seen] == [1, 2, 3, 4]
+    assert steady(seen) == steady(expected)
+    assert all("eval/prospective_risk" in u for u in seen if u["step"] in checkpoints)

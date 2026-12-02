@@ -581,6 +581,49 @@ class ResourceMeter:
             "train_seconds": _reading(train.seconds, "measured"),
         }
 
+    def state_dict(self) -> dict[str, Any]:
+        """Return the training totals so far, to restore in a resumed run.
+
+        The totals are the sums the training readings come from: seconds,
+        FLOPs, joules, updates and their labels. They are kept unrounded, so
+        a run that restores them records what an unstopped run would. The
+        inference totals start over at each snapshot, and the peaks are each
+        process's own, so neither is kept.
+
+        Returns
+        -------
+        dict
+            ``{"train": ...}``, which :func:`json.dumps` can write.
+        """
+        train = dataclasses.replace(self._train)
+        if self._finished is not None and self._finished[0] is self._train:
+            train.add(self._finished[1])
+            train.joules += self._finished[2]
+            train.joules_status = _combine(train.joules_status, self._finished[3])
+        return {"train": dataclasses.asdict(train)}
+
+    def load_state_dict(self, state: dict[str, Any]) -> None:
+        """Restore training totals from :meth:`state_dict`, before any call.
+
+        Parameters
+        ----------
+        state : dict
+            What :meth:`state_dict` returned.
+
+        Raises
+        ------
+        RuntimeError
+            If the meter has already recorded a call.
+        """
+        if (
+            self._current is not None
+            or self._finished is not None
+            or self._train.n_calls
+            or self._infer.n_calls
+        ):
+            raise RuntimeError("load_state_dict must come before the meter's calls")
+        self._train = _Totals(**state["train"])
+
     def snapshot(self, learner: object | None = None) -> dict[str, Reading]:
         """Return the readings at this checkpoint.
 
