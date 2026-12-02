@@ -10,7 +10,9 @@ A run folder holds ``config.json``, which names the run, and one
 ``checkpoint.json``, with the checkpoint's record, the meter's training totals
 and the git state of the code that wrote it, unrounded. A save writes the
 marker ``.done`` last, so a folder without it is a save cut short, and a
-resume skips it. A save retried at a step whose folder is there already takes
+resume skips it. Each file, and the folder that holds it, is flushed to disk
+before the marker is written, so after a power loss a marker never stands
+without its checkpoint. A save retried at a step whose folder is there already takes
 a new name, ``step-NNNNNNNN-1``, and never writes over an earlier attempt.
 Files are written under a temporary name and moved into place with
 :func:`os.replace`.
@@ -58,8 +60,24 @@ def _order(name: str) -> tuple[int, int]:
     return int(step), int(attempt or 0)
 
 
+def _sync_folder(path: Path) -> None:
+    """Flush a folder's entries to disk, so a rename or a new file in it
+    survives a power loss. Windows cannot open a folder to flush it."""
+    if sys.platform == "win32":  # pragma: no cover, CI runs on Linux
+        return
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def _write(path: Path, item: Any) -> None:
-    """Write ``item`` as JSON under a temporary name, then move it into place."""
+    """Write ``item`` as JSON under a temporary name, then move it into place.
+
+    The file is flushed before the rename, and its folder after, so after a
+    power loss the file holds all of ``item`` or is not there.
+    """
     temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         with open(temporary, "x") as file:
@@ -70,6 +88,7 @@ def _write(path: Path, item: Any) -> None:
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+    _sync_folder(path.parent)
 
 
 def _without_git(config: dict[str, Any]) -> dict[str, Any]:
@@ -183,8 +202,13 @@ class RunFolder:
         attempt = max(attempts, default=-1) + 1
         folder = self.path / (base if attempt == 0 else f"{base}-{attempt}")
         folder.mkdir()
+        _sync_folder(self.path)
         _write(folder / CHECKPOINT_NAME, checkpoint)
-        (folder / MARKER).touch()
+        # The marker goes down only after the checkpoint is on disk, and is
+        # flushed itself, so a marker never survives without its checkpoint.
+        with open(folder / MARKER, "x") as marker:
+            os.fsync(marker.fileno())
+        _sync_folder(folder)
         return folder
 
     def finished(self) -> list[dict[str, Any]]:

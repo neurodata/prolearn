@@ -7,6 +7,7 @@ the Algorithms pages.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -632,9 +633,9 @@ def stopped_and_resumed(
 ) -> list[dict[str, Any]]:
     """Run until ``n_done`` checkpoints are saved, stop, then resume afresh.
 
-    Each checkpoint saves its record and the meter's totals, as a run folder
-    does, and the resumed run starts from the last of them with a new learner
-    and a new meter.
+    Each checkpoint saves its record and the meter's totals, through JSON as
+    a run folder does, and the resumed run starts from the last of them with
+    a new learner and a new meter.
     """
     saved: list[tuple[dict[str, Any], dict[str, Any]]] = []
     meter = ResourceMeter()
@@ -648,6 +649,8 @@ def stopped_and_resumed(
         evaluate_over_time(
             make(), *data, weights, meter=meter, on_checkpoint=save, **kwargs
         )
+    # A run folder keeps them as JSON.
+    saved = json.loads(json.dumps(saved))
     resumed = ResourceMeter()
     resumed.load_state_dict(saved[-1][1])
     records = [record for record, _ in saved]
@@ -690,15 +693,19 @@ def test_a_resumed_batch_run_matches_an_unstopped_one(
     assert deterministic(resumed, size=False) == deterministic(whole, size=False)
 
 
+@pytest.mark.parametrize("stop", [1, 2, 3])
 @pytest.mark.parametrize("model", ["mlp", "trees", "transformer"])
-def test_a_resumed_run_of_a_real_learner_matches_on_the_cpu(model: str) -> None:
+def test_a_resumed_run_of_a_real_learner_matches_on_the_cpu(
+    model: str, stop: int
+) -> None:
     """A stopped and resumed batch run of each kind of learner repeats an
     unstopped run's records exactly on the CPU. The Transformer also moves
     its context between checkpoints.
 
-    A torch learner's pickle can differ by a few bytes between two runs in
-    one process that never stopped, after other tests ran, so its state size
-    is left out.
+    A torch learner's state size is left out. Pickling a torch storage
+    names it by its memory address, ``str(storage._cdata)`` in torch's legacy
+    save, so the pickle's length moves by a few bytes with the address,
+    between any two runs, stopped or not.
     """
     if model == "trees":
         from prolearn.ensemble import HistGradientBoostingClassifier
@@ -747,7 +754,7 @@ def test_a_resumed_run_of_a_real_learner_matches_on_the_cpu(model: str) -> None:
     data = (X, y, t, futures)
     weights = UniformWeights(5)
     whole = evaluate_over_time(make(), *data, weights, mode="batch")
-    resumed = stopped_and_resumed(make, data, weights, 2, mode="batch")
+    resumed = stopped_and_resumed(make, data, weights, stop, mode="batch")
     size = model == "trees"
     assert deterministic(resumed, size=size) == deterministic(whole, size=size)
 
