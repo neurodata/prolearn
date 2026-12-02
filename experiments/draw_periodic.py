@@ -197,19 +197,25 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
     The linear-drift settings have no task strip, so their risk figures are one
     panel each, and their arms with time split into those that work and those
     that fail, as :func:`drift_parts` says. Each figure is drawn only when
-    reached, so the docs gallery draws only the first.
+    reached, so the docs gallery draws only the first. A FLOPs figure is left
+    out while no run of its part has trained, as at a live sweep's first
+    checkpoint, t = 0, since :func:`counted` keeps no run to draw.
     """
     if name in DRIFT_SETTINGS:
         for suffix, part in drift_parts(result).items():
             if part["runs"]:
                 yield f"{name}-risk{suffix}", *drift_risk(part, "t")
+            if counted(part)["runs"]:
                 yield f"{name}-flops{suffix}", *drift_risk(part, "train_flops")
         return
     for suffix, part in split(result).items():
-        if not part["runs"]:
-            continue
-        yield f"{name}-risk{suffix}", *risk_figure(part)
-        yield f"{name}-flops{suffix}", *plot_risk(counted(part), against="train_flops")
+        if part["runs"]:
+            yield f"{name}-risk{suffix}", *risk_figure(part)
+        if counted(part)["runs"]:
+            yield (
+                f"{name}-flops{suffix}",
+                *plot_risk(counted(part), against="train_flops"),
+            )
 
 
 def main() -> None:
