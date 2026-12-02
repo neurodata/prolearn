@@ -169,6 +169,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-legendre-ahead",
             "batch-mlp-legendre",
             "batch-transformer-rotary",
+            "online-mlp-monomial-ahead",
         ],
     },
     "periodic-single": {
@@ -234,6 +235,12 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "batch",
         "polynomial",
     ),
+    "online-mlp-monomial-ahead": (
+        "Pro-OMLP (mono, fit + H)",
+        "MLP",
+        "online",
+        "polynomial",
+    ),
 }
 # Each polynomial arm's basis and window: "fit" to the first and last step
 # seen, "ahead" to the first step seen and H steps past the last, or "fixed"
@@ -242,6 +249,9 @@ POLYNOMIAL: dict[str, tuple[str, Literal["fit", "ahead", "fixed"]]] = {
     "batch-mlp-monomial-fit": ("monomial", "fit"),
     "batch-mlp-monomial-ahead": ("monomial", "ahead"),
     "batch-mlp-legendre-ahead": ("legendre", "ahead"),
+    # Online, the window is fit again at every update, to the first step
+    # seen and H past the latest, as the batch arm fits it at each checkpoint.
+    "online-mlp-monomial-ahead": ("monomial", "ahead"),
     "batch-mlp-monomial": ("monomial", "fixed"),
     "batch-mlp-legendre": ("legendre", "fixed"),
 }
@@ -314,6 +324,9 @@ DRIFT_COLORS = {
     "Pro-MLP (Legendre)": "#B6A6F5",
     "Pro-MLP (mono, fit + H)": "#DDDDDD",
     "Pro-MLP (Legendre, fit + H)": "#8C8C8C",
+    # The online arm shares its batch arm's color, and its solid line marks
+    # it online.
+    "Pro-OMLP (mono, fit + H)": "#DDDDDD",
 }
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
@@ -331,6 +344,7 @@ EARLY_STOPPING = {
     "Pro-MLP (mono, fit)": "prospective",
     "Pro-MLP (mono, fit + H)": "prospective",
     "Pro-MLP (Legendre, fit + H)": "prospective",
+    "Pro-OMLP (mono, fit + H)": "prospective",
     "Pro-MLP (mono)": "prospective",
     "Pro-MLP (Legendre)": "prospective",
 }
