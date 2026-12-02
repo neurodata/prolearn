@@ -689,6 +689,20 @@ def test_the_sweep_records_its_workers_thread_count(
     assert seen == [1]
 
 
+def test_a_trained_forecaster_records_no_weights_license(
+    script: ModuleType,
+) -> None:
+    """DeepAR has no weights before the stream, and records its settings."""
+    model = script.DeepARClassifier(random_state=2)
+    params = script.forecaster_params(model, "DeepAR")
+    assert params["worker"] == "deepar"
+    assert params["point_forecast"] == "median"
+    assert "weights_license" not in params
+    assert params["random_state"] == 2
+    assert params["input_size"] == 100
+    assert "batch-deepar" in script.SETTINGS["periodic-single"]["arms"]
+
+
 def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     """Each planned arm gets its figure style, the palette and its label."""
     from prolearn.plotting import arm_styles
@@ -835,6 +849,8 @@ def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
     assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
     assert script.figure_part({"time_features": "harmonic"}) == ""
     assert script.figure_part({"time_features": None}) == "-no-time"
+    deepar = {"algorithm": "DeepAR", "time_features": None, "worker": "deepar"}
+    assert script.figure_part(deepar) == ""
     assert script.figure_part({"time_features": "harmonic", "worker": "w"}) == (
         "-no-time"
     )

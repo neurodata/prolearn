@@ -15,6 +15,7 @@ from prolearn_worker.forecast import ForecasterModel, split_continuations
 
 from prolearn.benchmarks import (
     Chronos2Classifier,
+    DeepARClassifier,
     WorkerClassifier,
 )
 from prolearn.datasets import make_periodic
@@ -221,3 +222,72 @@ def test_each_pretrained_forecaster_predicts_a_short_stream(
         assert model.state_bytes_ > 100_000_000
         assert model.worker_peak_memory_bytes_ is not None
         assert model.worker_peak_memory_bytes_ > model.state_bytes_ // 2
+
+
+class Trainer(Recorder):
+    """A recorder that trains: it keeps each history it trained on."""
+
+    def __init__(self) -> None:
+        super().__init__(value=0.0)
+        self.trained: list[tuple[np.ndarray, np.ndarray]] = []
+
+    def train(self, y: np.ndarray, X: np.ndarray) -> float:
+        """Keep the history, and count one FLOP per step."""
+        self.trained.append((y.copy(), X.copy()))
+        return float(y.size)
+
+
+def test_train_runs_on_each_change_of_the_history() -> None:
+    """Train sees the whole history after each fit and partial fit, and a
+    fit's FLOPs are its training's."""
+    model = Trainer()
+    X, y, t = history(8)
+    model.fit(X[:5], y[:5], t[:5], [0, 1])
+    assert model.count_flops("fit") == 5.0
+    model.partial_fit(X[5:], y[5:], t[5:])
+    assert model.count_flops("partial_fit") == 8.0
+    assert [len(h[0]) for h in model.trained] == [5, 8]
+    assert np.array_equal(model.trained[1][0], y.astype(np.float64))
+    assert np.array_equal(model.trained[1][1], X)
+
+
+def test_an_empty_fit_trains_nothing() -> None:
+    """With no history, nothing trains and the fit counts no FLOPs."""
+    model = Trainer()
+    model.fit(np.zeros((0, 1)), np.zeros(0, dtype=np.int64), np.zeros(0), [0, 1])
+    assert model.trained == []
+    assert model.count_flops("fit") == 0.0
+
+
+def test_a_pretrained_forecaster_counts_no_training_flops() -> None:
+    """The default train keeps the weights and counts no FLOPs."""
+    model = Recorder(value=0.0)
+    X, y, t = history(4)
+    model.fit(X, y, t, [0, 1])
+    assert model.count_flops("fit") == 0.0
+
+
+@pytest.mark.skipif(
+    not os.environ.get("PROLEARN_TEST_FORECASTERS"),
+    reason="set PROLEARN_TEST_FORECASTERS=1: installs and trains the model",
+)
+@needs_uv
+def test_the_trained_forecaster_trains_and_predicts_a_short_stream() -> None:
+    """The DeepAR worker trains a few steps, counts the FLOPs of training
+    and forecasting, and forecasts two continuations."""
+    X, y, t = history(40)
+    with DeepARClassifier(
+        horizon=10, input_size=10, max_steps=2, n_threads=1, timeout=600.0
+    ) as model:
+        model.fit(X, y, t=t, classes=[0, 1])
+        assert model.flops_ is not None
+        assert model.flops_ > 0
+        assert model.n_updates_ == 2
+        steps = np.r_[41:46, 43:46]
+        proba = model.predict_proba(np.ones((8, 1)), t=steps)
+        assert proba.shape == (8, 2)
+        assert np.all((proba >= 0) & (proba <= 1))
+        assert model.flops_ > 0
+        # The forecast is the exact median, not a quantile of samples.
+        again = model.predict_proba(np.ones((8, 1)), t=steps)
+        assert np.array_equal(proba, again)
