@@ -19,8 +19,17 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 ## Workflow
 
 - One research question gets one GitHub issue, labeled `question`. Its body states the question and the figure that answers it.
-- When that figure merges, the issue's body gets the result and a short conclusion that links the next question. Then the issue closes.
-- One task gets one branch, one worktree and one pull request. The pull request names its task and refers to the question's issue with `Refs #N`.
+- The question's issue tracks its experiments, and nothing else does. Its task list has three steps, and each names what holds it:
+  - **Code:** the code pull request.
+  - **Runs:** the commit they ran from, the machine, and the pueue or Slurm job IDs.
+  - **Results:** the results pull request.
+- A code pull request changes code, tests and docs, and carries no runs. Runs start from its merged commit on `main`.
+- A results pull request adds runs to a result file with `add_runs`, and draws its figures and pages. It changes no code under `src/`.
+- Label each run's pueue or Slurm job with its question, as `q` and the issue number: `pueue add --label q159`.
+- When the results pull request merges, the issue's body gets the result and a short conclusion that links the next question. Then the issue closes.
+- A finding that needs checking, such as a result too good to trust, becomes a task on its question's list before the page reports it.
+- Work that answers no question, such as tooling, run infrastructure or figure styles, gets its own issue or pull request, which closes when it merges.
+- One task gets one branch, one worktree and one pull request. The pull request names its task and refers to the question's issue with `Refs #N`. It uses `Refs`, never `Closes`, since the issue closes by hand once its result is written.
 - A task gets its own issue only when it needs design questions of its own. Make it a sub-issue of the question's issue, with `gh issue create --parent N`.
 - Branch from the latest `origin/main`. Do not edit the main checkout.
 - Claim a task before starting: assign its sub-issue, or open a draft pull request for it. Leave tasks another agent has claimed.
