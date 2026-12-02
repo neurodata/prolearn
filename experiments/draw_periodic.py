@@ -29,7 +29,7 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from run_periodic import PALETTES
+from run_periodic import PALETTES, figure_part
 
 from prolearn import _draw
 from prolearn.datasets import make_periodic
@@ -110,17 +110,18 @@ def counted(result: dict[str, Any]) -> dict[str, Any]:
 def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The result's arms with time, by features or rotary steps, and without.
 
-    The pretrained forecasters stay at chance, so they are drawn with the
-    arms without time alone.
+    Each run goes to the figure :func:`run_periodic.figure_part` names. The
+    pretrained forecasters stay at chance, so they are drawn with the arms
+    without time, and only when there are such arms.
     """
-    runs = result["runs"]
-    shared = [r for r in runs if "worker" in r]
-    learners = [r for r in runs if "worker" not in r]
-    timed = [r for r in learners if r["time_features"] is not None]
-    untimed = [r for r in learners if r["time_features"] is None]
+    parts: dict[str, list[dict[str, Any]]] = {"": [], "-no-time": []}
+    for run in result["runs"]:
+        parts[figure_part(run)].append(run)
+    learners = [r for r in parts["-no-time"] if "worker" not in r]
+    shared = [r for r in parts["-no-time"] if "worker" in r]
     return {
-        "": {**result, "runs": timed},
-        "-no-time": {**result, "runs": untimed + shared if untimed else []},
+        "": {**result, "runs": parts[""]},
+        "-no-time": {**result, "runs": learners + shared if learners else []},
     }
 
 

@@ -76,8 +76,6 @@ SI_PREFIXES: Mapping[int, str] = {
 MEDIAN_WIDTH = 2.0
 SEED_WIDTH = 0.8
 MARKER_SIZE = 5.0
-# How much lighter the last of several arms that share a style is than the
-# first.
 REFERENCE_WIDTH = 1.0
 BAND_ALPHA = 0.2
 BAND_FROM = 10
