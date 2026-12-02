@@ -1,4 +1,4 @@
-# Prospective learner, batch or online
+# Prospective Learners
 
 ## Algorithm: the learner
 

@@ -286,7 +286,6 @@ def learn_flops(forest: Any, start: Before, n_samples: int, n_classes: int) -> f
     expected = n_samples * (1.0 - math.exp(-rate))
     total = 0.0
     for i, tree in enumerate(forest.data):
-        # step: arf_flops.learn
         m = int(tree.max_features)
         check = split_check(c, m, int(tree.splitter.n_splits)) / tree.grace_period
         slot, learners = _learners(forest, start, i, rate * n_samples)
@@ -345,7 +344,6 @@ def predict_flops(
         return wrapper
     per_sample = 0.0
     for tree in forest.data:
-        # step: arf_flops.predict
         m = int(tree.max_features)
         shape = tree_shape(tree)
         if not shape.trained:

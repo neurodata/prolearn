@@ -245,7 +245,6 @@ def evaluate_over_time(
     if len(restored) == checkpoints.size:
         return series
     if restored:
-        # step: evaluate.resume
         # A batch learner fit at each checkpoint, last on every sample to
         # this one. Its seed fixes the fit, so fitting again gives back its
         # state. The meter's totals already hold that fit.
@@ -289,11 +288,9 @@ def evaluate_over_time(
             with meter.measure("perceive"):
                 # step: batch.perceive
                 # step: batch_transformer.perceive
-                # step: batch_gru.perceive
                 buffer = np.concatenate([buffer, new])
                 if not refit and new.size and hasattr(estimator, "update_context"):
                     # step: batch_transformer.infer
-                    # step: batch_gru.infer
                     estimator.update_context(inputs[new], labels[new], t=steps[new])
                 # Appending and copying samples do no arithmetic.
                 meter.add_flops(0, status="measured")
@@ -307,7 +304,6 @@ def evaluate_over_time(
             with meter.measure("perceive"):
                 # step: online.perceive
                 # step: online_transformer.perceive
-                # step: online_gru.perceive
                 buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
                 meter.add_flops(0, status="measured")
             if new.size:
@@ -333,7 +329,6 @@ def evaluate_over_time(
             np.asarray(futures["future"], dtype=np.int64)[rows],
             w,
         )
-        # step: evaluate.record
         record = {
             "t": s,
             "prospective_risk": risk,
