@@ -693,7 +693,7 @@ def test_label_rows_match_the_embedding_lookup() -> None:
     The shapes are a training minibatch at the defaults: 32 contexts of 64
     samples and 8 queries, width 64, two classes and the unknown label.
     """
-    from torch.utils.flop_counter import FlopCounterMode
+    flop_counter = pytest.importorskip("torch.utils.flop_counter")
 
     from prolearn.nn._transformer import _label_rows
 
@@ -704,7 +704,7 @@ def test_label_rows_match_the_embedding_lookup() -> None:
     labels = torch.randint(0, 3, (32, 72))
     upstream = torch.randn(32, 72, 64)
     lookup(labels).backward(upstream)
-    with FlopCounterMode(display=False) as counter:
+    with flop_counter.FlopCounterMode(display=False) as counter:
         rows = label_rows(labels, weight)
         rows.backward(upstream)
     assert counter.get_total_flops() == 0
