@@ -1,8 +1,8 @@
 # Infinitely many tasks
 
-At step $t$, each sample's $x$ is uniform on $[\varepsilon t + 10, \varepsilon t + 11]$ or on $[\varepsilon t - 11, \varepsilon t - 10]$, chosen by a fair coin. The label is $y = \mathbf{1}\lbrace x < \varepsilon t \rbrace$, with $\varepsilon = 0.4$. {func}`prolearn.datasets.make_linear_drift` draws it, and $x$ is not rescaled. Each step holds 20 samples. The Bayes risk is 0, from the sign of $x - \varepsilon t$, and chance is 0.5.
+Two classes sit on either side of a boundary that moves up at a constant rate, so the rule that maps an input to its label changes at every step and never repeats. Each class fills a unit interval 10 above or below the boundary, and the boundary moves 0.4 per step. Each step holds 20 samples. {func}`prolearn.datasets.make_linear_drift` draws the stream and defines it exactly.
 
-Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the whole gap between the classes. A boundary fitted midway between the classes at step $t$ misplaces the lower class from about step $t + 26$ on, when its samples land above it. Such a boundary has risk near 0.24 over the horizon. So tracking the drift without reading time is not enough here.
+Over a horizon of 50 steps, the boundary moves the whole gap between the classes. A boundary fitted midway between the classes at a checkpoint misplaces the lower class about halfway through the horizon, so its risk is near 0.24. Tracking the drift without reading time does not beat that.
 
 **Evaluation.** Each run lasts $T = 500$ steps and is scored every 25 steps from step 0. At each checkpoint, prospective risk averages $K = 100$ futures of $H = 50$ steps, with uniform weights over the steps. Each seed draws one stream of 550 steps, shared by every learner. The setting runs 3 seeds. Pro-OMLP (monomial), TF and Pro-TF (monomial) ran after the checkpoints changed to every $T/10$ steps, so their checkpoints fall every 50 steps. TF's start at $t = 0$, the others' at $t = 50$.
 
