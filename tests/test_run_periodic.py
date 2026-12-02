@@ -36,6 +36,9 @@ def script() -> ModuleType:
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    # Registered as an import would be, so pickle finds the classes the
+    # script defines, such as AheadTimeFeatures, as these objects.
+    sys.modules["run_periodic"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -877,14 +880,98 @@ def test_a_stopped_batch_run_resumes_from_its_folder(
     assert again["series"] == resumed["series"]
 
 
-def test_an_online_run_and_a_fresh_run_start_over(
-    script: ModuleType, tmp_path: Path
+def close_sizes(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The readings a resumed online run repeats exactly: all but time,
+    energy, peaks and the state size, a pickle's length, which moves with
+    what the state shares (see `test_model_selection.assert_sizes_close`)."""
+    return [
+        {key: record.get(key) for key in EXACT if key != "state_bytes"}
+        for record in series
+    ]
+
+
+@pytest.mark.parametrize(
+    "slug",
+    [
+        "online-mlp-harmonic",
+        "online-mlp-monomial-ahead",
+        "online-transformer-harmonic",
+        "online-gru",
+        "online-arf-harmonic",
+    ],
+)
+def test_a_stopped_online_run_resumes_from_its_folder(
+    script: ModuleType, tmp_path: Path, slug: str
 ) -> None:
-    """An online run's saved checkpoints are dropped, since its learner's
-    state is not saved. With fresh, a batch run's are dropped too."""
+    """An online run stopped after its fourth checkpoint saves its learner
+    there, loads it when run again, and records what an unstopped run
+    records. The window fit H steps ahead is fit again on load."""
+    if "arf" in slug:
+        pytest.importorskip("river")
     setting = {**TINY, "generator": script.make_periodic}
     git = {"sha": "a", "dirty": False}
-    for slug, fresh in (("online-mlp", False), ("batch-gbt", True)):
+    whole = script.run(setting, slug, 0, git, device="cpu")
+    folder = tmp_path / "run"
+    with pytest.raises(Stop):
+        script.run(
+            setting, slug, 0, git, device="cpu",
+            on_checkpoint=stop_after(4), folder=folder,
+        )  # fmt: skip
+    assert all((step / "learner").is_dir() for step in folder.glob("step-*"))
+    resumed = script.run(setting, slug, 0, git, device="cpu", folder=folder)
+    assert close_sizes(resumed["series"]) == close_sizes(whole["series"])
+    for a, b in zip(resumed["series"], whole["series"], strict=True):
+        assert a["state_bytes"]["value"] == pytest.approx(
+            b["state_bytes"]["value"], rel=0.02
+        )
+
+
+def test_a_save_cut_short_is_skipped_on_resume(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run stopped while it saves its learner at the fourth checkpoint,
+    after the record and part of the learner are written, leaves that
+    checkpoint without its marker. The resume skips it, loads the third,
+    and records what an unstopped run records."""
+    setting = {**TINY, "generator": script.make_periodic}
+    git = {"sha": "a", "dirty": False}
+    slug = "online-mlp-harmonic"
+    whole = script.run(setting, slug, 0, git)
+    save = script.ProspectiveClassifier.save
+    calls = {"n": 0}
+
+    def cut_short(self: Any, path: Path) -> None:
+        calls["n"] += 1
+        if calls["n"] == 4:
+            self.estimator_.save(Path(path) / "estimator")
+            raise Stop
+        save(self, path)
+
+    folder = tmp_path / "run"
+    monkeypatch.setattr(script.ProspectiveClassifier, "save", cut_short)
+    with pytest.raises(Stop):
+        script.run(setting, slug, 0, git, folder=folder)
+    monkeypatch.setattr(script.ProspectiveClassifier, "save", save)
+    steps = sorted(folder.glob("step-*"))
+    assert len(steps) == 4
+    assert (steps[-1] / "checkpoint.json").exists()
+    assert not (steps[-1] / ".done").exists()
+    seen: list[int] = []
+
+    def count(partial: dict[str, Any]) -> None:
+        seen.append(len(partial["series"]))
+
+    resumed = script.run(setting, slug, 0, git, folder=folder, on_checkpoint=count)
+    assert seen[0] == 4
+    assert close_sizes(resumed["series"]) == close_sizes(whole["series"])
+
+
+def test_a_fresh_run_starts_over(script: ModuleType, tmp_path: Path) -> None:
+    """With fresh, a run's saved checkpoints are dropped, and it runs from
+    its first checkpoint."""
+    setting = {**TINY, "generator": script.make_periodic}
+    git = {"sha": "a", "dirty": False}
+    for slug in ("online-mlp", "batch-gbt"):
         folder = tmp_path / slug
         with pytest.raises(Stop):
             script.run(
@@ -896,7 +983,7 @@ def test_an_online_run_and_a_fresh_run_start_over(
             seen.append(len(partial["series"]))
 
         script.run(setting, slug, 0, git, on_checkpoint=count, folder=folder,
-                   fresh=fresh)  # fmt: skip
+                   fresh=True)  # fmt: skip
         assert seen == list(range(1, 12))
 
 

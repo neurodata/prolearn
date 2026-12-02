@@ -7,6 +7,8 @@ the Algorithms pages.
 
 from __future__ import annotations
 
+import copy
+import itertools
 import json
 from pathlib import Path
 from typing import Any
@@ -629,34 +631,87 @@ def stopped_and_resumed(
     data: tuple[Any, Any, Any, Any],
     weights: Any,
     n_done: int,
+    keep: Any = None,
     **kwargs: Any,
 ) -> list[dict[str, Any]]:
     """Run until ``n_done`` checkpoints are saved, stop, then resume afresh.
 
     Each checkpoint saves its record and the meter's totals, through JSON as
     a run folder does, and the resumed run starts from the last of them with
-    a new learner and a new meter.
+    a new learner and a new meter. ``keep``, for an online learner, takes the
+    learner at each checkpoint and returns what restores its state into a
+    new one.
     """
     saved: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    restores: list[Any] = []
     meter = ResourceMeter()
+    learner = make()
 
     def save(record: dict[str, Any]) -> None:
         saved.append((record, meter.state_dict()))
+        if keep is not None:
+            restores.append(keep(learner))
         if len(saved) == n_done:
             raise Stop
 
     with pytest.raises(Stop):
         evaluate_over_time(
-            make(), *data, weights, meter=meter, on_checkpoint=save, **kwargs
+            learner, *data, weights, meter=meter, on_checkpoint=save, **kwargs
         )
     # A run folder keeps them as JSON.
     saved = json.loads(json.dumps(saved))
     resumed = ResourceMeter()
     resumed.load_state_dict(saved[-1][1])
     records = [record for record, _ in saved]
+    fresh = make() if keep is None else restores[-1](make())
     return evaluate_over_time(
-        make(), *data, weights, meter=resumed, resume=records, **kwargs
+        fresh, *data, weights, meter=resumed, resume=records, **kwargs
     )
+
+
+def assert_sizes_close(
+    resumed: list[dict[str, Any]], whole: list[dict[str, Any]]
+) -> None:
+    """The learner's state size, a pickle's length, is within 2%.
+
+    A pickle's length depends on which objects the state shares, not only on
+    their values. Pickling a torch storage names it by its memory address,
+    ``str(storage._cdata)`` in torch's legacy save, and a loaded River forest
+    holds its own copy of strings an unstopped one shares. So equal states
+    can pickle to a few bytes more or less.
+    """
+    for a, b in zip(resumed, whole, strict=True):
+        assert a["state_bytes"]["status"] == b["state_bytes"]["status"]
+        if a["state_bytes"]["value"] is not None:
+            assert a["state_bytes"]["value"] == pytest.approx(
+                b["state_bytes"]["value"], rel=0.02
+            )
+
+
+def kept_in_memory(learner: Any) -> Any:
+    """Keep a copy of a toy online learner, as its saved state."""
+    copy_ = copy.deepcopy(learner)
+
+    def restore(fresh: Any) -> Any:
+        return copy.deepcopy(copy_)
+
+    return restore
+
+
+def kept_on_disk(root: Path) -> Any:
+    """Keep each checkpoint's learner with its save, and restore with load."""
+    count = itertools.count()
+
+    def keep(learner: Any) -> Any:
+        folder = root / f"learner-{next(count)}"
+        learner.save(folder)
+
+        def restore(fresh: Any) -> Any:
+            return fresh.load(folder)
+
+        return restore
+
+    return keep
 
 
 def deterministic(
@@ -693,6 +748,33 @@ def test_a_resumed_batch_run_matches_an_unstopped_one(
     assert deterministic(resumed, size=False) == deterministic(whole, size=False)
 
 
+@settings(deadline=None, max_examples=50)
+@given(
+    problems(),
+    st.sampled_from([ParityMemory, CountingParity]),
+    st.integers(1, 20),
+)
+def test_a_resumed_online_run_matches_an_unstopped_one(
+    problem: dict[str, Any], learner: type, stop: int
+) -> None:
+    """evaluate.resume: an online run stopped after any checkpoint, whose
+    learner is restored to its state there, records what an unstopped run
+    records, with the buffer rebuilt from the stream."""
+    data = (*stream_from(problem["stream"]), futures_from(problem["futures"]))
+    weights = ArrayWeights(problem["weights"])
+    kwargs: dict[str, Any] = {
+        "mode": "online",
+        "classes": [0, 1],
+        "buffer_size": problem["buffer_size"],
+    }
+    whole = evaluate_over_time(learner(), *data, weights, **kwargs)
+    stop = min(stop, len(whole))
+    resumed = stopped_and_resumed(
+        learner, data, weights, stop, keep=kept_in_memory, **kwargs
+    )
+    assert deterministic(resumed, size=False) == deterministic(whole, size=False)
+
+
 @pytest.mark.parametrize("stop", [1, 2, 3])
 @pytest.mark.parametrize("model", ["mlp", "trees", "transformer"])
 def test_a_resumed_run_of_a_real_learner_matches_on_the_cpu(
@@ -700,12 +782,8 @@ def test_a_resumed_run_of_a_real_learner_matches_on_the_cpu(
 ) -> None:
     """A stopped and resumed batch run of each kind of learner repeats an
     unstopped run's records exactly on the CPU. The Transformer also moves
-    its context between checkpoints.
-
-    A torch learner's state size is left out. Pickling a torch storage
-    names it by its memory address, ``str(storage._cdata)`` in torch's legacy
-    save, so the pickle's length moves by a few bytes with the address,
-    between any two runs, stopped or not.
+    its context between checkpoints. A torch learner's state size need only
+    be close, as `assert_sizes_close` says why.
     """
     if model == "trees":
         from prolearn.ensemble import HistGradientBoostingClassifier
@@ -757,16 +835,13 @@ def test_a_resumed_run_of_a_real_learner_matches_on_the_cpu(
     resumed = stopped_and_resumed(make, data, weights, stop, mode="batch")
     size = model == "trees"
     assert deterministic(resumed, size=size) == deterministic(whole, size=size)
+    assert_sizes_close(resumed, whole)
 
 
-def test_resume_needs_a_batch_learner_and_the_first_checkpoints() -> None:
-    """An online run cannot resume, and the records must be the first ones."""
+def test_resume_needs_the_first_checkpoints() -> None:
+    """The records to resume from must be the first ones, in order."""
     X, y, t = stream_from([(1, 1), (2, 0), (3, 1)])
     futures = futures_from([(1, 0, 2, 0), (2, 0, 3, 1), (3, 0, 4, 0)])
-    with pytest.raises(ValueError, match="only a batch learner"):
-        evaluate_over_time(
-            ParityMemory(), X, y, t, futures, UniformWeights(1), resume=[{"t": 1}]
-        )
     with pytest.raises(ValueError, match="the first checkpoints"):
         evaluate_over_time(
             ParityMemory(),
@@ -838,3 +913,79 @@ def test_a_resumed_run_reports_its_restored_checkpoints_first() -> None:
     assert [u["step"] for u in seen] == [1, 2, 3, 4]
     assert steady(seen) == steady(expected)
     assert all("eval/prospective_risk" in u for u in seen if u["step"] in checkpoints)
+
+
+ONLINE = ["mlp", "transformer", "gru", "forest"]
+
+
+def make_online(model: str) -> Any:
+    """A small online learner of each kind the experiments run."""
+    from prolearn.preprocessing import SinusoidalTimeFeatures
+    from prolearn.prospective import ProspectiveClassifier
+
+    if model == "forest":
+        pytest.importorskip("river")
+        from prolearn.benchmarks import ARFClassifier
+
+        return ProspectiveClassifier(
+            ARFClassifier(random_state=0, n_models=3), SinusoidalTimeFeatures()
+        )
+    pytest.importorskip("torch")
+    from prolearn.nn import (
+        TorchGRUClassifier,
+        TorchMLPClassifier,
+        TorchTransformerClassifier,
+    )
+
+    if model == "mlp":
+        return ProspectiveClassifier(
+            TorchMLPClassifier(
+                solver="adagrad", learning_rate_init=0.1, random_state=0
+            ),
+            SinusoidalTimeFeatures(n_features=2),
+        )
+    small = {
+        "context_length": 8,
+        "n_queries": 4,
+        "weights": UniformWeights(5),
+        "early_stopping": False,
+        "random_state": 0,
+    }
+    if model == "gru":
+        return TorchGRUClassifier(hidden_size=8, **small)
+    return TorchTransformerClassifier(
+        d_model=16, nhead=2, num_layers=1, dim_feedforward=16, device="cpu", **small
+    )
+
+
+@pytest.mark.parametrize("stop", [1, 2, 3])
+@pytest.mark.parametrize("model", ONLINE)
+def test_a_resumed_online_run_of_a_real_learner_matches_on_the_cpu(
+    model: str, stop: int, tmp_path: Path
+) -> None:
+    """An online run of each kind of learner, stopped at a checkpoint, saved
+    with ``save`` and loaded into a new learner with ``load``, records what
+    an unstopped run records on the CPU. The state size need only be close,
+    as `assert_sizes_close` says why."""
+    X, y, t, futures = make_bernoulli(
+        30,
+        0.2,
+        alternating=True,
+        checkpoints=[0, 10, 20, 30],
+        horizon=5,
+        n_futures=2,
+        random_state=0,
+    )
+    data = (X, y, t, futures)
+    weights = UniformWeights(5)
+    kwargs: dict[str, Any] = {"mode": "online", "buffer_size": 8}
+
+    def make() -> Any:
+        return make_online(model)
+
+    whole = evaluate_over_time(make(), *data, weights, **kwargs)
+    resumed = stopped_and_resumed(
+        make, data, weights, stop, keep=kept_on_disk(tmp_path), **kwargs
+    )
+    assert deterministic(resumed, size=False) == deterministic(whole, size=False)
+    assert_sizes_close(resumed, whole)
