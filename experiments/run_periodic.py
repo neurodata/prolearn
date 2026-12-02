@@ -358,7 +358,9 @@ WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # blue, faint on the dark background, and its vermilion, close to the orange
 # of Pro-MLP. Light and mid gray mark the windows fit H steps ahead. RoPE-TF
 # is left out, so it keeps the Transformers' light green from the family
-# palette, as in the periodic settings.
+# palette, as in the periodic settings. TF and Pro-TF (mono, fit + H) share
+# reddish purple, since the family's green is OMLP's here. Its other arm,
+# Pro-MLP (mono, fit), runs only at slope 0.1, where they do not.
 DRIFT_COLORS = {
     "MLP": "#56B4E9",
     "OMLP": "#009E73",
@@ -372,6 +374,8 @@ DRIFT_COLORS = {
     # The online arm shares its batch arm's color, and its solid line marks
     # it online.
     "Pro-OMLP (mono, fit + H)": "#DDDDDD",
+    "TF": "#CC79A7",
+    "Pro-TF (mono, fit + H)": "#CC79A7",
 }
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
