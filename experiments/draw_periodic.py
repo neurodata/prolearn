@@ -120,6 +120,11 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
+DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
+# Both drift settings share one palette, from the run script.
+DRIFT_COLORS = PALETTES["linear-drift"]
+
+
 def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
     """Prospective risk in one panel, each arm in its own color."""
     if against != "t":
@@ -129,7 +134,7 @@ def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
         against=against,
         instantaneous=False,
         ax=None,
-        palette=PALETTES["linear-drift"],
+        palette=DRIFT_COLORS,
     )
     if against == "t":
         figure.axes[0].set_ylim(top=1)
@@ -140,14 +145,14 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
     """Each figure and its caption, with its file stem, in page order.
 
     In each setting, the arms with time come first, then the arms without.
-    The linear-drift setting has no task strip, so its risk figures are one
+    The linear-drift settings have no task strip, so their risk figures are one
     panel each. Each figure is drawn only when reached, so the docs gallery
     draws only the first.
     """
     for suffix, part in split(result).items():
         if not part["runs"]:
             continue
-        if name == "linear-drift":
+        if name in DRIFT_SETTINGS:
             yield f"{name}-risk{suffix}", *drift_risk(part, "t")
             yield f"{name}-flops{suffix}", *drift_risk(part, "train_flops")
             continue

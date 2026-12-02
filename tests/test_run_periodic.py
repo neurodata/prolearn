@@ -371,6 +371,88 @@ def test_fitted_window_arm_skips_checkpoint_zero(
         assert np.array_equal(ours[key], theirs[key][keep])
 
 
+def test_ahead_window_runs_h_steps_past_the_last_step_seen(
+    script: ModuleType,
+) -> None:
+    """The window fit ahead spans the steps seen and H more, not T."""
+    features = script.AheadTimeFeatures(ahead=50)
+    features.fit(np.arange(1, 101))
+    assert features.window_ == (1.0, 150.0)
+    # Step 150, the last a forecast from step 100 scores, maps to the edge.
+    assert features.transform(np.array([150]))[0, 0] == pytest.approx(1.0)
+    features.fit(np.array([7]))
+    assert features.window_ == (7.0, 57.0)
+    features.fit(np.array([], dtype=float))
+    assert not hasattr(features, "window_")
+    with pytest.raises(ValueError, match="width 0"):
+        script.AheadTimeFeatures().fit(np.array([3, 3]))
+
+
+def test_ahead_window_checks_basis_degree_and_steps(script: ModuleType) -> None:
+    """A bad basis, degree or shape of steps fails as it does in the parent."""
+    with pytest.raises(ValueError, match="basis"):
+        script.AheadTimeFeatures(basis="chebyshev").fit([1, 2])
+    with pytest.raises(ValueError, match="degree"):
+        script.AheadTimeFeatures(degree=0).fit([1, 2])
+    with pytest.raises(ValueError, match="one-dimensional"):
+        script.AheadTimeFeatures().fit([[1, 2]])
+
+
+def test_ahead_window_refits_inside_the_prospective_classifier(
+    script: ModuleType,
+) -> None:
+    """Unmocked: the fitted copy's window ends H past the last step trained on."""
+    rng = np.random.default_rng(0)
+    t = np.repeat(np.arange(10, 30), 4)
+    X = rng.normal(size=(t.size, 1))
+    y = (X[:, 0] > 0).astype(int)
+    model = script.ProspectiveClassifier(
+        script.HistGradientBoostingClassifier(max_iter=5),
+        script.AheadTimeFeatures(ahead=50),
+    )
+    model.fit(X, y, t=t)
+    assert model.time_features_.window_ == (10.0, 79.0)
+    assert model.predict(X[:3], t=np.full(3, 79)).shape == (3,)
+
+
+def test_ahead_arm_skips_checkpoint_zero_and_records_h(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ahead arm, like the fitted one, has no window at step 0."""
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    arms = {
+        "batch-mlp-monomial-ahead": "monomial",
+        "batch-mlp-legendre-ahead": "legendre",
+    }
+    for name in ("linear-drift", "linear-drift-steep"):
+        setting = script.SETTINGS[name]
+        for slug, basis in arms.items():
+            run = script.run(setting, slug, 0, git)
+            assert run["checkpoints"] == list(range(25, 501, 25))
+            assert run["time_feature_params"] == {
+                "basis": basis,
+                "degree": 4,
+                "window": None,
+                "ahead": 50,
+            }
+
+
+def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
+    """On the steep setting the boundary moves 20 over H, the classes' gap.
+
+    It runs the slope-0.1 setting's MLP arms, without its RoPE-TF baseline.
+    """
+    setting = script.SETTINGS["linear-drift-steep"]
+    assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
+    gentle = set(script.SETTINGS["linear-drift"]["arms"])
+    assert set(setting["arms"]) == gentle - {"batch-transformer-rotary"}
+
+
 def test_transformer_runs_record_their_device(script: ModuleType) -> None:
     """A Transformer run records the device it ran on."""
     model = script.TorchTransformerClassifier(device="cpu")

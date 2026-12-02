@@ -15,12 +15,13 @@ periodic-single
 
 ## A boundary that drifts linearly
 
-The boundary between two classes moves at a constant rate. Batch MLPs read polynomial time features of $t$, against learners without time and with harmonic features.
+The boundary between two classes moves at a constant rate, 0.1 per step on the first page and 0.4 on the second. Batch MLPs read polynomial time features of $t$, against learners without time and with harmonic features.
 
 ```{toctree}
 :maxdepth: 1
 
 linear-drift
+linear-drift-steep
 ```
 
 **Learners.** The MLPs are multilayer perceptrons, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units, trained by SGD in batch and by AdaGrad online. The trees are gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, and an adaptive random forest, {class}`prolearn.benchmarks.ARFClassifier`, from River. The figures name them as follows:
