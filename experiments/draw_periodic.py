@@ -11,11 +11,15 @@ repo root after ``run_periodic.py``, naming the setting:
     uv run --extra plot python experiments/draw_periodic.py periodic-poisson
     uv run --extra plot python experiments/draw_periodic.py linear-drift
     uv run --extra plot python experiments/draw_periodic.py periodic-single
+
+``--result`` and ``--out`` draw another file into another folder, as
+``run_periodic.py --live`` does after each run.
 """
 
 from __future__ import annotations
 
-import sys
+import argparse
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -119,12 +123,14 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     }
 
 
-# One color per linear-drift MLP arm, the same in every figure, since seven
-# of the eight arms are MLPs and the family's shades of red are hard to tell
+DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
+# One color per linear-drift MLP arm, the same in every figure, since nine
+# of the ten arms are MLPs and the family's shades of red are hard to tell
 # apart. Mostly Okabe and Ito's palette. Lavender and lime replace its dark
 # blue, faint on the dark background, and its vermilion, close to the orange
-# of Pro-MLP. RoPE-TF is left out, so it keeps the Transformers' light green
-# from the family palette, as in the periodic settings.
+# of Pro-MLP. Light and mid gray mark the windows fit H steps ahead. RoPE-TF
+# is left out, so it keeps the Transformers' light green from the family
+# palette, as in the periodic settings.
 DRIFT_COLORS = {
     "MLP": "#56B4E9",
     "OMLP": "#009E73",
@@ -133,6 +139,8 @@ DRIFT_COLORS = {
     "Pro-MLP (mono, fit)": "#CC79A7",
     "Pro-MLP (mono)": "#9BE15D",
     "Pro-MLP (Legendre)": "#B6A6F5",
+    "Pro-MLP (mono, fit + H)": "#DDDDDD",
+    "Pro-MLP (Legendre, fit + H)": "#8C8C8C",
 }
 
 
@@ -152,14 +160,14 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
     """Each figure and its caption, with its file stem, in page order.
 
     In each setting, the arms with time come first, then the arms without.
-    The linear-drift setting has no task strip, so its risk figures are one
+    The linear-drift settings have no task strip, so their risk figures are one
     panel each. Each figure is drawn only when reached, so the docs gallery
     draws only the first.
     """
     for suffix, part in split(result).items():
         if not part["runs"]:
             continue
-        if name == "linear-drift":
+        if name in DRIFT_SETTINGS:
             yield f"{name}-risk{suffix}", *drift_risk(part, "t")
             yield f"{name}-flops{suffix}", *drift_risk(part, "train_flops")
             continue
@@ -172,12 +180,22 @@ def main() -> None:
 
     The arms with time and the arms without get figures of their own, as
     ``{name}-risk.svg`` and ``{name}-risk-no-time.svg``, and the same for
-    FLOPs.
+    FLOPs. Each file is written whole and then moved into place, so a reader
+    never sees half a figure.
     """
-    name = sys.argv[1] if len(sys.argv) > 1 else "periodic-poisson"
-    result = read_result(DOCS / "results" / f"{name}.json")
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("setting", nargs="?", default="periodic-poisson")
+    parser.add_argument("--result", type=Path, help="the result file to draw")
+    parser.add_argument("--out", type=Path, default=DOCS / "figures")
+    args = parser.parse_args()
+    name = args.setting
+    result = read_result(args.result or DOCS / "results" / f"{name}.json")
     for stem, figure, caption in figures(name, result):
-        print(save_svg(figure, DOCS / "figures" / f"{stem}.svg"), caption)
+        path = args.out / f"{stem}.svg"
+        partial = save_svg(figure, path.with_name(f".{stem}.svg.tmp"))
+        plt.close(figure)
+        os.replace(partial, path)
+        print(path, caption)
 
 
 if __name__ == "__main__":

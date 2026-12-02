@@ -38,14 +38,25 @@ For example, to track every run with a tracker installed on its own:
     export PROLEARN_PROGRESS=tracker:writer
     uv run --extra torch --with /path/to/tracker \
         python experiments/run_periodic.py periodic-poisson
+
+``--live`` names a folder, by default ``$PROLEARN_LIVE``, for figures drawn
+while the sweep runs. After each run, the result so far is written to
+``<folder>/<setting>/result.json`` and ``draw_periodic.py`` redraws the
+setting's figures beside it, in a process of its own, so the next run does
+not wait. The figures are the Experiments page's, from fewer runs. They need
+matplotlib: add ``--extra plot``.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import importlib
+import importlib.util
 import os
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -80,6 +91,8 @@ ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
 SEEDS = range(3)
 PROGRESS_ENV = "PROLEARN_PROGRESS"
+LIVE_ENV = "PROLEARN_LIVE"
+DRAW = Path(__file__).resolve().with_name("draw_periodic.py")
 # The parameters that set how a worker runs, not what it computes.
 LAUNCH_PARAMS = ("benchmarks_dir", "timeout", "log_file")
 # The factor on nanochat's rates for the Transformers: its rates, unscaled.
@@ -130,10 +143,31 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp-harmonic",
             "online-mlp",
             "batch-mlp-monomial-fit",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
             "batch-mlp-monomial",
             "batch-mlp-legendre",
             # Rotary steps give relative position without a trend feature.
             "batch-transformer-rotary",
+        ],
+    },
+    "linear-drift-steep": {
+        "generator": make_linear_drift,
+        "params": {"slope": 0.4},
+        "n_steps": 500,
+        "samples_per_step": 20,
+        "horizon": 50,
+        "every": 25,
+        "arms": [
+            "batch-mlp-harmonic",
+            "batch-mlp",
+            "online-mlp-harmonic",
+            "online-mlp",
+            "batch-mlp-monomial-fit",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
+            "batch-mlp-monomial",
+            "batch-mlp-legendre",
         ],
     },
     "periodic-single": {
@@ -188,14 +222,74 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
     "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
+    "batch-mlp-monomial-ahead": (
+        "Pro-MLP (mono, fit + H)",
+        "MLP",
+        "batch",
+        "polynomial",
+    ),
+    "batch-mlp-legendre-ahead": (
+        "Pro-MLP (Legendre, fit + H)",
+        "MLP",
+        "batch",
+        "polynomial",
+    ),
 }
-# Each polynomial arm's basis, and whether its window is fit to the steps
-# seen or fixed to the setting's steps, 0 to T + H.
-POLYNOMIAL = {
-    "batch-mlp-monomial-fit": ("monomial", False),
-    "batch-mlp-monomial": ("monomial", True),
-    "batch-mlp-legendre": ("legendre", True),
+# Each polynomial arm's basis and window: "fit" to the first and last step
+# seen, "ahead" to the first step seen and H steps past the last, or "fixed"
+# to the setting's steps, 0 to T + H.
+POLYNOMIAL: dict[str, tuple[str, Literal["fit", "ahead", "fixed"]]] = {
+    "batch-mlp-monomial-fit": ("monomial", "fit"),
+    "batch-mlp-monomial-ahead": ("monomial", "ahead"),
+    "batch-mlp-legendre-ahead": ("legendre", "ahead"),
+    "batch-mlp-monomial": ("monomial", "fixed"),
+    "batch-mlp-legendre": ("legendre", "fixed"),
 }
+
+
+class AheadTimeFeatures(PolynomialTimeFeatures):
+    """Polynomial features on a window fit to the steps seen, then H past them.
+
+    The window runs from the first step `fit` sees to ``ahead`` steps past
+    its last, so the steps a forecast scores fall inside it. It needs only
+    the steps seen and the horizon, not the run's length.
+
+    Parameters
+    ----------
+    basis : {"monomial", "legendre"}, default="monomial"
+        As in `PolynomialTimeFeatures`.
+    degree : int, default=4
+        As in `PolynomialTimeFeatures`.
+    ahead : int, default=0
+        Steps the window runs past the last step seen.
+    """
+
+    def __init__(self, basis: str = "monomial", degree: int = 4, ahead: int = 0):
+        super().__init__(basis, degree)
+        self.ahead = ahead
+
+    def fit(self, t: Any = None) -> AheadTimeFeatures:
+        """Fit the window to ``t``, then extend it ``ahead`` steps.
+
+        No steps leave no window. One step is enough when ``ahead`` is
+        positive, since the extension gives the window its width.
+        """
+        self._check()
+        if t is None:
+            raise ValueError("the window comes from the steps, so pass t")
+        steps = np.asarray(t, dtype=float)
+        if steps.ndim != 1:
+            raise ValueError("t must be one-dimensional")
+        if steps.size == 0:
+            self.__dict__.pop("window_", None)
+            return self
+        a, b = float(steps.min()), float(steps.max()) + self.ahead
+        if not b > a:
+            raise ValueError(f"the window ({a}, {b}) has width 0")
+        self.window_ = (a, b)
+        return self
+
+
 # The pretrained forecasters: each runs in its own environment through a
 # worker, reads the whole history in context at each checkpoint, and trains
 # on nothing. They read one sample per step, so only periodic-single.
@@ -212,6 +306,8 @@ EARLY_STOPPING = {
     "Pro-Forest": "prospective",
     "Forest": "classical",
     "Pro-MLP (mono, fit)": "prospective",
+    "Pro-MLP (mono, fit + H)": "prospective",
+    "Pro-MLP (Legendre, fit + H)": "prospective",
     "Pro-MLP (mono)": "prospective",
     "Pro-MLP (Legendre)": "prospective",
 }
@@ -226,15 +322,20 @@ def time_features(slug: str, setting: dict[str, Any]) -> Any:
     """The arm's time features: harmonic, polynomial or none.
 
     A fixed polynomial window spans steps 0 to T + H, every step a learner is
-    trained or scored on. It comes from the setting, not from the data.
+    trained or scored on. It comes from the setting, not from the data. A
+    window fit ahead takes the steps seen and H, not T.
     """
     kind = ARMS[slug][3]
     if kind == "harmonic":
         return SinusoidalTimeFeatures()
     if kind == "polynomial":
-        basis, fixed = POLYNOMIAL[slug]
-        window = (0, setting["n_steps"] + setting["horizon"]) if fixed else None
-        return PolynomialTimeFeatures(basis, window=window)
+        basis, window = POLYNOMIAL[slug]
+        if window == "ahead":
+            return AheadTimeFeatures(basis, ahead=setting["horizon"])
+        if window == "fixed":
+            span = (0, setting["n_steps"] + setting["horizon"])
+            return PolynomialTimeFeatures(basis, window=span)
+        return PolynomialTimeFeatures(basis)
     return None
 
 
@@ -424,17 +525,20 @@ def run(
     git: dict[str, Any],
     callback: Callable[[dict[str, Any]], object] | None = None,
     device: str = "auto",
+    on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
 ) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file.
 
     ``callback``, if given, gets one dict per step from `evaluate_over_time`.
+    ``on_checkpoint``, if given, gets the run as its file entry would hold it
+    after each checkpoint, with the checkpoints and series so far.
     ``device`` is ``"auto"`` or ``"cpu"``, as `transformer_device` takes it.
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
     X, y, t, futures = split_stream(setting, seed)
     grid = checkpoints(setting)
-    if slug in POLYNOMIAL and not POLYNOMIAL[slug][1]:
+    if slug in POLYNOMIAL and POLYNOMIAL[slug][1] != "fixed":
         # A window fit to the data has no steps to fit before any data, so
         # this arm skips checkpoint 0. Its other checkpoints keep the same
         # futures as every other arm, so their risks still pair by seed.
@@ -499,6 +603,8 @@ def run(
             "degree": features.degree,
             "window": None if features.window is None else list(features.window),
         }
+        if isinstance(features, AheadTimeFeatures):
+            params["time_feature_params"]["ahead"] = features.ahead
     reads_steps = kind in ("Transformer", "GRU") or kind in FORECASTERS
     learner = model if reads_steps else ProspectiveClassifier(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
@@ -508,20 +614,7 @@ def run(
         else contextlib.nullcontext()
     )
     torch_flops = kind in ("MLP", "Transformer", "GRU")
-    with closing, ResourceMeter(torch_flops=torch_flops, device=torch_device) as meter:
-        series = evaluate_over_time(
-            learner,
-            X,
-            y,
-            t,
-            futures,
-            UniformWeights(horizon),
-            mode=mode,
-            buffer_size=params.get("buffer_size", BUFFER_SIZE),
-            meter=meter,
-            callback=callback,
-        )
-    return {
+    run_ = {
         "algorithm": algorithm,
         "family": f"{mode} {kind}",
         "time_features": feature_kind,
@@ -534,8 +627,30 @@ def run(
         "n_futures": N_FUTURES,
         **params,
         "git": git,
-        "series": series,
     }
+    series_so_far: list[dict[str, Any]] = []
+
+    def checkpoint(record: dict[str, Any]) -> None:
+        series_so_far.append(record)
+        if on_checkpoint is not None:
+            done = len(series_so_far)
+            on_checkpoint({**run_, "checkpoints": grid[:done], "series": series_so_far})
+
+    with closing, ResourceMeter(torch_flops=torch_flops, device=torch_device) as meter:
+        series = evaluate_over_time(
+            learner,
+            X,
+            y,
+            t,
+            futures,
+            UniformWeights(horizon),
+            mode=mode,
+            buffer_size=params.get("buffer_size", BUFFER_SIZE),
+            meter=meter,
+            callback=callback,
+            on_checkpoint=checkpoint,
+        )
+    return {**run_, "series": series}
 
 
 def describe(samples_per_step: Any) -> int | str:
@@ -553,6 +668,70 @@ def load_writer(spec: str) -> Callable[..., Any]:
     if not module or not name:
         raise ValueError(f"--progress takes MODULE:FUNCTION, not {spec!r}")
     return getattr(importlib.import_module(module), name)
+
+
+def arm_key(run_: dict[str, Any]) -> tuple[Any, ...]:
+    """The fields that group runs into one arm in a figure."""
+    return tuple(run_[k] for k in ("algorithm", "family", "time_features", "mode"))
+
+
+class LiveFigures:
+    """Write the result so far and redraw its figures as runs go.
+
+    The figures go to ``folder / name``, beside ``result.json``. The file
+    holds the finished runs, and a running run whose arm has none finished,
+    with its checkpoints so far. An arm's seeds must share checkpoints in a
+    figure, so a running seed of an arm with finished seeds waits until it
+    ends. Each redraw runs ``draw_periodic.py`` in a process of its own, and
+    training never waits for one: while a redraw runs, later results are
+    saved, and the next update after it draws them.
+    """
+
+    def __init__(self, folder: Path, name: str) -> None:
+        self.folder = folder / name
+        self.name = name
+        self.drawing: subprocess.Popen[bytes] | None = None
+        self.stale = False
+        # Figures from an earlier sweep would pass for this one's.
+        for old in [*self.folder.glob("*.svg"), self.folder / "result.json"]:
+            old.unlink(missing_ok=True)
+
+    def update(
+        self, result: dict[str, Any], running: dict[str, Any] | None = None
+    ) -> None:
+        """Save ``result``, with ``running`` if it may join, and redraw."""
+        runs = list(result["runs"])
+        done = {arm_key(r) for r in runs}
+        if running is not None and running["series"] and arm_key(running) not in done:
+            runs.append(running)
+        if not runs:
+            return
+        path = self.folder / "result.json"
+        partial = write_result(
+            path.with_name("result.json.tmp"), {**result, "runs": runs}
+        )
+        os.replace(partial, path)
+        self.stale = True
+        if self.drawing is None or self.drawing.poll() is not None:
+            self.draw()
+
+    def draw(self) -> None:
+        """Start drawing the saved result."""
+        self.stale = False
+        self.drawing = subprocess.Popen(
+            [sys.executable, str(DRAW), self.name, "--result",
+             str(self.folder / "result.json"), "--out", str(self.folder)],
+            stdout=subprocess.DEVNULL,
+        )  # fmt: skip
+
+    def wait(self) -> None:
+        """Wait for the redraws, then draw the latest saved result if needed."""
+        if self.drawing is not None:
+            self.drawing.wait()
+        if self.stale:
+            self.draw()
+            assert self.drawing is not None
+            self.drawing.wait()
 
 
 def add_progress(parser: argparse.ArgumentParser, help: str) -> None:
@@ -628,8 +807,20 @@ def main() -> None:
         "as its callback. If a run raises, the writers of the runs not "
         "yet started are entered and left as interrupted",
     )
+    parser.add_argument(
+        "--live",
+        default=os.environ.get(LIVE_ENV) or None,
+        help="a folder for the setting's figures, redrawn after each run. "
+        f"By default ${LIVE_ENV}, and '' for none",
+    )
     args = parser.parse_args()
     check_progress(parser, args.progress)
+    args.live = Path(args.live) if args.live else None
+    if args.live is not None and importlib.util.find_spec("matplotlib") is None:
+        parser.error(
+            f"--live {str(args.live)!r}, from the flag or ${LIVE_ENV}, draws "
+            "figures with matplotlib: add --extra plot"
+        )
     name, setting = args.setting, SETTINGS[args.setting]
     path = args.out / f"{name}.json"
     slugs = args.arms.split(",") if args.arms else list(setting["arms"])
@@ -674,6 +865,9 @@ def main() -> None:
         }
     git, environment = resources["git"], resources["environment"]
     plan = [(slug, seed) for slug in slugs for seed in SEEDS]
+    live = LiveFigures(args.live, name) if args.live is not None else None
+    if live is not None:
+        live.update(result)
     # Every run's writer is made before the first run starts, so a tracker
     # can show the runs still waiting.
     writers: list[Any] = []
@@ -698,16 +892,31 @@ def main() -> None:
             writer = writers[i] if writers else contextlib.nullcontext()
             started = i + 1
             with writer as callback:
-                record = run(setting, slug, seed, git, callback, device=args.device)
+                record = run(
+                    setting,
+                    slug,
+                    seed,
+                    git,
+                    callback,
+                    device=args.device,
+                    on_checkpoint=None
+                    if live is None
+                    else functools.partial(live.update, result),
+                )
                 # Each run records its environment, as it does its commit,
                 # since runs appended to a file may come from another one.
                 result["runs"].append({**record, "environment": environment})
+            if live is not None:
+                live.update(result)
     except BaseException:
         # The runs that never started are left as interrupted, so no tracker
         # shows them waiting for good.
         for writer in writers[started:]:
             close_unrun(writer)
         raise
+    finally:
+        if live is not None:
+            live.wait()
     print(write_result(path, result))
 
 
