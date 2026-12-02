@@ -6,7 +6,7 @@ Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the
 
 **Why this slope.** At $\varepsilon = 0.1$, the boundary moves only 5 over the horizon, a quarter of the gap. There OMLP, which reads no time, has prospective risk 0 at every checkpoint after step 0, on every seed. It updates on its latest 8 samples, so it tracks the drift without forecasting it. That slope does not separate a learner that tracks the drift from one that forecasts it. Its runs are summarized [at the end of this page](#at-a-slope-of-0-1).
 
-**Evaluation.** As on [the Experiments index](index.md), with three changes. Each run lasts $T = 500$ steps, the horizon is $H = 50$, and checkpoints fall every 25 steps from $t = 0$. Each seed draws one stream of 550 steps. The setting runs 3 seeds. Pro-OMLP (mono, fit + H) ran after the checkpoints changed to every $T/10$ steps, so its checkpoints fall every 50 steps, from $t = 50$.
+**Evaluation.** As on [the Experiments index](index.md), with three changes. Each run lasts $T = 500$ steps, the horizon is $H = 50$, and checkpoints fall every 25 steps from $t = 0$. Each seed draws one stream of 550 steps. The setting runs 3 seeds. Pro-OMLP (mono, fit + H), TF and Pro-TF (mono, fit + H) ran after the checkpoints changed to every $T/10$ steps, so their checkpoints fall every 50 steps. TF's start at $t = 0$, the others' at $t = 50$.
 
 **Learners.** MLP, OMLP, Pro-MLP and Pro-OMLP are those of [the Experiments index](index.md), with the same settings. Pro-MLP and Pro-OMLP read its 50 harmonic (Fourier) features, so this page calls them Pro-MLP (Fourier) and Pro-OMLP (Fourier). Three more batch arms read polynomial time features, {class}`prolearn.preprocessing.PolynomialTimeFeatures`, of degree 4 and no constant. Each maps $t$ to $\tilde t = 2(t - a)/(b - a) - 1$, from a window $(a, b)$, then reads $P_1(\tilde t), \ldots, P_4(\tilde t)$. They train as Pro-MLP does.
 
@@ -19,13 +19,15 @@ Over the horizon of $H = 50$ steps, the boundary moves $\varepsilon H = 20$, the
 
 RoPE-TF, the batch Transformer of [the Experiments index](index.md) with rotary steps, is a baseline. Its rotary steps give relative position without a trend feature. It runs on the CPU, with torch on 4 threads.
 
+TF and Pro-TF (mono, fit + H) are the same batch Transformer, with rotary attention over each token's place in the context, not its step. TF reads no time. Pro-TF (mono, fit + H) gives each token the features of Pro-MLP (mono, fit + H) at its step, on a window the Transformer refits at each checkpoint, and skips $t = 0$. Both run on the CPU, with torch on 4 threads.
+
 A batch learner has no instantaneous risk at its first checkpoint, since it has not fitted yet. The result file records it as null.
 
 ![Prospective risk over time, for the arms with time features that forecast the drift, against OMLP](figures/linear-drift-steep-risk.svg)
 
 ![Prospective risk over time, for the arms with time features that fail to forecast the drift, against OMLP](figures/linear-drift-steep-risk-fails.svg)
 
-The same arms have figures of risk against training FLOPs, [for the arms that work](figures/linear-drift-steep-flops.svg) and [for the arms that fail](figures/linear-drift-steep-flops-fails.svg). The arms without time, MLP and OMLP, have figures of [risk over time](figures/linear-drift-steep-risk-no-time.svg) and of [risk against training FLOPs](figures/linear-drift-steep-flops-no-time.svg). Pro-MLP (Legendre), on its fixed window, is left out of the figures. Its runs stay in the result file.
+The same arms have figures of risk against training FLOPs, [for the arms that work](figures/linear-drift-steep-flops.svg) and [for the arms that fail](figures/linear-drift-steep-flops-fails.svg). The arms without time, MLP, OMLP and TF, have figures of [risk over time](figures/linear-drift-steep-risk-no-time.svg) and of [risk against training FLOPs](figures/linear-drift-steep-flops-no-time.svg). Pro-MLP (Legendre), on its fixed window, is left out of the figures. Its runs stay in the result file.
 
 **Results.** Means below are over the checkpoints from step 150 on, per seed.
 
@@ -39,7 +41,11 @@ Pro-OMLP (mono, fit + H) separates the features from batch training. It stays ne
 
 RoPE-TF scores 0.20, 0.20 and 0.13. It exceeds 0.05 at 7, 10 and 5 of 15 checkpoints, and reaches 0.50 at least once on every seed. Its risk swings between 0 and about 0.5, chance, from checkpoint to checkpoint. These runs do not show why.
 
-**Cost.** At $t = 500$ the cumulative training FLOPs per run were: OMLP about 1 billion, Pro-OMLP (Fourier) about 2 billion, MLP 13 to 21 billion, Pro-MLP (Fourier) 53 to 69 billion. The polynomial arms used: Pro-MLP (mono, fit + H) 24 to 51 billion, Pro-MLP (Legendre) 70 to 77 billion, Pro-MLP (Legendre, fit + H) 54 to 102 billion. Pro-OMLP (mono, fit + H) used about 1.1 billion, as OMLP does. RoPE-TF used 8.6 to 11.6 trillion.
+The same window helps the Transformer, but less than the MLPs. Pro-TF (mono, fit + H) scores 0.12, 0.13 and 0.15, over 8 checkpoints from step 150 on. It exceeds 0.05 at 4, 4 and 5 of 8, its highest risk is 0.39, and it ends at 0 on every seed. TF, the same learner without time, scores 0.28, 0.18 and 0.23 and exceeds 0.05 at 7 or 8 of 8. Its risk reaches 0.50 on seed 0, where it ends at chance. So on these 3 seeds, the monomials on the fit + H window lower the Transformer's risk on every seed, and TF is no better than OMLP. Pro-TF (mono, fit + H) still sits about 0.1 above Pro-MLP (mono, fit + H). These runs do not show whether its context, its training or its sparser checkpoints cause the gap.
+
+**Cost.** At $t = 500$ the cumulative training FLOPs per run were: OMLP about 1 billion, Pro-OMLP (Fourier) about 2 billion, MLP 13 to 21 billion, Pro-MLP (Fourier) 53 to 69 billion. The polynomial arms used: Pro-MLP (mono, fit + H) 24 to 51 billion, Pro-MLP (Legendre) 70 to 77 billion, Pro-MLP (Legendre, fit + H) 54 to 102 billion. Pro-OMLP (mono, fit + H) used about 1.1 billion, as OMLP does. RoPE-TF used 8.6 to 11.6 trillion, TF 4.4 to 4.7 trillion and Pro-TF (mono, fit + H) 4.2 to 4.9 trillion.
+
+**Devices.** TF and Pro-TF (mono, fit + H) also ran seed 0 on the GPU, through Metal. Those runs are in `docs/experiments/devices/linear-drift-steep-metal.json` and are not drawn. TF's mean is 0.21 there and 0.28 on the CPU. Pro-TF (mono, fit + H)'s is 0.16 there and 0.12 on the CPU. TF's falls inside its CPU seeds' range, 0.18 to 0.28. Pro-TF (mono, fit + H)'s lies just above its range, 0.12 to 0.15. With one seed on Metal, these runs do not show whether the device shifts risk. Their training FLOPs were 4.9 and 4.1 trillion, against 4.4 and 4.9 trillion for seed 0 on the CPU, since early stopping ends each fit at its own epoch. Training took 6 minutes on Metal and 13 on the CPU for TF, and 5 and 9 for Pro-TF (mono, fit + H).
 
 ## At a slope of 0.1
 
