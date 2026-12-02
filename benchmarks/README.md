@@ -12,7 +12,9 @@ worker and talks to it over a pipe.
   and passes it to `prolearn_worker.serve`.
 
 - `chronos2/` runs Chronos-2 through `prolearn_worker.forecast`, the part
-  any pretrained forecaster shares.
+  every forecaster shares.
+- `deepar/` runs DeepAR from `neuralforecast` through the same part, and
+  trains it on the history at each fit.
 
 The worker starts with `uv run --project benchmarks/<name> --locked`, so it
 runs in the pinned environment. `tests/worker/` holds a minimal worker that

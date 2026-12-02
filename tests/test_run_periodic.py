@@ -731,6 +731,20 @@ def test_the_sweep_records_its_workers_thread_count(
     assert seen == [1]
 
 
+def test_a_trained_forecaster_records_no_weights_license(
+    script: ModuleType,
+) -> None:
+    """DeepAR has no weights before the stream, and records its settings."""
+    model = script.DeepARClassifier(random_state=2)
+    params = script.forecaster_params(model, "DeepAR")
+    assert params["worker"] == "deepar"
+    assert params["point_forecast"] == "median"
+    assert "weights_license" not in params
+    assert params["random_state"] == 2
+    assert params["input_size"] == 100
+    assert "batch-deepar" in script.SETTINGS["periodic-single"]["arms"]
+
+
 def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     """Each planned arm gets its figure style, the palette and its label."""
     from prolearn.plotting import arm_styles
@@ -792,9 +806,11 @@ def test_live_figures_draw_the_result_so_far(
     live.update(result, running)
     live.wait()
     assert read_result(folder / "result.json")["runs"] == [running]
+    # The first arm with time is Pro-MLP (Fourier), which fails on the drift.
+    assert first["algorithm"] == "Pro-MLP"
     assert sorted(p.name for p in folder.glob("*.svg")) == [
-        "linear-drift-flops.svg",
-        "linear-drift-risk.svg",
+        "linear-drift-flops-fails.svg",
+        "linear-drift-risk-fails.svg",
     ]
     result["runs"].append(first)
     partial = {**same_arm, "checkpoints": same_arm["checkpoints"][:2],
@@ -877,6 +893,8 @@ def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
     assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
     assert script.figure_part({"time_features": "harmonic"}) == ""
     assert script.figure_part({"time_features": None}) == "-no-time"
+    deepar = {"algorithm": "DeepAR", "time_features": None, "worker": "deepar"}
+    assert script.figure_part(deepar) == ""
     assert script.figure_part({"time_features": "harmonic", "worker": "w"}) == (
         "-no-time"
     )
@@ -918,6 +936,41 @@ def test_tracker_styles_match_the_committed_figures(
             )
             drawn += 1
     assert drawn == len(slugs)
+
+
+def test_drift_figures_split_what_works_from_what_fails() -> None:
+    """The drift arms with time split by outcome, OMLP joins both, and the
+    Fourier arms take their drift labels. Pro-MLP (Legendre) is left out."""
+    pytest.importorskip("matplotlib")
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    path = ROOT / "docs" / "experiments" / "results" / "linear-drift-steep.json"
+    result = read_result(path)
+    mono = next(
+        r for r in result["runs"] if r["algorithm"] == "Pro-MLP (mono, fit + H)"
+    )
+    legendre = {**mono, "algorithm": "Pro-MLP (Legendre, fit + H)"}
+    parts = draw_periodic.drift_parts({**result, "runs": [*result["runs"], legendre]})
+
+    def names(part: str) -> set[str]:
+        return {r["algorithm"] for r in parts[part]["runs"]}
+
+    assert names("") == {"Pro-MLP (mono, fit + H)", "OMLP"}
+    assert names("-fails") == {
+        "Pro-MLP (Fourier)",
+        "Pro-OMLP (Fourier)",
+        "Pro-MLP (Legendre, fit + H)",
+        "OMLP",
+    }
+    assert names("-no-time") == {"MLP", "OMLP"}
+    assert all("Pro-MLP (Legendre)" not in names(p) for p in parts)
+    assert set(draw_periodic.DRIFT_FAILS) <= set(draw_periodic.DRIFT_COLORS)
+    assert {r["algorithm"] for r in result["runs"]} >= {"Pro-MLP", "Pro-OMLP"}
 
 
 TINY = {

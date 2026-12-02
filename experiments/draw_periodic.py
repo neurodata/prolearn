@@ -112,7 +112,8 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
     Each run goes to the figure :func:`run_periodic.figure_part` names. The
     pretrained forecasters stay at chance, so they are drawn with the arms
-    without time, and only when there are such arms.
+    without time, and only when there are such arms. DeepAR, a trained
+    forecaster, learns the task, so it is drawn with the arms with time.
     """
     parts: dict[str, list[dict[str, Any]]] = {"": [], "-no-time": []}
     for run in result["runs"]:
@@ -126,8 +127,46 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
-# Both drift settings share one palette, from the run script.
-DRIFT_COLORS = PALETTES["linear-drift"]
+# On the drift pages several kinds of time features compete, so the arms
+# with harmonic features name theirs. The result files keep the bare names,
+# which the periodic settings share.
+DRIFT_LABELS = {"Pro-MLP": "Pro-MLP (Fourier)", "Pro-OMLP": "Pro-OMLP (Fourier)"}
+# Both drift settings share one palette, from the run script, under the
+# drift labels.
+DRIFT_COLORS = {
+    DRIFT_LABELS.get(arm, arm): color for arm, color in PALETTES["linear-drift"].items()
+}
+# The drift arms with time that fail to forecast the drift, drawn apart from
+# the rest. Their figures also draw OMLP, which reads no time, as the level
+# to beat.
+DRIFT_FAILS = ("Pro-MLP (Fourier)", "Pro-OMLP (Fourier)", "Pro-MLP (Legendre, fit + H)")
+DRIFT_BASELINE = "OMLP"
+# Drift arms left out of every figure. Their runs stay in the result files.
+DRIFT_DROPPED = ("Pro-MLP (Legendre)",)
+
+
+def drift_parts(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The drift result split for its figures, under the drift labels.
+
+    The arms with time that work go in the main figure, those that fail in
+    ``-fails``, and the arms without time in ``-no-time``. OMLP joins the
+    first two as their baseline.
+    """
+    runs = [
+        {**run, "algorithm": DRIFT_LABELS.get(run["algorithm"], run["algorithm"])}
+        for run in result["runs"]
+        if run["algorithm"] not in DRIFT_DROPPED
+    ]
+    parts = split({**result, "runs": runs})
+    timed, untimed = parts[""]["runs"], parts["-no-time"]["runs"]
+    baseline = [r for r in untimed if r["algorithm"] == DRIFT_BASELINE]
+    works = [r for r in timed if r["algorithm"] not in DRIFT_FAILS]
+    fails = [r for r in timed if r["algorithm"] in DRIFT_FAILS]
+    return {
+        "": {**result, "runs": works + baseline if works else []},
+        "-fails": {**result, "runs": fails + baseline if fails else []},
+        "-no-time": parts["-no-time"],
+    }
 
 
 def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
@@ -151,15 +190,18 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
 
     In each setting, the arms with time come first, then the arms without.
     The linear-drift settings have no task strip, so their risk figures are one
-    panel each. Each figure is drawn only when reached, so the docs gallery
-    draws only the first.
+    panel each, and their arms with time split into those that work and those
+    that fail, as :func:`drift_parts` says. Each figure is drawn only when
+    reached, so the docs gallery draws only the first.
     """
+    if name in DRIFT_SETTINGS:
+        for suffix, part in drift_parts(result).items():
+            if part["runs"]:
+                yield f"{name}-risk{suffix}", *drift_risk(part, "t")
+                yield f"{name}-flops{suffix}", *drift_risk(part, "train_flops")
+        return
     for suffix, part in split(result).items():
         if not part["runs"]:
-            continue
-        if name in DRIFT_SETTINGS:
-            yield f"{name}-risk{suffix}", *drift_risk(part, "t")
-            yield f"{name}-flops{suffix}", *drift_risk(part, "train_flops")
             continue
         yield f"{name}-risk{suffix}", *risk_figure(part)
         yield f"{name}-flops{suffix}", *plot_risk(counted(part), against="train_flops")
