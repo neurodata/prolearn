@@ -196,6 +196,7 @@ DRIFT_LABELS = {
     "Pro-MLP (mono, fit + H)": "Pro-MLP (monomial)",
     "Pro-OMLP (mono, fit + H)": "Pro-OMLP (monomial)",
     "Pro-MLP (Legendre, fit + H)": "Pro-MLP (Legendre)",
+    "Pro-TF": "Pro-TF (Fourier)",
     "Pro-TF (mono, fit + H)": "Pro-TF (monomial)",
 }
 # Drift arms left out of every figure. Their runs stay in the result files.
@@ -237,7 +238,21 @@ def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
     )
     if against == "t":
         risk_axis(figure.axes[0], result)
+    fit_legend(figure)
     return figure, caption
+
+
+def fit_legend(figure: Figure) -> None:
+    """Widen the figure until its legend fits across it.
+
+    The drift figures can hold a dozen arms, and their legend can run past
+    the figure's edges.
+    """
+    figure.canvas.draw()
+    width = figure.legends[0].get_window_extent().width / figure.dpi
+    margin = 0.2
+    if width + margin > figure.get_figwidth():
+        figure.set_size_inches(width + margin, figure.get_figheight())
 
 
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
