@@ -10,8 +10,11 @@ inputs enter as future exogenous columns, known at every step of the
 history and of each continuation. A missing future input reads as 0.
 
 ``neuralforecast`` forecasts by feeding back the mean of each step's
-distribution. Its median is that step's Student-t median, which equals the
-mean, so the forecast is deterministic given the weights.
+distribution. The forecast median is that step's Student-t median, which
+equals its mean, since ``neuralforecast`` keeps the degrees of freedom above
+3. So the worker reads the exact mean, the output column named for the
+model, and not the ``-median`` column, which is a quantile of 100 sampled
+draws. The forecast is then deterministic given the weights.
 """
 
 from __future__ import annotations
@@ -141,8 +144,9 @@ class DeepARModel(ForecasterModel):
             padded[: len(future)] = np.nan_to_num(future, nan=0.0)
             past.append(self._frame(y, X).assign(unique_id=k))
             ahead.append(
-                pd.DataFrame({"unique_id": k, "ds": steps})
-                .join(pd.DataFrame(padded, columns=names))
+                pd.DataFrame({"unique_id": k, "ds": steps}).join(
+                    pd.DataFrame(padded, columns=names)
+                )
             )
         counter = FlopCounterMode(display=False)
         with torch.inference_mode(), counter:
@@ -152,9 +156,7 @@ class DeepARModel(ForecasterModel):
             )
         out = out.sort_values(["unique_id", "ds"])
         medians = [
-            out.loc[out["unique_id"] == k, "DeepAR-median"].to_numpy(np.float64)[
-                : len(f)
-            ]
+            out.loc[out["unique_id"] == k, "DeepAR"].to_numpy(np.float64)[: len(f)]
             for k, f in enumerate(futures)
         ]
         return medians, float(counter.get_total_flops())

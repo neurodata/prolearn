@@ -288,3 +288,6 @@ def test_the_trained_forecaster_trains_and_predicts_a_short_stream() -> None:
         assert proba.shape == (8, 2)
         assert np.all((proba >= 0) & (proba <= 1))
         assert model.flops_ > 0
+        # The forecast is the exact median, not a quantile of samples.
+        again = model.predict_proba(np.ones((8, 1)), t=steps)
+        assert np.array_equal(proba, again)

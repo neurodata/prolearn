@@ -174,6 +174,33 @@ def test_arms_start_a_file_when_there_is_none(
     assert all(run["environment"] == environment for run in result["runs"])
 
 
+def test_seeds_runs_only_the_named_seeds(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """--seeds runs only those seeds, and refuses one outside the three."""
+    written: dict[str, Any] = {}
+
+    def fake_run(
+        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
+    ) -> Any:
+        return {"algorithm": script.ARMS[slug][0], "seed": seed}
+
+    def write_result(path: Path, result: Any) -> str:
+        written.update(result=result)
+        return str(path)
+
+    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
+    monkeypatch.setattr(script, "run", fake_run)
+    monkeypatch.setattr(script, "write_result", write_result)
+    argv = ["run_periodic.py", "periodic-single", str(tmp_path), "--arms", "batch-mlp"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "2"])
+    script.main()
+    assert [run["seed"] for run in written["result"]["runs"]] == [2]
+    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "3"])
+    with pytest.raises(SystemExit):
+        script.main()
+
+
 def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
     """Each of the T + H steps of a periodic-single stream holds one sample,
     and each continuation of H steps holds H."""

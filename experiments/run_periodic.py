@@ -15,6 +15,8 @@ Writes one result file per setting, holding every arm and seed, as
 second argument. With ``--arms``, it runs only the named arms and appends
 their runs to the setting's file, or starts the file if it has none. With
 ``--replace`` as well, it first drops those arms' earlier runs from the file.
+With ``--seeds``, it runs only the named seeds, so that seeds can run side by
+side, each into its own folder.
 Every run records the git commit it ran at. Each seed draws one stream of
 T + H steps, the same for every arm, so their risks pair by seed. At each
 checkpoint the arm is scored on K continuations: the stream's next H steps,
@@ -649,6 +651,10 @@ def main() -> None:
         help="with --arms, drop those arms' earlier runs from the file first",
     )
     parser.add_argument(
+        "--seeds",
+        help="comma-separated seeds to run, of 0 to 2. By default, all three",
+    )
+    parser.add_argument(
         "--device",
         choices=("auto", "cpu"),
         default="auto",
@@ -673,6 +679,9 @@ def main() -> None:
         parser.error(f"arms not in {name}: {', '.join(unknown)}")
     if args.replace and not args.arms:
         parser.error("--replace needs --arms")
+    seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else list(SEEDS)
+    if not set(seeds) <= set(SEEDS):
+        parser.error(f"seeds must be among {', '.join(map(str, SEEDS))}")
     with ResourceMeter() as meter:
         resources = meter.resources()
     result: dict[str, Any]
@@ -708,7 +717,7 @@ def main() -> None:
             "runs": [],
         }
     git, environment = resources["git"], resources["environment"]
-    plan = [(slug, seed) for slug in slugs for seed in SEEDS]
+    plan = [(slug, seed) for slug in slugs for seed in seeds]
     # Every run's writer is made before the first run starts, so a tracker
     # can show the runs still waiting.
     writers: list[Any] = []
