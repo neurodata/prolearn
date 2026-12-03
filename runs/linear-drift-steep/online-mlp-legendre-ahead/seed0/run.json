@@ -26,27 +26,23 @@
       "other_load": true
     },
     "hardware": {
-      "chip": "Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz",
+      "chip": "Apple M4",
       "gpu": null,
-      "memory_bytes": 202313490432,
-      "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
+      "memory_bytes": 25769803776,
+      "os": "macOS-15.7.3-arm64-arm-64bit-Mach-O"
     },
     "versions": {
-      "python": "3.12.16",
+      "python": "3.14.3",
       "prolearn": "0.1.0.dev0",
       "numpy": "2.5.5",
       "scikit-learn": "1.9.1",
-      "torch": "2.15.0+cpu",
+      "torch": "2.15.0",
       "jsonschema": "4.26.0",
       "zeus": null
     },
     "git": {
-      "sha": "9a086e1c52767c36e048cf83967fbcd14e82d7fc",
+      "sha": "d8b0641c49b830198c2f260e43de40a552f9fd5e",
       "dirty": false
-    },
-    "environment": {
-      "torch_threads": 2,
-      "uv_lock_sha256": "56e39b5da13a5227fd8a3c0b28fd22c084314428f6be6e7c5b1dbdbf36ea5894"
     }
   },
   "run": {
@@ -74,10 +70,10 @@
     "buffer_size": 8,
     "early_stopping": "prospective",
     "validation_fraction": 0.2,
-    "max_partial_fit_steps": 10,
+    "max_partial_fit_steps": 50,
     "solver": "adagrad",
     "learning_rate": "constant",
-    "learning_rate_init": 0.1,
+    "learning_rate_init": 1.0,
     "weight_decay": 1e-05,
     "hidden_layer_sizes": [
       32,
@@ -90,11 +86,11 @@
       "ahead": 50
     },
     "git": {
-      "sha": "9a086e1c52767c36e048cf83967fbcd14e82d7fc",
+      "sha": "d8b0641c49b830198c2f260e43de40a552f9fd5e",
       "dirty": false
     },
     "environment": {
-      "torch_threads": 2,
+      "torch_threads": 4,
       "uv_lock_sha256": "56e39b5da13a5227fd8a3c0b28fd22c084314428f6be6e7c5b1dbdbf36ea5894"
     }
   }
