@@ -496,8 +496,8 @@ def test_linear_drift_stream(script: ModuleType) -> None:
 def test_fitted_window_arm_skips_checkpoint_zero(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The fitted-window arm is scored from its first checkpoint after 0, on
-    the same futures as every other arm there."""
+    """A polynomial arm is scored from its first checkpoint after 0, on the
+    same futures as every other arm there."""
     seen: dict[str, Any] = {}
 
     def evaluate(
@@ -509,12 +509,12 @@ def test_fitted_window_arm_skips_checkpoint_zero(
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     setting = script.SETTINGS["linear-drift"]
     git: dict[str, Any] = {"sha": None, "dirty": None}
-    fitted = script.run(setting, "batch-mlp-monomial-fit", 0, git)
+    fitted = script.run(setting, "batch-mlp-monomial-ahead", 0, git)
     fixed = script.run(setting, "batch-mlp", 0, git)
     assert fitted["checkpoints"] == list(range(50, 501, 50))
     assert fixed["checkpoints"] == list(range(0, 501, 50))
     assert fitted["time_feature_params"]["window"] is None
-    ours, theirs = seen["PolynomialTimeFeatures"], seen["NoneType"]
+    ours, theirs = seen["AheadTimeFeatures"], seen["NoneType"]
     keep = theirs["checkpoint"] != 0
     for key in ours:
         assert np.array_equal(ours[key], theirs[key][keep])
@@ -756,7 +756,7 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
 def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Pro-TF (mono, fit + H) has no window at step 0, and hands the
+    """Pro-TF (monomial) has no window at step 0, and hands the
     Transformer an unfit window that runs H past the steps it fits."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
@@ -770,7 +770,7 @@ def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["linear-drift-steep"]
     run = script.run(setting, "batch-transformer-monomial-ahead", 0, git, device="cpu")
-    assert run["algorithm"] == "Pro-TF (mono, fit + H)"
+    assert run["algorithm"] == "Pro-TF (monomial)"
     assert seen["mode"] == "batch"
     assert run["checkpoints"] == list(range(50, 501, 50))
     assert run["time_feature_params"] == {
@@ -851,17 +851,20 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
     assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}
     # Arms already in the file come first, so markers match the figure.
-    old = {**script.arm_fields("batch-mlp-monomial"), "seed": 0}
+    old = {**script.arm_fields("batch-mlp-monomial-ahead"), "seed": 0}
     later = script.tracker_styles(
-        "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre"]
+        "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre-ahead"]
     )
     both = arm_styles(
         [
-            script.arm_fields("batch-mlp-monomial"),
-            script.arm_fields("batch-mlp-legendre"),
+            script.arm_fields("batch-mlp-monomial-ahead"),
+            script.arm_fields("batch-mlp-legendre-ahead"),
         ]
     )
-    assert later["batch-mlp-legendre"] == {**both[1], "label": "Pro-MLP (Legendre)"}
+    assert later["batch-mlp-legendre-ahead"] == {
+        **both[1],
+        "label": "Pro-MLP (Legendre)",
+    }
     assert both[1]["marker"] == "x"
     assert script.tracker_levels(result) == {"chance": 0.5}
 
@@ -1184,8 +1187,6 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "Pro-OForest",
         "OGRU",
     }
-    # The fixed-window Legendre arm's 3 seeds are left out, and its label
-    # goes to the 3 seeds of the arm on the window that reaches H steps ahead.
     drawn = [r for p in parts.values() for r in p["runs"]]
     assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
 
@@ -1511,3 +1512,54 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
             assert not small
         draw_periodic.plt.close(figure)
     assert stems[-2:] == [f"{name}-small-tf-risk", f"{name}-small-tf-flops"]
+
+
+def test_small_rotary_transformer_runs_with_the_default_context(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RoPE-TF (small, context 64) records the small sizes and the default
+    context of 64 on the periodic task with one sample per step (#180)."""
+    pytest.importorskip("torch")
+    from prolearn.nn import TorchTransformerClassifier
+
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = model
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    slug = "batch-transformer-small-rotary-context64"
+    assert slug in script.SETTINGS["periodic-single"]["arms"]
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-single"]
+    run = script.run(setting, slug, 0, git, device="cpu")
+    assert run["algorithm"] == "RoPE-TF (small, context 64)"
+    assert run["positions"] == "step"
+    default = TorchTransformerClassifier().context_length
+    expected = {**script.SMALL_TRANSFORMER, "context_length": default}
+    assert default == 64
+    for name, value in expected.items():
+        assert run[name] == value
+        assert getattr(seen["model"], name) == value
+    # Only the context differs from RoPE-TF (small).
+    small = script.SMALL_TRANSFORMER_SETTINGS["batch-transformer-small-rotary"]
+    differs = {k for k in expected if expected[k] != small[k]}
+    assert differs == {"context_length"}
+
+
+def test_small_rotary_transformer_predicts_past_a_full_context(
+    script: ModuleType,
+) -> None:
+    """RoPE-TF (small, context 64) trains and predicts on a stream of 80
+    steps, one sample each, so its context fills before the last checkpoint
+    (#180)."""
+    pytest.importorskip("torch")
+    setting = {**script.SETTINGS["periodic-single"], "n_steps": 80, "horizon": 5}
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    slug = "batch-transformer-small-rotary-context64"
+    run = script.run(setting, slug, 0, git, device="cpu")
+    assert run["context_length"] == 64
+    assert run["checkpoints"][-1] == 80
+    risks = [r["prospective_risk"] for r in run["series"]]
+    assert all(0 <= risk <= 1 for risk in risks)

@@ -35,7 +35,9 @@ class ParityMemory:
             self.n_updates_ += 1
         return self
 
-    def fit(self, X: Any, y: Any, *, t: Any, classes: Any) -> ParityMemory:
+    def fit(
+        self, X: Any, y: Any, *, t: Any, span: Any = None, classes: Any
+    ) -> ParityMemory:
         """Forget everything, then learn from the samples as one update."""
         self.memory = {}
         self.n_updates_ = 0
@@ -109,6 +111,7 @@ def reference_evaluate(
                     None,
                     [label for _, label in buffer],
                     t=[s for s, _ in buffer],
+                    span=(1, t),
                     classes=[0, 1],
                 )
                 fitted = True

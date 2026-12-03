@@ -188,40 +188,27 @@ DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
 # On the drift pages several kinds of time features compete, so the arms
 # with harmonic features name theirs. The result files keep the bare names,
 # which the periodic settings share.
-# The polynomial arms drawn all read a window that reaches H steps past the
-# latest step, so their labels name the basis alone.
 DRIFT_LABELS = {
     "Pro-MLP": "Pro-MLP (Fourier)",
     "Pro-OMLP": "Pro-OMLP (Fourier)",
-    "Pro-MLP (mono, fit + H)": "Pro-MLP (monomial)",
-    "Pro-OMLP (mono, fit + H)": "Pro-OMLP (monomial)",
-    "Pro-MLP (Legendre, fit + H)": "Pro-MLP (Legendre)",
     "Pro-TF": "Pro-TF (Fourier)",
-    "Pro-TF (mono, fit + H)": "Pro-TF (monomial)",
     "Pro-TF (small)": "Pro-TF (Fourier, small)",
 }
-# Drift arms left out of every figure. Their runs stay in the result files.
-# Pro-MLP (Legendre) reads a fixed window, and its label goes to the arm on
-# the window that reaches H steps ahead.
-DRIFT_DROPPED = ("Pro-MLP (Legendre)",)
 # Both drift settings share one palette, from the run script, under the
 # drift labels.
 DRIFT_COLORS = {
-    DRIFT_LABELS.get(arm, arm): color
-    for arm, color in PALETTES["linear-drift"].items()
-    if arm not in DRIFT_DROPPED
+    DRIFT_LABELS.get(arm, arm): color for arm, color in PALETTES["linear-drift"].items()
 }
 
 
 def drift_parts(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The drift result split for its figures, under the drift labels.
 
-    The arms split as :func:`split` says, after the dropped arms are left out.
+    The arms split as :func:`split` says.
     """
     runs = [
         {**run, "algorithm": DRIFT_LABELS.get(run["algorithm"], run["algorithm"])}
         for run in result["runs"]
-        if run["algorithm"] not in DRIFT_DROPPED
     ]
     return split({**result, "runs": runs})
 

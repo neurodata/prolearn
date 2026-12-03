@@ -177,7 +177,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp",
             "batch-mlp-monomial-ahead",
             "batch-mlp-legendre-ahead",
-            "batch-mlp-legendre",
             # Rotary steps give relative position without a trend feature.
             "batch-transformer-rotary",
         ],
@@ -195,7 +194,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp",
             "batch-mlp-monomial-ahead",
             "batch-mlp-legendre-ahead",
-            "batch-mlp-legendre",
             "batch-transformer-harmonic",
             "batch-transformer-rotary",
             "online-mlp-monomial-ahead",
@@ -243,6 +241,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small-harmonic",
             "batch-transformer-small-rotary",
             "batch-transformer-small",
+            "batch-transformer-small-rotary-context64",
         ],
     },
 }
@@ -274,6 +273,12 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "rotary",
     ),
     "batch-transformer-small": ("TF (small)", "Transformer", "batch", None),
+    "batch-transformer-small-rotary-context64": (
+        "RoPE-TF (small, context 64)",
+        "Transformer",
+        "batch",
+        "rotary",
+    ),
     "online-transformer-harmonic": ("Pro-OTF", "Transformer", "online", "harmonic"),
     "online-transformer-rotary": ("RoPE-OTF", "Transformer", "online", "rotary"),
     "online-transformer": ("OTF", "Transformer", "online", None),
@@ -281,29 +286,16 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-gru": ("OGRU", "GRU", "online", None),
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
     "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
-    "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
-    "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
-    "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
-    "batch-mlp-monomial-ahead": (
-        "Pro-MLP (mono, fit + H)",
-        "MLP",
-        "batch",
-        "polynomial",
-    ),
-    "batch-mlp-legendre-ahead": (
-        "Pro-MLP (Legendre, fit + H)",
-        "MLP",
-        "batch",
-        "polynomial",
-    ),
+    "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
+    "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
-        "Pro-OMLP (mono, fit + H)",
+        "Pro-OMLP (monomial)",
         "MLP",
         "online",
         "polynomial",
     ),
     "batch-transformer-monomial-ahead": (
-        "Pro-TF (mono, fit + H)",
+        "Pro-TF (monomial)",
         "Transformer",
         "batch",
         "polynomial",
@@ -325,21 +317,29 @@ SMALL_TRANSFORMER_ARMS = (
     "batch-transformer-small-rotary",
     "batch-transformer-small",
 )
-# Each polynomial arm's basis and window: "fit" to the first and last step
-# seen, "ahead" to the first step seen and H steps past the last, or "fixed"
-# to the setting's steps, 0 to T + H.
-POLYNOMIAL: dict[str, tuple[str, Literal["fit", "ahead", "fixed"]]] = {
-    "batch-mlp-monomial-fit": ("monomial", "fit"),
-    "batch-mlp-monomial-ahead": ("monomial", "ahead"),
-    "batch-mlp-legendre-ahead": ("legendre", "ahead"),
+# Each small Transformer arm's settings, in place of the defaults. RoPE-TF
+# (small, context 64) keeps the small sizes with the default context of 64,
+# to tell the context apart from the size (#180). With one sample per step, a
+# context of 8 spans fewer steps than the 10 between the periodic task's
+# switches, and one of 64 spans several switches.
+SMALL_TRANSFORMER_SETTINGS: dict[str, dict[str, int]] = {
+    **dict.fromkeys(SMALL_TRANSFORMER_ARMS, SMALL_TRANSFORMER),
+    "batch-transformer-small-rotary-context64": {
+        **SMALL_TRANSFORMER,
+        "context_length": 64,
+    },
+}
+# Each polynomial arm's basis. Every polynomial arm reads its features on a
+# window from step 1 to H steps past the latest checkpoint or update.
+POLYNOMIAL: dict[str, str] = {
+    "batch-mlp-monomial-ahead": "monomial",
+    "batch-mlp-legendre-ahead": "legendre",
     # Online, the window is fit again at every update, to the first step
     # seen and H past the latest, as the batch arm fits it at each checkpoint.
-    "online-mlp-monomial-ahead": ("monomial", "ahead"),
+    "online-mlp-monomial-ahead": "monomial",
     # The Transformer fits the window itself, at each fit, as the MLP's
     # wrapper does.
-    "batch-transformer-monomial-ahead": ("monomial", "ahead"),
-    "batch-mlp-monomial": ("monomial", "fixed"),
-    "batch-mlp-legendre": ("legendre", "fixed"),
+    "batch-transformer-monomial-ahead": "monomial",
 }
 
 
@@ -413,14 +413,11 @@ DRIFT_COLORS = {
     "OMLP": "#56B4E9",
     "Pro-MLP": "#F0E442",
     "Pro-OMLP": "#F0E442",
-    "Pro-MLP (mono, fit)": "#CC79A7",
-    "Pro-MLP (mono)": "#9BE15D",
-    "Pro-MLP (Legendre)": "#B6A6F5",
-    "Pro-MLP (mono, fit + H)": "#DDDDDD",
-    "Pro-MLP (Legendre, fit + H)": "#8C8C8C",
+    "Pro-MLP (monomial)": "#DDDDDD",
+    "Pro-MLP (Legendre)": "#8C8C8C",
     # The online arm shares its batch arm's color, and its solid line marks
     # it online.
-    "Pro-OMLP (mono, fit + H)": "#DDDDDD",
+    "Pro-OMLP (monomial)": "#DDDDDD",
 }
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
@@ -435,12 +432,9 @@ EARLY_STOPPING = {
     "OMLP": "classical",
     "Pro-Forest": "prospective",
     "Forest": "classical",
-    "Pro-MLP (mono, fit)": "prospective",
-    "Pro-MLP (mono, fit + H)": "prospective",
-    "Pro-MLP (Legendre, fit + H)": "prospective",
-    "Pro-OMLP (mono, fit + H)": "prospective",
-    "Pro-MLP (mono)": "prospective",
+    "Pro-MLP (monomial)": "prospective",
     "Pro-MLP (Legendre)": "prospective",
+    "Pro-OMLP (monomial)": "prospective",
 }
 
 
@@ -459,21 +453,14 @@ def checkpoints(setting: dict[str, Any]) -> list[int]:
 def time_features(slug: str, setting: dict[str, Any]) -> Any:
     """The arm's time features: harmonic, polynomial or none.
 
-    A fixed polynomial window spans steps 0 to T + H, every step a learner is
-    trained or scored on. It comes from the setting, not from the data. A
-    window fit ahead takes the steps seen and H, not T.
+    A polynomial window is fit to the steps seen and runs H steps past the
+    last, so it takes H but not T.
     """
     kind = ARMS[slug][3]
     if kind == "harmonic":
         return SinusoidalTimeFeatures()
     if kind == "polynomial":
-        basis, window = POLYNOMIAL[slug]
-        if window == "ahead":
-            return AheadTimeFeatures(basis, ahead=setting["horizon"])
-        if window == "fixed":
-            span = (0, setting["n_steps"] + setting["horizon"])
-            return PolynomialTimeFeatures(basis, window=span)
-        return PolynomialTimeFeatures(basis)
+        return AheadTimeFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
     return None
 
 
@@ -702,7 +689,7 @@ def run(
     horizon = setting["horizon"]
     X, y, t, futures = split_stream(setting, seed)
     grid = checkpoints(setting)
-    if slug in POLYNOMIAL and POLYNOMIAL[slug][1] != "fixed":
+    if slug in POLYNOMIAL:
         # A window fit to the data has no steps to fit before any data, so
         # this arm skips checkpoint 0. Its other checkpoints keep the same
         # futures as every other arm, so their risks still pair by seed.
@@ -727,7 +714,7 @@ def run(
             early_stopping=mode == "batch",
             random_state=seed,
             device=torch_device,
-            **(SMALL_TRANSFORMER if slug in SMALL_TRANSFORMER_ARMS else {}),
+            **SMALL_TRANSFORMER_SETTINGS.get(slug, {}),
         )
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
