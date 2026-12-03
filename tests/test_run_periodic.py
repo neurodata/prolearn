@@ -1498,9 +1498,14 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
             assert len(small) == 3
             assert "TF" in names
             # Each arm has a color of its own.
-            arms = [h for h in figure.legends[0].legend_handles if h.get_label()]
+            from matplotlib.lines import Line2D
+
             levels = ("Chance", "Bayes-optimal")
-            colors = {h.get_color() for h in arms if h.get_label() not in levels}
+            colors = {
+                h.get_color()
+                for h in figure.legends[0].legend_handles
+                if isinstance(h, Line2D) and h.get_label() not in levels
+            }
             assert len(colors) == len(draw_periodic.SMALL_TF_PEERS)
         else:
             assert not small
