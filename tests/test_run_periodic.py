@@ -641,8 +641,9 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
     It runs the same arms as the slope-0.1 setting, plus the online arm with
-    the window fit H ahead and three more Transformers: TF, Pro-TF and Pro-TF
-    with that window, and the three small Transformers.
+    the window fit H ahead, three more Transformers (TF, Pro-TF and Pro-TF
+    with that window), the trees, online Transformers and GRUs of the
+    periodic settings, and the three small Transformers.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
@@ -652,6 +653,15 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "batch-transformer-harmonic",
         "batch-transformer-monomial-ahead",
         "online-mlp-monomial-ahead",
+        "batch-gbt-harmonic",
+        "batch-gbt",
+        "online-arf-harmonic",
+        "online-arf",
+        "online-transformer-harmonic",
+        "online-transformer-rotary",
+        "online-transformer",
+        "batch-gru",
+        "online-gru",
         *script.SMALL_TRANSFORMER_ARMS,
     }
 
@@ -687,6 +697,60 @@ def test_small_transformer_has_about_the_mlps_weights(
     mlp = (51 * 32 + 32) + (32 * 32 + 32) + (32 * 2 + 2)
     assert weights == 2946
     assert abs(weights - mlp) / mlp < 0.1
+
+
+def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> None:
+    """MLP and OMLP take the MLPs' blue, and no drift color is that of
+    another model on steep drift: the trees, Transformers and GRUs."""
+    from prolearn.plotting import FAMILY_COLORS
+
+    palette = script.PALETTES["linear-drift-steep"]
+    assert palette["MLP"] == palette["OMLP"] == FAMILY_COLORS["batch MLP"]
+    families = {
+        f"{mode} {kind}"
+        for _, kind, mode, _ in map(
+            script.ARMS.get, script.SETTINGS["linear-drift-steep"]["arms"]
+        )
+        if kind != "MLP"
+    }
+    assert families == {
+        "batch GBT", "online ARF", "batch Transformer", "online Transformer",
+        "batch GRU", "online GRU",
+    }  # fmt: skip
+    others = {FAMILY_COLORS[family] for family in families}
+    assert not set(palette.values()) & others
+
+
+STEEP_NEW_ARMS = (
+    "batch-gbt-harmonic",
+    "batch-gbt",
+    "online-arf-harmonic",
+    "online-arf",
+    "online-transformer-harmonic",
+    "online-transformer-rotary",
+    "online-transformer",
+    "batch-gru",
+    "online-gru",
+)
+
+
+@pytest.mark.parametrize("slug", STEEP_NEW_ARMS)
+def test_steep_drift_arms_run_on_a_tiny_drift_stream(
+    script: ModuleType, slug: str
+) -> None:
+    """Each arm added to steep drift completes on 20 samples per step."""
+    if script.ARMS[slug][1] == "ARF":
+        pytest.importorskip("river")
+    else:
+        pytest.importorskip("torch")
+    steep = script.SETTINGS["linear-drift-steep"]
+    setting = {**steep, "n_steps": 10, "horizon": 5}
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    run = script.run(setting, slug, 0, git, device="cpu")
+    assert run["checkpoints"] == list(range(11))
+    risks = [r["prospective_risk"] for r in run["series"]]
+    assert len(risks) == 11
+    assert all(0 <= r <= 1 for r in risks)
 
 
 def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
@@ -786,7 +850,7 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     }  # fmt: skip
     expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
     assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}
-    # Arms already in the file come first, so shades match the figure.
+    # Arms already in the file come first, so markers match the figure.
     old = {**script.arm_fields("batch-mlp-monomial"), "seed": 0}
     later = script.tracker_styles(
         "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre"]
@@ -797,7 +861,8 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
             script.arm_fields("batch-mlp-legendre"),
         ]
     )
-    assert later["batch-mlp-legendre"]["color"] == both[1]["color"]
+    assert later["batch-mlp-legendre"] == {**both[1], "label": "Pro-MLP (Legendre)"}
+    assert both[1]["marker"] == "x"
     assert script.tracker_levels(result) == {"chance": 0.5}
 
 
@@ -1019,21 +1084,17 @@ def test_live_figures_redraw_after_a_failed_draw(
     assert len(started) == 2
 
 
-def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
-    """A figure with one family is red, so its arms are red to a tracker."""
+def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> None:
+    """A setting with one family is red to a tracker, and arms that share its
+    color and line style take markers in turn."""
     from prolearn.plotting import SINGLE_FAMILY_COLOR
 
     styles = script.tracker_styles(
-        "periodic-poisson", {"runs": []}, ["batch-mlp-harmonic", "batch-transformer"]
+        "periodic-poisson", {"runs": []}, ["batch-mlp-harmonic", "batch-mlp"]
     )
     assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
-    assert script.figure_part({"time_features": "harmonic"}) == ""
-    assert script.figure_part({"time_features": None}) == "-no-time"
-    deepar = {"algorithm": "DeepAR", "time_features": None, "worker": "deepar"}
-    assert script.figure_part(deepar) == ""
-    assert script.figure_part({"time_features": "harmonic", "worker": "w"}) == (
-        "-no-time"
-    )
+    assert styles["batch-mlp-harmonic"]["marker"] == ""
+    assert styles["batch-mlp"]["marker"] == "x"
 
 
 @pytest.mark.parametrize(
@@ -1043,7 +1104,9 @@ def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
 def test_tracker_styles_match_the_committed_figures(
     script: ModuleType, name: str
 ) -> None:
-    """Each arm of a committed file gets the style its figure draws it in."""
+    """Each arm of a committed file keeps its figure's line style, and its
+    color where the figure and the setting both hold several families. No two
+    arms share a style, in a figure or to a tracker."""
     pytest.importorskip("matplotlib")
     from prolearn import _draw
     from prolearn.results import read_result
@@ -1057,19 +1120,23 @@ def test_tracker_styles_match_the_committed_figures(
     by_algorithm = {fields[0]: slug for slug, fields in script.ARMS.items()}
     slugs = list(dict.fromkeys(by_algorithm[r["algorithm"]] for r in result["runs"]))
     tracker = script.tracker_styles(name, {**result, "runs": []}, slugs)
+    assert len({(s["color"], s["dash"], s["marker"]) for s in tracker.values()}) == (
+        len(slugs)
+    )
     palette = script.PALETTES.get(name)
     drawn = 0
     for part in draw_periodic.split(result).values():
         if not part["runs"]:
             continue
         arms = _draw.group(_draw.expand(part))
-        for arm, (color, dash, marker) in _draw.colors(arms, palette).items():
+        styles = _draw.colors(arms, palette)
+        assert len(set(styles.values())) == len(arms)
+        several = len({arm.family for arm in arms}) > 1
+        for arm, (color, dash, _) in styles.items():
             style = tracker[by_algorithm[arm.algorithm]]
-            assert (style["color"], style["dash"], style["marker"]) == (
-                color,
-                dash,
-                marker,
-            )
+            assert style["dash"] == dash
+            if several:
+                assert style["color"] == color
             drawn += 1
     assert drawn == len(slugs)
 
@@ -1101,8 +1168,21 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "OMLP",
         "RoPE-TF",
         "TF",
+        "OTF",
+        "Pro-OTF",
+        "RoPE-OTF",
+        "GRU",
     }
-    assert names("-fails") == {"MLP", "Pro-MLP (Fourier)"}
+    assert names("-fails") == {
+        "MLP",
+        "Pro-MLP (Fourier)",
+        "Pro-TF (Fourier)",
+        "Forest",
+        "Pro-Forest",
+        "OForest",
+        "Pro-OForest",
+        "OGRU",
+    }
     # The fixed-window Legendre arm's 3 seeds are left out, and its label
     # goes to the 3 seeds of the arm on the window that reaches H steps ahead.
     drawn = [r for p in parts.values() for r in p["runs"]]

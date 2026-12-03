@@ -9,6 +9,9 @@ Three settings, each from Bai et al. (AGI 2025):
 - ``linear-drift``, Fig. 3: two classes whose intervals drift by 0.1 per
   step and never return, with 20 samples per step. It adds MLP arms with
   polynomial time features, which can extend a trend.
+- ``linear-drift-steep``: the same task with a slope of 0.4. It runs every
+  learner arm of the periodic settings as well. The pretrained forecasters
+  read one value per step, so they run on neither drift setting.
 
 Writes one result file per setting, holding every arm and seed, as
 ``docs/experiments/results/<setting>.json``, or under the folder given as the
@@ -198,6 +201,15 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp-monomial-ahead",
             "batch-transformer",
             "batch-transformer-monomial-ahead",
+            "batch-gbt-harmonic",
+            "batch-gbt",
+            "online-arf-harmonic",
+            "online-arf",
+            "online-transformer-harmonic",
+            "online-transformer-rotary",
+            "online-transformer",
+            "batch-gru",
+            "online-gru",
             "batch-transformer-small-harmonic",
             "batch-transformer-small-rotary",
             "batch-transformer-small",
@@ -387,19 +399,19 @@ TRAINED_FORECASTERS = {"DeepAR"}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # Each setting's colors by algorithm, which replace the family colors in its
-# figures. The drift settings give each MLP arm its own color, since nine of
-# the ten arms are MLPs and the family's shades of red are hard to tell
-# apart. Mostly Okabe and Ito's palette. Lavender and lime replace its dark
-# blue, faint on the dark background, and its vermilion, close to the orange
-# of Pro-MLP. Light and mid gray mark the windows fit H steps ahead. RoPE-TF
-# is left out, so it keeps the Transformers' light green from the family
-# palette, as in the periodic settings. TF and Pro-TF (mono, fit + H) share
-# reddish purple, since the family's green is OMLP's here. Its other arm,
-# Pro-MLP (mono, fit), runs only at slope 0.1, where they do not.
+# figures. The drift settings give each MLP arm with time its own color, since
+# most of their MLP arms differ only in time features. Mostly Okabe and Ito's
+# palette. Lavender and lime replace its dark blue, faint on the dark
+# background, and its vermilion, close to the GRUs' orange. Light and mid gray
+# mark the windows fit H steps ahead. MLP and OMLP take the MLPs' blue in
+# every drift figure, even one of MLPs alone, and Pro-MLP and Pro-OMLP share
+# yellow, so the Transformers' green and the GRUs' orange stay theirs, as in
+# the periodic settings. The trees, the Transformers and the GRUs are left
+# out, so they keep their family colors.
 DRIFT_COLORS = {
     "MLP": "#56B4E9",
-    "OMLP": "#009E73",
-    "Pro-MLP": "#E69F00",
+    "OMLP": "#56B4E9",
+    "Pro-MLP": "#F0E442",
     "Pro-OMLP": "#F0E442",
     "Pro-MLP (mono, fit)": "#CC79A7",
     "Pro-MLP (mono)": "#9BE15D",
@@ -409,8 +421,6 @@ DRIFT_COLORS = {
     # The online arm shares its batch arm's color, and its solid line marks
     # it online.
     "Pro-OMLP (mono, fit + H)": "#DDDDDD",
-    "TF": "#CC79A7",
-    "Pro-TF (mono, fit + H)": "#CC79A7",
 }
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
@@ -874,53 +884,33 @@ def arm_fields(slug: str) -> dict[str, Any]:
     }
 
 
-def figure_part(run_: dict[str, Any], *, forecaster: bool = False) -> str:
-    """The suffix of the figure that draws a run: with time, or ``-no-time``.
-
-    Runs with time features or rotary steps go in the main figure, and runs
-    without in the ``-no-time`` one. The pretrained forecasters stay at
-    chance, so they go with the runs without time. A run's ``worker`` field,
-    or ``forecaster``, marks one. The trained forecasters leave chance, so
-    they go in the main figure, with the arms that learn the task.
-    """
-    if run_.get("algorithm") in TRAINED_FORECASTERS:
-        return ""
-    if forecaster or "worker" in run_ or run_["time_features"] is None:
-        return "-no-time"
-    return ""
-
-
 def tracker_styles(
     name: str, result: dict[str, Any], slugs: list[str]
 ) -> dict[str, dict[str, str]]:
     """Each planned arm's style for a progress tracker, keyed by slug.
 
-    Each figure picks its arms' styles on its own, so the arms are grouped by
-    :func:`figure_part` as ``draw_periodic.py`` splits them. Within a figure,
-    the file's earlier arms come first, then the planned ones, in the order
-    the figure meets them, and :func:`prolearn.plotting.arm_styles` styles
-    them. Each style adds ``label``, the arm's algorithm.
+    A tracker draws a setting's arms together, while the figures split them
+    by result, which a tracker cannot know ahead of time. So the setting's
+    arms are styled as one figure: the file's earlier arms first, then the
+    planned ones, in order, by :func:`prolearn.plotting.arm_styles`. No two
+    arms of a setting then share color, line style and marker. Each style
+    adds ``label``, the arm's algorithm.
     """
     keys = ("algorithm", "family", "mode", "time_features")
-    parts: dict[str, dict[tuple[Any, ...], dict[str, Any]]] = {}
+    arms: dict[tuple[Any, ...], dict[str, Any]] = {}
     for run_ in result["runs"]:
-        arms = parts.setdefault(figure_part(run_), {})
         arms.setdefault(tuple(run_[k] for k in keys), {k: run_[k] for k in keys})
     where = {}
     for slug in slugs:
         fields = arm_fields(slug)
-        part = figure_part(fields, forecaster=ARMS[slug][1] in FORECASTERS)
         key = tuple(fields[k] for k in keys)
-        parts.setdefault(part, {}).setdefault(key, fields)
-        where[slug] = (part, key)
-    palette = PALETTES.get(name)
-    styled = {
-        part: dict(zip(arms, arm_styles(list(arms.values()), palette), strict=True))
-        for part, arms in parts.items()
-    }
+        arms.setdefault(key, fields)
+        where[slug] = key
+    styled = dict(
+        zip(arms, arm_styles(list(arms.values()), PALETTES.get(name)), strict=True)
+    )
     return {
-        slug: {**styled[part][key], "label": ARMS[slug][0]}
-        for slug, (part, key) in where.items()
+        slug: {**styled[key], "label": ARMS[slug][0]} for slug, key in where.items()
     }
 
 
