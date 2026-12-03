@@ -902,17 +902,27 @@ def _environment() -> dict[str, Any]:
 
 
 @functools.cache
-def _lock_hash() -> str | None:
-    """The SHA-256 hash of ``uv.lock`` in the package's checkout, or None.
+def _checkout_top() -> str | None:
+    """The top of the git checkout that holds the package, or None.
 
-    It is read once per process, so a run records the lock it started with.
+    It is found once per process, since the package cannot move while one
+    runs.
     """
     source = Path(__file__).resolve().parent
     if shutil.which("git") is None:
         return None
     if _run(["git", "ls-files", "--error-unmatch", "__init__.py"], source) is None:
         return None
-    top = _run(["git", "rev-parse", "--show-toplevel"], source)
+    return _run(["git", "rev-parse", "--show-toplevel"], source)
+
+
+def _lock_hash() -> str | None:
+    """The SHA-256 hash of ``uv.lock`` in the package's checkout, or None.
+
+    The lock is read at each call, since the checkout can change between
+    runs in one process.
+    """
+    top = _checkout_top()
     if top is None:
         return None
     lock = Path(top) / "uv.lock"

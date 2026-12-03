@@ -53,10 +53,10 @@ def _real_git_state(monkeypatch: pytest.MonkeyPatch) -> None:
 def _fresh_reads() -> Iterator[None]:
     """Read the chip and the lock again in each test, which may fake them."""
     resources._chip.cache_clear()
-    resources._lock_hash.cache_clear()
+    resources._checkout_top.cache_clear()
     yield
     resources._chip.cache_clear()
-    resources._lock_hash.cache_clear()
+    resources._checkout_top.cache_clear()
 
 
 @pytest.fixture
@@ -782,7 +782,6 @@ def test_lock_hash_without_a_lock(
     monkeypatch.setattr(resources, "_run", _next_of(replies))
     assert resources._lock_hash() is None
     (tmp_path / "uv.lock").write_bytes(b"lock")
-    resources._lock_hash.cache_clear()
     assert resources._lock_hash() == hashlib.sha256(b"lock").hexdigest()
 
 
