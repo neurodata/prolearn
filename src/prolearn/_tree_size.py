@@ -20,7 +20,8 @@ its feature and threshold. An active leaf reads its class counts, the two
 adaptive tallies, and each observer's weight, mean and sum of squares. An
 inactive leaf reads only its class counts. Branch weights, observers' min
 and max, depths and split attempt times are not read by prediction. A test
-pins the layout.
+pins the layout. The forest's weighted vote reads each tree's accuracy, its
+correct weight over its total weight: two numbers per tree, 8 bytes each.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ _NODE_ID = 4
 _F64 = 8
 _USIZE = 8
 _FLAG = 1
+_VOTE = 2  # each tree's accuracy: its correct weight and its total weight
 
 
 def gbt_size(model: Any) -> tuple[int, int]:
@@ -197,7 +199,7 @@ def arf_size(forest: Any) -> tuple[int, int]:
     """Count River's adaptive random forest over its trees.
 
     Background trees and drift detectors are left out. An untrained tree has
-    no native model and counts nothing.
+    no native model, and counts only its accuracy when the vote is weighted.
 
     Parameters
     ----------
@@ -207,11 +209,13 @@ def arf_size(forest: Any) -> tuple[int, int]:
     Returns
     -------
     parameters : int
-        The trees' parameters, summed.
+        The trees' parameters, summed, and each tree's accuracy, two numbers,
+        when the vote is weighted.
     model_bytes : int
-        The trees' bytes, summed.
+        The trees' bytes, summed, and 8 bytes per accuracy number.
     """
-    parameters = model_bytes = 0
+    weighted = 0 if forest.disable_weighted_vote else _VOTE * len(forest.data)
+    parameters, model_bytes = weighted, weighted * _F64
     for tree in forest.data:
         native = getattr(tree, "_native_model", None)
         if native is None:

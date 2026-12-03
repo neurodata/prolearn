@@ -13,6 +13,7 @@ from prolearn.resources import ResourceMeter
 
 
 def data(n: int = 600) -> tuple[np.ndarray, np.ndarray]:
+    """Two features, labelled by the sign of their sum."""
     X = np.random.default_rng(0).normal(size=(n, 2))
     return X, (X[:, 0] + X[:, 1] > 0).astype(int)
 
@@ -46,19 +47,30 @@ def test_gbt_without_trees_has_size_zero() -> None:
     assert (model.parameters_, model.model_bytes_) == (0, 0)
 
 
-def tree_state(branches: list[tuple[float, ...]], leaves: list[bytes], root: int) -> bytes:
+def tree_state(
+    branches: list[tuple[float, ...]], leaves: list[bytes], root: int
+) -> bytes:
     """A version 1 River tree state, in bincode 1.3's default encoding."""
     out = struct.pack("<BI", 1, root)
     out += struct.pack("<Q", len(branches))
     for branch in branches:
         out += struct.pack("<QdIIdd", *branch)
     out += struct.pack("<Q", len(leaves)) + b"".join(leaves)
-    out += struct.pack("<QQQ?dddQQIIddd?d4Q", *([0] * 3 + [False] + [0.0] * 3),
-                       *([0] * 4), *([0.0] * 3), False, 0.0, *([0] * 4))
+    out += struct.pack(
+        "<QQQ?dddQQIIddd?d4Q",
+        *([0] * 3 + [False] + [0.0] * 3),
+        *([0] * 4),
+        *([0.0] * 3),
+        False,
+        0.0,
+        *([0] * 4),
+    )
     return out
 
 
 def leaf(c: int, observers: int, features: int, active: bool) -> bytes:
+    """One River leaf's state, with ``c`` classes, ``observers`` Gaussians
+    and ``features`` sampled feature indices."""
     out = struct.pack("<Q", c) + struct.pack(f"<{c}d", *range(c))
     out += struct.pack("<Q", observers)
     out += b"".join(struct.pack("<ddIddd", 1, 0, 1, 0, 0, 0) for _ in range(observers))
@@ -102,7 +114,16 @@ def test_arf_decodes_river_trees() -> None:
     model.partial_fit(X[200:], y[200:])
     assert model.parameters_ > early > 0
     assert model.model_bytes_ > 8 * model.parameters_ // 2
-    for tree in model._forest.data:
+    forest = model._forest
+    trees = sum(
+        _tree_size.hoeffding_tree_size(tree._native_model.__getstate__())[0]
+        for tree in forest.data
+    )
+    assert model.parameters_ == trees + 2 * len(forest.data)
+    forest.disable_weighted_vote = True
+    assert model.parameters_ == trees
+    forest.disable_weighted_vote = False
+    for tree in forest.data:
         native = tree._native_model
         n_branches, reached = _tree_size._reached(native.__getstate__())
         assert n_branches == native.n_branches()

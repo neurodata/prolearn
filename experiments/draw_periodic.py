@@ -194,16 +194,19 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def sized(result: dict[str, Any]) -> dict[str, Any]:
-    """The result without the runs whose last checkpoint has no parameter count.
+    """The result without the runs whose last checkpoint has no positive
+    parameter count.
 
     Runs recorded before the meter counted parameters have no ``parameters``
-    reading, and a learner that reports no size has an absent one.
+    reading, and a learner that reports no size has an absent one. A model
+    with no parameters, such as boosted trees fit on one label, has no length
+    on a log axis, so it is left out too.
     """
     runs = [
         run
         for run in result["runs"]
         if run["series"]
-        and (run["series"][-1].get("parameters") or {}).get("value") is not None
+        and ((run["series"][-1].get("parameters") or {}).get("value") or 0) > 0
     ]
     return {**result, "runs": runs}
 
@@ -227,7 +230,15 @@ def parameters_figure(
     arms = _draw.group(_draw.expand(result))
     styles = _draw.colors(arms, palette)
     names = _draw.labels(arms)
-    last = {arm: _draw.values(arm, "parameters")[:, -1] for arm in arms}
+    # Only the last checkpoint is read, since a run resumed after the meter
+    # counted parameters has earlier checkpoints without the count.
+    last = {
+        arm: np.array(
+            [run["series"][-1]["parameters"]["value"] for run in arm.results],
+            dtype=float,
+        )
+        for arm in arms
+    }
     order = sorted(arms, key=lambda arm: float(np.median(last[arm])))
     with _draw.style():
         figure, ax = plt.subplots(

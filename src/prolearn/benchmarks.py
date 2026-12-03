@@ -106,11 +106,13 @@ class ARFClassifier:
     parameters_ : int
         The learned numbers the trees' predictions read: each branch's
         feature and threshold, each active leaf's class counts, adaptive
-        tallies and Gaussians, and each inactive leaf's class counts.
-        Background trees are left out.
+        tallies and Gaussians, and each inactive leaf's class counts, and
+        each tree's accuracy, two numbers that weight its vote. Background
+        trees are left out.
     model_bytes_ : int
         The bytes of those numbers as River stores them, with the child ids
-        and the active leaves' sampled feature indices.
+        and the active leaves' sampled feature indices, and 8 bytes per
+        accuracy number.
 
     Notes
     -----
