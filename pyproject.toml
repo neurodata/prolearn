@@ -45,7 +45,7 @@ Source = "https://github.com/neurodata/prolearn"
 Issues = "https://github.com/neurodata/prolearn/issues"
 
 [dependency-groups]
-test = ["pytest>=8", "pytest-cov>=6", "hypothesis>=6"]
+test = ["pytest>=8", "pytest-cov>=6", "pytest-xdist>=3.6", "hypothesis>=6"]
 lint = [
     "ruff>=0.11",
     "pyrefly>=1.5",
@@ -132,7 +132,13 @@ testpaths = ["tests"]
 # The worker side of the subprocess protocol, which the tests read directly,
 # and the helpers the experiment scripts import from beside them.
 pythonpath = ["benchmarks/worker", "experiments"]
-addopts = ["--strict-markers", "--strict-config", "-ra"]
+addopts = [
+    "--strict-markers",
+    "--strict-config",
+    "-ra",
+    "--numprocesses=auto",
+    "--dist=worksteal",
+]
 xfail_strict = true
 
 [tool.coverage.run]
