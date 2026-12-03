@@ -5,7 +5,9 @@ figure follows the layout of Fig. 2 in De Silva et al. (NeurIPS 2024). The two
 tasks are on the left. On the right, a strip of the active task sits above
 prospective risk, on one time axis. The linear-drift setting's risk figures
 are one panel each. In each setting, the arms whose risk ends significantly
-below chance get figures of their own, apart from the rest. Run from the
+below chance get figures of their own, apart from the rest. The context
+learners, the Transformers and the GRUs, stay out of those figures and get
+batch, online and FLOPs figures of their own, beside the MLPs. Run from the
 repo root after ``run_periodic.py``, naming the setting:
 
     uv run --extra plot python experiments/draw_periodic.py periodic-poisson
@@ -320,11 +322,83 @@ def small_tf(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, s
     yield f"{name}-small-tf-flops", *drift_risk(part, "train_flops", SMALL_TF_COLORS)
 
 
+# The context learners, the Transformers and the GRUs, have a page of their
+# own (#199), with figures of their own beside the MLPs. The setting pages
+# keep the MLPs and the trees, and the periodic task with one sample per step
+# keeps the forecasters beside them, on the forecasters' page.
+CONTEXT_FAMILIES = (
+    "batch Transformer",
+    "online Transformer",
+    "batch GRU",
+    "online GRU",
+)
+# The MLPs drawn beside the context learners, by mode. On drift, the MLPs
+# with monomials join, since the Transformer reads monomials too.
+CONTEXT_PEERS = {
+    "batch": ("MLP", "Pro-MLP", "Pro-MLP (monomial)"),
+    "online": ("OMLP", "Pro-OMLP", "Pro-OMLP (monomial)"),
+}
+
+
+def drop_context(result: dict[str, Any]) -> dict[str, Any]:
+    """The result without the context learners' runs."""
+    runs = [r for r in result["runs"] if r["family"] not in CONTEXT_FAMILIES]
+    return {**result, "runs": runs}
+
+
+def context_part(result: dict[str, Any], mode: str | None) -> dict[str, Any]:
+    """The context learners of one mode beside their MLPs, or of both modes.
+
+    ``mode`` is ``"batch"``, ``"online"``, or None for both.
+    """
+    modes = ("batch", "online") if mode is None else (mode,)
+    peers = {name for m in modes for name in CONTEXT_PEERS[m]}
+    runs = [
+        r
+        for r in result["runs"]
+        if r["mode"] in modes
+        and (r["family"] in CONTEXT_FAMILIES or r["algorithm"] in peers)
+    ]
+    return {**result, "runs": runs}
+
+
+def context(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
+    """Risk of the batch and of the online context learners, beside their
+    MLPs, then risk against training FLOPs for both, in one panel each.
+
+    ``result`` holds no small Transformer. The drift settings keep their
+    palette and labels, and the periodic ones take the family colors. Nothing
+    is drawn when the result has no context learner.
+    """
+    if not any(r["family"] in CONTEXT_FAMILIES for r in result["runs"]):
+        return
+    palette = DRIFT_COLORS if name in DRIFT_SETTINGS else {}
+
+    def labeled(part: dict[str, Any]) -> dict[str, Any]:
+        """The part under the drift labels on the drift settings."""
+        if name not in DRIFT_SETTINGS:
+            return part
+        runs = [
+            {**r, "algorithm": DRIFT_LABELS.get(r["algorithm"], r["algorithm"])}
+            for r in part["runs"]
+        ]
+        return {**part, "runs": runs}
+
+    for mode in ("batch", "online"):
+        part = labeled(context_part(result, mode))
+        if part["runs"]:
+            yield f"{name}-context-{mode}", *drift_risk(part, "t", palette)
+    part = labeled(context_part(result, None))
+    if counted(part)["runs"]:
+        yield f"{name}-context-flops", *drift_risk(part, "train_flops", palette)
+
+
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
     """Each figure and its caption, with its file stem, in page order.
 
     In each setting, the arms that beat chance come first, then the rest, as
-    :func:`split` says. The small Transformers are left out of those, and
+    :func:`split` says. The context learners are left out of those, and drawn
+    next by :func:`context`. The small Transformers are left out of both, and
     drawn last by :func:`small_tf`.
     The linear-drift settings have no task strip, so their risk figures are one
     panel each. Each figure is drawn only when
@@ -333,6 +407,7 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
     checkpoint, t = 0, since :func:`counted` keeps no run to draw.
     """
     full, result = result, keep(result, SMALL_TF, drop=True)
+    learners, result = result, drop_context(result)
     if name in DRIFT_SETTINGS:
         for suffix, part in drift_parts(result).items():
             if part["runs"]:
@@ -348,6 +423,7 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
                     f"{name}-flops{suffix}",
                     *plot_risk(counted(part), against="train_flops"),
                 )
+    yield from context(name, learners)
     yield from small_tf(name, full)
 
 
