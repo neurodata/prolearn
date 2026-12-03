@@ -1,6 +1,6 @@
 # Experiments
 
-Each page runs learners on one simulated setting. Its figures draw from the committed runs in `runs/<setting>/`, one folder per arm and seed, keeping the arms that `runs/<setting>/status.toml` marks shown. The docs build draws them. The scripts in `experiments/` run the arms and draw the figures.
+Each setting page runs the MLPs and the trees on one simulated setting, and each learner page runs one kind of learner across settings. The figures draw from the committed runs in `runs/<setting>/`, one folder per arm and seed, keeping the arms that `runs/<setting>/status.toml` marks shown. The docs build draws them. The scripts in `experiments/` run the arms and draw the figures.
 
 ## The simplest switching task
 
@@ -14,7 +14,7 @@ periodic-sampling
 
 ## Infinitely many tasks
 
-The boundary between two classes moves 0.4 per step, the whole gap between them over the horizon. MLPs read polynomial time features of $t$, against learners without time and with harmonic features.
+The boundary between two classes moves 0.4 per step, the whole gap between them over the horizon. Batch MLPs read polynomial time features of $t$, against learners without time and with harmonic features.
 
 ```{toctree}
 :maxdepth: 1

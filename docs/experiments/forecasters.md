@@ -8,6 +8,6 @@ _**Figure 1.** DeepAR learns the switches, but more slowly than Pro-MLP. Chronos
 
 ![Prospective risk against cumulative training FLOPs on the switching task with one sample per step, for DeepAR and the batch MLPs](figures/periodic-single-forecasters-flops.svg)
 
-_**Figure 2.** DeepAR spends about 800,000 times Pro-MLP's training FLOPs._
+_**Figure 2.** DeepAR's curve sits about six orders of magnitude right of Pro-MLP's._
 
-At step 500, DeepAR is at 0.07 and Pro-MLP at 0.01. Chronos-2 trains on nothing, so it is absent from Figure 2. A prediction costs about 5,400 FLOPs for Pro-MLP, 600,000 for DeepAR and 112 million for Chronos-2, by estimate for the forecasters.
+DeepAR leaves chance later than Pro-MLP, falls unevenly and ends above it. Chronos-2 trains on nothing, so it is absent from Figure 2. By estimate, a prediction costs DeepAR about two orders of magnitude more than Pro-MLP, and Chronos-2 about four.

@@ -12,7 +12,7 @@ _**Figure 1.** With time features, the batch Transformers reach the Bayes risk, 
 
 _**Figure 2.** Online, the Transformers with time end near Pro-OMLP._
 
-Over the last quarter, RoPE-TF averages 0.012 and Pro-TF 0.016, against Pro-MLP's 0.028. Pro-TF spends about 2,600 times Pro-MLP's training FLOPs ([batch](figures/periodic-poisson-context-batch-flops.svg), [online](figures/periodic-poisson-context-online-flops.svg)).
+RoPE-TF leaves chance first but bounces before it settles. Pro-TF leaves chance last. Its FLOPs curve sits about three orders of magnitude right of Pro-MLP's ([batch](figures/periodic-poisson-context-batch-flops.svg), [online](figures/periodic-poisson-context-online-flops.svg)).
 
 ## Steep drift
 
@@ -24,11 +24,11 @@ _**Figure 3.** Monomials forecast the drift for the Transformer as for the MLP, 
 
 _**Figure 4.** Online, only Pro-OMLP (monomial) forecasts the drift._
 
-Over the last quarter, Pro-TF (monomial) averages 0.080, against Pro-MLP (monomial)'s 0.070. TF, without time, averages 0.204. RoPE-TF swings between the Bayes risk and chance from checkpoint to checkpoint, and these runs do not show why. Pro-TF (monomial) spends about 130 times Pro-MLP (monomial)'s training FLOPs ([batch](figures/linear-drift-steep-context-batch-flops.svg), [online](figures/linear-drift-steep-context-online-flops.svg)).
+Pro-TF (monomial) drops near the Bayes risk early, as Pro-MLP (monomial) does, with larger spikes between checkpoints. TF levels off near the risk of a boundary fitted midway. RoPE-TF swings between the Bayes risk and chance from checkpoint to checkpoint, and these runs do not show why. Pro-TF (monomial)'s FLOPs curve sits about two orders of magnitude right of Pro-MLP (monomial)'s ([batch](figures/linear-drift-steep-context-batch-flops.svg), [online](figures/linear-drift-steep-context-online-flops.svg)).
 
-GRU reads each query's offset from the latest step in its context, through a learned embedding that TF lacks. With every offset set to 1, its error on the same futures rises from 0 to 0.37. So the offsets carry its result. Whether to keep them is #182.
+GRU reads each query's offset from the latest step in its context, through a learned embedding that TF lacks. With every offset set to 1, its error on the same futures rises far above the Bayes risk. So the offsets carry its result. Whether to keep them is #182.
 
-TF and Pro-TF (monomial) also ran one seed on Metal, in `docs/experiments/devices/linear-drift-steep-metal.json`. Metal trained in about half the CPU's time.
+TF and Pro-TF (monomial) also ran one seed on Metal, in `docs/experiments/devices/linear-drift-steep-metal.json`. Metal trained faster than the CPUs.
 
 ## Size and context
 
@@ -40,7 +40,7 @@ _**Figure 5.** With harmonic features, a Transformer of Pro-MLP's size reaches t
 
 ![Prospective risk against cumulative training FLOPs on the switching task with one sample per step, for the small Transformers](figures/periodic-single-small-tf-flops.svg)
 
-_**Figure 6.** Pro-TF (small) needs 35 to 61 times Pro-MLP's training FLOPs, against about 1,800 times for Pro-TF._
+_**Figure 6.** Pro-TF (small)'s curve sits more than an order of magnitude right of Pro-MLP's, and as far left of Pro-TF's._
 
 ![Prospective risk over time on steep drift, for the small Transformers, the MLPs and the default Transformers](figures/linear-drift-steep-small-tf-risk.svg)
 
@@ -48,8 +48,8 @@ _**Figure 7.** On drift, the small Transformers end where the default ones do._
 
 ![Prospective risk against cumulative training FLOPs on steep drift, for the small Transformers](figures/linear-drift-steep-small-tf-flops.svg)
 
-_**Figure 8.** They get there with hundreds of times fewer training FLOPs._
+_**Figure 8.** Their curves sit about two orders of magnitude left of the default ones'._
 
-Over the last quarter, Pro-TF (small) has risk 0.006, 0.018 and 0.002 on seeds 0 to 2, below Pro-MLP on every seed. RoPE-TF (small) stays near chance, at 0.460. With one sample per step, its context of 8 spans fewer steps than the 10 between switches. With a context of 64 it averages 0.270, against 0.006 for RoPE-TF. So the context accounts for part of the gap, and the size for the rest.
+Pro-TF (small) drops from chance to the Bayes risk within a checkpoint, and ends at or below Pro-MLP on every seed. RoPE-TF (small) stays near chance. With one sample per step, its context of 8 spans fewer steps than the 10 between switches. With a context of 64 it leaves chance but swings between checkpoints, below RoPE-TF (small) and far above RoPE-TF. So the context accounts for part of the gap, and the size for the rest.
 
-Matching Pro-MLP's weights cuts the Transformer's training FLOPs about a hundredfold, but not to Pro-MLP's. Weight count alone does not explain the gap.
+Matching Pro-MLP's weights moves the Transformer's FLOPs curve well to the left, but not to Pro-MLP's. Weight count alone does not explain the gap.
