@@ -41,7 +41,7 @@
       "zeus": null
     },
     "git": {
-      "sha": "d8b0641c49b830198c2f260e43de40a552f9fd5e",
+      "sha": "5972bd1a0ac019a2d8a40da548f84dff867c7208",
       "dirty": false
     }
   },
@@ -70,10 +70,10 @@
     "buffer_size": 8,
     "early_stopping": "prospective",
     "validation_fraction": 0.2,
-    "max_partial_fit_steps": 50,
+    "max_partial_fit_steps": 10,
     "solver": "adagrad",
     "learning_rate": "constant",
-    "learning_rate_init": 1.0,
+    "learning_rate_init": 0.1,
     "weight_decay": 1e-05,
     "hidden_layer_sizes": [
       32,
@@ -86,7 +86,7 @@
       "ahead": 50
     },
     "git": {
-      "sha": "d8b0641c49b830198c2f260e43de40a552f9fd5e",
+      "sha": "5972bd1a0ac019a2d8a40da548f84dff867c7208",
       "dirty": false
     },
     "environment": {
