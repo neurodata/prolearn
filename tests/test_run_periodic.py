@@ -665,10 +665,17 @@ def test_online_ahead_window_starts_at_the_first_step_seen(
     assert model.predict(X, t=np.full(3, 55)).shape == (3,)
 
 
+@pytest.mark.parametrize(
+    ("slug", "basis"),
+    [
+        ("online-mlp-monomial-ahead", "monomial"),
+        ("online-mlp-legendre-ahead", "legendre"),
+    ],
+)
 def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str, basis: str
 ) -> None:
-    """The online ahead arm has no window at step 0, and trains online."""
+    """Each online ahead arm has no window at step 0, and trains online."""
     seen: dict[str, Any] = {}
 
     def evaluate(*a: Any, **k: Any) -> Any:
@@ -678,11 +685,11 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["linear-drift-steep"]
-    run = script.run(setting, "online-mlp-monomial-ahead", 0, git)
+    run = script.run(setting, slug, 0, git)
     assert seen["mode"] == "online"
     assert run["checkpoints"] == list(range(50, 501, 50))
     assert run["time_feature_params"] == {
-        "basis": "monomial",
+        "basis": basis,
         "degree": 4,
         "window": None,
         "ahead": 50,
@@ -692,9 +699,9 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the same arms as the slope-0.1 setting, plus the online arm with
-    the window fit H ahead, three more Transformers (TF, Pro-TF and Pro-TF
-    with that window), the trees, online Transformers and GRUs of the
+    It runs the same arms as the slope-0.1 setting, plus the online arms with
+    the window fit H ahead in both bases, three more Transformers (TF, Pro-TF
+    and Pro-TF with that window), the trees, online Transformers and GRUs of the
     periodic settings, and the three small Transformers.
     """
     setting = script.SETTINGS["linear-drift-steep"]
@@ -705,6 +712,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "batch-transformer-harmonic",
         "batch-transformer-monomial-ahead",
         "online-mlp-monomial-ahead",
+        "online-mlp-legendre-ahead",
         "batch-gbt-harmonic",
         "batch-gbt",
         "online-arf-harmonic",
@@ -783,6 +791,7 @@ STEEP_NEW_ARMS = (
     "online-transformer",
     "batch-gru",
     "online-gru",
+    "online-mlp-legendre-ahead",
 )
 
 
@@ -796,12 +805,17 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
     else:
         pytest.importorskip("torch")
     steep = script.SETTINGS["linear-drift-steep"]
-    setting = {**steep, "n_steps": 10, "horizon": 5}
+    # An online arm on a window fit H ahead has no window before its first
+    # update, so it skips step 0 and its first checkpoint must follow step 1.
+    ahead = script.ARMS[slug][2:] == ("online", "polynomial")
+    n_steps = 20 if ahead else 10
+    setting = {**steep, "n_steps": n_steps, "horizon": 5}
     git: dict[str, Any] = {"sha": None, "dirty": None}
     run = script.run(setting, slug, 0, git, device="cpu")
-    assert run["checkpoints"] == list(range(11))
+    grid = script.checkpoints(setting)[int(ahead) :]
+    assert run["checkpoints"] == grid
     risks = [r["prospective_risk"] for r in run["series"]]
-    assert len(risks) == 11
+    assert len(risks) == len(grid)
     assert all(0 <= r <= 1 for r in risks)
 
 
@@ -1218,6 +1232,7 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "Pro-MLP (monomial)",
         "Pro-OMLP (monomial)",
         "Pro-MLP (Legendre)",
+        "Pro-OMLP (Legendre)",
         "Pro-TF (monomial)",
         "Pro-OMLP (Fourier)",
         "OMLP",
@@ -1395,6 +1410,7 @@ def close_sizes(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
     [
         "online-mlp-harmonic",
         "online-mlp-monomial-ahead",
+        "online-mlp-legendre-ahead",
         "online-transformer-harmonic",
         "online-gru",
         "online-arf-harmonic",
