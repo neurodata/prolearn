@@ -1,0 +1,2 @@
+task 0: periodic-single batch-transformer-small-rotary-context64 seed 0 on ccl019
+/weka/scratch/jhu/jvogels3/prolearn-out/periodic-single/batch-transformer-small-rotary-context64-seed0/periodic-single.json
