@@ -8,6 +8,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 - `experiments/run_periodic.py --export <clone>` writes each run into a results clone as it goes, one file per checkpoint, under `runs/<setting>/<arm>/seed<N>/`: `run.json` with the run's entry and the setting's header, `step-<t>.json` per checkpoint, and `failed.json` if the run raises. A rerun of an arm and seed replaces its folder. `experiments/run_files.py` writes and reads these files, and `read_runs` returns a setting's runs as a result file holds them (#196).
 - `experiments/push_runs.py <clone>` commits the new run files in a results clone and pushes them, rebasing when another machine pushed first. `--every` repeats it, and `--agent` prints a launchd agent that runs it each minute (#196).
+- `experiments/run.py SETTING ARM... --seeds 0-2` queues one pueue job per arm and seed, run from a checkout of the commit with `--export` into the results clone. It refuses changes not yet committed. A commit off `main` is pushed, tagged `run/<sha>`, and reviewed by `commit-review` first, and its jobs run only if the review passes. Transformer arms go to the group `metal`, the rest to `experiments`. `--at`, `--after` and `--hold` schedule the jobs, and `--dry-run` prints them (#196).
 
 ### Changed
 

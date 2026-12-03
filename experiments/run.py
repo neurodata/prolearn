@@ -1,0 +1,297 @@
+"""Run arms of a setting from a commit, after a review, as pueue jobs.
+
+    uv run python experiments/run.py linear-drift-steep batch-mlp --seeds 0-2
+
+It refuses changes not yet committed, since the jobs run the commit, not the
+working tree. A commit not yet on ``main`` is pushed to its branch, tagged
+``run/<sha>`` on the remote so it outlives the branch, and reviewed by a
+model from another lab before any job starts: ``commit-review`` writes the
+review to ``runs/_reviews/<sha>.md`` in the results clone, and the jobs wait
+on it and run only if it passes. A commit on ``main`` was reviewed with its
+pull request, and runs at once. A failed review stops later runs of that
+commit too, until the code is fixed and committed again.
+
+The jobs run from a checkout of the commit, ``$PROLEARN_CODE/<sha>``, by
+default ``~/prolearn-code/<sha>``, never from a working tree. Each arm and
+seed is one pueue job. An arm on a Transformer runs in the group ``metal``,
+on the GPU if there is one, unless ``--cpu``. Every other arm runs in the
+group ``experiments``. Each job runs ``run_periodic.py --export`` into the
+results clone, ``$PROLEARN_RESULTS``, by default ``~/github/prolearn-results``,
+which ``push_runs.py`` pushes. A missing clone is made, with ``runs/`` alone.
+
+``--at`` holds the jobs until a time, as ``pueue add --delay`` reads it.
+``--after`` holds them until pueue jobs end well. ``--hold`` leaves them
+stashed until ``pueue enqueue``. ``--dry-run`` prints what it would do.
+
+``$PROLEARN_WITH`` names packages to add to each job's environment, such as a
+progress tracker, separated by ``:``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REMOTE = "origin"
+MAIN = "main"
+URL = "https://github.com/neurodata/prolearn.git"
+EXTRAS = ("torch", "plot", "benchmarks")
+REVIEWS = "reviews"
+REVIEW = "commit-review"
+PASS = "Verdict: PASS"
+FAIL = "Verdict: FAIL"
+KINDS = """
+import json, sys
+sys.path.insert(0, "experiments")
+import run_periodic as r
+setting = r.SETTINGS[sys.argv[1]]
+print(json.dumps({arm: r.ARMS[arm][1] for arm in setting["arms"]}))
+"""
+
+
+class Refused(Exception):
+    """A reason the runs cannot start."""
+
+
+@dataclass
+class Shell:
+    """Runs commands, or only records them with ``dry``.
+
+    In a dry run, commands that change nothing still run, so the plan it
+    prints is the real one.
+    """
+
+    dry: bool = False
+    log: list[list[str]] = field(default_factory=list)
+
+    def read(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
+        """Run a command that changes nothing, and return what it prints."""
+        done = subprocess.run(
+            list(cmd), cwd=cwd, check=True, capture_output=True, text=True
+        )
+        return done.stdout.strip()
+
+    def ok(self, cmd: Sequence[str], cwd: Path | None = None) -> bool:
+        """Whether a command that changes nothing succeeds."""
+        done = subprocess.run(list(cmd), cwd=cwd, capture_output=True, text=True)
+        return done.returncode == 0
+
+    def change(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
+        """Run a command that changes something, unless dry, and log it."""
+        self.log.append(list(cmd))
+        if self.dry:
+            print("would run:", shlex.join(cmd))
+            return "0"
+        return self.read(cmd, cwd)
+
+
+def seeds(text: str) -> list[int]:
+    """Seeds from ``0-2`` or ``0,1,2``."""
+    found: list[int] = []
+    for part in text.split(","):
+        low, dash, high = part.partition("-")
+        found += range(int(low), int(high) + 1) if dash else [int(low)]
+    if len(set(found)) < len(found):
+        raise ValueError(f"a seed appears twice in {text}")
+    return found
+
+
+def git(*args: str) -> list[str]:
+    """A git command."""
+    return ["git", *args]
+
+
+def check_clean(shell: Shell, repo: Path) -> None:
+    """Refuse a working tree whose tracked files differ from the commit."""
+    changed = shell.read(git("status", "--porcelain", "--untracked-files=no"), repo)
+    if changed:
+        raise Refused(
+            "these files differ from the commit, and the jobs run the commit:\n"
+            f"{changed}\nCommit them first"
+        )
+
+
+def publish(shell: Shell, repo: Path, sha: str) -> bool:
+    """Push the commit and tag it, unless it is on ``main``.
+
+    Returns
+    -------
+    bool
+        Whether the commit is on ``main``.
+    """
+    shell.read(git("fetch", "-q", REMOTE, MAIN), repo)
+    if shell.ok(git("merge-base", "--is-ancestor", sha, f"{REMOTE}/{MAIN}"), repo):
+        return True
+    branch = shell.read(git("branch", "--show-current"), repo)
+    if branch in ("", MAIN):
+        raise Refused(
+            f"{sha[:7]} is not on {MAIN}, and is not on a branch of its own. "
+            "Commit it on a branch"
+        )
+    shell.change(git("push", "-q", REMOTE, f"HEAD:refs/heads/{branch}"), repo)
+    tag = f"refs/tags/run/{sha}"
+    if not shell.read(git("ls-remote", REMOTE, tag), repo):
+        shell.change(git("push", "-q", REMOTE, f"{sha}:{tag}"), repo)
+    return False
+
+
+def checkout(shell: Shell, repo: Path, code: Path, sha: str) -> Path:
+    """The checkout of the commit the jobs run from, made if missing."""
+    folder = code / sha
+    if not folder.exists():
+        shell.change(git("worktree", "add", "-q", "--detach", str(folder), sha), repo)
+    return folder
+
+
+def results_clone(shell: Shell, results: Path) -> None:
+    """Make the results clone, with ``runs/`` alone, if it is missing."""
+    if (results / ".git").exists():
+        return
+    shell.change(
+        git("clone", "-q", "--filter=blob:none", "--sparse", URL, str(results))
+    )
+    shell.change(git("-C", str(results), "sparse-checkout", "set", "runs"))
+
+
+def uv(extra: Sequence[str] = ()) -> list[str]:
+    """``uv run`` with the extras and the packages of ``$PROLEARN_WITH``."""
+    cmd = ["uv", "run", "-q"]
+    for name in EXTRAS:
+        cmd += ["--extra", name]
+    for package in filter(None, os.environ.get("PROLEARN_WITH", "").split(":")):
+        cmd += ["--with", package]
+    return [*cmd, *extra]
+
+
+def kinds(shell: Shell, folder: Path, setting: str) -> dict[str, str]:
+    """Each arm of the setting, and the kind of model it runs."""
+    try:
+        out = shell.read(uv(["python", "-c", KINDS, setting]), folder)
+    except subprocess.CalledProcessError as error:
+        raise Refused(f"cannot read the arms of {setting}:\n{error.stderr}") from None
+    return json.loads(out.splitlines()[-1])
+
+
+def review(
+    shell: Shell, folder: Path, results: Path, sha: str, on_main: bool
+) -> str | None:
+    """Queue the review of the commit, if it needs one.
+
+    Returns
+    -------
+    str or None
+        The pueue id of the review job, or None when no review is needed:
+        the commit is on ``main``, or an earlier review passed.
+    """
+    if on_main:
+        return None
+    path = results / "runs" / "_reviews" / f"{sha}.md"
+    if path.exists():
+        text = path.read_text()
+        if PASS in text:
+            return None
+        if FAIL in text:
+            raise Refused(f"the review of {sha[:7]} failed. Read {path}")
+    cmd = [REVIEW, str(folder), f"{REMOTE}/{MAIN}", "--out", str(path)]
+    label = f"review {sha[:7]}"
+    return shell.change(
+        ["pueue", "add", "-p", "-g", REVIEWS, "-l", label, "--", *cmd]
+    ).strip()
+
+
+def job(
+    args: argparse.Namespace,
+    folder: Path,
+    results: Path,
+    arm: str,
+    seed: int,
+    group: str,
+    after: Sequence[str],
+) -> list[str]:
+    """The ``pueue add`` command for one arm and seed."""
+    device = "auto" if group == "metal" else "cpu"
+    out = folder.with_name(f"{folder.name}.out")
+    run = uv([
+        "python", "experiments/run_periodic.py", args.setting, str(out),
+        "--arms", arm, "--seeds", str(seed), "--device", device,
+        "--export", str(results),
+    ])  # fmt: skip
+    cmd = ["pueue", "add", "-p", "-g", group, "-w", str(folder)]
+    cmd += ["-l", f"{args.setting} · {arm} · seed{seed}"]
+    if after:
+        cmd += ["--after", *after]
+    if args.at:
+        cmd += ["--delay", args.at]
+    if args.hold:
+        cmd += ["--stashed"]
+    return [*cmd, "--", *run]
+
+
+def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
+    """Check the commit, review it, and queue one job per arm and seed."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("setting")
+    parser.add_argument("arms", nargs="+")
+    parser.add_argument("--seeds", default="0-2", help="such as 0-2 or 0,3")
+    parser.add_argument("--at", help="hold the jobs until this time")
+    parser.add_argument(
+        "--after", default="", help="comma-separated pueue jobs to wait on"
+    )
+    parser.add_argument(
+        "--hold", action="store_true", help="leave the jobs stashed"
+    )
+    parser.add_argument(
+        "--cpu", action="store_true", help="run Transformers on the CPU too"
+    )
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    shell = shell or Shell(dry=args.dry_run)
+    try:
+        chosen = seeds(args.seeds)
+    except ValueError as error:
+        parser.error(str(error))
+    home = Path.home()
+    code = Path(os.environ.get("PROLEARN_CODE") or home / "prolearn-code")
+    results = Path(
+        os.environ.get("PROLEARN_RESULTS") or home / "github" / "prolearn-results"
+    )
+    repo = Path(shell.read(git("rev-parse", "--show-toplevel")))
+    try:
+        check_clean(shell, repo)
+        sha = shell.read(git("rev-parse", "HEAD"), repo)
+        on_main = publish(shell, repo, sha)
+        folder = checkout(shell, repo, code, sha)
+        # A dry run made no checkout, so it reads the arms from the repo.
+        known = kinds(shell, folder if folder.exists() else repo, args.setting)
+        unknown = [arm for arm in args.arms if arm not in known]
+        if unknown:
+            raise Refused(f"arms not in {args.setting}: {', '.join(unknown)}")
+        results_clone(shell, results)
+        reviewed = review(shell, folder, results, sha, on_main)
+    except Refused as error:
+        print(f"run.py: {error}", file=sys.stderr)
+        return 1
+    after = [*filter(None, args.after.split(",")), *filter(None, [reviewed])]
+    ids = []
+    for arm in args.arms:
+        cpu = args.cpu or known[arm] != "Transformer"
+        group = "experiments" if cpu else "metal"
+        for seed in chosen:
+            command = job(args, folder, results, arm, seed, group, after)
+            ids.append(shell.change(command).strip())
+    where = "on main" if on_main else f"reviewed in pueue job {reviewed}"
+    if not on_main and reviewed is None:
+        where = "already reviewed"
+    print(f"{sha[:7]} ({where}): pueue jobs {', '.join(ids)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
