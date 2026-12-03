@@ -149,9 +149,13 @@ def test_read_events_finds_tools_usage_and_failures() -> None:
     assert reply.usage["input_tokens"] == 5
     tool = json.dumps({"type": "item.started", "item": {"type": "web_search"}})
     assert read_events(tool + "\n" + good).used_tools
-    assert read_events("").failed == "the turn never completed"
+    assert str(read_events("").failed).startswith("the turn never completed")
     failed = read_events(json.dumps({"type": "turn.failed"}))
     assert failed.failed is not None
+    # A reconnect is an error event, but a turn that then completes is good.
+    reconnect = json.dumps({"type": "error", "message": "Reconnecting... 429"})
+    assert read_events(reconnect + "\n" + good).failed is None
+    assert "Reconnecting" in str(read_events(reconnect).failed)
 
 
 def model(codex_path: str, **params: Any) -> AstraModel:

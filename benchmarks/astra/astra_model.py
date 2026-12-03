@@ -161,13 +161,16 @@ def read_events(stdout: str) -> Reply:
     The answer is the last agent message. Any completed item other than an
     agent message or reasoning, such as a command, a file change, a web
     search or an MCP tool call, marks the reply as having used tools. A turn
-    that fails, or that never completes, marks the call failed.
+    that fails, or that never completes, marks the call failed. An ``error``
+    event alone does not: codex sends one each time it reconnects, as after a
+    rate limit, and the turn may still complete.
     """
     text = None
     used_tools = False
     usage = dict.fromkeys(USAGE_FIELDS, 0)
     completed = False
     failed = None
+    error = None
     for line in stdout.splitlines():
         line = line.strip()
         if not line:
@@ -187,10 +190,12 @@ def read_events(stdout: str) -> Reply:
             completed = True
             for name in USAGE_FIELDS:
                 usage[name] += int((event.get("usage") or {}).get(name) or 0)
-        elif kind in ("turn.failed", "error"):
+        elif kind == "turn.failed":
             failed = json.dumps(event)[:500]
+        elif kind == "error":
+            error = json.dumps(event)[:500]
     if failed is None and not completed:
-        failed = "the turn never completed"
+        failed = f"the turn never completed: {error or 'no error event'}"
     return Reply(text, used_tools, usage, failed)
 
 
@@ -375,7 +380,21 @@ class AstraModel:
             # step: in_context.ask
             failures = 0
             while True:
+                start = time.monotonic()
                 reply = self._call_once(prompt)
+                labels = None
+                if reply.text is not None and not reply.used_tools:
+                    labels = parse_labels(reply.text, n_rows)
+                labeled = 0 if labels is None else int(np.sum(labels >= 0))
+                print(
+                    f"call: {time.monotonic() - start:.1f} s, "
+                    f"{reply.usage['input_tokens']} in, "
+                    f"{reply.usage['output_tokens']} out, "
+                    f"{labeled}/{n_rows} labeled, tools {reply.used_tools}, "
+                    f"failed {reply.failed is not None}",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 usage.add("api_calls", 1)
                 for name, value in reply.usage.items():
                     usage.add(name, value)
@@ -389,9 +408,6 @@ class AstraModel:
                     )
                 print(f"codex failed, retrying: {reply.failed}", file=sys.stderr)
                 time.sleep(self.backoff * 2 ** (failures - 1))
-            labels = None
-            if not reply.used_tools and reply.text is not None:
-                labels = parse_labels(reply.text, n_rows)
             if labels is not None:
                 return labels, usage
             usage.add("bad_replies", 1)
