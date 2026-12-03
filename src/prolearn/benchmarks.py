@@ -46,6 +46,7 @@ from prolearn.resources import _run
 
 __all__ = [
     "ARFClassifier",
+    "AstraClassifier",
     "Chronos2Classifier",
     "DeepARClassifier",
     "WorkerClassifier",
@@ -554,6 +555,11 @@ class WorkerClassifier:
         reports them.
     n_iter_ : int
         The epochs of the last :meth:`fit`, when the worker reports them.
+    usage_ : dict of str to float
+        Counts the worker sums over its life, such as a hosted model's tokens
+        and dollars, when the worker reports them.
+        :class:`prolearn.resources.ResourceMeter` records how much each grew
+        between checkpoints.
 
     Notes
     -----
@@ -846,6 +852,8 @@ class WorkerClassifier:
             self.n_updates_ = int(header["n_updates"])
         if "n_iter" in header:
             self.n_iter_ = int(header["n_iter"])
+        if "usage" in header:
+            self.usage_ = {str(k): float(v) for k, v in header["usage"].items()}
 
     def _check(
         self,
@@ -1183,3 +1191,122 @@ class DeepARClassifier(WorkerClassifier):
         super().__init__(
             benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
         )
+
+
+class AstraClassifier(WorkerClassifier):
+    """GPT-6.2 Astra's labels for each future, from the history in context.
+
+    Astra is OpenAI's frontier language model. Each :meth:`fit` keeps the
+    history and trains nothing. To predict, it splits the rows into futures
+    wherever the step goes back. For each future, one call to OpenAI's
+    Responses API, or to ``codex exec`` on the caller's Codex login, gives
+    the model the history as rows of
+    ``t``, ``x`` and ``y``, then the future's rows of ``t`` and ``x``, each
+    numbered by ``i``, and asks for one line ``i,y`` per row, with a label of
+    0 or 1. Numbers are written to 4 significant figures. Each label is
+    matched to its row by ``i``. A reply with no usable ``i,y`` line, or in
+    which the model ran a command or used another tool, is asked again, up
+    to ``n_retries`` times. A row the last reply leaves unlabeled gets a
+    label outside ``classes_``, so it counts as an error. The worker is
+    ``benchmarks/astra/``.
+
+    The model's FLOPs are unknown, so the worker reports none. It reports
+    its tokens, calls, bad replies, unlabeled rows and dollars in
+    ``usage_``.
+
+    Parameters
+    ----------
+    model : str, default="gpt-6.2-astra"
+        The model that answers.
+    reasoning_effort : str, default="low"
+        Its reasoning effort.
+    n_retries : int, default=2
+        How many times a bad reply is asked again.
+    n_failures : int, default=5
+        How many calls in a row that fail outright, such as on a rate limit,
+        make the call raise :class:`WorkerError`. Before that, each failure
+        waits, from ``backoff`` seconds and doubling, and tries again.
+    backoff : float, default=30.0
+        The first wait after a failed call, in seconds.
+    call_timeout : float, default=1800.0
+        The seconds one call may take before it counts as failed.
+    max_concurrency : int, default=8
+        How many calls run at once.
+    prices : dict of str to float, optional
+        Dollars per million ``input``, ``cached_input``, ``cache_write`` and
+        ``output`` tokens. By default, OpenAI's standard prices for
+        ``gpt-6.2-astra`` on 2026-12-02: 8, 0.4, 10 and 40.
+    backend : {"api", "codex"}, default="api"
+        How calls reach the model. ``"api"`` posts to the Responses API at
+        ``api_base``, with the key in ``$OPENAI_API_KEY`` and no tools.
+        ``"codex"`` runs ``codex exec``, which adds Codex's own
+        instructions, about 23k tokens, to every call.
+    api_base : str, default="https://api.openai.com/v1"
+        The API's address, for the ``"api"`` backend.
+    codex : str, default="codex"
+        The ``codex`` command, for the ``"codex"`` backend.
+    benchmarks_dir, timeout, log_file
+        As for :class:`WorkerClassifier`.
+    """
+
+    worker_name: ClassVar[str] = "astra"
+
+    def __init__(
+        self,
+        model: str = "gpt-6.2-astra",
+        reasoning_effort: str = "low",
+        n_retries: int = 2,
+        n_failures: int = 5,
+        backoff: float = 30.0,
+        call_timeout: float = 1800.0,
+        max_concurrency: int = 8,
+        prices: dict[str, float] | None = None,
+        backend: str = "api",
+        api_base: str = "https://api.openai.com/v1",
+        codex: str = "codex",
+        *,
+        benchmarks_dir: str | os.PathLike[str] | None = None,
+        timeout: float | None = None,
+        log_file: str | os.PathLike[str] | None = None,
+    ) -> None:
+        self.model = model
+        self.reasoning_effort = reasoning_effort
+        self.n_retries = n_retries
+        self.n_failures = n_failures
+        self.backoff = backoff
+        self.call_timeout = call_timeout
+        self.max_concurrency = max_concurrency
+        self.prices = prices
+        self.backend = backend
+        self.api_base = api_base
+        self.codex = codex
+        super().__init__(
+            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+        )
+
+    def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
+        """Return Astra's label of each sample.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        t : array-like of shape (n_samples,)
+            The step of each sample.
+
+        Returns
+        -------
+        ndarray of shape (n_samples,)
+            The predicted labels. A sample left unlabeled after the retries
+            gets a label outside ``classes_``, so it counts as an error.
+        """
+        self._check_fitted()
+        inputs, steps, _ = self._check(X, t)
+        out = self._call("predict", {"X": inputs, "t": steps})
+        labels = np.asarray(out.get("y"))
+        if labels.shape != (inputs.shape[0],):
+            raise WorkerError(
+                f"the worker's labels have shape {labels.shape}, "
+                f"not {(inputs.shape[0],)}"
+            )
+        return labels
