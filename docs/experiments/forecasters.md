@@ -16,8 +16,8 @@ _**Figure 2.** Chronos-2 stays at chance, with the MLPs and the trees that ignor
 
 ![Prospective risk against cumulative training FLOPs, for the arms that end significantly below chance](figures/periodic-single-flops.svg)
 
-_**Figure 3.** DeepAR spends about 800,000 times Pro-MLP's training FLOPs. Prospective risk against cumulative training FLOPs, for the arms of Figure 1. Lines as in Figure 1._
+_**Figure 3.** DeepAR's curve sits about six orders of magnitude to the right of Pro-MLP's. Prospective risk against cumulative training FLOPs, for the arms of Figure 1. Lines as in Figure 1._
 
-**Result.** DeepAR ends at 0.07 against Pro-MLP's 0.01, means over seeds at step 500. Over the last quarter of the run it averages 0.156, against 0.039 for Pro-MLP, 0.043 for Pro-OMLP, 0.104 for Pro-Forest and 0.203 for Pro-OForest. It leaves chance by step 200 on every seed and falls unevenly. One seed returns to chance at step 400. By step 500 it has trained with 1.2e15 FLOPs, about 800,000 times Pro-MLP's 1.5e9. Chronos-2 averages 0.495, at chance, as MLP, OMLP, Forest and OForest do.
+**Result.** Pro-MLP drops near the Bayes risk in one checkpoint and stays there, apart from a late spike on one seed. Pro-OMLP falls gradually to meet it. Pro-Forest falls early but rebounds on one seed, and Pro-OForest falls slowly and ends well above the MLPs. DeepAR leaves chance later and falls unevenly. One seed returns to chance late in the run, and DeepAR ends above Pro-MLP. Chronos-2 stays at chance, as MLP, OMLP, Forest and OForest do.
 
 These runs do not show why DeepAR learns the switching slowly or why Chronos-2 does not learn it. Each reads the labels as a series with $x$ as a covariate. The label flips with $x$, so the series alone looks like noise. A forecaster has to read the label through $x$ and the phase of the task together.
