@@ -4,8 +4,14 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ## Unreleased
 
+### Added
+
+- `experiments/run_periodic.py --export <clone>` writes each run into a results clone as it goes, one file per checkpoint, under `runs/<setting>/<arm>/seed<N>/`: `run.json` with the run's entry and the setting's header, `step-<t>.json` per checkpoint, and `failed.json` if the run raises. A rerun of an arm and seed replaces its folder. `experiments/run_files.py` writes and reads these files, and `read_runs` returns a setting's runs as a result file holds them (#196).
+- `experiments/push_runs.py <clone>` commits the new run files in a results clone and pushes them, rebasing when another machine pushed first. `--every` repeats it, and `--agent` prints a launchd agent that runs it each minute (#196).
+
 ### Changed
 
+- The gitignored folder for resumable checkpoints, used when `$PROLEARN_RUNS` is not set, moves from `runs/` to `checkpoints/`, so `runs/` can hold the results pushed from each machine (#196).
 - `periodic-single` adds RoPE-TF (small, context 64), `batch-transformer-small-rotary-context64`: the small rotary Transformer with the default context of 64 in place of 8, to tell its context apart from its size (#180). `SMALL_TRANSFORMER_SETTINGS` in `experiments/run_periodic.py` holds each small arm's settings.
 - Every polynomial arm reads its features on the window that reaches $H$ steps past the latest step, so its name drops "fit + H": Pro-MLP (monomial), Pro-MLP (Legendre), Pro-OMLP (monomial) and Pro-TF (monomial). `run_periodic.py` drops the arms on a fixed window or on a window fit to the steps seen alone, and the result files drop their runs: 3 seeds each of Pro-MLP (mono, fit), Pro-MLP (mono) and Pro-MLP (Legendre) from `linear-drift.json`, and 3 seeds of Pro-MLP (Legendre) from `linear-drift-steep.json`. The arm slugs keep their `-ahead` suffix, so they never match a dropped arm's saved checkpoints. The figures do not change.
 - A batch learner's `fit` takes `span=(first, last)`, the steps it has seen, whether or not they hold samples. `evaluate_over_time` passes `span=(1, t)` at checkpoint $t$, so time features that fit a window fit it to steps 1 to $t$, as the pseudocode says. Before, they fit to the first and last step that held a sample, which on a sparse stream such as `periodic-poisson` could end before the checkpoint. `ProspectiveClassifier`, `TorchTransformerClassifier`, `TorchGRUClassifier` and the forecaster workers take it. Results on streams with samples at every step do not change.
