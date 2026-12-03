@@ -1,0 +1,7 @@
+"batch-mlp" = "dropped: its figures were cut when the two drift pages merged (75b1890), and linear-drift-steep only sums up its runs"
+"batch-mlp-harmonic" = "dropped: its figures were cut when the two drift pages merged (75b1890), and linear-drift-steep only sums up its runs"
+"batch-mlp-legendre-ahead" = "dropped: its figures were cut when the two drift pages merged (75b1890), and linear-drift-steep only sums up its runs"
+"batch-mlp-monomial-ahead" = "dropped: its figures were cut when the two drift pages merged (75b1890), and linear-drift-steep only sums up its runs"
+"batch-transformer-rotary" = "dropped: its figures were cut when the two drift pages merged (75b1890), and linear-drift-steep only sums up its runs"
+"online-mlp" = "dropped: its figures were cut when the two drift pages merged (75b1890), and linear-drift-steep only sums up its runs"
+"online-mlp-harmonic" = "dropped: its figures were cut when the two drift pages merged (75b1890), and linear-drift-steep only sums up its runs"

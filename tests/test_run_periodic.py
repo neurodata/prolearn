@@ -15,6 +15,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def committed(name: str) -> dict[str, Any]:
+    """Every committed run of a setting, as a result file holds them, in the
+    order the figures draw them."""
+    from draw_periodic import in_order
+    from run_files import read_runs
+
+    return in_order(name, read_runs(ROOT, name))
+
+
 @pytest.fixture(autouse=True)
 def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Clear the variables that turn on progress writers, live figures and
@@ -880,7 +889,7 @@ def test_live_figures_draw_the_result_so_far(
     pytest.importorskip("matplotlib")
     from prolearn.results import read_result
 
-    full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
+    full = committed("linear-drift")
     folder = tmp_path / "linear-drift"
     folder.mkdir()
     (folder / "stale-risk.svg").write_text("<svg/>")
@@ -1002,7 +1011,7 @@ def test_live_figures_merge_every_jobs_file(
         return None
 
     monkeypatch.setattr(script.LiveFigures, "draw", no_draw)
-    full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
+    full = committed("linear-drift")
     timed = [r for r in full["runs"] if r["time_features"] is not None]
     first = timed[0]
     seeds = [r for r in timed if script.arm_key(r) == script.arm_key(first)]
@@ -1112,14 +1121,13 @@ def test_tracker_styles_match_the_committed_figures(
     arms share a style, in a figure or to a tracker."""
     pytest.importorskip("matplotlib")
     from prolearn import _draw
-    from prolearn.results import read_result
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    result = committed(name)
     by_algorithm = {fields[0]: slug for slug, fields in script.ARMS.items()}
     slugs = list(dict.fromkeys(by_algorithm[r["algorithm"]] for r in result["runs"]))
     tracker = script.tracker_styles(name, {**result, "runs": []}, slugs)
@@ -1149,15 +1157,15 @@ def test_drift_figures_split_by_last_quarter() -> None:
     the arms take their drift labels, and the fixed-window Legendre arm is
     left out."""
     pytest.importorskip("matplotlib")
-    from prolearn.results import read_result
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    path = ROOT / "docs" / "experiments" / "results" / "linear-drift-steep.json"
-    result = draw_periodic.keep(read_result(path), draw_periodic.SMALL_TF, drop=True)
+    result = draw_periodic.keep(
+        committed("linear-drift-steep"), draw_periodic.SMALL_TF, drop=True
+    )
     parts = draw_periodic.drift_parts(result)
 
     def names(part: str) -> set[str]:
@@ -1246,14 +1254,12 @@ def test_figures_leave_out_flops_before_any_training(name: str) -> None:
     pytest.importorskip("matplotlib")
     import matplotlib.pyplot as plt
 
-    from prolearn.results import read_result
-
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    result = committed(name)
     first = [
         {**r, "checkpoints": r["checkpoints"][:1], "series": r["series"][:1]}
         for r in result["runs"]
@@ -1481,15 +1487,13 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
     """The small Transformers stay out of the setting's figures and are drawn
     beside the MLPs and the default batch Transformers (#180)."""
     pytest.importorskip("matplotlib")
-    from prolearn.results import read_result
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    path = ROOT / "docs" / "experiments" / "results" / f"{name}.json"
-    result = read_result(path)
+    result = committed(name)
     stems = []
     for stem, figure, _ in draw_periodic.figures(name, result):
         stems.append(stem)
