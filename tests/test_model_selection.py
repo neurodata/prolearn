@@ -474,12 +474,22 @@ class LatestLabel:
     def __init__(self) -> None:
         self.latest = 0
         self.fitted: list[list[int]] = []
+        self.spans: list[tuple[int, int] | None] = []
         self.updated: list[list[int]] = []
         self.n_iter_ = 0
 
-    def fit(self, X: Any, y: Any, *, t: Any, classes: Any) -> LatestLabel:
+    def fit(
+        self,
+        X: Any,
+        y: Any,
+        *,
+        t: Any,
+        span: tuple[int, int] | None = None,
+        classes: Any,
+    ) -> LatestLabel:
         """Hold the latest label of the samples."""
         self.fitted.append([int(s) for s in t])
+        self.spans.append(span)
         self.latest = int(y[-1]) if len(y) else 0
         return self
 
@@ -989,3 +999,22 @@ def test_a_resumed_online_run_of_a_real_learner_matches_on_the_cpu(
     )
     assert deterministic(resumed, size=False) == deterministic(whole, size=False)
     assert_sizes_close(resumed, whole)
+
+
+def test_batch_fit_spans_every_step_to_the_checkpoint() -> None:
+    """batch.learn: a refit at checkpoint t spans steps 1 to t, though step t
+    and the first steps hold no samples."""
+    X, y, t = stream_from([(2, 1), (3, 0), (6, 1)])
+    learner = LatestLabel()
+    evaluate_over_time(
+        learner,
+        X,
+        y,
+        t,
+        futures_from([(4, 0, 5, 0), (7, 0, 8, 1)]),
+        UniformWeights(1),
+        mode="batch",
+    )
+    # The set-up call before step 1 has no span.
+    assert learner.fitted == [[], [2, 3], [2, 3, 6]]
+    assert learner.spans == [None, (1, 4), (1, 7)]
