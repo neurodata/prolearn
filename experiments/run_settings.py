@@ -117,7 +117,7 @@ BUFFER_SIZE = 8
 LEARNING_RATE = 0.3
 ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
-SEEDS = range(3)
+SEEDS = range(5)
 PROGRESS_ENV = "PROLEARN_PROGRESS"
 RUNS_ENV = "PROLEARN_RUNS"
 # Where run folders go when $PROLEARN_RUNS is not set: gitignored. The
