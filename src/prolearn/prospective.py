@@ -16,6 +16,7 @@ from typing import Any, Protocol, Self
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from prolearn._span import check_span
 from prolearn._state import check_params, params
 
 __all__ = ["ProspectiveClassifier"]
@@ -86,6 +87,7 @@ class ProspectiveClassifier:
         y: ArrayLike,
         *,
         t: ArrayLike,
+        span: tuple[int, int] | None = None,
         classes: ArrayLike | None = None,
     ) -> ProspectiveClassifier:
         """Train a new copy of the estimator on samples and their steps.
@@ -98,6 +100,10 @@ class ProspectiveClassifier:
             The labels.
         t : array-like of shape (n_samples,)
             The step of each sample.
+        span : tuple of (int, int), optional
+            The first and last step the learner has seen, whether or not they
+            hold samples. It must cover ``t``. Time features that fit a window
+            fit it to this span. By default, the first and last of ``t``.
         classes : array-like of shape (n_classes,), optional
             Every label. By default, the labels in ``y``.
 
@@ -107,10 +113,12 @@ class ProspectiveClassifier:
             This learner.
         """
         inputs = np.asarray(X, dtype=np.float64)
+        steps = np.asarray(t, dtype=np.float64)
+        seen = _span(steps) if span is None else check_span(span, steps)
         self.time_features_ = copy.deepcopy(self.time_features)
-        self.steps_seen_ = _span(np.asarray(t, dtype=np.float64))
+        self.steps_seen_ = seen
         if self.time_features_ is not None:
-            self.time_features_.fit(np.asarray(t))
+            self.time_features_.fit(seen if span is not None else np.asarray(t))
         phi = self._phi(t, inputs.shape[0])
         self.estimator_ = copy.deepcopy(self.estimator)
         self.estimator_.fit(inputs, y, phi=phi, classes=classes, steps=np.asarray(t))

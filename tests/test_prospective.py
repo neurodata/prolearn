@@ -161,3 +161,17 @@ def test_partial_fit_with_steps_of_the_wrong_shape() -> None:
     learner = ProspectiveClassifier(Recorder(), PolynomialTimeFeatures())
     with pytest.raises(ValueError, match="one step per row"):
         learner.partial_fit(np.ones((2, 1)), [0, 1], t=[[1, 2]], classes=[0, 1])
+
+
+def test_fit_fits_the_window_to_the_span() -> None:
+    """A span reaches past the samples' steps, and must cover them."""
+    learner = ProspectiveClassifier(Recorder(), PolynomialTimeFeatures(degree=1))
+    learner.fit(np.ones((2, 1)), [0, 1], t=[3, 5], span=(1, 9))
+    fitted = learner.time_features_
+    assert isinstance(fitted, PolynomialTimeFeatures)
+    assert fitted.window_ == (1.0, 9.0)
+    np.testing.assert_array_equal(learner.steps_seen_, [1.0, 9.0])
+    with pytest.raises(ValueError, match="cover"):
+        learner.fit(np.ones((2, 1)), [0, 1], t=[3, 5], span=(4, 9))
+    with pytest.raises(ValueError, match="first <= last"):
+        learner.fit(np.ones((2, 1)), [0, 1], t=[3, 5], span=(9, 1))
