@@ -1,0 +1,45 @@
+name: Runs guard
+
+# The pushers push runs/ to main with a deploy key that bypasses the pull
+# request rule. This fails any push to main that no pull request merged and
+# that touches a file outside runs/, so a misuse of that key shows at once.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Check that a push without a pull request touches only runs/
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          merged=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${AFTER}/pulls" \
+            --jq '[.[] | select(.merged_at != null)] | length')
+          if [ "$merged" != "0" ]; then
+            echo "A pull request merged ${AFTER}."
+            exit 0
+          fi
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "::error::A push with no earlier commit, ${AFTER}, cannot be checked."
+            exit 1
+          fi
+          outside=$(git diff --name-only "$BEFORE" "$AFTER" -- . ':!runs/')
+          if [ -n "$outside" ]; then
+            echo "::error::This push merged no pull request and changes files outside runs/:"
+            echo "$outside"
+            exit 1
+          fi
+          echo "This push changes only runs/."

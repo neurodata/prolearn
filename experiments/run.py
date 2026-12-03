@@ -23,6 +23,12 @@ which ``push_runs.py`` pushes. A missing clone is made, with ``runs/`` alone.
 ``--after`` holds them until pueue jobs end well. ``--hold`` leaves them
 stashed until ``pueue enqueue``. ``--dry-run`` prints what it would do.
 
+``--show`` marks arms shown in ``runs/<setting>/status.toml`` in the results
+clone, so the docs draw them, and pushes it. It refuses an arm with a seed of
+``--seeds`` missing or unfinished, a run on code not committed, or a run whose
+commit is neither on ``main`` nor reviewed with a pass. ``--drop REASON``
+marks arms dropped, with the reason. Neither queues a job.
+
 ``$PROLEARN_WITH`` names packages to add to each job's environment, such as a
 progress tracker, separated by ``:``.
 """
@@ -38,6 +44,9 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from push_runs import push
+from run_files import DROPPED, SHOWN, finished, read_status, write_status
 
 REMOTE = "origin"
 MAIN = "main"
@@ -236,6 +245,74 @@ def job(
     return [*cmd, "--", *run]
 
 
+def reviewed(shell: Shell, results: Path, sha: str) -> bool:
+    """Whether a commit is on ``main``, or its review in the clone passed."""
+    review = results / "runs" / "_reviews" / f"{sha}.md"
+    if review.exists() and PASS in review.read_text():
+        return True
+    return shell.ok(
+        git("merge-base", "--is-ancestor", sha, f"{REMOTE}/{MAIN}"), results
+    )
+
+
+def why_not_shown(
+    shell: Shell, results: Path, setting: str, arm: str, chosen: Sequence[int]
+) -> list[str]:
+    """What keeps an arm from being shown: each problem, or none."""
+    problems = []
+    for seed in chosen:
+        folder = results / "runs" / setting / arm / f"seed{seed}"
+        if not finished(folder):
+            problems.append(f"seed {seed} has no finished run in {folder}")
+            continue
+        commit = json.loads((folder / "run.json").read_text())["run"]["git"]
+        if commit["dirty"]:
+            problems.append(f"seed {seed} ran on code not committed")
+        elif not reviewed(shell, results, commit["sha"]):
+            problems.append(
+                f"seed {seed} ran {commit['sha'][:7]}, which is not on {MAIN} "
+                "and has no passed review"
+            )
+    return problems
+
+
+def decide(
+    shell: Shell,
+    results: Path,
+    setting: str,
+    arms: Sequence[str],
+    chosen: Sequence[int],
+    drop: str | None,
+) -> None:
+    """Mark arms shown, or dropped with a reason, and push the status file.
+
+    Raises
+    ------
+    Refused
+        If an arm to show has a problem. Nothing is written.
+    """
+    if drop is None:
+        shell.read(git("fetch", "-q", REMOTE, MAIN), results)
+        problems = [
+            f"{arm}: {problem}"
+            for arm in arms
+            for problem in why_not_shown(shell, results, setting, arm, chosen)
+        ]
+        if problems:
+            raise Refused("cannot show these arms:\n" + "\n".join(problems))
+    value = SHOWN if drop is None else f"{DROPPED}: {drop}"
+    status = {**read_status(results, setting), **dict.fromkeys(arms, value)}
+    if shell.dry:
+        print(f"would mark {', '.join(arms)} {value}, and push")
+        return
+    try:
+        write_status(results, setting, status)
+    except ValueError as error:
+        raise Refused(str(error)) from None
+    push(results)
+    print(f"{setting}: {', '.join(arms)} marked {value}")
+
+
 def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     """Check the commit, review it, and queue one job per arm and seed."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -250,8 +327,16 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     parser.add_argument(
         "--cpu", action="store_true", help="run Transformers on the CPU too"
     )
+    parser.add_argument(
+        "--show", action="store_true", help="mark the arms shown, and run nothing"
+    )
+    parser.add_argument(
+        "--drop", metavar="REASON", help="mark the arms dropped, and run nothing"
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.show and args.drop is not None:
+        parser.error("--show and --drop exclude each other")
     shell = shell or Shell(dry=args.dry_run)
     try:
         chosen = seeds(args.seeds)
@@ -263,6 +348,13 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
         os.environ.get("PROLEARN_RESULTS") or home / "github" / "prolearn-results"
     )
     code, results = code.expanduser().resolve(), results.expanduser().resolve()
+    if args.show or args.drop is not None:
+        try:
+            decide(shell, results, args.setting, args.arms, chosen, args.drop)
+        except Refused as error:
+            print(f"run.py: {error}", file=sys.stderr)
+            return 1
+        return 0
     repo = Path(shell.read(git("rev-parse", "--show-toplevel")))
     try:
         check_clean(shell, repo)

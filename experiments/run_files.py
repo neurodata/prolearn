@@ -13,6 +13,11 @@ seed, ``runs/<setting>/<arm>/seed<N>/``:
 - ``failed.json`` is written if the run raises. It holds the error and the
   host.
 
+``runs/<setting>/status.toml`` marks each arm that has been decided on: shown,
+which the docs draw, or dropped with a reason. An arm missing from it is
+undecided. Its lines read ``"batch-mlp" = "shown"`` and
+``"batch-mlp-legendre" = "dropped: fails at both slopes"``.
+
 A run is finished when every checkpoint in ``run.checkpoints`` has its step
 file. A run that starts clears its folder first, then writes the records of
 the checkpoints it resumes from, so a rerun replaces the run before it and a
@@ -25,17 +30,29 @@ into place, so a push never takes half a file. Numbers are rounded as
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import socket
+import tomllib
 import traceback
+import uuid
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any
 
 from run_folder import _write
 
-from prolearn.results import _rounded
+from prolearn.results import _rounded, _validator
 
-__all__ = ["RunFiles", "finished", "read_runs"]
+__all__ = [
+    "RunFiles",
+    "export_result",
+    "finished",
+    "read_runs",
+    "read_status",
+    "shown",
+    "write_status",
+]
 
 SCHEMA_VERSION = 1
 """The version of the files' format."""
@@ -138,7 +155,11 @@ def finished(folder: str | Path) -> bool:
 
 
 def read_runs(
-    root: str | Path, setting: str, *, only_finished: bool = True
+    root: str | Path,
+    setting: str,
+    *,
+    only_finished: bool = True,
+    arms: Collection[str] | None = None,
 ) -> dict[str, Any]:
     """A setting's runs, as a result file holds them.
 
@@ -150,20 +171,25 @@ def read_runs(
         The setting's name.
     only_finished : bool, default=True
         Leave out runs that have not reached every checkpoint.
+    arms : collection of str, optional
+        Keep only these arms' runs. By default, every arm's.
 
     Returns
     -------
     dict
-        ``setting``, ``reference`` and ``resources`` from the newest run's
-        ``run.json``, and ``runs``, each run's entry with its ``series``, by
-        arm and then seed. With no runs, ``runs`` is empty and the rest is
-        missing.
+        The result schema's ``schema_version``. ``setting``, ``reference``
+        and ``resources`` from the newest run's ``run.json``. ``runs``,
+        each run's entry with its ``series``, by arm and then seed. With no
+        runs, ``runs`` is empty and ``setting``, ``reference`` and
+        ``resources`` are missing.
     """
     base = Path(root) / "runs" / setting
     runs: list[dict[str, Any]] = []
     newest: tuple[float, dict[str, Any]] | None = None
     for stored in sorted(base.glob(f"*/seed*/{RUN_NAME}")):
         folder = stored.parent
+        if arms is not None and folder.parent.name not in arms:
+            continue
         if only_finished and not finished(folder):
             continue
         item = json.loads(stored.read_text())
@@ -171,8 +197,81 @@ def read_runs(
         written = stored.stat().st_mtime
         if newest is None or written > newest[0]:
             newest = (written, item)
-    result: dict[str, Any] = {}
+    schema = _validator().schema
+    assert not isinstance(schema, bool), "the result schema is an object"
+    version = schema["properties"]["schema_version"]["const"]
+    result: dict[str, Any] = {"schema_version": version}
     if newest is not None:
         item = newest[1]
-        result = {key: item[key] for key in ("setting", "reference", "resources")}
+        result |= {k: item[k] for k in ("setting", "reference", "resources")}
     return {**result, "runs": runs}
+
+
+STATUS_NAME = "status.toml"
+SHOWN = "shown"
+DROPPED = "dropped"
+
+
+def read_status(root: str | Path, setting: str) -> dict[str, str]:
+    """Each decided arm of a setting, and its status, from ``status.toml``."""
+    path = Path(root) / "runs" / setting / STATUS_NAME
+    if not path.exists():
+        return {}
+    return tomllib.loads(path.read_text())
+
+
+def shown(root: str | Path, setting: str) -> set[str]:
+    """The arms of a setting that the docs draw."""
+    return {arm for arm, v in read_status(root, setting).items() if v == SHOWN}
+
+
+def write_status(root: str | Path, setting: str, status: dict[str, str]) -> None:
+    """Write ``status.toml``, one line per arm, sorted by arm.
+
+    Raises
+    ------
+    ValueError
+        If a status is neither ``shown`` nor ``dropped: <reason>``.
+    """
+    for arm, value in status.items():
+        reason = value.removeprefix(f"{DROPPED}:").strip()
+        if value != SHOWN and (not value.startswith(f"{DROPPED}:") or not reason):
+            raise ValueError(f"{arm}: {value!r} is not shown or dropped: <reason>")
+    path = Path(root) / "runs" / setting / STATUS_NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # A JSON string is a TOML basic string, so json.dumps quotes both sides.
+    text = "".join(
+        f"{json.dumps(arm)} = {json.dumps(status[arm])}\n" for arm in sorted(status)
+    )
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    temporary.write_text(text)
+    os.replace(temporary, path)
+
+
+def export_result(
+    result: dict[str, Any], root: str | Path, arm_of: Callable[[dict[str, Any]], str]
+) -> list[Path]:
+    """Write each run of a result file as the files of a finished run.
+
+    Parameters
+    ----------
+    result : dict
+        A result file's contents.
+    root : str or Path
+        The results clone.
+    arm_of : callable
+        Gives a run's arm name, as the experiment script names it, from its
+        entry.
+
+    Returns
+    -------
+    list of Path
+        Each run's folder.
+    """
+    header = {key: result[key] for key in ("setting", "reference", "resources")}
+    folders = []
+    for run in result["runs"]:
+        files = RunFiles(root, header, arm_of(run), run["seed"])
+        files.start(run, run["series"])
+        folders.append(files.path)
+    return folders

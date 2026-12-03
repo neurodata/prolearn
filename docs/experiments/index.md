@@ -1,6 +1,6 @@
 # Experiments
 
-Each page runs learners on one simulated setting and draws its figures from a committed result file, `docs/experiments/results/<setting>.json`. The scripts in `experiments/` write those files and draw the figures.
+Each page runs learners on one simulated setting. Its figures draw from the committed runs in `runs/<setting>/`, one folder per arm and seed, keeping the arms that `runs/<setting>/status.toml` marks shown. The docs build draws them. The scripts in `experiments/` run the arms and draw the figures.
 
 ## The simplest switching task
 

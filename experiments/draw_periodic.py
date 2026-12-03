@@ -12,8 +12,12 @@ repo root after ``run_periodic.py``, naming the setting:
     uv run --extra plot python experiments/draw_periodic.py linear-drift
     uv run --extra plot python experiments/draw_periodic.py periodic-single
 
-``--result`` and ``--out`` draw another file into another folder, as
-``run_periodic.py --live`` does after each run.
+The figures draw the finished runs under ``runs/<setting>/`` of the arms that
+``runs/<setting>/status.toml`` marks shown. ``--all`` draws every setting
+with a shown arm, as the docs build does. ``--runs`` reads ``runs/`` from
+another clone, such as the results clone. ``--result`` and ``--out`` draw a
+result file into another folder, as ``run_periodic.py --live`` does after
+each run.
 """
 
 from __future__ import annotations
@@ -30,7 +34,8 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from run_periodic import PALETTES
+from run_files import read_runs, shown
+from run_periodic import ARMS, PALETTES, SETTINGS
 from scipy import stats
 
 from prolearn import _draw
@@ -38,7 +43,8 @@ from prolearn.datasets import make_periodic
 from prolearn.plotting import plot_risk, save_svg
 from prolearn.results import read_result
 
-DOCS = Path(__file__).resolve().parents[1] / "docs" / "experiments"
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs" / "experiments"
 WIDTH = 7.2
 LABEL_COLORS = {0: "#BBBBBB", 1: "#555555"}
 TASK_NAMES = ("Task A", "Task B")
@@ -345,6 +351,52 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
     yield from small_tf(name, full)
 
 
+def shown_runs(root: Path, name: str) -> dict[str, Any]:
+    """The finished runs of a setting's shown arms, as a result file holds them.
+
+    Raises
+    ------
+    ValueError
+        If the setting has no finished run of a shown arm.
+    """
+    result = read_runs(root, name, arms=shown(root, name))
+    if not result["runs"]:
+        raise ValueError(f"{root / 'runs' / name} has no finished run to show")
+    return in_order(name, result)
+
+
+def in_order(name: str, result: dict[str, Any]) -> dict[str, Any]:
+    """The result with its runs in the order of the setting's arms, then seed.
+
+    Each arm's style follows from where its runs first appear, so this order
+    keeps a figure the same however its runs arrived. Arms the setting no
+    longer lists come last, by name.
+    """
+    arms = list(SETTINGS[name]["arms"]) if name in SETTINGS else []
+    where = {tuple(ARMS[arm][i] for i in (0, 2, 3)): arms.index(arm) for arm in arms}
+
+    def key(run: dict[str, Any]) -> tuple[Any, ...]:
+        fields = (run["algorithm"], run["mode"], run["time_features"])
+        return where.get(fields, len(arms)), str(fields), run["seed"]
+
+    return {**result, "runs": sorted(result["runs"], key=key)}
+
+
+def draw(name: str, result: dict[str, Any], out: Path) -> None:
+    """Draw a setting's figures into ``out``, each written whole, then moved."""
+    out.mkdir(parents=True, exist_ok=True)
+    for stem, figure, caption in figures(name, result):
+        path = out / f"{stem}.svg"
+        # Each draw has a temporary file of its own, since the live jobs of
+        # one setting, on one host or several, may draw into one folder at once.
+        partial = save_svg(
+            figure, path.with_name(f".{stem}.svg.{uuid.uuid4().hex}.tmp")
+        )
+        plt.close(figure)
+        os.replace(partial, path)
+        print(path, caption)
+
+
 def main() -> None:
     """Draw the named setting's risk and FLOPs figures.
 
@@ -355,21 +407,24 @@ def main() -> None:
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("setting", nargs="?", default="periodic-poisson")
+    parser.add_argument(
+        "--all", action="store_true", help="draw every setting with a shown arm"
+    )
+    parser.add_argument(
+        "--runs", type=Path, default=ROOT, help="the clone whose runs/ to draw"
+    )
     parser.add_argument("--result", type=Path, help="the result file to draw")
     parser.add_argument("--out", type=Path, default=DOCS / "figures")
     args = parser.parse_args()
+    if args.all:
+        for status in sorted((args.runs / "runs").glob("*/status.toml")):
+            name = status.parent.name
+            if shown(args.runs, name):
+                draw(name, shown_runs(args.runs, name), args.out)
+        return
     name = args.setting
-    result = read_result(args.result or DOCS / "results" / f"{name}.json")
-    for stem, figure, caption in figures(name, result):
-        path = args.out / f"{stem}.svg"
-        # Each draw has a temporary file of its own, since the live jobs of
-        # one setting, on one host or several, may draw into one folder at once.
-        partial = save_svg(
-            figure, path.with_name(f".{stem}.svg.{uuid.uuid4().hex}.tmp")
-        )
-        plt.close(figure)
-        os.replace(partial, path)
-        print(path, caption)
+    result = read_result(args.result) if args.result else shown_runs(args.runs, name)
+    draw(name, result, args.out)
 
 
 if __name__ == "__main__":

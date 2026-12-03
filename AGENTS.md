@@ -45,7 +45,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 ## Results and figures
 
 - Every result file is JSON with a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
-- Draw figures from the result files, never from a live run.
+- Draw figures from the finished runs in `runs/`, never from a live run. The docs draw only the arms `runs/<setting>/status.toml` marks shown.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
 - Color marks the model, such as the MLPs, the trees or the Transformers. Batch and online arms of a model share its color, which is the same in every figure. Arms with time features other than harmonic or none, such as rotary steps, take a lighter shade and a legend column of their own.
 - Line style marks the mode: batch dashed, online solid. Markers do not mark time features. They only tell apart arms that share a color and line style, and carry no other meaning.
@@ -68,5 +68,6 @@ Run the checks before opening a pull request:
 uv sync
 uv run pre-commit run --all-files
 uv run pytest --cov
+uv run python experiments/draw_periodic.py --all
 uv run sphinx-build -W --keep-going docs docs/_build/html
 ```

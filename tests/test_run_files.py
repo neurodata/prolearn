@@ -10,7 +10,16 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from run_files import RunFiles, finished, read_runs, step_name
+from run_files import (
+    RunFiles,
+    export_result,
+    finished,
+    read_runs,
+    read_status,
+    shown,
+    step_name,
+    write_status,
+)
 
 from prolearn.results import _rounded
 
@@ -147,7 +156,7 @@ def test_a_folder_without_its_entry_is_not_a_run(tmp_path: Path) -> None:
     """A folder with no run.json is not finished, and a setting with no runs
     reads as no runs."""
     assert not finished(tmp_path)
-    assert read_runs(tmp_path, "none") == {"runs": []}
+    assert read_runs(tmp_path, "none") == {"schema_version": 2, "runs": []}
 
 
 def test_export_gives_each_run_its_files(
@@ -187,3 +196,60 @@ def test_export_gives_each_run_its_files(
     monkeypatch.setattr(sys, "argv", [*argv, "--arms", "batch-gbt"])
     script.main()
     assert seen["batch-gbt", 0] is None
+
+
+def entry(seed: int, sha: str = "a", dirty: bool = False) -> dict[str, Any]:
+    """A run's entry with two checkpoints."""
+    return {
+        "algorithm": "MLP",
+        "seed": seed,
+        "checkpoints": [0, 10],
+        "git": {"sha": sha, "dirty": dirty},
+        "series": [{"t": 0, "risk": 0.5}, {"t": 10, "risk": 0.25}],
+    }
+
+
+def test_a_result_file_exports_to_finished_runs(tmp_path: Path) -> None:
+    """Each run of a result file becomes a finished run that reads back as it was."""
+    result = {"schema_version": 2, **HEADER, "runs": [entry(0), entry(1)]}
+    folders = export_result(result, tmp_path, lambda run: "batch-mlp")
+    assert [f.name for f in folders] == ["seed0", "seed1"]
+    assert all(finished(f) for f in folders)
+    back = read_runs(tmp_path, "tiny")
+    assert back == result
+
+
+def test_read_runs_keeps_the_named_arms(tmp_path: Path) -> None:
+    """``arms`` keeps only the runs of those arms."""
+    result = {**HEADER, "runs": [entry(0)]}
+    export_result(result, tmp_path, lambda run: "a")
+    export_result(result, tmp_path, lambda run: "b")
+    assert len(read_runs(tmp_path, "tiny")["runs"]) == 2
+    assert len(read_runs(tmp_path, "tiny", arms={"b"})["runs"]) == 1
+    assert read_runs(tmp_path, "tiny", arms=set())["runs"] == []
+
+
+def test_status_reads_back_sorted(tmp_path: Path) -> None:
+    """The status file lists each arm once, sorted, and reads back the same."""
+    status = {"z-arm": "shown", "a-arm": 'dropped: fails "here", at both slopes'}
+    write_status(tmp_path, "tiny", status)
+    text = (tmp_path / "runs" / "tiny" / "status.toml").read_text()
+    assert text.splitlines()[0].startswith('"a-arm" = ')
+    assert read_status(tmp_path, "tiny") == status
+    assert shown(tmp_path, "tiny") == {"z-arm"}
+
+
+def test_no_status_file_leaves_every_arm_undecided(tmp_path: Path) -> None:
+    """Without a status file, no arm is decided or shown."""
+    assert read_status(tmp_path, "tiny") == {}
+    assert shown(tmp_path, "tiny") == set()
+
+
+@pytest.mark.parametrize("value", ["hidden", "dropped", "dropped:  "])
+def test_a_status_must_be_shown_or_dropped_with_a_reason(
+    tmp_path: Path, value: str
+) -> None:
+    """A status other than shown or dropped with a reason is refused."""
+    with pytest.raises(ValueError, match="not shown or dropped"):
+        write_status(tmp_path, "tiny", {"arm": value})
+    assert not (tmp_path / "runs" / "tiny" / "status.toml").exists()
