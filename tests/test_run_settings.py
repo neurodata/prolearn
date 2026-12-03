@@ -1110,6 +1110,7 @@ def test_drift_figures_split_by_last_quarter() -> None:
     assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
 
 
+@pytest.mark.slow
 def test_parameters_figure_waits_for_counts() -> None:
     """The parameters figure is left out of a result without parameter
     counts, and drawn once runs carry them, with every arm."""
