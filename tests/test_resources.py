@@ -40,6 +40,15 @@ def _no_idle_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.0)
 
 
+_REAL_GIT_STATE = resources._git_state
+
+
+@pytest.fixture(autouse=True)
+def _real_git_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test the real git reader, which conftest.py replaces elsewhere."""
+    monkeypatch.setattr(resources, "_git_state", _REAL_GIT_STATE)
+
+
 @pytest.fixture(autouse=True)
 def _fresh_reads() -> Iterator[None]:
     """Read the chip and the lock again in each test, which may fake them."""
