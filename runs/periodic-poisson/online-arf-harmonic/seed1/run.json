@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "setting": {
+    "name": "periodic-poisson",
+    "params": {
+      "n_steps": 500,
+      "period": 10,
+      "samples_per_step": "poisson(1)"
+    }
+  },
+  "reference": {
+    "bayes": {
+      "value": 0.0
+    },
+    "chance": {
+      "value": 0.5
+    }
+  },
+  "resources": {
+    "energy": {
+      "source": null,
+      "idle_watts": {
+        "value": null,
+        "status": "absent"
+      },
+      "other_load": true
+    },
+    "hardware": {
+      "chip": "Apple M4",
+      "gpu": null,
+      "memory_bytes": 25769803776,
+      "os": "macOS-15.7.3-arm64-arm-64bit-Mach-O"
+    },
+    "versions": {
+      "python": "3.14.3",
+      "prolearn": "0.1.0.dev0",
+      "numpy": "2.5.5",
+      "scikit-learn": "1.9.1",
+      "torch": "2.15.0",
+      "jsonschema": "4.26.0",
+      "zeus": null
+    },
+    "git": {
+      "sha": "4b1feb91ab151e3cb24e0cfc19547c04afc5f0d4",
+      "dirty": false
+    }
+  },
+  "run": {
+    "algorithm": "Pro-OForest",
+    "family": "online ARF",
+    "time_features": "harmonic",
+    "mode": "online",
+    "seed": 1,
+    "checkpoints": [
+      0,
+      50,
+      100,
+      150,
+      200,
+      250,
+      300,
+      350,
+      400,
+      450,
+      500
+    ],
+    "checkpoint_spacing": "linear",
+    "weights": "uniform",
+    "horizon": 200,
+    "n_futures": 100,
+    "buffer_size": 1,
+    "n_models": 100,
+    "max_features": "sqrt",
+    "lambda_value": 6,
+    "grace_period": 50,
+    "git": {
+      "sha": "66c17f69679d332b76da3a2564f43211aecaf462",
+      "dirty": false
+    }
+  }
+}

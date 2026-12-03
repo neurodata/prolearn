@@ -261,3 +261,120 @@ def test_a_dry_run_changes_nothing(
     assert shell.change(["pueue", "add", "--", "x"]) == "0"
     assert not ran
     assert "would run: pueue add -- x" in capsys.readouterr().out
+
+
+def finished_run(results: Path, arm: str, seed: int, sha: str, dirty: bool) -> None:
+    """Write a finished run of ``arm`` into the results clone."""
+    folder = results / "runs" / "linear" / arm / f"seed{seed}"
+    folder.mkdir(parents=True)
+    run_ = {"checkpoints": [0], "git": {"sha": sha, "dirty": dirty}}
+    (folder / "run.json").write_text(json.dumps({"run": run_}))
+    (folder / "step-00000000.json").write_text("{}")
+
+
+@pytest.fixture
+def pushed(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """Record the pushes of the results clone, in place of making them."""
+    calls: list[Path] = []
+    monkeypatch.setattr(launcher, "push", calls.append)
+    return calls
+
+
+def test_show_marks_arms_and_pushes(places: Path, pushed: list[Path]) -> None:
+    """With every seed finished on main's code, --show marks the arm shown."""
+    results = places / "results"
+    for seed in (0, 1):
+        finished_run(results, "batch-mlp", seed, SHA, dirty=False)
+    shell = FakeShell()
+    argv = ["linear", "batch-mlp", "--seeds", "0-1", "--show"]
+    assert launcher.main(argv, shell) == 0
+    assert launcher.read_status(results, "linear") == {"batch-mlp": "shown"}
+    assert pushed == [results]
+    assert not jobs(shell)
+
+
+def test_show_takes_a_passed_review_off_main(places: Path, pushed: list[Path]) -> None:
+    """A run off main can be shown once its commit's review passed."""
+    results = places / "results"
+    finished_run(results, "batch-mlp", 0, SHA, dirty=False)
+    review = results / "runs" / "_reviews" / f"{SHA}.md"
+    review.parent.mkdir(parents=True)
+    review.write_text(launcher.PASS)
+    argv = ["linear", "batch-mlp", "--seeds", "0", "--show"]
+    assert launcher.main(argv, FakeShell(on_main=False)) == 0
+
+
+@pytest.mark.parametrize(
+    ("dirty", "on_main", "seeds", "why"),
+    [
+        (False, True, "0-1", "seed 1 has no finished run"),
+        (True, True, "0", "not committed"),
+        (False, False, "0", "no passed review"),
+    ],
+)
+def test_show_refuses_an_arm_not_ready(
+    places: Path,
+    pushed: list[Path],
+    capsys: pytest.CaptureFixture[str],
+    dirty: bool,
+    on_main: bool,
+    seeds: str,
+    why: str,
+) -> None:
+    """A missing seed, code not committed, or no review stops --show."""
+    results = places / "results"
+    finished_run(results, "batch-mlp", 0, SHA, dirty=dirty)
+    argv = ["linear", "batch-mlp", "--seeds", seeds, "--show"]
+    assert launcher.main(argv, FakeShell(on_main=on_main)) == 1
+    assert why in capsys.readouterr().err
+    assert launcher.read_status(results, "linear") == {}
+    assert pushed == []
+
+
+def test_drop_keeps_the_other_arms(places: Path, pushed: list[Path]) -> None:
+    """--drop marks the arm dropped with its reason, and keeps the rest."""
+    results = places / "results"
+    launcher.write_status(results, "linear", {"batch-gbt": "shown"})
+    argv = ["linear", "batch-mlp", "--drop", "fails at both slopes"]
+    assert launcher.main(argv, FakeShell()) == 0
+    assert launcher.read_status(results, "linear") == {
+        "batch-gbt": "shown",
+        "batch-mlp": "dropped: fails at both slopes",
+    }
+    assert pushed == [results]
+
+
+def test_drop_needs_a_reason(
+    places: Path, pushed: list[Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An empty reason is refused, and nothing is pushed."""
+    assert launcher.main(["linear", "batch-mlp", "--drop", " "], FakeShell()) == 1
+    assert "not shown or dropped" in capsys.readouterr().err
+    assert pushed == []
+
+
+def test_show_and_drop_exclude_each_other() -> None:
+    """--show with --drop is an error."""
+    with pytest.raises(SystemExit):
+        launcher.main(["linear", "a", "--show", "--drop", "x"], FakeShell())
+
+
+def test_a_dry_decision_writes_nothing(places: Path, pushed: list[Path]) -> None:
+    """--dry-run with --drop writes and pushes nothing."""
+    shell = FakeShell(dry=True)
+    assert launcher.main(["linear", "batch-mlp", "--drop", "x"], shell) == 0
+    assert launcher.read_status(places / "results", "linear") == {}
+    assert pushed == []
+
+
+def test_show_checks_every_seed_already_there(
+    places: Path, pushed: list[Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A seed outside --seeds is drawn too, so its problems stop --show."""
+    results = places / "results"
+    finished_run(results, "batch-mlp", 0, SHA, dirty=False)
+    finished_run(results, "batch-mlp", 1, SHA, dirty=True)
+    argv = ["linear", "batch-mlp", "--seeds", "0", "--show"]
+    assert launcher.main(argv, FakeShell()) == 1
+    assert "seed 1 ran on code not committed" in capsys.readouterr().err
+    assert pushed == []
