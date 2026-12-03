@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -33,7 +32,6 @@ def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     the faked runs here. A test that needs one sets it itself.
     """
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
-    monkeypatch.delenv("PROLEARN_LIVE", raising=False)
     monkeypatch.delenv("PROLEARN_RUNS", raising=False)
 
 
@@ -935,59 +933,6 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     assert script.tracker_levels(result) == {"chance": 0.5}
 
 
-def test_live_figures_draw_the_result_so_far(
-    script: ModuleType, tmp_path: Path
-) -> None:
-    """The live folder holds the result so far and its figures.
-
-    A running run joins with its checkpoints so far, and its arm's finished
-    seeds are cut to them.
-    """
-    pytest.importorskip("matplotlib")
-    from prolearn.results import read_result
-
-    full = committed("linear-drift")
-    folder = tmp_path / "linear-drift"
-    folder.mkdir()
-    (folder / "stale-risk.svg").write_text("<svg/>")
-    live = script.LiveFigures(tmp_path, "linear-drift")
-    assert not (folder / "stale-risk.svg").exists()
-    live.update({**full, "runs": []})
-    assert live.drawing is None
-    assert not (folder / "result.json").exists()
-
-    timed = [r for r in full["runs"] if r["time_features"] is not None]
-    first, same_arm = (
-        timed[0],
-        next(r for r in timed[1:] if script.arm_key(r) == script.arm_key(timed[0])),
-    )
-    running = {**first, "checkpoints": first["checkpoints"][:3],
-               "series": first["series"][:3]}  # fmt: skip
-    result: dict[str, Any] = {**full, "runs": []}
-    live.update(result, running)
-    live.wait()
-    assert read_result(folder / "result.json")["runs"] == [running]
-    # The first arm with time is Pro-MLP (Fourier), which fails on the drift.
-    assert first["algorithm"] == "Pro-MLP"
-    assert sorted(p.name for p in folder.glob("*.svg")) == [
-        "linear-drift-flops-fails.svg",
-        "linear-drift-risk-fails.svg",
-    ]
-    result["runs"].append(first)
-    partial = {**same_arm, "checkpoints": same_arm["checkpoints"][:2],
-               "series": same_arm["series"][:2]}  # fmt: skip
-    live.update(result, partial)
-    live.wait()
-    cut = {**first, "checkpoints": first["checkpoints"][:2],
-           "series": first["series"][:2]}  # fmt: skip
-    assert read_result(folder / "result.json")["runs"] == [cut, partial]
-    live.update(result)
-    live.wait()
-    assert read_result(folder / "result.json")["runs"] == [first]
-    assert not list(folder.glob("*.tmp"))
-    assert not list(folder.glob(".*.tmp"))
-
-
 def test_with_running_cuts_only_its_arm(script: ModuleType) -> None:
     """Only the running run's arm is cut, and an arm off its grid is left out."""
     grid = [10, 20, 30]
@@ -1005,115 +950,6 @@ def test_with_running_cuts_only_its_arm(script: ModuleType) -> None:
     assert script.with_running([same, other], off) == [same, other]
 
 
-def test_merge_jobs_shows_each_run_once(script: ModuleType) -> None:
-    """Shared earlier runs appear once, and running seeds of an arm share a cut."""
-    grid = [10, 20, 30]
-
-    def made(algorithm: str, seed: int, n: int) -> dict[str, Any]:
-        return {"algorithm": algorithm, "family": "mlp", "time_features": None,
-                "mode": "batch", "seed": seed, "checkpoints": grid[:n],
-                "series": [{"t": t} for t in grid[:n]]}  # fmt: skip
-
-    earlier, other = made("a", 0, 3), made("b", 0, 3)
-    jobs = [
-        {"runs": [earlier, other], "running": made("a", 1, 1)},
-        {"runs": [earlier, made("a", 2, 3)], "running": made("a", 3, 2)},
-        {"runs": [earlier], "running": None},
-    ]
-    assert script.merge_jobs(jobs) == [
-        made("a", 0, 1),
-        other,
-        made("a", 2, 1),
-        made("a", 3, 1),
-        made("a", 1, 1),
-    ]
-    # A run that runs again in place of its finished copy, as with --replace.
-    again = [{"runs": [earlier], "running": made("a", 0, 2)}]
-    assert script.merge_jobs(again) == [made("a", 0, 2)]
-    # Two jobs given the same seed run it twice, and it is drawn once.
-    twice = [{"runs": [earlier], "running": made("a", 1, n)} for n in (1, 2)]
-    assert script.merge_jobs(twice) == [made("a", 0, 2), made("a", 1, 2)]
-    assert script.merge_jobs([]) == []
-
-
-def test_a_process_start_ignores_time_zone_and_locale(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Jobs with other time zones or locales agree on when a process started."""
-    here = script.started(os.getpid())
-    assert here
-    monkeypatch.setenv("TZ", "Asia/Tokyo")
-    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
-    assert script.started(os.getpid()) == here
-
-
-def test_live_figures_merge_every_jobs_file(
-    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Two jobs of one setting draw one figure of both, and keep each other's files.
-
-    A new job removes the files of jobs that have ended, as one whose pid a
-    later process took, and clears the figures only when no other job runs.
-    """
-    import json
-    import socket
-    import subprocess
-
-    from prolearn.results import read_result
-
-    ended = subprocess.Popen([sys.executable, "-c", ""])
-    ended.wait()
-
-    def no_draw(self: object) -> None:
-        return None
-
-    monkeypatch.setattr(script.LiveFigures, "draw", no_draw)
-    full = committed("linear-drift")
-    timed = [r for r in full["runs"] if r["time_features"] is not None]
-    first = timed[0]
-    seeds = [r for r in timed if script.arm_key(r) == script.arm_key(first)]
-    a, b = seeds[0], seeds[1]
-    folder = tmp_path / "linear-drift"
-    folder.mkdir()
-    host = socket.gethostname()
-
-    def job(
-        pid: int, running: dict[str, Any] | None, started: str | None = None
-    ) -> Path:
-        path = folder / f"job-{host}-{pid}.json"
-        owner = {"host": host, "pid": pid,
-                 "started": started or script.started(pid)}  # fmt: skip
-        path.write_text(json.dumps({"job": owner, "runs": [], "running": running}))
-        return path
-
-    def cut(run_: dict[str, Any], n: int) -> dict[str, Any]:
-        return {**run_, "checkpoints": run_["checkpoints"][:n],
-                "series": run_["series"][:n]}  # fmt: skip
-
-    dead = job(ended.pid, cut(b, 4))
-    reused = job(os.getppid(), cut(b, 4), started="Thu Jan  1 00:00:00 1970")
-    (folder / "old-risk.svg").write_text("<svg/>")
-    script.LiveFigures(tmp_path, "linear-drift")
-    assert not dead.exists()
-    assert not reused.exists()
-    assert not (folder / "old-risk.svg").exists()
-
-    other = job(os.getppid(), cut(b, 3))
-    away = folder / "job-elsewhere-1.json"
-    away.write_text(json.dumps(
-        {"job": {"host": "elsewhere", "pid": 1}, "runs": [], "running": None}
-    ))  # fmt: skip
-    (folder / "now-risk.svg").write_text("<svg/>")
-    live = script.LiveFigures(tmp_path, "linear-drift")
-    assert other.exists()
-    assert away.exists()
-    assert (folder / "now-risk.svg").exists()
-    live.update({**full, "runs": []}, cut(a, 5))
-    assert read_result(folder / "result.json")["runs"] == [cut(a, 3), cut(b, 3)]
-    assert live.job.exists()
-    assert other.exists()
-
-
 def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
     """A killed sweep unwinds, so its cleanup and last redraw run."""
     import signal
@@ -1126,31 +962,6 @@ def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
         assert signal.getsignal(signal.SIGTERM) is signal.SIG_IGN
     finally:
         signal.signal(signal.SIGTERM, before)
-
-
-def test_live_figures_redraw_after_a_failed_draw(
-    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A redraw killed with the sweep is run again before the sweep exits."""
-    live = script.LiveFigures(tmp_path, "linear-drift")
-    codes = iter([-15, 0])
-    started: list[int] = []
-
-    class Drawing:
-        def __init__(self, *args: object, **kwargs: object) -> None:
-            started.append(1)
-            self.code = next(codes)
-
-        def wait(self) -> int:
-            return self.code
-
-        def poll(self) -> int:
-            return self.code
-
-    monkeypatch.setattr(script.subprocess, "Popen", Drawing)
-    live.draw()
-    live.wait()
-    assert len(started) == 2
 
 
 def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> None:

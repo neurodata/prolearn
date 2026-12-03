@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -80,3 +81,70 @@ def test_all_draws_each_setting_with_a_shown_arm(
     monkeypatch.setattr(sys, "argv", argv)
     draw_periodic.main()
     assert drawn == ["a"]
+
+
+def partial(entry_: dict[str, Any], reached: int) -> dict[str, Any]:
+    """An entry planned to four checkpoints that reached ``reached``."""
+    return {
+        **entry_,
+        "family": entry_["algorithm"],
+        "checkpoints": [0, 1, 2, 3],
+        "series": [{"t": t} for t in range(reached)],
+    }
+
+
+def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(tmp_path: Path) -> None:
+    """Unfinished seeds join their arm, cut to the checkpoints all reached.
+
+    Dropped arms are left out, undecided arms are kept, and a seed with no
+    checkpoint yet is left out.
+    """
+    mlp = entry("MLP", "batch", None, 0)
+    runs = {
+        "batch-mlp": [partial(mlp, 4), partial({**mlp, "seed": 1}, 2)],
+        "batch-mlp-harmonic": [partial(entry("Pro-MLP", "batch", "harmonic", 0), 3)],
+        "batch-gbt": [partial(entry("Forest", "batch", None, 0), 4)],
+        "online-mlp": [partial(entry("OMLP", "online", None, 0), 0)],
+    }
+    for arm, entries in runs.items():
+        export_result({**HEADER, "runs": entries}, tmp_path, lambda run, a=arm: a)
+    write_status(tmp_path, "periodic-poisson", {"batch-gbt": "dropped: no"})
+    drawn = draw_periodic.so_far(tmp_path, "periodic-poisson")["runs"]
+    got = {(r["algorithm"], r["seed"]): r["checkpoints"] for r in drawn}
+    assert got == {
+        ("MLP", 0): [0, 1],
+        ("MLP", 1): [0, 1],
+        ("Pro-MLP", 0): [0, 1, 2],
+    }
+    assert all(len(r["series"]) == len(r["checkpoints"]) for r in drawn)
+
+
+def test_draw_lists_its_figures_and_removes_old_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each draw lists what it made, and removes what only the last draw made."""
+    import matplotlib.pyplot as plt
+
+    stems = ["s-risk", "s-flops", "s-no-time"]
+
+    def figures(name: str, result: dict[str, Any]) -> Any:
+        for stem in stems:
+            yield stem, plt.figure(), f"caption of {stem}"
+
+    monkeypatch.setattr(draw_periodic, "figures", figures)
+    stray = tmp_path / "other-risk.svg"
+    stray.write_text("<svg/>")
+    draw_periodic.draw("s", {"runs": [{}, {}]}, tmp_path)
+    stems = ["s-risk", "s-flops"]
+    draw_periodic.draw("s", {"runs": [{}]}, tmp_path)
+    assert sorted(p.name for p in tmp_path.glob("*.svg")) == [
+        "other-risk.svg",
+        "s-flops.svg",
+        "s-risk.svg",
+    ]
+    listed = json.loads((tmp_path / "s-figures.json").read_text())
+    assert listed["runs"] == 1
+    assert listed["figures"] == [
+        {"name": "s-risk.svg", "caption": "caption of s-risk"},
+        {"name": "s-flops.svg", "caption": "caption of s-flops"},
+    ]
