@@ -192,6 +192,7 @@ DRIFT_LABELS = {
     "Pro-MLP": "Pro-MLP (Fourier)",
     "Pro-OMLP": "Pro-OMLP (Fourier)",
     "Pro-TF": "Pro-TF (Fourier)",
+    "Pro-TF (small)": "Pro-TF (Fourier, small)",
 }
 # Both drift settings share one palette, from the run script, under the
 # drift labels.
@@ -212,8 +213,15 @@ def drift_parts(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return split({**result, "runs": runs})
 
 
-def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
-    """Prospective risk in one panel, each arm in its own color."""
+def drift_risk(
+    result: dict[str, Any],
+    against: str,
+    palette: dict[str, str] | None = None,
+) -> tuple[Figure, str]:
+    """Prospective risk in one panel, each arm in its own color.
+
+    ``palette`` maps an arm to its color, the drift palette by default.
+    """
     if against != "t":
         result = counted(result)
     figure, caption = _draw.plot_risk(
@@ -221,7 +229,7 @@ def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
         against=against,
         instantaneous=False,
         ax=None,
-        palette=DRIFT_COLORS,
+        palette=DRIFT_COLORS if palette is None else palette,
     )
     if against == "t":
         risk_axis(figure.axes[0], result)
@@ -242,32 +250,99 @@ def fit_legend(figure: Figure) -> None:
         figure.set_size_inches(width + margin, figure.get_figheight())
 
 
+# The small Transformers have figures of their own, beside the MLPs and the
+# default batch Transformers (#180), and stay out of the setting's figures.
+# RoPE-TF (small, context 64) runs only on the periodic task with one sample
+# per step.
+SMALL_TF = (
+    "TF (small)",
+    "Pro-TF (small)",
+    "RoPE-TF (small)",
+    "RoPE-TF (small, context 64)",
+)
+SMALL_TF_PEERS = ("MLP", "Pro-MLP", "TF", "Pro-TF", "RoPE-TF", *SMALL_TF)
+# Each arm of the small Transformers' figures has a color of its own, since
+# six of them are Transformers. The MLPs keep the drift pages' blue and
+# yellow. Each default Transformer and its small one take a dark and a light
+# hue of one kind: green and olive, red and orange, wine and pink. RoPE-TF
+# (small, context 64) takes indigo. The colors are from Paul Tol's schemes
+# and the Okabe-Ito palette.
+SMALL_TF_COLORS = {
+    "MLP": "#56B4E9",
+    "Pro-MLP": "#F0E442",
+    "TF": "#117733",
+    "TF (small)": "#999933",
+    "Pro-TF": "#CC3311",
+    "Pro-TF (small)": "#EE7733",
+    "RoPE-TF": "#882255",
+    "RoPE-TF (small)": "#CC79A7",
+    "RoPE-TF (small, context 64)": "#332288",
+}
+SMALL_TF_COLORS |= {
+    DRIFT_LABELS[arm]: color
+    for arm, color in SMALL_TF_COLORS.items()
+    if arm in DRIFT_LABELS
+}
+
+
+def keep(
+    result: dict[str, Any], names: tuple[str, ...], *, drop: bool
+) -> dict[str, Any]:
+    """The result with only the named arms, or without them when ``drop``."""
+    runs = [r for r in result["runs"] if (r["algorithm"] in names) != drop]
+    return {**result, "runs": runs}
+
+
+def small_tf(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
+    """Risk against the step and against training FLOPs, in one panel each,
+    for the small Transformers beside the MLPs and the default Transformers.
+
+    Nothing is drawn when the result has no small Transformer run.
+    """
+    if not any(r["algorithm"] in SMALL_TF for r in result["runs"]):
+        return
+    part = keep(result, SMALL_TF_PEERS, drop=False)
+    if name in DRIFT_SETTINGS:
+        part = {
+            **part,
+            "runs": [
+                {**r, "algorithm": DRIFT_LABELS.get(r["algorithm"], r["algorithm"])}
+                for r in part["runs"]
+            ],
+        }
+    yield f"{name}-small-tf-risk", *drift_risk(part, "t", SMALL_TF_COLORS)
+    yield f"{name}-small-tf-flops", *drift_risk(part, "train_flops", SMALL_TF_COLORS)
+
+
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
     """Each figure and its caption, with its file stem, in page order.
 
     In each setting, the arms that beat chance come first, then the rest, as
-    :func:`split` says.
+    :func:`split` says. The small Transformers are left out of those, and
+    drawn last by :func:`small_tf`.
     The linear-drift settings have no task strip, so their risk figures are one
     panel each. Each figure is drawn only when
     reached, so the docs gallery draws only the first. A FLOPs figure is left
     out while no run of its part has trained, as at a live sweep's first
     checkpoint, t = 0, since :func:`counted` keeps no run to draw.
     """
+    full, result = result, keep(result, SMALL_TF, drop=True)
     if name in DRIFT_SETTINGS:
         for suffix, part in drift_parts(result).items():
             if part["runs"]:
                 yield f"{name}-risk{suffix}", *drift_risk(part, "t")
             if counted(part)["runs"]:
                 yield f"{name}-flops{suffix}", *drift_risk(part, "train_flops")
-        return
-    for suffix, part in split(result).items():
-        if part["runs"]:
-            yield f"{name}-risk{suffix}", *risk_figure(part)
-        if counted(part)["runs"]:
-            yield (
-                f"{name}-flops{suffix}",
-                *plot_risk(counted(part), against="train_flops"),
-            )
+    else:
+        for suffix, part in split(result).items():
+            if part["runs"]:
+                yield f"{name}-risk{suffix}", *risk_figure(part)
+            if counted(part)["runs"]:
+                yield (
+                    f"{name}-flops{suffix}",
+                    *plot_risk(counted(part), against="train_flops"),
+                )
+    yield from small_tf(name, full)
 
 
 def main() -> None:
