@@ -22,4 +22,4 @@ _**Figure 3.** The learners that leave chance span about two orders of magnitude
 
 Pro-Forest reaches low risk with the fewest training FLOPs.
 
-The same task with one sample per step has its MLPs and trees on [the forecasters page](forecasters.md), beside DeepAR and Chronos-2.
+The forecasters DeepAR and Chronos-2 run only with one sample per step, and [their page](forecasters.md) reports them.

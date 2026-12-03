@@ -1521,7 +1521,7 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
         else:
             assert not small
         draw_periodic.plt.close(figure)
-    assert stems[-2:] == [f"{name}-small-tf-risk", f"{name}-small-tf-flops"]
+    assert {f"{name}-small-tf-risk", f"{name}-small-tf-flops"} <= set(stems)
 
 
 def test_small_rotary_transformer_runs_with_the_default_context(
@@ -1576,36 +1576,73 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
 
 
 @pytest.mark.parametrize(
-    "name", ["periodic-poisson", "periodic-single", "linear-drift-steep"]
+    ("name", "forecasters"),
+    [
+        ("periodic-poisson", False),
+        ("periodic-single", True),
+        ("linear-drift-steep", False),
+    ],
 )
-def test_context_learners_have_figures_of_their_own(name: str) -> None:
-    """The Transformers and GRUs stay out of the setting's figures, and are
-    drawn by mode beside the MLPs, with one FLOPs figure for both (#199)."""
+def test_context_learners_and_forecasters_have_figures_of_their_own(
+    name: str, forecasters: bool
+) -> None:
+    """A setting's own figures hold no context learner or forecaster. On the
+    context learners' settings, each mode's context learners are drawn
+    beside its MLPs, each arm in a color of its own, and the forecasters
+    beside the MLPs where they ran (#199)."""
     pytest.importorskip("matplotlib")
+    from matplotlib.lines import Line2D
+
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = committed(name)
-    drawn: dict[str, set[str]] = {}
+    result = draw_periodic.shown_runs(ROOT, name)
+    context = {r["algorithm"] for r in result["runs"]} - {
+        r["algorithm"] for r in result["runs"] if draw_periodic.in_setting_figures(r)
+    }
+    labels = {draw_periodic.DRIFT_LABELS.get(a, a) for a in context} | context
+    levels = ("Chance", "Bayes-optimal")
+    stems = []
     for stem, figure, _ in draw_periodic.figures(name, result):
-        legend = {text.get_text() for text in figure.legends[0].get_texts()}
-        drawn[stem] = legend - {"", "Chance", "Bayes-optimal"}
+        stems.append(stem)
+        handles = [
+            h
+            for h in figure.legends[0].legend_handles
+            if isinstance(h, Line2D) and h.get_label() not in levels
+        ]
+        names = {h.get_label() for h in handles}
+        if stem.startswith((f"{name}-risk", f"{name}-flops")):
+            assert not names & labels
+        elif "-context-" in stem or "-forecasters-" in stem:
+            if "-context-" in stem:
+                mode = stem.split("-context-")[1].split("-")[0]
+                arms = draw_periodic.CONTEXT_ARMS[mode]
+            else:
+                arms = draw_periodic.FORECASTER_ARMS
+            # Every arm the setting ran is drawn, and no other. A FLOPs
+            # figure leaves out an arm that trains on nothing.
+            ran = {
+                r["algorithm"]
+                for r in result["runs"]
+                if r["algorithm"] in arms
+                and (
+                    stem.endswith("-risk")
+                    or any(c["train_flops"]["value"] for c in r["series"])
+                )
+            }
+            expected = {draw_periodic.DRIFT_LABELS.get(a, a) for a in ran}
+            if name not in draw_periodic.DRIFT_SETTINGS:
+                expected = ran
+            assert names == expected
+            assert {arms[0], draw_periodic.DRIFT_LABELS.get(arms[0])} & names
+            assert len({h.get_color() for h in handles}) == len(handles)
         draw_periodic.plt.close(figure)
-    context = {"TF", "OTF", "GRU", "OGRU", "RoPE-TF", "RoPE-OTF"}
-    for stem in (f"{name}-risk", f"{name}-risk-fails"):
-        assert not drawn[stem] & context
-    batch = drawn[f"{name}-context-batch"]
-    online = drawn[f"{name}-context-online"]
-    assert {"TF", "RoPE-TF", "GRU", "MLP"} <= batch
-    assert {"OTF", "RoPE-OTF", "OGRU", "OMLP"} <= online
-    assert not batch & online
-    assert drawn[f"{name}-context-flops"] == batch | online
-    assert not any("small" in arm for arm in batch | online)
-    if name == "linear-drift-steep":
-        assert {"Pro-MLP (monomial)", "Pro-TF (monomial)"} <= batch
-        assert "Pro-MLP (Legendre)" not in batch
-        assert "Pro-OMLP (monomial)" in online
-    else:
-        assert {"Pro-MLP", "Pro-TF"} <= batch
+    drawn = name in draw_periodic.CONTEXT_SETTINGS
+    for mode in ("batch", "online"):
+        assert (f"{name}-context-{mode}-risk" in stems) == drawn
+        assert (f"{name}-context-{mode}-flops" in stems) == drawn
+    assert (f"{name}-forecasters-risk" in stems) == forecasters
+    if forecasters:
+        assert {"DeepAR", "Chronos-2"} <= {r["algorithm"] for r in result["runs"]}
