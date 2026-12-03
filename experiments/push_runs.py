@@ -1,7 +1,7 @@
 """Commit the new run files in a results clone, and push them.
 
 A results clone is a clone of this repository that the run scripts write
-into, with ``run_periodic.py --export <clone>``. This script commits what is
+into, with ``run_settings.py --export <clone>``. This script commits what is
 new under its ``runs/`` and pushes it. If another machine pushed first, it
 rebases onto that push and tries again. Each run's files are its own, so a
 rebase never meets a conflict. One pusher runs per machine, so pushes from

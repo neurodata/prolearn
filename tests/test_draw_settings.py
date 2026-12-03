@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import draw_periodic
+import draw_settings
 import pytest
 from run_files import export_result, write_status
 
@@ -39,7 +39,7 @@ def test_runs_follow_the_settings_arm_order() -> None:
         entry("Pro-MLP", "batch", "harmonic", 0),
         entry("MLP", "batch", None, 0),
     ]
-    ordered = draw_periodic.in_order("periodic-poisson", {"runs": runs})["runs"]
+    ordered = draw_settings.in_order("periodic-poisson", {"runs": runs})["runs"]
     names = [(r["algorithm"], r["seed"]) for r in ordered]
     assert names == [("Pro-MLP", 0), ("MLP", 0), ("MLP", 1), ("Unknown", 0)]
 
@@ -52,9 +52,9 @@ def test_only_shown_arms_are_drawn(tmp_path: Path) -> None:
     export_result(pro, tmp_path, lambda run: "batch-mlp-harmonic")
     write_status(tmp_path, "periodic-poisson", {"batch-mlp": "dropped: no"})
     with pytest.raises(ValueError, match="no finished run to show"):
-        draw_periodic.shown_runs(tmp_path, "periodic-poisson")
+        draw_settings.shown_runs(tmp_path, "periodic-poisson")
     write_status(tmp_path, "periodic-poisson", {"batch-mlp-harmonic": "shown"})
-    runs = draw_periodic.shown_runs(tmp_path, "periodic-poisson")["runs"]
+    runs = draw_settings.shown_runs(tmp_path, "periodic-poisson")["runs"]
     assert [r["algorithm"] for r in runs] == ["Pro-MLP"]
 
 
@@ -76,10 +76,10 @@ def test_all_draws_each_setting_with_a_shown_arm(
     def draw(name: str, result: dict[str, Any], out: Path) -> None:
         drawn.append(name)
 
-    monkeypatch.setattr(draw_periodic, "draw", draw)
-    argv = ["draw_periodic.py", "--all", "--runs", str(tmp_path)]
+    monkeypatch.setattr(draw_settings, "draw", draw)
+    argv = ["draw_settings.py", "--all", "--runs", str(tmp_path)]
     monkeypatch.setattr(sys, "argv", argv)
-    draw_periodic.main()
+    draw_settings.main()
     assert drawn == ["a"]
 
 
@@ -109,7 +109,7 @@ def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(tmp_path: Path) -> No
     for arm, entries in runs.items():
         export_result({**HEADER, "runs": entries}, tmp_path, lambda run, a=arm: a)
     write_status(tmp_path, "periodic-poisson", {"batch-gbt": "dropped: no"})
-    drawn = draw_periodic.so_far(tmp_path, "periodic-poisson")["runs"]
+    drawn = draw_settings.so_far(tmp_path, "periodic-poisson")["runs"]
     got = {(r["algorithm"], r["seed"]): r["checkpoints"] for r in drawn}
     assert got == {
         ("MLP", 0): [0, 1],
@@ -131,12 +131,12 @@ def test_draw_lists_its_figures_and_removes_old_ones(
         for stem in stems:
             yield stem, plt.figure(), f"caption of {stem}"
 
-    monkeypatch.setattr(draw_periodic, "figures", figures)
+    monkeypatch.setattr(draw_settings, "figures", figures)
     stray = tmp_path / "other-risk.svg"
     stray.write_text("<svg/>")
-    draw_periodic.draw("s", {"runs": [{}, {}]}, tmp_path)
+    draw_settings.draw("s", {"runs": [{}, {}]}, tmp_path)
     stems = ["s-risk", "s-flops"]
-    draw_periodic.draw("s", {"runs": [{}]}, tmp_path)
+    draw_settings.draw("s", {"runs": [{}]}, tmp_path)
     assert sorted(p.name for p in tmp_path.glob("*.svg")) == [
         "other-risk.svg",
         "s-flops.svg",
