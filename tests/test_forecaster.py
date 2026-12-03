@@ -179,6 +179,7 @@ needs_uv = pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv")
 
 
 @needs_uv
+@pytest.mark.slow
 def test_a_forecaster_runs_through_evaluate_over_time_in_batch_mode() -> None:
     """Through the worker, it predicts each continuation from its checkpoint."""
     X, y, t, futures = make_periodic(

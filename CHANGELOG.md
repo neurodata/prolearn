@@ -15,6 +15,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- Plain `pytest` leaves out the 56 test functions marked `slow`, which take 0.2 s or more or train a model to check what it learns. `pytest --runslow` runs them, and CI always does. `pytest --testmon` runs only the tests that changed code reaches. The tests draw figures from the first four checkpoints of each committed run. `prolearn.resources` reads the chip and the `uv.lock` hash once per process, not at every `resources()` call.
 - The tests run in parallel, one process per core with one thread each, through `pytest-xdist`. `pytest -n0` runs them in one process. The steep-drift smoke test scores two futures per checkpoint and trains the GBT and GRU arms for three rounds. On a 10-core Mac the suite with coverage takes 43 s, down from 4 min 35 s.
 - The 16 figures that `experiments/draw_periodic.py --all` draws leave git. #205 gitignored them but left them tracked, so each local redraw showed them as changed. The docs build draws them as before, and `periodic-poisson-optimizers-risk.svg`, which no run draws, stays committed (#196).
 - `run.py` clones the results clone through `github-prolearn-runs`, the SSH alias of the Mac's write deploy key, which the ruleset on `main` lets push `runs/` (#196).

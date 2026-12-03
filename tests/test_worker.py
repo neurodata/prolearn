@@ -176,6 +176,7 @@ def test_a_message_cut_short_ends_the_stream() -> None:
 # Each call
 
 
+@pytest.mark.slow
 def test_fit_predict_and_predict_proba(model: MajorityWorker) -> None:
     """Each call reaches the worker, and its reply comes back."""
     X, y, t = data([0, 1, 1])
@@ -245,6 +246,7 @@ def test_replies_carry_the_meters_counts(model: MajorityWorker) -> None:
     assert model.worker_peak_memory_bytes_ > 1_000_000
 
 
+@pytest.mark.slow
 def test_noise_on_standard_output_does_not_break_the_protocol() -> None:
     """A library that prints in the worker cannot corrupt a reply."""
     X, y, t = data([0, 1, 1])
@@ -253,6 +255,7 @@ def test_noise_on_standard_output_does_not_break_the_protocol() -> None:
         np.testing.assert_array_equal(model.predict(X, t=t), [1, 1, 1])
 
 
+@pytest.mark.slow
 def test_standard_error_goes_to_the_log_file(tmp_path: Path) -> None:
     """The worker's standard error is appended to the log file."""
     log = tmp_path / "run.log"
@@ -288,6 +291,7 @@ def test_an_error_in_the_worker_is_raised_here(tmp_path: Path) -> None:
         np.testing.assert_array_equal(model.predict(X, t=t), [1, 1, 1])
 
 
+@pytest.mark.slow
 def test_a_worker_that_exits_leaves_the_estimator_unfitted() -> None:
     """A dead worker raises with its exit code, and fit starts a new one."""
     X, y, t = data([0, 1, 1])
@@ -306,6 +310,7 @@ def test_a_worker_that_exits_leaves_the_estimator_unfitted() -> None:
         assert model.predict_proba(X, t=t).shape == (3, 2)
 
 
+@pytest.mark.slow
 def test_a_call_past_its_timeout_kills_the_worker() -> None:
     """On timeout, the worker is killed and the estimator is unfitted."""
     X, y, t = data([0, 1])
@@ -354,6 +359,7 @@ def test_the_checkouts_benchmarks_folder_is_the_default() -> None:
 # Parameters and closing
 
 
+@pytest.mark.slow
 def test_set_params_restarts_the_worker_at_the_next_fit(model: MajorityWorker) -> None:
     """The worker's hyperparameters are fixed at start."""
     X, y, t = data([0, 1, 1])
@@ -390,6 +396,7 @@ def test_close_ends_the_worker_and_unfits() -> None:
     model.close()
 
 
+@pytest.mark.slow
 def test_a_with_block_and_garbage_collection_close_the_worker() -> None:
     """The worker ends with the block, or when the estimator is collected."""
     X, y, t = data([0, 1])
@@ -417,6 +424,7 @@ def test_a_live_worker_cannot_be_pickled(model: MajorityWorker) -> None:
     pickle.dumps(model)
 
 
+@pytest.mark.slow
 def test_a_worker_killed_from_outside_is_lost() -> None:
     """A worker killed by a signal raises WorkerError, unfits, and closes."""
     X, y, t = data([0, 1])
@@ -516,6 +524,7 @@ def test_malformed_lines_are_refused(line: bytes) -> None:
         read_message(io.BytesIO(line))
 
 
+@pytest.mark.slow
 def test_a_malformed_reply_loses_the_worker(
     model: MajorityWorker, monkeypatch: pytest.MonkeyPatch
 ) -> None:

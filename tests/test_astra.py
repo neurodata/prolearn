@@ -225,6 +225,7 @@ def test_a_skipped_row_is_unlabeled_and_the_rest_kept(codex: Any) -> None:
     assert astra.usage()["unlabeled_samples"] == 1
 
 
+@pytest.mark.slow
 def test_rows_left_unlabeled_count_as_errors(codex: Any) -> None:
     """After the retries, a row gets a label outside the classes."""
     path, _ = codex("bad")
@@ -332,6 +333,7 @@ def test_the_meter_records_each_checkpoints_growth() -> None:
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv")
+@pytest.mark.slow
 def test_the_classifier_runs_the_worker(codex: Any, tmp_path: Path) -> None:
     """Through the worker: labels, usage, and an unlabeled row as an error."""
     path, _ = codex("good")
@@ -443,6 +445,7 @@ def api_model(api: Any, **params: Any) -> AstraModel:
     return astra
 
 
+@pytest.mark.slow
 def test_the_api_backend_labels_each_future(api: Any) -> None:
     """Each future is one request, with the model, effort, key and no storage."""
     astra = api_model(api, max_concurrency=1)
@@ -465,6 +468,7 @@ def test_the_api_backend_labels_each_future(api: Any) -> None:
 
 
 @pytest.mark.parametrize("mode", ["slow", "down", "cut", "garbage", "list"])
+@pytest.mark.slow
 def test_the_api_tries_a_failed_call_again(api: Any, mode: str) -> None:
     """A rate limit, a server error or a cut-off response is not a reply."""
     api.modes = [mode, "good"]
@@ -477,6 +481,7 @@ def test_the_api_tries_a_failed_call_again(api: Any, mode: str) -> None:
     assert astra.usage()["bad_replies"] == 0
 
 
+@pytest.mark.slow
 def test_the_api_raises_after_failures_in_a_row(api: Any) -> None:
     """Failures in a row raise, so the run stops and can resume."""
     api.modes = ["down"]
@@ -487,6 +492,7 @@ def test_the_api_raises_after_failures_in_a_row(api: Any) -> None:
     assert len(api.requests) == 2
 
 
+@pytest.mark.slow
 def test_the_api_needs_a_key(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Without a key no request is sent, and the message names the variable."""
     monkeypatch.delenv("OPENAI_API_KEY")
@@ -498,6 +504,7 @@ def test_the_api_needs_a_key(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize(("mode", "code"), [("denied", 401), ("broke", 429)])
+@pytest.mark.slow
 def test_a_refused_call_raises_at_once(api: Any, mode: str, code: int) -> None:
     """A wrong key, a wrong model name or no credit is not tried again."""
     api.modes = [mode]
@@ -508,6 +515,7 @@ def test_a_refused_call_raises_at_once(api: Any, mode: str, code: int) -> None:
     assert len(api.requests) == 1
 
 
+@pytest.mark.slow
 def test_an_error_body_never_reaches_a_message(
     api: Any, capsys: pytest.CaptureFixture[str]
 ) -> None:

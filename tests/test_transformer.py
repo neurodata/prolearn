@@ -819,6 +819,7 @@ def test_mps_predicts_as_the_cpu_does(positions: str) -> None:
 
 
 @MPS
+@pytest.mark.slow
 def test_mps_trains_online_and_in_batch() -> None:
     """Device: fit, partial_fit and early stopping run on MPS."""
     X, y, t = stream(40)
@@ -864,6 +865,7 @@ def test_label_rows_match_the_embedding_lookup() -> None:
 
 
 @MPS
+@pytest.mark.slow
 def test_mps_fits_repeat() -> None:
     """Device: two seeded fits on MPS train the same weights, in batch with
     early stopping and online, and so predict the same."""

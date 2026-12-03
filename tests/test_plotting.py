@@ -241,6 +241,7 @@ def tick_values(ax: Axes, which: str) -> list[float]:
     return [float(v) for v in axis.get_majorticklocs()]
 
 
+@pytest.mark.slow
 def test_risk_has_two_panels_with_shared_y(
     tmp_path: Path, resources: dict[str, Any]
 ) -> None:
@@ -1001,6 +1002,7 @@ def test_legend_without_bayes_pads_references(resources: dict[str, Any]) -> None
     assert legend_columns(figure)[-1] == ["Chance", "", "", ""]
 
 
+@pytest.mark.slow
 def test_legend_fits_every_family(resources: dict[str, Any]) -> None:
     """Every family of the palette, named as the experiments name arms, fits.
 
@@ -1146,6 +1148,7 @@ def test_paired_differences_refusals(resources: dict[str, Any]) -> None:
         plot_paired_differences(other)
 
 
+@pytest.mark.slow
 def test_save_svg_keeps_text(tmp_path: Path, resources: dict[str, Any]) -> None:
     """The SVG holds its labels as text elements, not paths."""
     figure, _ = plot_risk(two_arms(resources))
@@ -1161,6 +1164,7 @@ def test_save_svg_keeps_text(tmp_path: Path, resources: dict[str, Any]) -> None:
     assert float(width[:-2]) <= 7.2 * 72
 
 
+@pytest.mark.slow
 def test_save_svg_has_no_trailing_whitespace(
     tmp_path: Path, resources: dict[str, Any]
 ) -> None:
@@ -1283,6 +1287,7 @@ def test_fonts_ship_with_license() -> None:
     assert "GUST Font License" in (fonts / "LICENSE-NewCM.txt").read_text()
 
 
+@pytest.mark.slow
 def test_save_svg_embeds_font_subsets(
     tmp_path: Path, resources: dict[str, Any]
 ) -> None:
@@ -1339,6 +1344,7 @@ def test_missing_matplotlib(
 @given(
     st.lists(st.lists(st.floats(0, 1), min_size=5, max_size=5), min_size=1, max_size=12)
 )
+@pytest.mark.slow
 def test_center_matches_numpy(risks: list[list[float]]) -> None:
     """The drawn curve is numpy's mean over seeds, whatever their number."""
     with ResourceMeter() as meter:

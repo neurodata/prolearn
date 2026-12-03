@@ -40,6 +40,16 @@ def _no_idle_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.0)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_reads() -> Iterator[None]:
+    """Read the chip and the lock again in each test, which may fake them."""
+    resources._chip.cache_clear()
+    resources._lock_hash.cache_clear()
+    yield
+    resources._chip.cache_clear()
+    resources._lock_hash.cache_clear()
+
+
 @pytest.fixture
 def no_zeus(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make the meter run as if Zeus were missing."""
@@ -435,6 +445,7 @@ def test_the_meter_counts_linear_backward_as_torch_calls_it(
 
 @pytest.mark.parametrize("shape", [(16, 64), (4, 16, 64)])
 @pytest.mark.parametrize("input_grad", [False, True])
+@pytest.mark.slow
 def test_linear_layer_flops_match_between_cpu_and_mps(
     shape: tuple[int, ...], input_grad: bool
 ) -> None:
@@ -762,6 +773,7 @@ def test_lock_hash_without_a_lock(
     monkeypatch.setattr(resources, "_run", _next_of(replies))
     assert resources._lock_hash() is None
     (tmp_path / "uv.lock").write_bytes(b"lock")
+    resources._lock_hash.cache_clear()
     assert resources._lock_hash() == hashlib.sha256(b"lock").hexdigest()
 
 
@@ -1119,6 +1131,7 @@ def _zeus_works() -> bool:
 
 
 @pytest.mark.skipif(not _zeus_works(), reason="needs Zeus and a counter it can read")
+@pytest.mark.slow
 def test_real_zeus_energy(monkeypatch: pytest.MonkeyPatch) -> None:
     """On this machine, Zeus gives a busy half second positive joules."""
     monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.2)

@@ -15,6 +15,7 @@ SETTINGS = sorted(p.name for p in (ROOT / "runs").iterdir() if p.is_dir()
 
 
 @pytest.mark.parametrize("setting", SETTINGS)
+@pytest.mark.slow
 def test_committed_runs(setting: str) -> None:
     """Each run is finished, its arm is decided, and the setting is valid."""
     base = ROOT / "runs" / setting

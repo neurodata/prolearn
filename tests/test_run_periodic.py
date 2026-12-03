@@ -15,13 +15,24 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def committed(name: str) -> dict[str, Any]:
+def committed(name: str, *, full: bool = False) -> dict[str, Any]:
     """Every committed run of a setting, as a result file holds them, in the
-    order the figures draw them."""
+    order the figures draw them.
+
+    Unless ``full``, each run keeps its first four checkpoints, which is all
+    most tests read, so that drawing and checking a result stay fast.
+    """
     from draw_periodic import in_order
     from run_files import read_runs
 
-    return in_order(name, read_runs(ROOT, name))
+    result = in_order(name, read_runs(ROOT, name))
+    if full:
+        return result
+    runs = [
+        {**run, "checkpoints": run["checkpoints"][:4], "series": run["series"][:4]}
+        for run in result["runs"]
+    ]
+    return {**result, "runs": runs}
 
 
 @pytest.fixture(autouse=True)
@@ -616,6 +627,7 @@ def test_ahead_window_refits_inside_the_prospective_classifier(
     assert model.predict(X[:3], t=np.full(3, 79)).shape == (3,)
 
 
+@pytest.mark.slow
 def test_ahead_arm_skips_checkpoint_zero_and_records_h(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -796,6 +808,7 @@ STEEP_NEW_ARMS = (
 
 
 @pytest.mark.parametrize("slug", STEEP_NEW_ARMS)
+@pytest.mark.slow
 def test_steep_drift_arms_run_on_a_tiny_drift_stream(
     script: ModuleType, slug: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -935,6 +948,7 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     assert script.tracker_levels(result) == {"chance": 0.5}
 
 
+@pytest.mark.slow
 def test_live_figures_draw_the_result_so_far(
     script: ModuleType, tmp_path: Path
 ) -> None:
@@ -1170,6 +1184,7 @@ def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> No
     "name",
     ["periodic-poisson", "periodic-single", "linear-drift", "linear-drift-steep"],
 )
+@pytest.mark.slow
 def test_tracker_styles_match_the_committed_figures(
     script: ModuleType, name: str
 ) -> None:
@@ -1221,7 +1236,9 @@ def test_drift_figures_split_by_last_quarter() -> None:
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     result = draw_periodic.keep(
-        committed("linear-drift-steep"), draw_periodic.SMALL_TF, drop=True
+        committed("linear-drift-steep", full=True),
+        draw_periodic.SMALL_TF,
+        drop=True,
     )
     parts = draw_periodic.drift_parts(result)
 
@@ -1369,6 +1386,7 @@ def exact(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{key: record.get(key) for key in EXACT} for record in series]
 
 
+@pytest.mark.slow
 def test_a_stopped_batch_run_resumes_from_its_folder(
     script: ModuleType, tmp_path: Path
 ) -> None:
@@ -1414,6 +1432,7 @@ def close_sizes(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "online-arf-harmonic",
     ],
 )
+@pytest.mark.slow
 def test_a_stopped_online_run_resumes_from_its_folder(
     script: ModuleType, tmp_path: Path, slug: str
 ) -> None:
@@ -1440,6 +1459,7 @@ def test_a_stopped_online_run_resumes_from_its_folder(
         )
 
 
+@pytest.mark.slow
 def test_a_save_cut_short_is_skipped_on_resume(
     script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1480,6 +1500,7 @@ def test_a_save_cut_short_is_skipped_on_resume(
     assert close_sizes(resumed["series"]) == close_sizes(whole["series"])
 
 
+@pytest.mark.slow
 def test_a_fresh_run_starts_over(script: ModuleType, tmp_path: Path) -> None:
     """With fresh, a run's saved checkpoints are dropped, and it runs from
     its first checkpoint."""
@@ -1540,6 +1561,7 @@ def test_main_saves_runs_in_folders_and_removes_them_after(
 
 
 @pytest.mark.parametrize("name", ["periodic-single", "linear-drift-steep"])
+@pytest.mark.slow
 def test_small_transformers_have_figures_of_their_own(name: str) -> None:
     """The small Transformers stay out of the setting's figures and are drawn
     beside the MLPs and the default batch Transformers (#180)."""
@@ -1615,6 +1637,7 @@ def test_small_rotary_transformer_runs_with_the_default_context(
     assert differs == {"context_length"}
 
 
+@pytest.mark.slow
 def test_small_rotary_transformer_predicts_past_a_full_context(
     script: ModuleType,
 ) -> None:
@@ -1640,6 +1663,7 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
         ("linear-drift-steep", False),
     ],
 )
+@pytest.mark.slow
 def test_context_learners_and_forecasters_have_figures_of_their_own(
     name: str, forecasters: bool
 ) -> None:
