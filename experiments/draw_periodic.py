@@ -27,6 +27,7 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
+import run_periodic
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
@@ -301,32 +302,145 @@ def small_tf(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, s
     """
     if not any(r["algorithm"] in SMALL_TF for r in result["runs"]):
         return
-    part = keep(result, SMALL_TF_PEERS, drop=False)
-    if name in DRIFT_SETTINGS:
-        part = {
-            **part,
-            "runs": [
-                {**r, "algorithm": DRIFT_LABELS.get(r["algorithm"], r["algorithm"])}
-                for r in part["runs"]
-            ],
-        }
-    yield f"{name}-small-tf-risk", *drift_risk(part, "t", SMALL_TF_COLORS)
-    yield f"{name}-small-tf-flops", *drift_risk(part, "train_flops", SMALL_TF_COLORS)
+    yield from pair(
+        f"{name}-small-tf",
+        labelled(name, keep(result, SMALL_TF_PEERS, drop=False)),
+        SMALL_TF_COLORS,
+    )
+
+
+# The context learners, the Transformers and the GRUs, have a page of their
+# own (#199), and so do the forecasters, which read past values but are not
+# prospective learners. Both stay out of each setting's figures.
+CONTEXT_FAMILIES = (
+    "batch Transformer",
+    "online Transformer",
+    "batch GRU",
+    "online GRU",
+)
+FORECASTERS = ("DeepAR", "Chronos-2")
+# Each mode's context learners and the MLPs beside them. Arms a setting did
+# not run are left out.
+CONTEXT_ARMS = {
+    "batch": (
+        "MLP",
+        "Pro-MLP",
+        "Pro-MLP (monomial)",
+        "TF",
+        "Pro-TF",
+        "Pro-TF (monomial)",
+        "RoPE-TF",
+        "GRU",
+    ),
+    "online": (
+        "OMLP",
+        "Pro-OMLP",
+        "Pro-OMLP (monomial)",
+        "OTF",
+        "Pro-OTF",
+        "RoPE-OTF",
+        "OGRU",
+    ),
+}
+# Each context figure gives every arm a color of its own, the online arm the
+# color of its batch arm. The MLPs keep the drift palette's blue, yellow and
+# light gray. The Transformers take the small Transformers' green, red and
+# wine, Pro-TF (monomial) teal, and the GRUs their family's orange.
+CONTEXT_COLORS = {
+    **{arm: run_periodic.DRIFT_COLORS[arm] for arm in run_periodic.DRIFT_COLORS},
+    "TF": "#117733",
+    "OTF": "#117733",
+    "Pro-TF": "#CC3311",
+    "Pro-OTF": "#CC3311",
+    "Pro-TF (monomial)": "#44AA99",
+    "RoPE-TF": "#882255",
+    "RoPE-OTF": "#882255",
+    "GRU": "#E69F00",
+    "OGRU": "#E69F00",
+}
+CONTEXT_COLORS |= {
+    DRIFT_LABELS[arm]: color
+    for arm, color in CONTEXT_COLORS.items()
+    if arm in DRIFT_LABELS
+}
+# The forecasters beside the MLPs. Chronos-2 leaves its family's yellow to
+# Pro-MLP and takes orange.
+FORECASTER_ARMS = ("MLP", "Pro-MLP", "DeepAR", "Chronos-2")
+FORECASTER_COLORS = {
+    "MLP": "#56B4E9",
+    "Pro-MLP": "#F0E442",
+    "DeepAR": "#6A3D9A",
+    "Chronos-2": "#EE7733",
+}
+
+
+def in_setting_figures(run: dict[str, Any]) -> bool:
+    """Whether a run belongs in its setting's own figures: not a context
+    learner, a small Transformer or a forecaster."""
+    return (
+        run["family"] not in CONTEXT_FAMILIES
+        and run["algorithm"] not in FORECASTERS
+        and run["algorithm"] not in SMALL_TF
+    )
+
+
+def labelled(name: str, result: dict[str, Any]) -> dict[str, Any]:
+    """The result under the drift labels, on a drift setting."""
+    if name not in DRIFT_SETTINGS:
+        return result
+    runs = [
+        {**r, "algorithm": DRIFT_LABELS.get(r["algorithm"], r["algorithm"])}
+        for r in result["runs"]
+    ]
+    return {**result, "runs": runs}
+
+
+def pair(
+    stem: str, part: dict[str, Any], palette: dict[str, str]
+) -> Iterator[tuple[str, Figure, str]]:
+    """Risk against the step, then against training FLOPs, in one panel
+    each. The FLOPs figure is left out while no run has trained."""
+    if not part["runs"]:
+        return
+    yield f"{stem}-risk", *drift_risk(part, "t", palette)
+    if counted(part)["runs"]:
+        yield f"{stem}-flops", *drift_risk(part, "train_flops", palette)
+
+
+def context(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
+    """Each mode's context learners beside its MLPs, against the step and
+    against training FLOPs. A mode with no context learner is not drawn."""
+    for mode, arms in CONTEXT_ARMS.items():
+        part = keep(result, arms, drop=False)
+        if any(r["family"] in CONTEXT_FAMILIES for r in part["runs"]):
+            yield from pair(
+                f"{name}-context-{mode}", labelled(name, part), CONTEXT_COLORS
+            )
+
+
+def forecasters(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
+    """The forecasters beside the MLPs, when the setting ran any."""
+    if any(r["algorithm"] in FORECASTERS for r in result["runs"]):
+        part = keep(result, FORECASTER_ARMS, drop=False)
+        yield from pair(f"{name}-forecasters", part, FORECASTER_COLORS)
 
 
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
     """Each figure and its caption, with its file stem, in page order.
 
     In each setting, the arms that beat chance come first, then the rest, as
-    :func:`split` says. The small Transformers are left out of those, and
-    drawn last by :func:`small_tf`.
+    :func:`split` says. The context learners, the small Transformers and the
+    forecasters are left out of those. Then come the context learners'
+    figures, the small Transformers' and the forecasters', each with the
+    MLPs beside them.
     The linear-drift settings have no task strip, so their risk figures are one
     panel each. Each figure is drawn only when
     reached, so the docs gallery draws only the first. A FLOPs figure is left
     out while no run of its part has trained, as at a live sweep's first
     checkpoint, t = 0, since :func:`counted` keeps no run to draw.
     """
-    full, result = result, keep(result, SMALL_TF, drop=True)
+    full = result
+    result = {**result, "runs": [r for r in result["runs"] if in_setting_figures(r)]}
     if name in DRIFT_SETTINGS:
         for suffix, part in drift_parts(result).items():
             if part["runs"]:
@@ -342,7 +456,9 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
                     f"{name}-flops{suffix}",
                     *plot_risk(counted(part), against="train_flops"),
                 )
+    yield from context(name, full)
     yield from small_tf(name, full)
+    yield from forecasters(name, full)
 
 
 def main() -> None:

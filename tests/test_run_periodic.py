@@ -1517,7 +1517,7 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
         else:
             assert not small
         draw_periodic.plt.close(figure)
-    assert stems[-2:] == [f"{name}-small-tf-risk", f"{name}-small-tf-flops"]
+    assert {f"{name}-small-tf-risk", f"{name}-small-tf-flops"} <= set(stems)
 
 
 def test_small_rotary_transformer_runs_with_the_default_context(
@@ -1569,3 +1569,60 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
     assert run["checkpoints"][-1] == 80
     risks = [r["prospective_risk"] for r in run["series"]]
     assert all(0 <= risk <= 1 for risk in risks)
+
+
+@pytest.mark.parametrize(
+    ("name", "forecasters"),
+    [
+        ("periodic-poisson", False),
+        ("periodic-single", True),
+        ("linear-drift-steep", False),
+    ],
+)
+def test_context_learners_and_forecasters_have_figures_of_their_own(
+    name: str, forecasters: bool
+) -> None:
+    """A setting's own figures hold no context learner or forecaster. Each
+    mode's context learners are drawn beside its MLPs, and the forecasters
+    beside the MLPs where they ran, each arm in a color of its own (#199)."""
+    pytest.importorskip("matplotlib")
+    from matplotlib.lines import Line2D
+
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    path = ROOT / "docs" / "experiments" / "results" / f"{name}.json"
+    result = read_result(path)
+    context = {r["algorithm"] for r in result["runs"]} - {
+        r["algorithm"] for r in result["runs"] if draw_periodic.in_setting_figures(r)
+    }
+    labels = {draw_periodic.DRIFT_LABELS.get(a, a) for a in context} | context
+    levels = ("Chance", "Bayes-optimal")
+    stems = []
+    for stem, figure, _ in draw_periodic.figures(name, result):
+        stems.append(stem)
+        handles = [
+            h
+            for h in figure.legends[0].legend_handles
+            if isinstance(h, Line2D) and h.get_label() not in levels
+        ]
+        names = {h.get_label() for h in handles}
+        if stem.startswith((f"{name}-risk", f"{name}-flops")):
+            assert not names & labels
+        elif "-context-" in stem:
+            mode = stem.split("-context-")[1].split("-")[0]
+            arms = draw_periodic.CONTEXT_ARMS[mode]
+            drift = {draw_periodic.DRIFT_LABELS.get(a, a) for a in arms}
+            assert names <= (
+                drift if name in draw_periodic.DRIFT_SETTINGS else set(arms)
+            )
+            assert len({h.get_color() for h in handles}) == len(handles)
+        draw_periodic.plt.close(figure)
+    for mode in ("batch", "online"):
+        assert f"{name}-context-{mode}-risk" in stems
+        assert f"{name}-context-{mode}-flops" in stems
+    assert (f"{name}-forecasters-risk" in stems) == forecasters
