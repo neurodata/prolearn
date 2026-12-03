@@ -1154,7 +1154,8 @@ def test_drift_figures_split_by_last_quarter() -> None:
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     path = ROOT / "docs" / "experiments" / "results" / "linear-drift-steep.json"
-    parts = draw_periodic.drift_parts(read_result(path))
+    result = draw_periodic.keep(read_result(path), draw_periodic.SMALL_TF, drop=True)
+    parts = draw_periodic.drift_parts(result)
 
     def names(part: str) -> set[str]:
         return {r["algorithm"] for r in parts[part]["runs"]}
@@ -1472,3 +1473,31 @@ def test_main_saves_runs_in_folders_and_removes_them_after(
         other.name
         != script.run_folder(runs, "periodic-single", tmp_path / "y.json", "a", 0).name
     )
+
+
+@pytest.mark.parametrize("name", ["periodic-single", "linear-drift-steep"])
+def test_small_transformers_have_figures_of_their_own(name: str) -> None:
+    """The small Transformers stay out of the setting's figures and are drawn
+    beside the MLPs and the default batch Transformers (#180)."""
+    pytest.importorskip("matplotlib")
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    path = ROOT / "docs" / "experiments" / "results" / f"{name}.json"
+    result = read_result(path)
+    stems = []
+    for stem, figure, _ in draw_periodic.figures(name, result):
+        stems.append(stem)
+        names = {text.get_text() for text in figure.legends[0].get_texts()}
+        small = {n for n in names if "small" in n}
+        if "small-tf" in stem:
+            assert len(small) == 3
+            assert "TF" in names
+        else:
+            assert not small
+        draw_periodic.plt.close(figure)
+    assert stems[-2:] == [f"{name}-small-tf-risk", f"{name}-small-tf-flops"]

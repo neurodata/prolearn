@@ -198,6 +198,7 @@ DRIFT_LABELS = {
     "Pro-MLP (Legendre, fit + H)": "Pro-MLP (Legendre)",
     "Pro-TF": "Pro-TF (Fourier)",
     "Pro-TF (mono, fit + H)": "Pro-TF (monomial)",
+    "Pro-TF (small)": "Pro-TF (Fourier, small)",
 }
 # Drift arms left out of every figure. Their runs stay in the result files.
 # Pro-MLP (Legendre) reads a fixed window, and its label goes to the arm on
@@ -255,32 +256,78 @@ def fit_legend(figure: Figure) -> None:
         figure.set_size_inches(width + margin, figure.get_figheight())
 
 
+# The small Transformers have figures of their own, beside the MLPs and the
+# default batch Transformers (#180), and stay out of the setting's figures.
+SMALL_TF = ("TF (small)", "Pro-TF (small)", "RoPE-TF (small)")
+SMALL_TF_PEERS = ("MLP", "Pro-MLP", "TF", "Pro-TF", "RoPE-TF", *SMALL_TF)
+
+
+def keep(
+    result: dict[str, Any], names: tuple[str, ...], *, drop: bool
+) -> dict[str, Any]:
+    """The result with only the named arms, or without them when ``drop``."""
+    runs = [r for r in result["runs"] if (r["algorithm"] in names) != drop]
+    return {**result, "runs": runs}
+
+
+def small_tf(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
+    """Risk against the step and against training FLOPs, in one panel each,
+    for the small Transformers beside the MLPs and the default Transformers.
+
+    Nothing is drawn when the result has no small Transformer run.
+    """
+    if not any(r["algorithm"] in SMALL_TF for r in result["runs"]):
+        return
+    part = keep(result, SMALL_TF_PEERS, drop=False)
+    if name in DRIFT_SETTINGS:
+        part = {
+            **part,
+            "runs": [
+                {**r, "algorithm": DRIFT_LABELS.get(r["algorithm"], r["algorithm"])}
+                for r in part["runs"]
+            ],
+        }
+        yield f"{name}-small-tf-risk", *drift_risk(part, "t")
+        yield f"{name}-small-tf-flops", *drift_risk(part, "train_flops")
+        return
+    figure, caption = plot_risk(part, instantaneous=False)
+    risk_axis(figure.axes[0], part)
+    fit_legend(figure)
+    yield f"{name}-small-tf-risk", figure, caption
+    figure, caption = plot_risk(counted(part), against="train_flops")
+    fit_legend(figure)
+    yield f"{name}-small-tf-flops", figure, caption
+
+
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
     """Each figure and its caption, with its file stem, in page order.
 
     In each setting, the arms that beat chance come first, then the rest, as
-    :func:`split` says.
+    :func:`split` says. The small Transformers are left out of those, and
+    drawn last by :func:`small_tf`.
     The linear-drift settings have no task strip, so their risk figures are one
     panel each. Each figure is drawn only when
     reached, so the docs gallery draws only the first. A FLOPs figure is left
     out while no run of its part has trained, as at a live sweep's first
     checkpoint, t = 0, since :func:`counted` keeps no run to draw.
     """
+    full, result = result, keep(result, SMALL_TF, drop=True)
     if name in DRIFT_SETTINGS:
         for suffix, part in drift_parts(result).items():
             if part["runs"]:
                 yield f"{name}-risk{suffix}", *drift_risk(part, "t")
             if counted(part)["runs"]:
                 yield f"{name}-flops{suffix}", *drift_risk(part, "train_flops")
-        return
-    for suffix, part in split(result).items():
-        if part["runs"]:
-            yield f"{name}-risk{suffix}", *risk_figure(part)
-        if counted(part)["runs"]:
-            yield (
-                f"{name}-flops{suffix}",
-                *plot_risk(counted(part), against="train_flops"),
-            )
+    else:
+        for suffix, part in split(result).items():
+            if part["runs"]:
+                yield f"{name}-risk{suffix}", *risk_figure(part)
+            if counted(part)["runs"]:
+                yield (
+                    f"{name}-flops{suffix}",
+                    *plot_risk(counted(part), against="train_flops"),
+                )
+    yield from small_tf(name, full)
 
 
 def main() -> None:
