@@ -99,7 +99,7 @@ def test_a_commit_on_main_runs_at_once(places: Path) -> None:
     assert option(first, "--export") == str(places / "results")
     assert "--after" not in first
     out = Path(first[first.index("experiments/run_periodic.py") + 2])
-    assert out == places / "code" / f"{SHA}.linear.json"
+    assert out == places / "code" / f"{SHA}-results"
 
 
 def test_the_checkout_is_made_once(places: Path) -> None:

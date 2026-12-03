@@ -217,8 +217,9 @@ def job(
 ) -> list[str]:
     """The ``pueue add`` command for one arm and seed."""
     device = "auto" if group == "metal" else "cpu"
-    # The result file sits beside the checkout, so the checkout stays clean.
-    out = folder.with_name(f"{folder.name}.{args.setting}.json")
+    # run_periodic.py writes <setting>.json into this folder. It sits beside
+    # the checkout, so the checkout stays clean.
+    out = folder.with_name(f"{folder.name}-results")
     run = uv([
         "python", "experiments/run_periodic.py", args.setting, str(out),
         "--arms", arm, "--seeds", str(seed), "--device", device,
