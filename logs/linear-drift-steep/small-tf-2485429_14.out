@@ -1,0 +1,2 @@
+task 14: linear-drift-steep batch-transformer-small-rotary seed 2 on ccl007
+/weka/scratch/jhu/jvogels3/prolearn-out/linear-drift-steep/batch-transformer-small-rotary-seed2/linear-drift-steep.json

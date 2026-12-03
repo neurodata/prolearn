@@ -1,0 +1,30 @@
+{"progress/elapsed": 0.0, "step": 0, "time": "2026-12-03T02:52:50.035+00:00"}
+{"step": 0, "time": "2026-12-03T02:53:00.036+00:00"}
+{"eval/prospective_risk": 0.95053, "progress/elapsed": 16.391, "progress/n_steps": 500, "step": 0, "time": "2026-12-03T02:53:06.426+00:00", "train/flops": 0.0, "train/seconds": 15.243770970962942}
+{"step": 49, "time": "2026-12-03T02:53:10.037+00:00"}
+{"eval/prospective_risk": 0.45632000000000006, "progress/elapsed": 20.911, "progress/n_steps": 500, "step": 50, "time": "2026-12-03T02:53:10.946+00:00", "train/flops": 404670464.0, "train/seconds": 18.317879149341024}
+{"eval/instantaneous_risk": 0.3, "eval/prospective_risk": 0.04782000000000001, "progress/elapsed": 27.619, "progress/n_steps": 500, "step": 100, "time": "2026-12-03T02:53:17.653+00:00", "train/flops": 1333318912.0, "train/seconds": 24.0901383375749}
+{"step": 149, "time": "2026-12-03T02:53:20.038+00:00"}
+{"eval/instantaneous_risk": 0.45, "eval/prospective_risk": 0.19092000000000003, "progress/elapsed": 39.015, "progress/n_steps": 500, "step": 150, "time": "2026-12-03T02:53:29.050+00:00", "train/flops": 3332140288.0, "train/seconds": 34.49904702918138}
+{"step": 199, "time": "2026-12-03T02:53:30.038+00:00"}
+{"eval/instantaneous_risk": 0.6, "eval/prospective_risk": 0.15050000000000002, "progress/elapsed": 49.926, "progress/n_steps": 500, "step": 200, "time": "2026-12-03T02:53:39.961+00:00", "train/flops": 5165797376.0, "train/seconds": 44.41611205087975}
+{"step": 249, "time": "2026-12-03T02:53:40.039+00:00"}
+{"step": 249, "time": "2026-12-03T02:53:50.040+00:00"}
+{"eval/instantaneous_risk": 0.5, "eval/prospective_risk": 0.4364700000000001, "progress/elapsed": 62.981, "progress/n_steps": 500, "step": 250, "time": "2026-12-03T02:53:53.016+00:00", "train/flops": 7466827264.0, "train/seconds": 56.427263218327425}
+{"step": 299, "time": "2026-12-03T02:54:00.041+00:00"}
+{"eval/instantaneous_risk": 0.6, "eval/prospective_risk": 0.21697000000000002, "progress/elapsed": 75.188, "progress/n_steps": 500, "step": 300, "time": "2026-12-03T02:54:05.223+00:00", "train/flops": 9582609408.0, "train/seconds": 67.58372933615465}
+{"step": 349, "time": "2026-12-03T02:54:10.042+00:00"}
+{"step": 349, "time": "2026-12-03T02:54:20.043+00:00"}
+{"eval/instantaneous_risk": 0.3, "eval/prospective_risk": 0.3467100000000001, "progress/elapsed": 95.147, "progress/n_steps": 500, "step": 350, "time": "2026-12-03T02:54:25.182+00:00", "train/flops": 13643324416.0, "train/seconds": 86.43837078718934}
+{"step": 399, "time": "2026-12-03T02:54:30.044+00:00"}
+{"step": 399, "time": "2026-12-03T02:54:40.045+00:00"}
+{"step": 399, "time": "2026-12-03T02:54:50.046+00:00"}
+{"eval/instantaneous_risk": 0.65, "eval/prospective_risk": 0.13402, "progress/elapsed": 129.439, "progress/n_steps": 500, "step": 400, "time": "2026-12-03T02:54:59.474+00:00", "train/flops": 21135003648.0, "train/seconds": 119.57882746041287}
+{"step": 449, "time": "2026-12-03T02:55:00.047+00:00"}
+{"step": 449, "time": "2026-12-03T02:55:10.048+00:00"}
+{"step": 449, "time": "2026-12-03T02:55:20.056+00:00"}
+{"step": 449, "time": "2026-12-03T02:55:30.057+00:00"}
+{"eval/instantaneous_risk": 0.45, "eval/prospective_risk": 0.00996, "progress/elapsed": 161.954, "progress/n_steps": 500, "step": 450, "time": "2026-12-03T02:55:31.988+00:00", "train/flops": 27962643968.0, "train/seconds": 150.88301586708985}
+{"step": 499, "time": "2026-12-03T02:55:40.058+00:00"}
+{"step": 499, "time": "2026-12-03T02:55:50.059+00:00"}
+{"eval/instantaneous_risk": 0.0, "eval/prospective_risk": 0.3871900000000001, "progress/elapsed": 181.063, "progress/n_steps": 500, "step": 500, "time": "2026-12-03T02:55:51.098+00:00", "train/flops": 31677275648.0, "train/seconds": 168.798262254335}
