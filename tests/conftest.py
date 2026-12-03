@@ -13,8 +13,9 @@ import pytest
 # start, so each worker inherits it.
 for _name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(_name, "1")
-# Draw without a window. The macOS backend opens one for each figure.
-os.environ.setdefault("MPLBACKEND", "Agg")
+# Draw without a window, even when the shell names another backend. The
+# macOS backend opens one for each figure.
+os.environ["MPLBACKEND"] = "Agg"
 # Cache bytecode, and pytest's rewrite of each test module, in __pycache__.
 # Agents run Python with PYTHONDONTWRITEBYTECODE=1, which otherwise makes
 # each worker rewrite and compile every test module at every run.
