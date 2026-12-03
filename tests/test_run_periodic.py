@@ -1496,7 +1496,12 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
         names = {text.get_text() for text in figure.legends[0].get_texts()}
         small = {n for n in names if "small" in n}
         if "small-tf" in stem:
-            assert len(small) == 3
+            drawn = {r["algorithm"] for r in result["runs"]}
+            assert small == {
+                draw_periodic.DRIFT_LABELS.get(n, n) if name != "periodic-single" else n
+                for n in draw_periodic.SMALL_TF
+                if n in drawn
+            }
             assert "TF" in names
             # Each arm has a color of its own.
             from matplotlib.lines import Line2D
@@ -1507,7 +1512,8 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
                 for h in figure.legends[0].legend_handles
                 if isinstance(h, Line2D) and h.get_label() not in levels
             }
-            assert len(colors) == len(draw_periodic.SMALL_TF_PEERS)
+            arms = [n for n in draw_periodic.SMALL_TF_PEERS if n in drawn]
+            assert len(colors) == len(arms)
         else:
             assert not small
         draw_periodic.plt.close(figure)

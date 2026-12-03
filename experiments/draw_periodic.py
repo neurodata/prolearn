@@ -252,13 +252,21 @@ def fit_legend(figure: Figure) -> None:
 
 # The small Transformers have figures of their own, beside the MLPs and the
 # default batch Transformers (#180), and stay out of the setting's figures.
-SMALL_TF = ("TF (small)", "Pro-TF (small)", "RoPE-TF (small)")
+# RoPE-TF (small, context 64) runs only on the periodic task with one sample
+# per step.
+SMALL_TF = (
+    "TF (small)",
+    "Pro-TF (small)",
+    "RoPE-TF (small)",
+    "RoPE-TF (small, context 64)",
+)
 SMALL_TF_PEERS = ("MLP", "Pro-MLP", "TF", "Pro-TF", "RoPE-TF", *SMALL_TF)
 # Each arm of the small Transformers' figures has a color of its own, since
 # six of them are Transformers. The MLPs keep the drift pages' blue and
 # yellow. Each default Transformer and its small one take a dark and a light
-# hue of one kind: green and olive, red and orange, wine and pink. The colors
-# are from Paul Tol's schemes and the Okabe-Ito palette.
+# hue of one kind: green and olive, red and orange, wine and pink. RoPE-TF
+# (small, context 64) takes indigo. The colors are from Paul Tol's schemes
+# and the Okabe-Ito palette.
 SMALL_TF_COLORS = {
     "MLP": "#56B4E9",
     "Pro-MLP": "#F0E442",
@@ -268,6 +276,7 @@ SMALL_TF_COLORS = {
     "Pro-TF (small)": "#EE7733",
     "RoPE-TF": "#882255",
     "RoPE-TF (small)": "#CC79A7",
+    "RoPE-TF (small, context 64)": "#332288",
 }
 SMALL_TF_COLORS |= {
     DRIFT_LABELS[arm]: color
