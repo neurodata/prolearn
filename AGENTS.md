@@ -59,6 +59,9 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - `pyrefly` for types, at its default levels plus the errors listed in `pyproject.toml`.
 - numpydoc docstrings on every public module, class and function.
 - `pytest` with `hypothesis`. CI fails a pull request that lowers coverage by more than 1% from `main`.
+- Unit tests check code logic on tiny fixtures, such as a few checkpoints or a few training rounds, not how well a model learns.
+- Mark a test `slow` if it takes 0.2 s or more, or if it trains a model to check what it learns. Plain `pytest` leaves slow tests out. CI runs every test with `--runslow`.
+- `pytest --testmon` runs only the tests that the changed Python code reaches. It does not see changes to other files, such as `result.schema.json`. After changing one, run `pytest --runslow`.
 - pre-commit runs whitespace and YAML checks, `ruff`, `pyrefly` and `codespell`.
 - CI runs on Ubuntu.
 
@@ -67,7 +70,7 @@ Run the checks before opening a pull request:
 ```bash
 uv sync
 uv run pre-commit run --all-files
-uv run pytest --cov
+uv run pytest --testmon
 uv run python experiments/draw_settings.py --all
 uv run sphinx-build -W --keep-going docs docs/_build/html
 ```

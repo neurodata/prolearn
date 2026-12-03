@@ -88,6 +88,7 @@ def problems(draw: Any) -> dict[str, Any]:
 
 @settings(deadline=None, max_examples=200)
 @given(problems(), st.sampled_from(["online", "batch"]))
+@pytest.mark.slow
 def test_matches_reference(problem: dict[str, Any], mode: str) -> None:
     """The loop gives the reference's risks on any small stream, in each mode."""
     expected = reference_evaluate(

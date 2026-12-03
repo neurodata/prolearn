@@ -829,6 +829,23 @@ def _run(command: list[str], cwd: Path | None = None) -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+@functools.cache
+def _chip() -> str | None:
+    """The CPU's name, or None if it cannot be read.
+
+    It is read once per process, since it cannot change while one runs.
+    """
+    chip = None
+    if sys.platform == "darwin":
+        chip = _run(["sysctl", "-n", "machdep.cpu.brand_string"])
+    elif Path("/proc/cpuinfo").exists():
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                chip = line.split(":", 1)[1].strip()
+                break
+    return chip or platform.processor() or None
+
+
 def _hardware(device: str = "cpu", torch: Any = None) -> dict[str, Any]:
     """Describe the machine.
 
@@ -845,15 +862,7 @@ def _hardware(device: str = "cpu", torch: Any = None) -> dict[str, Any]:
         ``chip``, ``gpu``, ``memory_bytes`` and ``os``. A field that cannot be
         read is null.
     """
-    chip = None
-    if sys.platform == "darwin":
-        chip = _run(["sysctl", "-n", "machdep.cpu.brand_string"])
-    elif Path("/proc/cpuinfo").exists():
-        for line in Path("/proc/cpuinfo").read_text().splitlines():
-            if line.startswith("model name"):
-                chip = line.split(":", 1)[1].strip()
-                break
-    chip = chip or platform.processor() or None
+    chip = _chip()
     gpu = None
     if device == "cuda" and torch is not None:
         gpu = str(torch.cuda.get_device_name())
@@ -905,14 +914,28 @@ def _environment() -> dict[str, Any]:
     return {"torch_threads": threads, "uv_lock_sha256": _lock_hash()}
 
 
-def _lock_hash() -> str | None:
-    """The SHA-256 hash of ``uv.lock`` in the package's checkout, or None."""
+@functools.cache
+def _checkout_top() -> str | None:
+    """The top of the git checkout that holds the package, or None.
+
+    It is found once per process, since the package cannot move while one
+    runs.
+    """
     source = Path(__file__).resolve().parent
     if shutil.which("git") is None:
         return None
     if _run(["git", "ls-files", "--error-unmatch", "__init__.py"], source) is None:
         return None
-    top = _run(["git", "rev-parse", "--show-toplevel"], source)
+    return _run(["git", "rev-parse", "--show-toplevel"], source)
+
+
+def _lock_hash() -> str | None:
+    """The SHA-256 hash of ``uv.lock`` in the package's checkout, or None.
+
+    The lock is read at each call, since the checkout can change between
+    runs in one process.
+    """
+    top = _checkout_top()
     if top is None:
         return None
     lock = Path(top) / "uv.lock"

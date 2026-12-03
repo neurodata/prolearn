@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
-import draw_settings
 import pytest
 from run_files import export_result, write_status
 
@@ -17,6 +17,15 @@ HEADER: dict[str, Any] = {
     "reference": NOTHING,
     "resources": NOTHING,
 }
+
+
+@pytest.fixture(scope="module")
+def draw_settings() -> ModuleType:
+    """The figure script, imported by the tests that use it, since it loads
+    matplotlib and scipy."""
+    import draw_settings
+
+    return draw_settings
 
 
 def entry(algorithm: str, mode: str, features: str | None, seed: int) -> dict[str, Any]:
@@ -31,7 +40,7 @@ def entry(algorithm: str, mode: str, features: str | None, seed: int) -> dict[st
     }
 
 
-def test_runs_follow_the_settings_arm_order() -> None:
+def test_runs_follow_the_settings_arm_order(draw_settings: ModuleType) -> None:
     """Runs sort by the setting's arms, then seed, and unknown arms go last."""
     runs = [
         entry("Unknown", "batch", None, 0),
@@ -44,7 +53,7 @@ def test_runs_follow_the_settings_arm_order() -> None:
     assert names == [("Pro-MLP", 0), ("MLP", 0), ("MLP", 1), ("Unknown", 0)]
 
 
-def test_only_shown_arms_are_drawn(tmp_path: Path) -> None:
+def test_only_shown_arms_are_drawn(draw_settings: ModuleType, tmp_path: Path) -> None:
     """Runs of arms not marked shown are left out."""
     result = {**HEADER, "runs": [entry("MLP", "batch", None, 0)]}
     export_result(result, tmp_path, lambda run: "batch-mlp")
@@ -59,7 +68,7 @@ def test_only_shown_arms_are_drawn(tmp_path: Path) -> None:
 
 
 def test_all_draws_each_setting_with_a_shown_arm(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    draw_settings: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """--all draws the settings with a shown arm, and skips the rest."""
     for name, value in (("a", "shown"), ("b", "dropped: no")):
@@ -93,7 +102,9 @@ def partial(entry_: dict[str, Any], reached: int) -> dict[str, Any]:
     }
 
 
-def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(tmp_path: Path) -> None:
+def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(
+    draw_settings: ModuleType, tmp_path: Path
+) -> None:
     """Unfinished seeds join their arm, cut to the checkpoints all reached.
 
     Dropped arms are left out, undecided arms are kept, and a seed with no
@@ -120,7 +131,7 @@ def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(tmp_path: Path) -> No
 
 
 def test_draw_lists_its_figures_and_removes_old_ones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    draw_settings: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Each draw lists what it made, and removes what only the last draw made."""
     import matplotlib.pyplot as plt

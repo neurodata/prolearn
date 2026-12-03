@@ -64,6 +64,7 @@ def test_defaults_match_the_transformer_training() -> None:
     }
 
 
+@pytest.mark.slow
 def test_learn_uses_adamw() -> None:
     """Learn: AdamW trains every parameter, at the rate given and decay 0.01."""
     X, y, t = stream(20)

@@ -14,13 +14,26 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def committed(name: str) -> dict[str, Any]:
+def trimmed(result: dict[str, Any]) -> dict[str, Any]:
+    """``result`` with the first two seeds of each arm and the first four
+    checkpoints of each run, which is all most tests read, so that drawing
+    and checking it stay fast."""
+    runs = [
+        {**run, "checkpoints": run["checkpoints"][:4], "series": run["series"][:4]}
+        for run in result["runs"]
+        if run["seed"] < 2
+    ]
+    return {**result, "runs": runs}
+
+
+def committed(name: str, *, full: bool = False) -> dict[str, Any]:
     """Every committed run of a setting, as a result file holds them, in the
-    order the figures draw them."""
+    order the figures draw them, :func:`trimmed` unless ``full``."""
     from draw_settings import in_order
     from run_files import read_runs
 
-    return in_order(name, read_runs(ROOT, name))
+    result = in_order(name, read_runs(ROOT, name))
+    return result if full else trimmed(result)
 
 
 @pytest.fixture(autouse=True)
@@ -33,6 +46,17 @@ def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.delenv("PROLEARN_RUNS", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def few_futures(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Score two futures per checkpoint, not 100, in every test that runs
+    the script. The tests check what a run records, not its risk."""
+    if "script" in request.fixturenames:
+        script = request.getfixturevalue("script")
+        monkeypatch.setattr(script, "N_FUTURES", 2)
 
 
 @pytest.fixture(scope="module")
@@ -614,6 +638,7 @@ def test_ahead_window_refits_inside_the_prospective_classifier(
     assert model.predict(X[:3], t=np.full(3, 79)).shape == (3,)
 
 
+@pytest.mark.slow
 def test_ahead_arm_skips_checkpoint_zero_and_records_h(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -803,13 +828,13 @@ STEEP_NEW_ARMS = (
 
 
 @pytest.mark.parametrize("slug", STEEP_NEW_ARMS)
+@pytest.mark.slow
 def test_steep_drift_arms_run_on_a_tiny_drift_stream(
     script: ModuleType, slug: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Each arm added to steep drift completes on 20 samples per step."""
-    # Two futures per checkpoint, not 100, and a few training rounds keep
-    # the test fast. It checks that each arm runs, not how well it learns.
-    monkeypatch.setattr(script, "N_FUTURES", 2)
+    # A few training rounds keep the test fast. It checks that each arm
+    # runs, not how well it learns.
     for name in ("HistGradientBoostingClassifier", "TorchGRUClassifier"):
         monkeypatch.setattr(script, name, few_rounds(getattr(script, name)))
     if script.ARMS[slug][1] == "ARF":
@@ -995,6 +1020,7 @@ def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> No
     "name",
     ["periodic-poisson", "periodic-single", "linear-drift", "linear-drift-steep"],
 )
+@pytest.mark.slow
 def test_tracker_styles_match_the_committed_figures(
     script: ModuleType, name: str
 ) -> None:
@@ -1046,7 +1072,9 @@ def test_drift_figures_split_by_last_quarter() -> None:
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     result = draw_settings.keep(
-        committed("linear-drift-steep"), draw_settings.SMALL_TF, drop=True
+        committed("linear-drift-steep", full=True),
+        draw_settings.SMALL_TF,
+        drop=True,
     )
     parts = draw_settings.drift_parts(result)
 
@@ -1227,6 +1255,7 @@ def exact(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{key: record.get(key) for key in EXACT} for record in series]
 
 
+@pytest.mark.slow
 def test_a_stopped_batch_run_resumes_from_its_folder(
     script: ModuleType, tmp_path: Path
 ) -> None:
@@ -1273,6 +1302,7 @@ def close_sizes(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "online-arf-harmonic",
     ],
 )
+@pytest.mark.slow
 def test_a_stopped_online_run_resumes_from_its_folder(
     script: ModuleType, tmp_path: Path, slug: str
 ) -> None:
@@ -1299,6 +1329,7 @@ def test_a_stopped_online_run_resumes_from_its_folder(
         )
 
 
+@pytest.mark.slow
 def test_a_save_cut_short_is_skipped_on_resume(
     script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1339,6 +1370,7 @@ def test_a_save_cut_short_is_skipped_on_resume(
     assert close_sizes(resumed["series"]) == close_sizes(whole["series"])
 
 
+@pytest.mark.slow
 def test_a_fresh_run_starts_over(script: ModuleType, tmp_path: Path) -> None:
     """With fresh, a run's saved checkpoints are dropped, and it runs from
     its first checkpoint."""
@@ -1399,6 +1431,7 @@ def test_main_saves_runs_in_folders_and_removes_them_after(
 
 
 @pytest.mark.parametrize("name", ["periodic-single", "linear-drift-steep"])
+@pytest.mark.slow
 def test_small_transformers_have_figures_of_their_own(name: str) -> None:
     """The small Transformers stay out of the setting's figures and are drawn
     beside the MLPs and the default batch Transformers (#180)."""
@@ -1474,6 +1507,7 @@ def test_small_rotary_transformer_runs_with_the_default_context(
     assert differs == {"context_length"}
 
 
+@pytest.mark.slow
 def test_small_rotary_transformer_predicts_past_a_full_context(
     script: ModuleType,
 ) -> None:
@@ -1499,6 +1533,7 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
         ("linear-drift-steep", False),
     ],
 )
+@pytest.mark.slow
 def test_context_learners_and_forecasters_have_figures_of_their_own(
     name: str, forecasters: bool
 ) -> None:
@@ -1514,7 +1549,7 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
         import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = draw_settings.shown_runs(ROOT, name)
+    result = trimmed(draw_settings.shown_runs(ROOT, name))
     context = {r["algorithm"] for r in result["runs"]} - {
         r["algorithm"] for r in result["runs"] if draw_settings.in_setting_figures(r)
     }
