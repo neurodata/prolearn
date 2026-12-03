@@ -696,7 +696,7 @@
       }
     },
     {
-      "algorithm": "Pro-TF (mono, fit + H)",
+      "algorithm": "Pro-TF (monomial)",
       "family": "batch Transformer",
       "time_features": "polynomial",
       "mode": "batch",

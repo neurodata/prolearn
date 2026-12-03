@@ -1529,7 +1529,7 @@ def test_arms_that_share_a_style_take_markers_in_turn(
 ) -> None:
     """Arms alike in family, mode and features share a shade, and differ by
     marker, in the order of MARKERS."""
-    names = ("Pro-MLP (mono, fit)", "Pro-MLP (mono)", "Pro-MLP (Legendre)")
+    names = ("Pro-MLP (a)", "Pro-MLP (b)", "Pro-MLP (c)")
     results = [
         make(resources, algorithm=name, time_features="polynomial", seed=0)
         for name in names
@@ -1546,7 +1546,7 @@ def test_arms_that_share_a_style_each_keep_a_legend_row(
 ) -> None:
     """Arms alike in family, mode and features each keep their own legend
     entry, in their column, above none of the reference lines."""
-    names = ("Pro-MLP (mono, fit)", "Pro-MLP (mono)", "Pro-MLP (Legendre)")
+    names = ("Pro-MLP (a)", "Pro-MLP (b)", "Pro-MLP (c)")
     results = [
         make(resources, algorithm=name, time_features="polynomial", seed=0)
         for name in names
