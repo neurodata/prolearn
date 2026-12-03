@@ -588,8 +588,9 @@ def _masked_proba(
     fitted._network.eval()
     out = []
     with torch.no_grad():
-        for start in range(0, t.size, 1024):
-            rows = n_context + np.arange(start, min(start + 1024, t.size))
+        chunk = fitted._predict_chunk
+        for start in range(0, t.size, chunk):
+            rows = n_context + np.arange(start, min(start + chunk, t.size))
             sequences = fitted._sequences(
                 known_X, known_y, known_t, np.array([n_context]), rows[None]
             )
