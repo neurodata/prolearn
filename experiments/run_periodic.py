@@ -14,9 +14,10 @@ Three settings, each from Bai et al. (AGI 2025):
   read one value per step, so they run on neither drift setting.
 
 Writes one result file per setting, holding every arm and seed, as
-``docs/experiments/results/<setting>.json``, or under the folder given as the
-second argument. With ``--arms``, it runs only the named arms and appends
-their runs to the setting's file, or starts the file if it has none.
+``checkpoints/results/<setting>.json``, or under the folder given as the
+second argument. The docs draw from ``runs/``, which ``--export`` writes.
+With ``--arms``, it runs only the named arms and appends their runs to the
+setting's file, or starts the file if it has none.
 ``--seeds`` does the same for the named seeds, so one setting's runs can
 split across jobs that run at once. With ``--replace`` as well, it first
 drops the earlier runs of those arms and seeds from the file. Jobs that run
@@ -121,7 +122,9 @@ from prolearn.resources import ResourceMeter
 from prolearn.results import _locked, add_runs, read_result, write_result
 from prolearn.weights import UniformWeights
 
-RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
+# Where result files go when no folder is named: gitignored, since the docs
+# draw from runs/, which --export writes.
+RESULTS = Path(__file__).resolve().parents[1] / "checkpoints" / "results"
 N_FUTURES = 100
 BUFFER_SIZE = 8
 LEARNING_RATE = 0.3
@@ -169,6 +172,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-transformer",
             "batch-gru",
             "online-gru",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
+            "batch-transformer-monomial-ahead",
         ],
     },
     "linear-drift": {

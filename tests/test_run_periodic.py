@@ -15,6 +15,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def committed(name: str) -> dict[str, Any]:
+    """Every committed run of a setting, as a result file holds them, in the
+    order the figures draw them."""
+    from draw_periodic import in_order
+    from run_files import read_runs
+
+    return in_order(name, read_runs(ROOT, name))
+
+
 @pytest.fixture(autouse=True)
 def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Clear the variables that turn on progress writers, live figures and
@@ -894,7 +903,7 @@ def test_live_figures_draw_the_result_so_far(
     pytest.importorskip("matplotlib")
     from prolearn.results import read_result
 
-    full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
+    full = committed("linear-drift")
     folder = tmp_path / "linear-drift"
     folder.mkdir()
     (folder / "stale-risk.svg").write_text("<svg/>")
@@ -1016,7 +1025,7 @@ def test_live_figures_merge_every_jobs_file(
         return None
 
     monkeypatch.setattr(script.LiveFigures, "draw", no_draw)
-    full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
+    full = committed("linear-drift")
     timed = [r for r in full["runs"] if r["time_features"] is not None]
     first = timed[0]
     seeds = [r for r in timed if script.arm_key(r) == script.arm_key(first)]
@@ -1126,14 +1135,13 @@ def test_tracker_styles_match_the_committed_figures(
     arms share a style, in a figure or to a tracker."""
     pytest.importorskip("matplotlib")
     from prolearn import _draw
-    from prolearn.results import read_result
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    result = committed(name)
     by_algorithm = {fields[0]: slug for slug, fields in script.ARMS.items()}
     slugs = list(dict.fromkeys(by_algorithm[r["algorithm"]] for r in result["runs"]))
     tracker = script.tracker_styles(name, {**result, "runs": []}, slugs)
@@ -1163,15 +1171,15 @@ def test_drift_figures_split_by_last_quarter() -> None:
     the arms take their drift labels, and the fixed-window Legendre arm is
     left out."""
     pytest.importorskip("matplotlib")
-    from prolearn.results import read_result
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    path = ROOT / "docs" / "experiments" / "results" / "linear-drift-steep.json"
-    result = draw_periodic.keep(read_result(path), draw_periodic.SMALL_TF, drop=True)
+    result = draw_periodic.keep(
+        committed("linear-drift-steep"), draw_periodic.SMALL_TF, drop=True
+    )
     parts = draw_periodic.drift_parts(result)
 
     def names(part: str) -> set[str]:
@@ -1260,14 +1268,12 @@ def test_figures_leave_out_flops_before_any_training(name: str) -> None:
     pytest.importorskip("matplotlib")
     import matplotlib.pyplot as plt
 
-    from prolearn.results import read_result
-
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    result = committed(name)
     first = [
         {**r, "checkpoints": r["checkpoints"][:1], "series": r["series"][:1]}
         for r in result["runs"]
@@ -1496,15 +1502,13 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
     """The small Transformers stay out of the setting's figures and are drawn
     beside the MLPs and the default batch Transformers (#180)."""
     pytest.importorskip("matplotlib")
-    from prolearn.results import read_result
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    path = ROOT / "docs" / "experiments" / "results" / f"{name}.json"
-    result = read_result(path)
+    result = committed(name)
     stems = []
     for stem, figure, _ in draw_periodic.figures(name, result):
         stems.append(stem)
@@ -1532,7 +1536,7 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
         else:
             assert not small
         draw_periodic.plt.close(figure)
-    assert stems[-2:] == [f"{name}-small-tf-risk", f"{name}-small-tf-flops"]
+    assert {f"{name}-small-tf-risk", f"{name}-small-tf-flops"} <= set(stems)
 
 
 def test_small_rotary_transformer_runs_with_the_default_context(
@@ -1584,3 +1588,76 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
     assert run["checkpoints"][-1] == 80
     risks = [r["prospective_risk"] for r in run["series"]]
     assert all(0 <= risk <= 1 for risk in risks)
+
+
+@pytest.mark.parametrize(
+    ("name", "forecasters"),
+    [
+        ("periodic-poisson", False),
+        ("periodic-single", True),
+        ("linear-drift-steep", False),
+    ],
+)
+def test_context_learners_and_forecasters_have_figures_of_their_own(
+    name: str, forecasters: bool
+) -> None:
+    """A setting's own figures hold no context learner or forecaster. On the
+    context learners' settings, each mode's context learners are drawn
+    beside its MLPs, each arm in a color of its own, and the forecasters
+    beside the MLPs where they ran (#199)."""
+    pytest.importorskip("matplotlib")
+    from matplotlib.lines import Line2D
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    result = draw_periodic.shown_runs(ROOT, name)
+    context = {r["algorithm"] for r in result["runs"]} - {
+        r["algorithm"] for r in result["runs"] if draw_periodic.in_setting_figures(r)
+    }
+    labels = {draw_periodic.DRIFT_LABELS.get(a, a) for a in context} | context
+    levels = ("Chance", "Bayes-optimal")
+    stems = []
+    for stem, figure, _ in draw_periodic.figures(name, result):
+        stems.append(stem)
+        handles = [
+            h
+            for h in figure.legends[0].legend_handles
+            if isinstance(h, Line2D) and h.get_label() not in levels
+        ]
+        names = {h.get_label() for h in handles}
+        if stem.startswith((f"{name}-risk", f"{name}-flops")):
+            assert not names & labels
+        elif "-context-" in stem or "-forecasters-" in stem:
+            if "-context-" in stem:
+                mode = stem.split("-context-")[1].split("-")[0]
+                arms = draw_periodic.CONTEXT_ARMS[mode]
+            else:
+                arms = draw_periodic.FORECASTER_ARMS
+            # Every arm the setting ran is drawn, and no other. A FLOPs
+            # figure leaves out an arm that trains on nothing.
+            ran = {
+                r["algorithm"]
+                for r in result["runs"]
+                if r["algorithm"] in arms
+                and (
+                    stem.endswith("-risk")
+                    or any(c["train_flops"]["value"] for c in r["series"])
+                )
+            }
+            expected = {draw_periodic.DRIFT_LABELS.get(a, a) for a in ran}
+            if name not in draw_periodic.DRIFT_SETTINGS:
+                expected = ran
+            assert names == expected
+            assert {arms[0], draw_periodic.DRIFT_LABELS.get(arms[0])} & names
+            assert len({h.get_color() for h in handles}) == len(handles)
+        draw_periodic.plt.close(figure)
+    drawn = name in draw_periodic.CONTEXT_SETTINGS
+    for mode in ("batch", "online"):
+        assert (f"{name}-context-{mode}-risk" in stems) == drawn
+        assert (f"{name}-context-{mode}-flops" in stems) == drawn
+    assert (f"{name}-forecasters-risk" in stems) == forecasters
+    if forecasters:
+        assert {"DeepAR", "Chronos-2"} <= {r["algorithm"] for r in result["runs"]}

@@ -1,3 +1,6 @@
+# The run scripts write runs/ by machine, and the pushers commit it straight
+# to main, so no hook rewrites or checks it.
+exclude: ^runs/
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0

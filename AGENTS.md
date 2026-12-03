@@ -16,36 +16,36 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - A dependency, imported by `src/prolearn/` or shipped in its wheel, needs a license compatible with BSD-3-Clause.
 - A subprocess baseline needs only a license that permits the use. It is installed separately and never vendored or shipped. A runner script that imports it lives outside the wheel and runs as its own process.
 
+## Running experiments
+
+- Run arms only with `experiments/run.py`: `uv run python experiments/run.py SETTING ARM... --seeds 0-2`. It queues pueue jobs on the Mac, or with `--skipjack` a Slurm array on Skipjack. No issue or pull request is needed before a run.
+- `run.py` runs a commit, never a working tree, and refuses files changed since it. A commit off `main` is pushed, tagged `run/<sha>`, and reviewed by a model from another lab with `commit-review`. Its jobs run only if the review passes. A commit on `main` was reviewed with its pull request.
+- Each checkpoint lands in `runs/<setting>/<arm>/seed<N>/` on `main` within about a minute. Each machine's pusher commits it with a deploy key, with no pull request. Only the run scripts and `run.py` write `runs/`.
+- `run.py SETTING ARM --show` marks an arm shown, and the next docs build draws it. `--show` refuses an arm with a seed unfinished, run on code not committed, or run from a commit with no passed review. `run.py SETTING ARM --drop "reason"` marks an arm dropped. An arm marked neither is undecided. The docs never show a dropped arm.
+- Check a finding that looks too good to trust before showing its arm.
+- An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
+- Each Skipjack job bills the account. Ask the maintainer before each `--skipjack` sweep.
+- Checkpoints go to `$PROLEARN_RUNS`, outside every worktree, so a stopped run resumes after its worktree is removed.
+
 ## Workflow
 
-- One experiment gets one GitHub issue, labeled `experiment`. Its body states what the experiment runs, the question it answers, and the figure that shows the answer.
-- The experiment's issue tracks its work, and nothing else does. Its task list has three steps, and each names what holds it:
-  - **Code:** the code pull request.
-  - **Runs:** the commit they ran from, the machine, and the pueue or Slurm job IDs.
-  - **Results:** the results pull request.
-- A code pull request changes code, tests and docs, and carries no runs. Runs start from its merged commit on `main`.
-- A results pull request adds runs to a result file with `add_runs`, and draws its figures and pages. It changes no code under `src/`.
-- Label each run's pueue or Slurm job with its experiment's issue, as `q` and the issue number: `pueue add --label q159`.
-- When the results pull request merges, the issue's body gets the result and a short conclusion. Then the issue closes.
-- A finding that needs checking, such as a result too good to trust, becomes a task on its experiment's list before the page reports it.
-- Work outside any experiment, such as tooling, run infrastructure or figure styles, gets its own issue or pull request, which closes when it merges.
-- One task gets one branch, one worktree and one pull request. The pull request names its task and refers to the experiment's issue with `Refs #N`. It uses `Refs`, never `Closes`, since the issue closes by hand once its result is written.
-- A task gets its own issue only when it needs design questions of its own, such as a new arm on an experiment. Make it a sub-issue of the experiment's issue, with `gh issue create --parent N`.
+- A task that needs design questions gets a GitHub issue, which holds the questions and their answers. Make a task that belongs to another issue its sub-issue, with `gh issue create --parent N`.
+- One task gets one branch, one worktree and one pull request. The pull request names its task and refers to its issue, if it has one, with `Refs #N`.
 - Branch from the latest `origin/main`. Do not edit the main checkout.
-- Claim a task before starting: assign its sub-issue, or open a draft pull request for it. Leave tasks another agent has claimed.
+- Claim a task before starting: assign its issue, or open a draft pull request for it. Leave tasks another agent has claimed.
 - An issue waits on the maintainer while a question comment in it has no last line starting with **Answer:**. A later comment that starts with an **Answer** line also answers it. An agent writes an **Answer** line only to record the maintainer's decision.
 - An issue is blocked by issue N when its body or a comment says "Blocked by #N". No labels mark either state.
 - Keep each pull request to one purpose, and add its user-facing changes to `CHANGELOG.md` under "Unreleased".
 - Before asking to merge, update the branch from `main` and rerun the checks.
-- Before running code for results, have a model from a different lab review it, and fix what it finds. Results from unreviewed code are not committed or reported.
 - A pull request merges after CI passes and a model from a different lab reviews it. The maintainer merges.
-- Keep runtime state (run folders, caches, databases) inside your worktree. Run any server on a free port. The exception is the checkpoints of experiment runs: set `$PROLEARN_RUNS` to a folder outside every worktree, so a run outlives its worktree. Without it they go to `checkpoints/` in the worktree, and are lost with it.
+- Keep runtime state (caches, databases) inside your worktree. Run any server on a free port.
 - Remove your worktree after its pull request merges or closes.
 
 ## Results and figures
 
-- Every result file is JSON with a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
-- Draw figures from the result files, never from a live run.
+- Every run's `run.json` has a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
+- Draw figures from the finished runs in `runs/`, never from a live run. The docs draw only the arms `runs/<setting>/status.toml` marks shown.
+- Experiment pages describe the shape of the curves: when an arm leaves chance, how it falls, where it levels off, and how far apart curves sit on a log axis. They quote no result numbers, such as risks, means over seeds or FLOPs ratios, and hold no tables of them. `runs/` keeps the numbers. Numbers that define a setting or a learner stay.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
 - Color marks the model, such as the MLPs, the trees or the Transformers. Batch and online arms of a model share its color, which is the same in every figure. Arms with time features other than harmonic or none, such as rotary steps, take a lighter shade and a legend column of their own.
 - Line style marks the mode: batch dashed, online solid. Markers do not mark time features. They only tell apart arms that share a color and line style, and carry no other meaning.
@@ -68,5 +68,6 @@ Run the checks before opening a pull request:
 uv sync
 uv run pre-commit run --all-files
 uv run pytest --cov
+uv run python experiments/draw_periodic.py --all
 uv run sphinx-build -W --keep-going docs docs/_build/html
 ```
