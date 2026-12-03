@@ -413,8 +413,9 @@ class AstraModel:
 
         A status of 408, 409, 429 or 5xx, a lost connection, a timeout or a
         response that is not completed fails the call, so it is tried again.
-        A missing key or another error status, such as a wrong key or model
-        name, raises at once, since trying again cannot help. The key never
+        A missing key, a 429 for an account out of credit, or another error
+        status, such as a wrong key or model name, raises at once, since
+        trying again cannot help. The key never
         appears in a message.
         """
         empty = dict.fromkeys(USAGE_FIELDS, 0)
@@ -443,7 +444,10 @@ class AstraModel:
                 response = json.loads(answer.read())
         except urllib.error.HTTPError as error:
             detail = error.read()[:300].decode(errors="replace")
-            if error.code in (408, 409, 429) or error.code >= 500:
+            out_of_credit = "insufficient_quota" in detail
+            if (error.code in (408, 409, 429) and not out_of_credit) or (
+                error.code >= 500
+            ):
                 return Reply(None, False, empty, f"HTTP {error.code}: {detail}")
             raise RuntimeError(
                 f"the API refused the call, HTTP {error.code}: {detail}"

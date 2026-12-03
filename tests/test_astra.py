@@ -360,7 +360,8 @@ class FakeAPI(http.server.BaseHTTPRequestHandler):
     """A stand-in for ``POST /responses``, which acts as its server's modes say.
 
     ``good`` labels each query row 1 when x > 0. ``slow`` answers 429,
-    ``down`` answers 500 and ``denied`` answers 401. ``cut`` answers with an
+    ``down`` answers 500, ``denied`` answers 401 and ``broke`` answers 429
+    for an account out of credit. ``cut`` answers with an
     incomplete response.
     """
 
@@ -370,10 +371,12 @@ class FakeAPI(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         server.requests.append((self.path, dict(self.headers), body))
         mode = server.modes.pop(0) if len(server.modes) > 1 else server.modes[0]
-        if mode in ("slow", "down", "denied"):
-            self.send_response({"slow": 429, "down": 500, "denied": 401}[mode])
+        if mode in ("slow", "down", "denied", "broke"):
+            codes = {"slow": 429, "down": 500, "denied": 401, "broke": 429}
+            self.send_response(codes[mode])
             self.end_headers()
-            self.wfile.write(b'{"error": {"message": "try later"}}')
+            kind = "insufficient_quota" if mode == "broke" else "rate_limit"
+            self.wfile.write(json.dumps({"error": {"type": kind}}).encode())
             return
         rows = re.findall(r"^(\d+),\d+,(\S+)$", body["input"], re.MULTILINE)
         text = "\n".join(f"{i},{int(float(x) > 0)}" for i, x in rows)
@@ -481,12 +484,13 @@ def test_the_api_needs_a_key(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     assert api.requests == []
 
 
-def test_a_refused_call_raises_at_once(api: Any) -> None:
-    """A wrong key or model name is not tried again."""
-    api.modes = ["denied"]
+@pytest.mark.parametrize(("mode", "code"), [("denied", 401), ("broke", 429)])
+def test_a_refused_call_raises_at_once(api: Any, mode: str, code: int) -> None:
+    """A wrong key, a wrong model name or no credit is not tried again."""
+    api.modes = [mode]
     astra = api_model(api)
     X, t = futures()
-    with pytest.raises(RuntimeError, match="HTTP 401"):
+    with pytest.raises(RuntimeError, match=f"HTTP {code}"):
         astra.predict(X[:3], t[:3])
     assert len(api.requests) == 1
 
