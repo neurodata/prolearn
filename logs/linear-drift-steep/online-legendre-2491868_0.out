@@ -1,0 +1,2 @@
+task 0: linear-drift-steep online-mlp-legendre-ahead seed 0 on ccl101
+/weka/scratch/jhu/jvogels3/prolearn-out/linear-drift-steep/online-mlp-legendre-ahead-seed0/linear-drift-steep.json
