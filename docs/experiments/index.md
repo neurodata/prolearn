@@ -24,7 +24,7 @@ linear-drift-steep
 
 ## Context learners
 
-The Transformers and GRUs on every setting, beside the MLPs, and a Transformer with as many weights as the MLP.
+The Transformers and GRUs beside the MLPs, and a Transformer with as many weights as the MLP.
 
 ```{toctree}
 :maxdepth: 1

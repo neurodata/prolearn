@@ -1582,9 +1582,10 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
 def test_context_learners_and_forecasters_have_figures_of_their_own(
     name: str, forecasters: bool
 ) -> None:
-    """A setting's own figures hold no context learner or forecaster. Each
-    mode's context learners are drawn beside its MLPs, and the forecasters
-    beside the MLPs where they ran, each arm in a color of its own (#199)."""
+    """A setting's own figures hold no context learner or forecaster. On the
+    context learners' settings, each mode's context learners are drawn
+    beside its MLPs, each arm in a color of its own, and the forecasters
+    beside the MLPs where they ran (#199)."""
     pytest.importorskip("matplotlib")
     from matplotlib.lines import Line2D
 
@@ -1622,7 +1623,8 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
             )
             assert len({h.get_color() for h in handles}) == len(handles)
         draw_periodic.plt.close(figure)
+    drawn = name in draw_periodic.CONTEXT_SETTINGS
     for mode in ("batch", "online"):
-        assert f"{name}-context-{mode}-risk" in stems
-        assert f"{name}-context-{mode}-flops" in stems
+        assert (f"{name}-context-{mode}-risk" in stems) == drawn
+        assert (f"{name}-context-{mode}-flops" in stems) == drawn
     assert (f"{name}-forecasters-risk" in stems) == forecasters

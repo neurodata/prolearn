@@ -218,10 +218,13 @@ def drift_risk(
     result: dict[str, Any],
     against: str,
     palette: dict[str, str] | None = None,
+    order: tuple[str, ...] | None = None,
 ) -> tuple[Figure, str]:
     """Prospective risk in one panel, each arm in its own color.
 
     ``palette`` maps an arm to its color, the drift palette by default.
+    With ``order``, the legend lists the arms in that order, as by
+    :func:`flat_legend`.
     """
     if against != "t":
         result = counted(result)
@@ -234,8 +237,33 @@ def drift_risk(
     )
     if against == "t":
         risk_axis(figure.axes[0], result)
+    if order is not None:
+        flat_legend(figure, order)
     fit_legend(figure)
     return figure, caption
+
+
+def flat_legend(figure: Figure, order: tuple[str, ...]) -> None:
+    """Replace the legend with one that lists the arms in ``order``, down
+    at most three columns, then the reference lines in a column of their
+    own.
+
+    The family columns of the house legend leave gaps when each arm has a
+    color of its own, so an arm can sit rows below the others.
+    """
+    entries: dict[str, Any] = {}
+    for ax in figure.axes:
+        for handle, name in zip(*ax.get_legend_handles_labels(), strict=True):
+            entries.setdefault(name, handle)
+    names = [n for n in order if n in entries]
+    rest = [n for n in entries if n not in names]
+    rows = max(-(-len(names) // 3), len(rest))
+    columns = [names[k : k + rows] for k in range(0, len(names), rows)]
+    columns.append(rest)
+    figure.legends[0].remove()
+    # The house style, so the legend's text matches the house legend's.
+    with _draw.style():
+        _draw.draw_legend(figure, entries, columns)
 
 
 def fit_legend(figure: Figure) -> None:
@@ -262,6 +290,18 @@ SMALL_TF = (
     "RoPE-TF (small, context 64)",
 )
 SMALL_TF_PEERS = ("MLP", "Pro-MLP", "TF", "Pro-TF", "RoPE-TF", *SMALL_TF)
+# The legend sets each small Transformer beside its default one.
+SMALL_TF_ORDER = (
+    "MLP",
+    "Pro-MLP",
+    "TF",
+    "TF (small)",
+    "Pro-TF",
+    "Pro-TF (small)",
+    "RoPE-TF",
+    "RoPE-TF (small)",
+    "RoPE-TF (small, context 64)",
+)
 # Each arm of the small Transformers' figures has a color of its own, since
 # six of them are Transformers. The MLPs keep the drift pages' blue and
 # yellow. Each default Transformer and its small one take a dark and a light
@@ -306,6 +346,7 @@ def small_tf(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, s
         f"{name}-small-tf",
         labelled(name, keep(result, SMALL_TF_PEERS, drop=False)),
         SMALL_TF_COLORS,
+        ordered(name, SMALL_TF_ORDER),
     )
 
 
@@ -396,25 +437,45 @@ def labelled(name: str, result: dict[str, Any]) -> dict[str, Any]:
 
 
 def pair(
-    stem: str, part: dict[str, Any], palette: dict[str, str]
+    stem: str, part: dict[str, Any], palette: dict[str, str], order: tuple[str, ...]
 ) -> Iterator[tuple[str, Figure, str]]:
     """Risk against the step, then against training FLOPs, in one panel
-    each. The FLOPs figure is left out while no run has trained."""
+    each, the legend in ``order``. The FLOPs figure is left out while no run
+    has trained."""
     if not part["runs"]:
         return
-    yield f"{stem}-risk", *drift_risk(part, "t", palette)
+    yield f"{stem}-risk", *drift_risk(part, "t", palette, order)
     if counted(part)["runs"]:
-        yield f"{stem}-flops", *drift_risk(part, "train_flops", palette)
+        yield f"{stem}-flops", *drift_risk(part, "train_flops", palette, order)
+
+
+def ordered(name: str, arms: tuple[str, ...]) -> tuple[str, ...]:
+    """The arms' legend order, under the drift labels on a drift setting."""
+    if name not in DRIFT_SETTINGS:
+        return arms
+    return tuple(DRIFT_LABELS.get(a, a) for a in arms)
+
+
+# The settings the context learners' page reports. With one sample per step
+# the default context learners do as with Poisson samples, so that setting
+# draws only the small Transformers.
+CONTEXT_SETTINGS = ("periodic-poisson", "linear-drift-steep")
 
 
 def context(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
     """Each mode's context learners beside its MLPs, against the step and
-    against training FLOPs. A mode with no context learner is not drawn."""
+    against training FLOPs, on the settings of :data:`CONTEXT_SETTINGS`. A
+    mode with no context learner is not drawn."""
+    if name not in CONTEXT_SETTINGS:
+        return
     for mode, arms in CONTEXT_ARMS.items():
         part = keep(result, arms, drop=False)
         if any(r["family"] in CONTEXT_FAMILIES for r in part["runs"]):
             yield from pair(
-                f"{name}-context-{mode}", labelled(name, part), CONTEXT_COLORS
+                f"{name}-context-{mode}",
+                labelled(name, part),
+                CONTEXT_COLORS,
+                ordered(name, arms),
             )
 
 
@@ -422,7 +483,7 @@ def forecasters(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure
     """The forecasters beside the MLPs, when the setting ran any."""
     if any(r["algorithm"] in FORECASTERS for r in result["runs"]):
         part = keep(result, FORECASTER_ARMS, drop=False)
-        yield from pair(f"{name}-forecasters", part, FORECASTER_COLORS)
+        yield from pair(f"{name}-forecasters", part, FORECASTER_COLORS, FORECASTER_ARMS)
 
 
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
