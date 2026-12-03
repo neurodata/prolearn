@@ -23,6 +23,10 @@ which ``push_runs.py`` pushes. A missing clone is made, with ``runs/`` alone.
 ``--after`` holds them until pueue jobs end well. ``--hold`` leaves them
 stashed until ``pueue enqueue``. ``--dry-run`` prints what it would do.
 
+Each job keeps its checkpoints in ``$PROLEARN_RUNS``, by default
+``$PROLEARN_CODE/checkpoints``, outside every checkout. ``--issue N`` starts
+each job's label with ``qN``.
+
 ``$PROLEARN_WITH`` names packages to add to each job's environment, such as a
 progress tracker, separated by ``:``.
 """
@@ -52,7 +56,8 @@ import json, sys
 sys.path.insert(0, "experiments")
 import run_periodic as r
 setting = r.SETTINGS[sys.argv[1]]
-print(json.dumps({arm: r.ARMS[arm][1] for arm in setting["arms"]}))
+arms = {arm: r.ARMS[arm][1] for arm in setting["arms"]}
+print(json.dumps({"arms": arms, "seeds": [r.SEEDS.start, r.SEEDS.stop]}))
 """
 
 
@@ -97,6 +102,8 @@ def seeds(text: str) -> list[int]:
     found: list[int] = []
     for part in text.split(","):
         low, dash, high = part.partition("-")
+        if dash and int(high) < int(low):
+            raise ValueError(f"{part} runs backward")
         found += range(int(low), int(high) + 1) if dash else [int(low)]
     if len(set(found)) < len(found):
         raise ValueError(f"a seed appears twice in {text}")
@@ -170,13 +177,15 @@ def uv(extra: Sequence[str] = ()) -> list[str]:
     return [*cmd, *extra]
 
 
-def kinds(shell: Shell, folder: Path, setting: str) -> dict[str, str]:
-    """Each arm of the setting, and the kind of model it runs."""
+def kinds(shell: Shell, folder: Path, setting: str) -> tuple[dict[str, str], range]:
+    """Each arm of the setting and the kind of model it runs, and the seeds the
+    script runs."""
     try:
         out = shell.read(uv(["python", "-c", KINDS, setting]), folder)
     except subprocess.CalledProcessError as error:
         raise Refused(f"cannot read the arms of {setting}:\n{error.stderr}") from None
-    return json.loads(out.splitlines()[-1])
+    read = json.loads(out.splitlines()[-1])
+    return read["arms"], range(*read["seeds"])
 
 
 def review(
@@ -214,6 +223,7 @@ def job(
     seed: int,
     group: str,
     after: Sequence[str],
+    checkpoints: Path,
 ) -> list[str]:
     """The ``pueue add`` command for one arm and seed."""
     device = "auto" if group == "metal" else "cpu"
@@ -223,10 +233,13 @@ def job(
     run = uv([
         "python", "experiments/run_periodic.py", args.setting, str(out),
         "--arms", arm, "--seeds", str(seed), "--device", device,
-        "--export", str(results),
+        "--export", str(results), "--runs", str(checkpoints),
     ])  # fmt: skip
     cmd = ["pueue", "add", "-p", "-g", group, "-w", str(folder)]
-    cmd += ["-l", f"{args.setting} · {arm} · seed{seed}"]
+    label = f"{args.setting} · {arm} · seed{seed}"
+    if args.issue:
+        label = f"q{args.issue} · {label}"
+    cmd += ["-l", label]
     if after:
         cmd += ["--after", *after]
     if args.at:
@@ -243,6 +256,9 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     parser.add_argument("arms", nargs="+")
     parser.add_argument("--seeds", default="0-2", help="such as 0-2 or 0,3")
     parser.add_argument("--at", help="hold the jobs until this time")
+    parser.add_argument(
+        "--issue", type=int, help="the experiment's issue, for the jobs' labels"
+    )
     parser.add_argument(
         "--after", default="", help="comma-separated pueue jobs to wait on"
     )
@@ -263,6 +279,10 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
         os.environ.get("PROLEARN_RESULTS") or home / "github" / "prolearn-results"
     )
     code, results = code.expanduser().resolve(), results.expanduser().resolve()
+    # Checkpoints go outside every checkout, so a stopped job resumes after
+    # its checkout is removed.
+    checkpoints = Path(os.environ.get("PROLEARN_RUNS") or code / "checkpoints")
+    checkpoints = checkpoints.expanduser().resolve()
     repo = Path(shell.read(git("rev-parse", "--show-toplevel")))
     try:
         check_clean(shell, repo)
@@ -270,10 +290,16 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
         on_main = publish(shell, repo, sha)
         folder = checkout(shell, repo, code, sha)
         # A dry run made no checkout, so it reads the arms from the repo.
-        known = kinds(shell, folder if folder.exists() else repo, args.setting)
+        known, allowed = kinds(shell, folder if folder.exists() else repo, args.setting)
         unknown = [arm for arm in args.arms if arm not in known]
         if unknown:
             raise Refused(f"arms not in {args.setting}: {', '.join(unknown)}")
+        outside = [seed for seed in chosen if seed not in allowed]
+        if outside:
+            raise Refused(
+                f"seeds {outside} are outside the script's "
+                f"{allowed.start} to {allowed.stop - 1}"
+            )
         results_clone(shell, results)
         reviewed = review(shell, folder, results, sha, on_main)
     except Refused as error:
@@ -285,7 +311,7 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
         cpu = args.cpu or known[arm] != "Transformer"
         group = "experiments" if cpu else "metal"
         for seed in chosen:
-            command = job(args, folder, results, arm, seed, group, after)
+            command = job(args, folder, results, arm, seed, group, after, checkpoints)
             ids.append(shell.change(command).strip())
     if args.dry_run:
         print(f"{sha[:7]}: dry run, {len(ids)} jobs not queued")
