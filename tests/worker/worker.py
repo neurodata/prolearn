@@ -111,6 +111,10 @@ class MajorityModel:
         """Return the size of the counts and labels."""
         return self.counts.nbytes + self.classes.nbytes
 
+    def model_size(self) -> tuple[int, int]:
+        """Return the counts, which prediction reads, and their bytes."""
+        return self.counts.size, self.counts.nbytes
+
 
 if __name__ == "__main__":
     serve(MajorityModel(**json.loads(sys.argv[1])))

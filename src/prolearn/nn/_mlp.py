@@ -13,6 +13,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn._state import load_state, save_state
+from prolearn.nn._size import network_size
 
 
 def _import_torch() -> Any:
@@ -147,6 +148,11 @@ class TorchMLPClassifier:
     partial_fit_steps_ : int
         The optimizer steps the last :meth:`partial_fit` took on every
         sample. The steps of an early-stopping search do not count.
+    parameters_ : int
+        The network's weights, the numbers prediction reads.
+    model_bytes_ : int
+        The bytes of the network's ``state_dict`` as stored, without the
+        optimizer's state or the scaler.
     """
 
     def __init__(
@@ -448,6 +454,20 @@ class TorchMLPClassifier:
 
         load_state(self, path, rebuild)
         return self
+
+    @property
+    def parameters_(self) -> int:
+        """The network's weights, set up by the first call."""
+        if not hasattr(self, "_network"):
+            raise AttributeError("parameters_ is set by the first call")
+        return network_size(self._network)[0]
+
+    @property
+    def model_bytes_(self) -> int:
+        """The bytes of the network's ``state_dict``, set up by the first call."""
+        if not hasattr(self, "_network"):
+            raise AttributeError("model_bytes_ is set by the first call")
+        return network_size(self._network)[1]
 
     def _make_optimizer(self, torch: Any) -> Any:
         """The optimizer that ``solver`` names, over the network's weights."""

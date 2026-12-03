@@ -19,6 +19,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
+from prolearn.nn._size import network_size
 
 
 class _Weights(Protocol):
@@ -147,6 +148,20 @@ class _ContextClassifier:
         # The device is this machine's, which rebuild picked, not the saved one.
         load_state(self, path, rebuild, device=lambda: self._device, keep=("_device",))
         return self
+
+    @property
+    def parameters_(self) -> int:
+        """The network's weights, set up by the first call."""
+        if not hasattr(self, "_network"):
+            raise AttributeError("parameters_ is set by the first call")
+        return network_size(self._network)[0]
+
+    @property
+    def model_bytes_(self) -> int:
+        """The bytes of the network's ``state_dict``, set up by the first call."""
+        if not hasattr(self, "_network"):
+            raise AttributeError("model_bytes_ is set by the first call")
+        return network_size(self._network)[1]
 
     def _initialize(self, n_features: int, classes: NDArray[Any]) -> None:
         torch = self._import_torch()
