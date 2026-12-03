@@ -1189,6 +1189,7 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "Pro-MLP (monomial)",
         "Pro-OMLP (monomial)",
         "Pro-MLP (Legendre)",
+        "Pro-OMLP (Legendre)",
         "Pro-TF (monomial)",
         "Pro-OMLP (Fourier)",
         "OMLP",

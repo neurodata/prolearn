@@ -17,6 +17,7 @@
 "online-gru" = "shown"
 "online-mlp" = "shown"
 "online-mlp-harmonic" = "shown"
+"online-mlp-legendre-ahead" = "shown"
 "online-mlp-monomial-ahead" = "shown"
 "online-transformer" = "shown"
 "online-transformer-harmonic" = "shown"
