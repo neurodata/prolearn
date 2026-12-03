@@ -22,6 +22,16 @@ The boundary between two classes moves 0.4 per step, the whole gap between them 
 linear-drift-steep
 ```
 
+## Model size
+
+A Transformer with as many weights as the MLP, on the periodic task with one sample per step and on steep drift.
+
+```{toctree}
+:maxdepth: 1
+
+small-transformer
+```
+
 **Learners.** [The Algorithms index](../algorithms/index.md) names and describes every learner the pages run. Each page states its own evaluation settings.
 
 **Prospective risk.** At each checkpoint, the learner stops and predicts the future. Prospective risk is the share of its predictions that are wrong over the next $H$ steps, averaged over $K$ futures that continue the stream from that checkpoint. A learner that guesses scores chance, 0.5, and one that knows the rule at every step scores the Bayes risk, 0 here. [Evaluating a learner](../algorithms/evaluate.md) gives the algorithm, and {func}`prolearn.model_selection.evaluate_over_time` computes it.
