@@ -739,6 +739,7 @@ STEEP_NEW_ARMS = (
     "online-transformer",
     "batch-gru",
     "online-gru",
+    "online-mlp-legendre-ahead",
 )
 
 
@@ -752,12 +753,17 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
     else:
         pytest.importorskip("torch")
     steep = script.SETTINGS["linear-drift-steep"]
-    setting = {**steep, "n_steps": 10, "horizon": 5}
+    # An online arm on a window fit H ahead has no window before its first
+    # update, so it skips step 0 and its first checkpoint must follow step 1.
+    ahead = script.ARMS[slug][2:] == ("online", "polynomial")
+    n_steps = 20 if ahead else 10
+    setting = {**steep, "n_steps": n_steps, "horizon": 5}
     git: dict[str, Any] = {"sha": None, "dirty": None}
     run = script.run(setting, slug, 0, git, device="cpu")
-    assert run["checkpoints"] == list(range(11))
+    grid = script.checkpoints(setting)[int(ahead) :]
+    assert run["checkpoints"] == grid
     risks = [r["prospective_risk"] for r in run["series"]]
-    assert len(risks) == 11
+    assert len(risks) == len(grid)
     assert all(0 <= r <= 1 for r in risks)
 
 
