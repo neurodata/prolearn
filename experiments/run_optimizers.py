@@ -4,7 +4,7 @@ each, on 60 seeds, for issue 97.
 Pro-MLP runs SGD at 0.1 (the default), SGD at 0.3 and AdaGrad at 0.1.
 Pro-OMLP runs AdaGrad at 0.1 (the default), AdaGrad at 0.03, and SGD with
 ``learning_rate="invscaling"`` from 0.1, floored at 0.01. Every other setting
-is ``run_periodic.py``'s. Seeds 3 to 62 skip the tuning seeds 0 to 2. Every
+is ``run_settings.py``'s. Seeds 3 to 62 skip the tuning seeds 0 to 2. Every
 arm of a learner runs on the same stream per seed, so their risks pair.
 
 Runs go to worker processes, one torch thread each. Training FLOPs are
@@ -16,7 +16,7 @@ given as the first argument. Run from the repo root:
     uv run --extra torch python experiments/run_optimizers.py --jobs 10
 
 ``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``, as
-in ``run_periodic.py``, and ``--progress ""`` turns it off. If the writer it
+in ``run_settings.py``, and ``--progress ""`` turns it off. If the writer it
 names cannot be imported, the sweep stops before any run is submitted.
 """
 
@@ -31,7 +31,7 @@ from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import Any, Literal
 
-from run_periodic import (
+from run_settings import (
     BUFFER_SIZE,
     EARLY_STOPPING,
     N_FUTURES,
@@ -112,7 +112,7 @@ def run_one(
     slug: str, seed: int, git: dict[str, Any], callback: Any = None
 ) -> dict[str, Any]:
     """Run one arm on one seed, passing each step's record to ``callback``."""
-    # One thread per worker. Imported by name, as run_periodic.py imports
+    # One thread per worker. Imported by name, as run_settings.py imports
     # River, so the type check needs no torch.
     importlib.import_module("torch").set_num_threads(1)
     learner_name, mode, solver, schedule, rate, least = ARMS[slug]
@@ -182,7 +182,7 @@ def main() -> None:
     )
     add_progress(
         parser,
-        "a progress writer to import, as in run_periodic.py. Every run "
+        "a progress writer to import, as in run_settings.py. Every run "
         "is submitted before the first starts. "
         "If the sweep fails, the runs not yet started are left as "
         "interrupted",

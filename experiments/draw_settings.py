@@ -1,4 +1,4 @@
-"""Draw the figures of the experiments that ``run_periodic.py`` runs.
+"""Draw the figures of the experiments that ``run_settings.py`` runs.
 
 Writes SVGs under ``docs/experiments/figures/``. The periodic setting's risk
 figure follows the layout of Fig. 2 in De Silva et al. (NeurIPS 2024). The two
@@ -8,11 +8,11 @@ are one panel each. In each setting, the arms whose risk ends significantly
 below chance get figures of their own, apart from the rest. Once runs record
 their model's size, a bar chart gives each arm's parameters at its last
 checkpoint. Run from the
-repo root after ``run_periodic.py``, naming the setting:
+repo root after ``run_settings.py``, naming the setting:
 
-    uv run --extra plot python experiments/draw_periodic.py periodic-poisson
-    uv run --extra plot python experiments/draw_periodic.py linear-drift
-    uv run --extra plot python experiments/draw_periodic.py periodic-single
+    uv run --extra plot python experiments/draw_settings.py periodic-poisson
+    uv run --extra plot python experiments/draw_settings.py linear-drift
+    uv run --extra plot python experiments/draw_settings.py periodic-single
 
 The figures draw the finished runs under ``runs/<setting>/`` of the arms that
 ``runs/<setting>/status.toml`` marks shown. ``--all`` draws every setting
@@ -46,12 +46,12 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-import run_periodic
+import run_settings
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 from run_files import read_runs, read_status, shown
-from run_periodic import ARMS, PALETTES, SETTINGS, with_running
+from run_settings import ARMS, PALETTES, SETTINGS, with_running
 from scipy import stats
 
 from prolearn import _draw
@@ -515,7 +515,7 @@ CONTEXT_ARMS = {
 # light gray. The Transformers take the small Transformers' green, red and
 # wine, Pro-TF (monomial) teal, and the GRUs their family's orange.
 CONTEXT_COLORS = {
-    **{arm: run_periodic.DRIFT_COLORS[arm] for arm in run_periodic.DRIFT_COLORS},
+    **{arm: run_settings.DRIFT_COLORS[arm] for arm in run_settings.DRIFT_COLORS},
     "TF": "#117733",
     "OTF": "#117733",
     "Pro-TF": "#CC3311",
@@ -676,7 +676,7 @@ def so_far(root: Path, name: str) -> dict[str, Any]:
     shows them.
 
     Runs that raised are left out. An unfinished run keeps the checkpoints it
-    reached. It then joins its arm by `run_periodic.with_running`, longest
+    reached. It then joins its arm by `run_settings.with_running`, longest
     first, so an arm with an unfinished seed is cut to the checkpoints all its
     seeds reached.
 
