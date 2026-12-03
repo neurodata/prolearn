@@ -17,6 +17,7 @@ from typing import Any, Protocol, Self
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from prolearn._span import check_span
 from prolearn._state import load_state, save_state
 from prolearn.nn._size import network_size
 
@@ -366,6 +367,7 @@ class _ContextClassifier:
         y: ArrayLike,
         *,
         t: ArrayLike,
+        span: tuple[int, int] | None = None,
         classes: ArrayLike | None = None,
     ) -> Self:
         """Train from new weights on samples and their steps.
@@ -388,6 +390,10 @@ class _ContextClassifier:
             The labels.
         t : array-like of shape (n_samples,)
             The step of each sample, nondecreasing.
+        span : tuple of (int, int), optional
+            The first and last step the learner has seen, whether or not they
+            hold samples. It must cover ``t``. Time features that fit a window
+            fit it to this span. By default, the first and last of ``t``.
         classes : array-like of shape (n_classes,), optional
             Every label. By default, the labels in ``y``.
 
@@ -404,7 +410,8 @@ class _ContextClassifier:
             if labels.size == 0:
                 raise ValueError("classes must be given when y is empty")
             classes = labels
-        self._see_steps(steps, restart=True)
+        seen = steps if span is None else check_span(span, steps).astype(np.int64)
+        self._see_steps(seen, restart=True)
         self._initialize(inputs.shape[1], np.unique(classes))
         index = self._labels(labels)
         if self.early_stopping and not 0 < self.validation_fraction < 1:

@@ -360,6 +360,8 @@ class ResourceMeter:
         self._finished: tuple[_Totals, _Call, float, Status] | None = None
         self._train = _Totals()
         self._infer = _Totals()
+        # The last totals a hosted model reported, to take each checkpoint's growth.
+        self._usage_seen: dict[str, float] = {}
         self._device_peak: int | None = None
         self._zeus: _ZeusEnergy | None = None
         self._other_load = _other_load(device, self._torch)
@@ -653,6 +655,9 @@ class ResourceMeter:
             ``python_peak_memory_bytes``, ``worker_peak_memory_bytes``,
             ``state_bytes``, ``parameters`` and ``model_bytes``.
             ``peak_memory_bytes`` is this process's own.
+            A learner with a ``usage_`` dict, such as
+            :class:`prolearn.benchmarks.AstraClassifier`, adds one reading
+            per count, of how much it grew since the last snapshot.
             ``worker_peak_memory_bytes`` is the peak a worker process
             reported, and absent for a learner without one.
         """
@@ -686,6 +691,27 @@ class ResourceMeter:
         readings["state_bytes"] = _state_bytes(learner)
         readings["parameters"] = _model_size(learner, "parameters_")
         readings["model_bytes"] = _model_size(learner, "model_bytes_")
+        readings.update(self._usage(learner))
+        return readings
+
+    def _usage(self, learner: object | None) -> dict[str, Reading]:
+        """How much each count a learner's ``usage_`` holds grew since the last
+        snapshot, such as a hosted model's tokens.
+
+        A total that shrank belongs to a restarted worker, so its whole value is
+        the growth. Dollars are estimated from pinned prices. The other counts
+        are measured.
+        """
+        totals = getattr(_reporter(learner, "usage_"), "usage_", None)
+        if not totals:
+            return {}
+        readings: dict[str, Reading] = {}
+        for name, value in totals.items():
+            seen = self._usage_seen.get(name, 0.0)
+            grown = value - seen if value >= seen else value
+            self._usage_seen[name] = value
+            status: Status = "estimated" if name.endswith("_dollars") else "measured"
+            readings[name] = _reading(grown, status)
         return readings
 
     def _python_peak(self) -> Reading:

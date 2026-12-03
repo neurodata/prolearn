@@ -1,0 +1,178 @@
+"""Tests for the script that pushes run files from a results clone."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from push_runs import LABEL, PREFIX, agent, main, push
+
+
+@pytest.fixture(autouse=True)
+def identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give git a name and an address, and no user config, in every test."""
+    for key in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{key}_NAME", "Test")
+        monkeypatch.setenv(f"GIT_{key}_EMAIL", "test@example.com")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def git(folder: Path, *args: str) -> str:
+    """Run git in ``folder`` and return what it prints."""
+    done = subprocess.run(
+        ["git", "-C", str(folder), *args], check=True, capture_output=True, text=True
+    )
+    return done.stdout
+
+
+@pytest.fixture
+def remote(tmp_path: Path) -> Path:
+    """A bare repository whose main holds one commit of code."""
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    git(seed, "init", "-q", "-b", "main")
+    (seed / "README.md").write_text("code\n")
+    git(seed, "add", "README.md")
+    git(seed, "commit", "-q", "-m", "code")
+    bare = tmp_path / "remote.git"
+    git(tmp_path, "clone", "-q", "--bare", str(seed), str(bare))
+    return bare
+
+
+def clone(remote: Path, folder: Path) -> Path:
+    """A clone of ``remote`` in ``folder``."""
+    git(folder.parent, "clone", "-q", str(remote), str(folder))
+    return folder
+
+
+def write(folder: Path, name: str) -> None:
+    """Write one run file under ``runs/``."""
+    path = folder / "runs" / "s" / "arm" / "seed0" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{}\n")
+
+
+def test_new_files_are_committed_and_pushed(remote: Path, tmp_path: Path) -> None:
+    """The new files reach main in one commit whose message says how many."""
+    mac = clone(remote, tmp_path / "mac")
+    write(mac, "run.json")
+    write(mac, "step-00000000.json")
+    assert push(mac) == 2
+    log = git(remote, "log", "-1", "--format=%s", "main")
+    assert log.startswith(f"{PREFIX} 2 files from ")
+    files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
+    assert "runs/s/arm/seed0/run.json" in files
+
+
+def test_nothing_new_pushes_nothing(remote: Path, tmp_path: Path) -> None:
+    """With no new files, no commit is made."""
+    mac = clone(remote, tmp_path / "mac")
+    before = git(remote, "rev-parse", "main")
+    assert push(mac) == 0
+    assert git(remote, "rev-parse", "main") == before
+
+
+def test_a_push_behind_another_rebases_onto_it(remote: Path, tmp_path: Path) -> None:
+    """When the other machine pushed first, the push rebases and keeps both."""
+    mac, cluster = clone(remote, tmp_path / "mac"), clone(remote, tmp_path / "hpc")
+    write(cluster, "step-00000010.json")
+    push(cluster)
+    write(mac, "step-00000020.json")
+    push(mac)
+    files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
+    assert "runs/s/arm/seed0/step-00000010.json" in files
+    assert "runs/s/arm/seed0/step-00000020.json" in files
+
+
+def test_a_commit_left_by_a_failed_push_is_pushed_later(
+    remote: Path, tmp_path: Path
+) -> None:
+    """A commit that did not reach the remote goes out with the next push."""
+    mac = clone(remote, tmp_path / "mac")
+    write(mac, "run.json")
+    with pytest.raises(subprocess.CalledProcessError):
+        push(mac, branch="missing", attempts=1)
+    assert push(mac) == 0
+    files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
+    assert "runs/s/arm/seed0/run.json" in files
+
+
+def test_files_outside_runs_and_temporary_files_stay_out(
+    remote: Path, tmp_path: Path
+) -> None:
+    """Only runs/ is committed, even with other files staged, and a file
+    still being written is left out."""
+    mac = clone(remote, tmp_path / "mac")
+    (mac / ".git" / "info" / "exclude").write_text("runs/**/.*.tmp\n")
+    (mac / "notes.txt").write_text("private\n")
+    git(mac, "add", "notes.txt")
+    write(mac, ".step-00000000.json.abc.tmp")
+    write(mac, "run.json")
+    assert push(mac) == 1
+    files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
+    assert "notes.txt" not in files
+    assert "runs/s/arm/seed0/run.json" in files
+    assert not any(name.endswith(".tmp") for name in files)
+    assert "notes.txt" in git(mac, "diff", "--cached", "--name-only")
+
+
+def test_a_commit_that_is_not_run_files_is_never_pushed(
+    remote: Path, tmp_path: Path
+) -> None:
+    """A code commit left in the clone stops the push, and nothing reaches
+    the remote, run files included."""
+    mac = clone(remote, tmp_path / "mac")
+    (mac / "README.md").write_text("changed\n")
+    git(mac, "commit", "-qam", "Change the code")
+    write(mac, "run.json")
+    before = git(remote, "rev-parse", "main")
+    with pytest.raises(ValueError, match="not a commit of run files"):
+        push(mac)
+    assert git(remote, "rev-parse", "main") == before
+
+
+def test_a_commit_of_run_files_under_another_message_is_never_pushed(
+    remote: Path, tmp_path: Path
+) -> None:
+    """Only the pusher's own commits go out, named by their message."""
+    mac = clone(remote, tmp_path / "mac")
+    write(mac, "run.json")
+    git(mac, "add", "runs")
+    git(mac, "commit", "-qm", "By hand")
+    with pytest.raises(ValueError, match="not a commit of run files"):
+        push(mac)
+
+
+def test_the_agent_runs_this_script_on_the_clone(tmp_path: Path) -> None:
+    """The launchd agent names this script, the clone and the interval."""
+    plist = agent(tmp_path / "clone & co", interval=30)
+    assert f"<string>{LABEL}</string>" in plist
+    assert "push_runs.py</string>" in plist
+    assert "clone &amp; co</string>" in plist
+    assert "<integer>30</integer>" in plist
+
+
+def test_until_needs_every(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """--until alone is refused."""
+    argv = ["push_runs.py", str(tmp_path), "--until", str(tmp_path / "done")]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit):
+        main()
+
+
+def test_every_stops_after_the_push_that_follows_the_marker(
+    remote: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the marker already there, the loop pushes once and stops."""
+    mac = clone(remote, tmp_path / "mac")
+    write(mac, "run.json")
+    marker = tmp_path / "done"
+    marker.touch()
+    argv = ["push_runs.py", str(mac), "--every", "0", "--until", str(marker)]
+    monkeypatch.setattr(sys, "argv", argv)
+    main()
+    files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
+    assert "runs/s/arm/seed0/run.json" in files

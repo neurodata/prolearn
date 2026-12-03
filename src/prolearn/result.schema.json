@@ -342,6 +342,36 @@
         },
         "model_bytes": {
           "$ref": "#/$defs/reading"
+        },
+        "input_tokens": {
+          "$ref": "#/$defs/reading"
+        },
+        "cached_input_tokens": {
+          "$ref": "#/$defs/reading"
+        },
+        "cache_write_input_tokens": {
+          "$ref": "#/$defs/reading"
+        },
+        "output_tokens": {
+          "$ref": "#/$defs/reading"
+        },
+        "reasoning_output_tokens": {
+          "$ref": "#/$defs/reading"
+        },
+        "api_calls": {
+          "$ref": "#/$defs/reading"
+        },
+        "bad_replies": {
+          "$ref": "#/$defs/reading"
+        },
+        "failed_calls": {
+          "$ref": "#/$defs/reading"
+        },
+        "unlabeled_samples": {
+          "$ref": "#/$defs/reading"
+        },
+        "api_dollars": {
+          "$ref": "#/$defs/reading"
         }
       }
     },

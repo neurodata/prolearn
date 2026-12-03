@@ -906,3 +906,13 @@ def test_label_rows_are_defined_once() -> None:
     assert library is not None
     labels = torch.tensor([0, 2])
     torch.testing.assert_close(after(labels, torch.eye(3)), torch.eye(3)[labels])
+
+
+def test_fit_fits_the_time_features_to_the_span() -> None:
+    """Learn: a span reaches past the samples' steps."""
+    X, y, t = stream(30)
+    features = PolynomialTimeFeatures("monomial", degree=2)
+    learner = model(positions="index", time_features=features)
+    assert _window(learner.fit(X[5:], y[5:], t=t[5:], span=(1, 40))) == (1.0, 40.0)
+    with pytest.raises(ValueError, match="cover"):
+        learner.fit(X, y, t=t, span=(2, 40))

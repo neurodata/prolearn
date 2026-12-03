@@ -11,6 +11,7 @@ Benchmarks
    :nosignatures:
 
    ARFClassifier
+   AstraClassifier
    Chronos2Classifier
    DeepARClassifier
    WorkerClassifier

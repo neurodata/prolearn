@@ -15,6 +15,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def committed(name: str) -> dict[str, Any]:
+    """Every committed run of a setting, as a result file holds them, in the
+    order the figures draw them."""
+    from draw_periodic import in_order
+    from run_files import read_runs
+
+    return in_order(name, read_runs(ROOT, name))
+
+
 @pytest.fixture(autouse=True)
 def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Clear the variables that turn on progress writers, live figures and
@@ -229,12 +238,55 @@ def run_adding(
 def test_seeds_run_every_arm_on_the_named_seeds(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """--seeds alone runs every arm on those seeds, and adds to the file."""
+    """--seeds alone runs every arm but the hosted ones on those seeds."""
     written = run_adding(script, monkeypatch, tmp_path, "--seeds", "2,0")
-    arms = list(script.SETTINGS["periodic-single"]["arms"])
+    arms = [
+        slug
+        for slug in script.SETTINGS["periodic-single"]["arms"]
+        if slug not in script.NAMED_ONLY
+    ]
+    assert "batch-astra" not in arms
     assert written["plan"] == [(slug, seed) for slug in arms for seed in (2, 0)]
     assert written["restart"] is False
     assert written["drop"] is None
+
+
+def test_astra_runs_only_when_named(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Astra bills by the token, so --arms must name it."""
+    written = run_adding(
+        script, monkeypatch, tmp_path, "--arms", "batch-astra", "--seeds", "0"
+    )
+    assert written["plan"] == [("batch-astra", 0)]
+
+
+def test_astra_arm_fields(script: ModuleType) -> None:
+    """Astra is a batch language model that reads the raw steps."""
+    fields = script.arm_fields("batch-astra")
+    assert fields == {
+        "algorithm": "Astra",
+        "family": "batch LLM",
+        "mode": "batch",
+        "time_features": "steps",
+    }
+
+
+def test_astra_records_its_settings(script: ModuleType) -> None:
+    """The run records the worker, the text format, the prices and backend."""
+    model = script.AstraClassifier(prices=script.ASTRA_PRICES)
+    params = script.language_model_params(model)
+    assert params["worker"] == "astra"
+    assert params["model"] == "gpt-6.2-astra"
+    assert params["reasoning_effort"] == "low"
+    assert params["prices"] == script.ASTRA_PRICES
+    built = script.AstraClassifier(max_concurrency=script.ASTRA_CONCURRENCY)
+    assert built.max_concurrency == 4
+    assert params["backend"] == "api"
+    assert "codex_version" not in params
+    on_codex = script.language_model_params(script.AstraClassifier(backend="codex"))
+    assert "codex_version" in on_codex
+    assert "log_file" not in params
 
 
 def test_no_flags_start_a_new_file(
@@ -496,8 +548,8 @@ def test_linear_drift_stream(script: ModuleType) -> None:
 def test_fitted_window_arm_skips_checkpoint_zero(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The fitted-window arm is scored from its first checkpoint after 0, on
-    the same futures as every other arm there."""
+    """A polynomial arm is scored from its first checkpoint after 0, on the
+    same futures as every other arm there."""
     seen: dict[str, Any] = {}
 
     def evaluate(
@@ -509,12 +561,12 @@ def test_fitted_window_arm_skips_checkpoint_zero(
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     setting = script.SETTINGS["linear-drift"]
     git: dict[str, Any] = {"sha": None, "dirty": None}
-    fitted = script.run(setting, "batch-mlp-monomial-fit", 0, git)
+    fitted = script.run(setting, "batch-mlp-monomial-ahead", 0, git)
     fixed = script.run(setting, "batch-mlp", 0, git)
     assert fitted["checkpoints"] == list(range(50, 501, 50))
     assert fixed["checkpoints"] == list(range(0, 501, 50))
     assert fitted["time_feature_params"]["window"] is None
-    ours, theirs = seen["PolynomialTimeFeatures"], seen["NoneType"]
+    ours, theirs = seen["AheadTimeFeatures"], seen["NoneType"]
     keep = theirs["checkpoint"] != 0
     for key in ours:
         assert np.array_equal(ours[key], theirs[key][keep])
@@ -613,10 +665,17 @@ def test_online_ahead_window_starts_at_the_first_step_seen(
     assert model.predict(X, t=np.full(3, 55)).shape == (3,)
 
 
+@pytest.mark.parametrize(
+    ("slug", "basis"),
+    [
+        ("online-mlp-monomial-ahead", "monomial"),
+        ("online-mlp-legendre-ahead", "legendre"),
+    ],
+)
 def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str, basis: str
 ) -> None:
-    """The online ahead arm has no window at step 0, and trains online."""
+    """Each online ahead arm has no window at step 0, and trains online."""
     seen: dict[str, Any] = {}
 
     def evaluate(*a: Any, **k: Any) -> Any:
@@ -626,11 +685,11 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["linear-drift-steep"]
-    run = script.run(setting, "online-mlp-monomial-ahead", 0, git)
+    run = script.run(setting, slug, 0, git)
     assert seen["mode"] == "online"
     assert run["checkpoints"] == list(range(50, 501, 50))
     assert run["time_feature_params"] == {
-        "basis": "monomial",
+        "basis": basis,
         "degree": 4,
         "window": None,
         "ahead": 50,
@@ -640,10 +699,10 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the same arms as the slope-0.1 setting, plus the online arm with
-    the window fit H ahead, three more Transformers (TF, Pro-TF and Pro-TF
-    with that window), and the trees, online Transformers and GRUs of the
-    periodic settings.
+    It runs the same arms as the slope-0.1 setting, plus the online arms with
+    the window fit H ahead in both bases, three more Transformers (TF, Pro-TF
+    and Pro-TF with that window), the trees, online Transformers and GRUs of the
+    periodic settings, and the three small Transformers.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
@@ -653,6 +712,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "batch-transformer-harmonic",
         "batch-transformer-monomial-ahead",
         "online-mlp-monomial-ahead",
+        "online-mlp-legendre-ahead",
         "batch-gbt-harmonic",
         "batch-gbt",
         "online-arf-harmonic",
@@ -662,7 +722,41 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "online-transformer",
         "batch-gru",
         "online-gru",
+        *script.SMALL_TRANSFORMER_ARMS,
     }
+
+
+def test_small_transformer_has_about_the_mlps_weights(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The small Transformer runs with its sizes, records them, and has
+    within 10% of Pro-MLP's weights with harmonic features (#180)."""
+    torch = pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = model
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-single"]
+    run = script.run(setting, "batch-transformer-small-harmonic", 0, git, device="cpu")
+    assert run["algorithm"] == "Pro-TF (small)"
+    for name, value in script.SMALL_TRANSFORMER.items():
+        assert run[name] == value
+        assert getattr(seen["model"], name) == value
+    # One input and 50 harmonic features, two classes.
+    from prolearn.nn._transformer import _network
+
+    small = script.SMALL_TRANSFORMER
+    network = _network(
+        torch, 51, 2, small["d_model"], small["num_layers"], small["dim_feedforward"]
+    )
+    weights = sum(p.numel() for p in network.parameters())
+    mlp = (51 * 32 + 32) + (32 * 32 + 32) + (32 * 2 + 2)
+    assert weights == 2946
+    assert abs(weights - mlp) / mlp < 0.1
 
 
 def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> None:
@@ -697,6 +791,7 @@ STEEP_NEW_ARMS = (
     "online-transformer",
     "batch-gru",
     "online-gru",
+    "online-mlp-legendre-ahead",
 )
 
 
@@ -710,19 +805,24 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
     else:
         pytest.importorskip("torch")
     steep = script.SETTINGS["linear-drift-steep"]
-    setting = {**steep, "n_steps": 10, "horizon": 5}
+    # An online arm on a window fit H ahead has no window before its first
+    # update, so it skips step 0 and its first checkpoint must follow step 1.
+    ahead = script.ARMS[slug][2:] == ("online", "polynomial")
+    n_steps = 20 if ahead else 10
+    setting = {**steep, "n_steps": n_steps, "horizon": 5}
     git: dict[str, Any] = {"sha": None, "dirty": None}
     run = script.run(setting, slug, 0, git, device="cpu")
-    assert run["checkpoints"] == list(range(11))
+    grid = script.checkpoints(setting)[int(ahead) :]
+    assert run["checkpoints"] == grid
     risks = [r["prospective_risk"] for r in run["series"]]
-    assert len(risks) == 11
+    assert len(risks) == len(grid)
     assert all(0 <= r <= 1 for r in risks)
 
 
 def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Pro-TF (mono, fit + H) has no window at step 0, and hands the
+    """Pro-TF (monomial) has no window at step 0, and hands the
     Transformer an unfit window that runs H past the steps it fits."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
@@ -736,7 +836,7 @@ def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["linear-drift-steep"]
     run = script.run(setting, "batch-transformer-monomial-ahead", 0, git, device="cpu")
-    assert run["algorithm"] == "Pro-TF (mono, fit + H)"
+    assert run["algorithm"] == "Pro-TF (monomial)"
     assert seen["mode"] == "batch"
     assert run["checkpoints"] == list(range(50, 501, 50))
     assert run["time_feature_params"] == {
@@ -816,18 +916,22 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     }  # fmt: skip
     expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
     assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}
-    # Arms already in the file come first, so shades match the figure.
-    old = {**script.arm_fields("batch-mlp-monomial"), "seed": 0}
+    # Arms already in the file come first, so markers match the figure.
+    old = {**script.arm_fields("batch-mlp-monomial-ahead"), "seed": 0}
     later = script.tracker_styles(
-        "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre"]
+        "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre-ahead"]
     )
     both = arm_styles(
         [
-            script.arm_fields("batch-mlp-monomial"),
-            script.arm_fields("batch-mlp-legendre"),
+            script.arm_fields("batch-mlp-monomial-ahead"),
+            script.arm_fields("batch-mlp-legendre-ahead"),
         ]
     )
-    assert later["batch-mlp-legendre"]["color"] == both[1]["color"]
+    assert later["batch-mlp-legendre-ahead"] == {
+        **both[1],
+        "label": "Pro-MLP (Legendre)",
+    }
+    assert both[1]["marker"] == "x"
     assert script.tracker_levels(result) == {"chance": 0.5}
 
 
@@ -842,7 +946,7 @@ def test_live_figures_draw_the_result_so_far(
     pytest.importorskip("matplotlib")
     from prolearn.results import read_result
 
-    full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
+    full = committed("linear-drift")
     folder = tmp_path / "linear-drift"
     folder.mkdir()
     (folder / "stale-risk.svg").write_text("<svg/>")
@@ -964,7 +1068,7 @@ def test_live_figures_merge_every_jobs_file(
         return None
 
     monkeypatch.setattr(script.LiveFigures, "draw", no_draw)
-    full = read_result(ROOT / "docs" / "experiments" / "results" / "linear-drift.json")
+    full = committed("linear-drift")
     timed = [r for r in full["runs"] if r["time_features"] is not None]
     first = timed[0]
     seeds = [r for r in timed if script.arm_key(r) == script.arm_key(first)]
@@ -1049,21 +1153,17 @@ def test_live_figures_redraw_after_a_failed_draw(
     assert len(started) == 2
 
 
-def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
-    """A figure with one family is red, so its arms are red to a tracker."""
+def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> None:
+    """A setting with one family is red to a tracker, and arms that share its
+    color and line style take markers in turn."""
     from prolearn.plotting import SINGLE_FAMILY_COLOR
 
     styles = script.tracker_styles(
-        "periodic-poisson", {"runs": []}, ["batch-mlp-harmonic", "batch-transformer"]
+        "periodic-poisson", {"runs": []}, ["batch-mlp-harmonic", "batch-mlp"]
     )
     assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
-    assert script.figure_part({"time_features": "harmonic"}) == ""
-    assert script.figure_part({"time_features": None}) == "-no-time"
-    deepar = {"algorithm": "DeepAR", "time_features": None, "worker": "deepar"}
-    assert script.figure_part(deepar) == ""
-    assert script.figure_part({"time_features": "harmonic", "worker": "w"}) == (
-        "-no-time"
-    )
+    assert styles["batch-mlp-harmonic"]["marker"] == ""
+    assert styles["batch-mlp"]["marker"] == "x"
 
 
 @pytest.mark.parametrize(
@@ -1073,33 +1173,38 @@ def test_tracker_styles_follow_each_split_figure(script: ModuleType) -> None:
 def test_tracker_styles_match_the_committed_figures(
     script: ModuleType, name: str
 ) -> None:
-    """Each arm of a committed file gets the style its figure draws it in."""
+    """Each arm of a committed file keeps its figure's line style, and its
+    color where the figure and the setting both hold several families. No two
+    arms share a style, in a figure or to a tracker."""
     pytest.importorskip("matplotlib")
     from prolearn import _draw
-    from prolearn.results import read_result
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    result = committed(name)
     by_algorithm = {fields[0]: slug for slug, fields in script.ARMS.items()}
     slugs = list(dict.fromkeys(by_algorithm[r["algorithm"]] for r in result["runs"]))
     tracker = script.tracker_styles(name, {**result, "runs": []}, slugs)
+    assert len({(s["color"], s["dash"], s["marker"]) for s in tracker.values()}) == (
+        len(slugs)
+    )
     palette = script.PALETTES.get(name)
     drawn = 0
     for part in draw_periodic.split(result).values():
         if not part["runs"]:
             continue
         arms = _draw.group(_draw.expand(part))
-        for arm, (color, dash, marker) in _draw.colors(arms, palette).items():
+        styles = _draw.colors(arms, palette)
+        assert len(set(styles.values())) == len(arms)
+        several = len({arm.family for arm in arms}) > 1
+        for arm, (color, dash, _) in styles.items():
             style = tracker[by_algorithm[arm.algorithm]]
-            assert (style["color"], style["dash"], style["marker"]) == (
-                color,
-                dash,
-                marker,
-            )
+            assert style["dash"] == dash
+            if several:
+                assert style["color"] == color
             drawn += 1
     assert drawn == len(slugs)
 
@@ -1109,15 +1214,16 @@ def test_drift_figures_split_by_last_quarter() -> None:
     the arms take their drift labels, and the fixed-window Legendre arm is
     left out."""
     pytest.importorskip("matplotlib")
-    from prolearn.results import read_result
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    path = ROOT / "docs" / "experiments" / "results" / "linear-drift-steep.json"
-    parts = draw_periodic.drift_parts(read_result(path))
+    result = draw_periodic.keep(
+        committed("linear-drift-steep"), draw_periodic.SMALL_TF, drop=True
+    )
+    parts = draw_periodic.drift_parts(result)
 
     def names(part: str) -> set[str]:
         return {r["algorithm"] for r in parts[part]["runs"]}
@@ -1126,6 +1232,7 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "Pro-MLP (monomial)",
         "Pro-OMLP (monomial)",
         "Pro-MLP (Legendre)",
+        "Pro-OMLP (Legendre)",
         "Pro-TF (monomial)",
         "Pro-OMLP (Fourier)",
         "OMLP",
@@ -1146,8 +1253,6 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "Pro-OForest",
         "OGRU",
     }
-    # The fixed-window Legendre arm's 3 seeds are left out, and its label
-    # goes to the 3 seeds of the arm on the window that reaches H steps ahead.
     drawn = [r for p in parts.values() for r in p["runs"]]
     assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
 
@@ -1239,14 +1344,12 @@ def test_figures_leave_out_flops_before_any_training(name: str) -> None:
     pytest.importorskip("matplotlib")
     import matplotlib.pyplot as plt
 
-    from prolearn.results import read_result
-
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = read_result(ROOT / "docs" / "experiments" / "results" / f"{name}.json")
+    result = committed(name)
     first = [
         {**r, "checkpoints": r["checkpoints"][:1], "series": r["series"][:1]}
         for r in result["runs"]
@@ -1339,6 +1442,7 @@ def close_sizes(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
     [
         "online-mlp-harmonic",
         "online-mlp-monomial-ahead",
+        "online-mlp-legendre-ahead",
         "online-transformer-harmonic",
         "online-gru",
         "online-arf-harmonic",
@@ -1467,3 +1571,169 @@ def test_main_saves_runs_in_folders_and_removes_them_after(
         other.name
         != script.run_folder(runs, "periodic-single", tmp_path / "y.json", "a", 0).name
     )
+
+
+@pytest.mark.parametrize("name", ["periodic-single", "linear-drift-steep"])
+def test_small_transformers_have_figures_of_their_own(name: str) -> None:
+    """The small Transformers stay out of the setting's figures and are drawn
+    beside the MLPs and the default batch Transformers (#180)."""
+    pytest.importorskip("matplotlib")
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    result = committed(name)
+    stems = []
+    for stem, figure, _ in draw_periodic.figures(name, result):
+        stems.append(stem)
+        names = {text.get_text() for text in figure.legends[0].get_texts()}
+        small = {n for n in names if "small" in n}
+        if "small-tf" in stem:
+            drawn = {r["algorithm"] for r in result["runs"]}
+            assert small == {
+                draw_periodic.DRIFT_LABELS.get(n, n) if name != "periodic-single" else n
+                for n in draw_periodic.SMALL_TF
+                if n in drawn
+            }
+            assert "TF" in names
+            # Each arm has a color of its own.
+            from matplotlib.lines import Line2D
+
+            levels = ("Chance", "Bayes-optimal")
+            colors = {
+                h.get_color()
+                for h in figure.legends[0].legend_handles
+                if isinstance(h, Line2D) and h.get_label() not in levels
+            }
+            arms = [n for n in draw_periodic.SMALL_TF_PEERS if n in drawn]
+            assert len(colors) == len(arms)
+        else:
+            assert not small
+        draw_periodic.plt.close(figure)
+    assert {f"{name}-small-tf-risk", f"{name}-small-tf-flops"} <= set(stems)
+
+
+def test_small_rotary_transformer_runs_with_the_default_context(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RoPE-TF (small, context 64) records the small sizes and the default
+    context of 64 on the periodic task with one sample per step (#180)."""
+    pytest.importorskip("torch")
+    from prolearn.nn import TorchTransformerClassifier
+
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = model
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    slug = "batch-transformer-small-rotary-context64"
+    assert slug in script.SETTINGS["periodic-single"]["arms"]
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-single"]
+    run = script.run(setting, slug, 0, git, device="cpu")
+    assert run["algorithm"] == "RoPE-TF (small, context 64)"
+    assert run["positions"] == "step"
+    default = TorchTransformerClassifier().context_length
+    expected = {**script.SMALL_TRANSFORMER, "context_length": default}
+    assert default == 64
+    for name, value in expected.items():
+        assert run[name] == value
+        assert getattr(seen["model"], name) == value
+    # Only the context differs from RoPE-TF (small).
+    small = script.SMALL_TRANSFORMER_SETTINGS["batch-transformer-small-rotary"]
+    differs = {k for k in expected if expected[k] != small[k]}
+    assert differs == {"context_length"}
+
+
+def test_small_rotary_transformer_predicts_past_a_full_context(
+    script: ModuleType,
+) -> None:
+    """RoPE-TF (small, context 64) trains and predicts on a stream of 80
+    steps, one sample each, so its context fills before the last checkpoint
+    (#180)."""
+    pytest.importorskip("torch")
+    setting = {**script.SETTINGS["periodic-single"], "n_steps": 80, "horizon": 5}
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    slug = "batch-transformer-small-rotary-context64"
+    run = script.run(setting, slug, 0, git, device="cpu")
+    assert run["context_length"] == 64
+    assert run["checkpoints"][-1] == 80
+    risks = [r["prospective_risk"] for r in run["series"]]
+    assert all(0 <= risk <= 1 for risk in risks)
+
+
+@pytest.mark.parametrize(
+    ("name", "forecasters"),
+    [
+        ("periodic-poisson", False),
+        ("periodic-single", True),
+        ("linear-drift-steep", False),
+    ],
+)
+def test_context_learners_and_forecasters_have_figures_of_their_own(
+    name: str, forecasters: bool
+) -> None:
+    """A setting's own figures hold no context learner or forecaster. On the
+    context learners' settings, each mode's context learners are drawn
+    beside its MLPs, each arm in a color of its own, and the forecasters
+    beside the MLPs where they ran (#199)."""
+    pytest.importorskip("matplotlib")
+    from matplotlib.lines import Line2D
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    result = draw_periodic.shown_runs(ROOT, name)
+    context = {r["algorithm"] for r in result["runs"]} - {
+        r["algorithm"] for r in result["runs"] if draw_periodic.in_setting_figures(r)
+    }
+    labels = {draw_periodic.DRIFT_LABELS.get(a, a) for a in context} | context
+    levels = ("Chance", "Bayes-optimal")
+    stems = []
+    for stem, figure, _ in draw_periodic.figures(name, result):
+        stems.append(stem)
+        handles = [
+            h
+            for h in figure.legends[0].legend_handles
+            if isinstance(h, Line2D) and h.get_label() not in levels
+        ]
+        names = {h.get_label() for h in handles}
+        if stem.startswith((f"{name}-risk", f"{name}-flops")):
+            assert not names & labels
+        elif "-context-" in stem or "-forecasters-" in stem:
+            if "-context-" in stem:
+                mode = stem.split("-context-")[1].split("-")[0]
+                arms = draw_periodic.CONTEXT_ARMS[mode]
+            else:
+                arms = draw_periodic.FORECASTER_ARMS
+            # Every arm the setting ran is drawn, and no other. A FLOPs
+            # figure leaves out an arm that trains on nothing.
+            ran = {
+                r["algorithm"]
+                for r in result["runs"]
+                if r["algorithm"] in arms
+                and (
+                    stem.endswith("-risk")
+                    or any(c["train_flops"]["value"] for c in r["series"])
+                )
+            }
+            expected = {draw_periodic.DRIFT_LABELS.get(a, a) for a in ran}
+            if name not in draw_periodic.DRIFT_SETTINGS:
+                expected = ran
+            assert names == expected
+            assert {arms[0], draw_periodic.DRIFT_LABELS.get(arms[0])} & names
+            assert len({h.get_color() for h in handles}) == len(handles)
+        draw_periodic.plt.close(figure)
+    drawn = name in draw_periodic.CONTEXT_SETTINGS
+    for mode in ("batch", "online"):
+        assert (f"{name}-context-{mode}-risk" in stems) == drawn
+        assert (f"{name}-context-{mode}-flops" in stems) == drawn
+    assert (f"{name}-forecasters-risk" in stems) == forecasters
+    if forecasters:
+        assert {"DeepAR", "Chronos-2"} <= {r["algorithm"] for r in result["runs"]}

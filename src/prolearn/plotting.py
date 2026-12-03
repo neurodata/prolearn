@@ -14,8 +14,9 @@ The rules each figure follows:
 - Color marks the model, from :data:`FAMILY_COLORS`, which gives a batch
   family and its online counterpart one color. A figure of one model draws
   it in :data:`SINGLE_FAMILY_COLOR`. Line style marks the mode, from
-  :data:`MODE_STYLES`, and markers the time features, from
-  :data:`TIME_MARKERS`.
+  :data:`MODE_STYLES`. Markers carry no meaning of their own. They only tell
+  apart arms that share a color and line style, in the order of
+  :data:`MARKERS`.
 - Each curve is the mean over seeds. From 10 seeds a band shows the mean's
   95% interval, 1.96 standard errors either side. Below 10, each seed is a
   thin line.
@@ -60,10 +61,9 @@ if TYPE_CHECKING:
 
 __all__ = [
     "FAMILY_COLORS",
+    "MARKERS",
     "MODE_STYLES",
-    "SHARED_TINT_SPAN",
     "SINGLE_FAMILY_COLOR",
-    "TIME_MARKERS",
     "VARIANT_TINT",
     "arm_styles",
     "plot_paired_differences",
@@ -85,16 +85,18 @@ FAMILY_COLORS: Mapping[str, str] = MappingProxyType(
         "online GRU": "#E69F00",
         "batch Chronos-2": "#F0E442",
         "batch DeepAR": "#6A3D9A",
+        "batch LLM": "#AA3377",
     }
 )
 """The color of each method family, one per model: the MLPs blue, the trees
 red, the Transformers green, the CNNs pink, the GRUs orange and the
 pretrained forecaster Chronos-2 yellow, and the recurrent forecaster DeepAR
-purple. Each online family is listed just after its batch counterpart, and
+purple, and the language models that label each future in context, such as
+Astra, wine. Each online family is listed just after its batch counterpart, and
 the two share a color. Chronos-2 and DeepAR each have a batch family alone.
 The blue, green, pink, orange and yellow are from the Okabe-Ito palette, the
-red from Paul Tol's bright scheme, and the purple from ColorBrewer's Paired
-scheme.
+red from Paul Tol's bright scheme, the purple from ColorBrewer's Paired
+scheme, and the wine from Paul Tol's bright scheme.
 
 A family not listed here is refused, so each family keeps one color in every
 figure.
@@ -115,20 +117,17 @@ MODE_STYLES: Mapping[str, str] = MappingProxyType({"batch": "--", "online": "-"}
 Dotted is left to the chance line.
 """
 
-TIME_MARKERS: Mapping[str | None, str] = MappingProxyType(
-    {"harmonic": "", None: "x", "rotary": "o", "polynomial": "s"}
-)
-"""The marker on each checkpoint for each value of ``run.time_features``.
+MARKERS: tuple[str, ...] = ("", "x", "o", "s", "^", "D", "v", "P")
+"""The markers that tell apart arms sharing a color and line style.
 
-With harmonic features an arm has no markers. Without time features it has
-crosses, with rotary attention on steps circles, and with polynomial
-features squares.
+Among the arms of a figure that share a color and line style, the first the
+figure meets has no marker, the second crosses, the third circles, and so on.
+An arm alone in its color and line style has no marker. Markers say nothing
+about an arm, such as its time features.
 """
 
-SHARED_TINT_SPAN = 0.3
-"""How far toward white the last of several arms that would share a color,
-line style and marker moves, such as polynomial features on different windows.
-The arms between take even steps."""
+_TIME_FEATURES: tuple[str | None, ...] = ("harmonic", None, "rotary", "polynomial")
+"""The values of ``run.time_features`` the figures know, in legend order."""
 
 AGAINST = ("t", "train_flops", "train_joules")
 """The x axes :func:`plot_risk` accepts."""
@@ -147,8 +146,8 @@ def arm_styles(
     arms : sequence of dict
         Each arm's ``family``, ``mode`` and ``time_features``, and
         ``algorithm`` when ``palette`` is given, as a result file's runs
-        hold them. List the arms in the order the figure meets them: several
-        arms that would share a style take lighter shades in that order.
+        hold them. List the arms in the order the figure meets them: arms
+        that share a color and line style take markers in that order.
     palette : dict, optional
         Maps an algorithm to a color that replaces its family's.
 
@@ -156,21 +155,21 @@ def arm_styles(
     -------
     list of dict
         One dict per arm, in order, with ``color`` (a hex string), ``dash``
-        (from :data:`MODE_STYLES`) and ``marker`` (from
-        :data:`TIME_MARKERS`).
+        (from :data:`MODE_STYLES`) and ``marker`` (from :data:`MARKERS`).
 
     Raises
     ------
     ValueError
-        If an arm's family, mode or time features have no fixed style.
+        If an arm's family, mode or time features have no fixed style, or
+        more arms share a color and line style than :data:`MARKERS` holds.
 
     Notes
     -----
     A figure of one family draws it in :data:`SINGLE_FAMILY_COLOR`. Time
     features other than harmonic or none move the color
-    :data:`VARIANT_TINT` toward white. Arms that would still share color,
-    line and marker move up to :data:`SHARED_TINT_SPAN` further, in even
-    steps.
+    :data:`VARIANT_TINT` toward white. Arms that share the resulting color,
+    after ``palette``, and line style take :data:`MARKERS` in turn, so no two
+    arms share color, line style and marker.
     """
     for arm in arms:
         name = _arm_name(arm)
@@ -181,34 +180,31 @@ def arm_styles(
             )
         if arm.get("mode") not in MODE_STYLES:
             raise ValueError(f"{name}: mode {arm.get('mode')!r} has no line style")
-        if arm.get("time_features") not in TIME_MARKERS:
+        if arm.get("time_features") not in _TIME_FEATURES:
             raise ValueError(
                 f"{name}: time features {arm.get('time_features')!r} have no "
-                "fixed marker"
+                "fixed shade"
             )
     single = len({FAMILY_COLORS[arm["family"]] for arm in arms}) == 1
-    shared: dict[tuple[str, str, str | None], list[int]] = {}
-    for i, arm in enumerate(arms):
-        key = (arm["family"], arm["mode"], arm["time_features"])
-        shared.setdefault(key, []).append(i)
-    styles: list[dict[str, str]] = [{} for _ in arms]
-    for members in shared.values():
-        step = SHARED_TINT_SPAN / max(len(members) - 1, 1)
-        for rank, i in enumerate(members):
-            arm = arms[i]
-            plain = arm["time_features"] in ("harmonic", None)
-            base = 0.0 if plain else VARIANT_TINT
-            color = _tint(
-                SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm["family"]],
-                base + rank * step if len(members) > 1 else base,
+    styles: list[dict[str, str]] = []
+    taken: dict[tuple[str, str], int] = {}
+    for arm in arms:
+        plain = arm["time_features"] in ("harmonic", None)
+        color = _tint(
+            SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm["family"]],
+            0.0 if plain else VARIANT_TINT,
+        )
+        if palette and arm.get("algorithm") in palette:
+            color = palette[arm["algorithm"]]
+        dash = MODE_STYLES[arm["mode"]]
+        rank = taken.get((color.lower(), dash), 0)
+        if rank == len(MARKERS):
+            raise ValueError(
+                f"{_arm_name(arm)}: more than {len(MARKERS)} arms share color "
+                f"{color} and line style {dash!r}"
             )
-            if palette and arm.get("algorithm") in palette:
-                color = palette[arm["algorithm"]]
-            styles[i] = {
-                "color": color,
-                "dash": MODE_STYLES[arm["mode"]],
-                "marker": TIME_MARKERS[arm["time_features"]],
-            }
+        taken[(color.lower(), dash)] = rank + 1
+        styles.append({"color": color, "dash": dash, "marker": MARKERS[rank]})
     return styles
 
 

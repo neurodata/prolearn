@@ -37,9 +37,9 @@ from numpy.typing import NDArray
 from prolearn import plotting
 from prolearn.plotting import (
     FAMILY_COLORS,
+    MARKERS,
     MODE_STYLES,
     SINGLE_FAMILY_COLOR,
-    TIME_MARKERS,
     VARIANT_TINT,
     save_svg,
 )
@@ -269,10 +269,10 @@ def test_risk_without_instantaneous_has_one_panel(resources: dict[str, Any]) -> 
         plot_risk([run], instantaneous=False, ax=plt.subplots(1, 2)[1])
 
 
-def test_single_model_is_red_and_time_sets_markers(
+def test_single_model_is_red_and_markers_tell_arms_apart(
     resources: dict[str, Any],
 ) -> None:
-    """With one model, both arms are red, and only the arm without time has marks."""
+    """With one model, both arms are red, and the second has the first marker."""
     figure, _ = plot_risk(two_arms(resources))
     lines = curves(figure.axes[0])
     assert to_hex(lines["with time"].get_color()) == SINGLE_FAMILY_COLOR.lower()
@@ -296,7 +296,7 @@ def test_families_keep_fixed_colors(resources: dict[str, Any]) -> None:
 def test_palette_replaces_family_colors_by_algorithm(
     resources: dict[str, Any],
 ) -> None:
-    """A palette colors the arms it names and leaves line and marker alone."""
+    """A palette colors the arms it names and leaves the line style alone."""
     from prolearn import _draw
 
     results = [
@@ -314,7 +314,7 @@ def test_palette_replaces_family_colors_by_algorithm(
     assert to_hex(lines["a"].get_color()) == "#123456"
     assert to_hex(lines["b"].get_color()) == SINGLE_FAMILY_COLOR.lower()
     assert lines["a"].get_linestyle() == "--"
-    assert lines["a"].get_marker() == "x"
+    assert lines["a"].get_marker() in ("None", None, "")
     assert lines["b"].get_linestyle() == "-"
 
 
@@ -346,29 +346,42 @@ def test_mode_sets_line_style(mode: str, style: str, resources: dict[str, Any]) 
     assert {ln.get_linestyle() for ln in seeds} == {style}
 
 
-@pytest.mark.parametrize(
-    ("features", "marker"),
-    [("harmonic", ""), (None, "x"), ("rotary", "o"), ("polynomial", "s")],
-)
-def test_time_features_set_markers(
-    features: str | None, marker: str, resources: dict[str, Any]
+@pytest.mark.parametrize("features", ["harmonic", None, "rotary", "polynomial"])
+def test_time_features_set_no_marker(
+    features: str | None, resources: dict[str, Any]
 ) -> None:
-    """Each kind of time features has its marker on the mean curve alone."""
-    assert TIME_MARKERS[features] == marker
+    """An arm alone in its color and line style has no marker, whatever its
+    time features."""
     results = [make(resources, time_features=features, seed=s) for s in range(2)]
     figure, _ = plot_risk(results)
     ax = figure.axes[0]
-    mean = curves(ax)["with time"]
-    assert (mean.get_marker() or "None") == (marker or "None")
+    assert curves(ax)["with time"].get_marker() in ("None", None, "")
     seeds = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
     assert len(seeds) == 2
+    assert all(ln.get_marker() in ("None", None, "") for ln in seeds)
+
+
+def test_markers_mark_only_shared_styles(resources: dict[str, Any]) -> None:
+    """Markers go to the second and later arms of a shared color and line
+    style, in order, on the mean curve alone."""
+    results = [
+        make(resources, algorithm=name, time_features=features, seed=s)
+        for name, features in (("a", None), ("b", "harmonic"), ("c", None))
+        for s in range(2)
+    ]
+    figure, _ = plot_risk(results)
+    ax = figure.axes[0]
+    lines = curves(ax)
+    assert [lines[n].get_marker() for n in "abc"] == ["None", "x", "o"]
+    seeds = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
     assert all(ln.get_marker() in ("None", None, "") for ln in seeds)
 
 
 def test_markers_and_styles_leave_dotted_to_chance() -> None:
     """No mode is dotted, which the chance line uses, and markers differ."""
     assert ":" not in MODE_STYLES.values()
-    assert len(set(TIME_MARKERS.values())) == len(TIME_MARKERS)
+    assert MARKERS[0] == ""
+    assert len(set(MARKERS)) == len(MARKERS)
 
 
 def test_mean_and_interval_from_ten_seeds(resources: dict[str, Any]) -> None:
@@ -459,7 +472,7 @@ def test_refuses_without_chance(resources: dict[str, Any]) -> None:
     ("change", "message"),
     [
         ({"family": "forest"}, "no fixed color"),
-        ({"time_features": "wavelet"}, "no fixed marker"),
+        ({"time_features": "wavelet"}, "no fixed shade"),
         ({"mode": "frozen"}, "no line style"),
     ],
 )
@@ -1009,11 +1022,12 @@ def test_legend_fits_every_family(resources: dict[str, Any]) -> None:
     ]
     figure, _ = plot_risk(results)
     (legend,) = figure.legends
-    # The forecasters, batch families alone, share one column.
-    alone = 2
+    # The forecasters and the language models, batch families alone, share
+    # one column.
+    alone = 3
     columns = legend_columns(figure)
     assert len(columns) == len(set(FAMILY_COLORS.values())) - alone + 2
-    assert any({"Arm10", "Arm11"} <= set(c) for c in columns)
+    assert any({"Arm10", "Arm11", "Arm12"} <= set(c) for c in columns)
     box = legend.get_window_extent()
     assert box.x0 >= 0
     assert box.x1 <= figure.bbox.width
@@ -1511,22 +1525,21 @@ def test_a_batch_only_model_keeps_the_columns_after_it(
     ]
 
 
-def test_arms_that_share_a_style_take_lighter_shades(
+def test_arms_that_share_a_style_take_markers_in_turn(
     resources: dict[str, Any],
 ) -> None:
-    """Arms alike in family, mode and features differ by shade, lightest last."""
-    names = ("Pro-MLP (mono, fit)", "Pro-MLP (mono)", "Pro-MLP (Legendre)")
+    """Arms alike in family, mode and features share a shade, and differ by
+    marker, in the order of MARKERS."""
+    names = ("Pro-MLP (a)", "Pro-MLP (b)", "Pro-MLP (c)")
     results = [
         make(resources, algorithm=name, time_features="polynomial", seed=0)
         for name in names
     ]
     figure, _ = plot_risk(results)
     lines = curves(figure.axes[0])
-    shades = [to_rgb(lines[name].get_color()) for name in names]
-    assert len(set(shades)) == 3
-    brightness = [sum(shade) for shade in shades]
-    assert brightness == sorted(brightness)
-    assert {lines[name].get_marker() for name in names} == {"s"}
+    shades = {to_hex(lines[name].get_color()) for name in names}
+    assert len(shades) == 1
+    assert [lines[name].get_marker() for name in names] == ["None", "x", "o"]
 
 
 def test_arms_that_share_a_style_each_keep_a_legend_row(
@@ -1534,7 +1547,7 @@ def test_arms_that_share_a_style_each_keep_a_legend_row(
 ) -> None:
     """Arms alike in family, mode and features each keep their own legend
     entry, in their column, above none of the reference lines."""
-    names = ("Pro-MLP (mono, fit)", "Pro-MLP (mono)", "Pro-MLP (Legendre)")
+    names = ("Pro-MLP (a)", "Pro-MLP (b)", "Pro-MLP (c)")
     results = [
         make(resources, algorithm=name, time_features="polynomial", seed=0)
         for name in names
@@ -1634,13 +1647,12 @@ def test_arm_styles_match_the_figures() -> None:
     styles = plotting.arm_styles(arms)
     mlp = FAMILY_COLORS["batch MLP"]
     assert styles[0] == {"color": mlp.lower(), "dash": "--", "marker": ""}
-    assert styles[1] == {"color": mlp.lower(), "dash": "-", "marker": "x"}
-    # Two polynomial arms share family, mode and features: lighter in turn.
-    assert styles[2]["color"] == plotting._tint(mlp, VARIANT_TINT)
-    assert styles[3]["color"] == plotting._tint(
-        mlp, VARIANT_TINT + plotting.SHARED_TINT_SPAN
-    )
-    assert styles[4]["marker"] == "o"
+    assert styles[1] == {"color": mlp.lower(), "dash": "-", "marker": ""}
+    # Two polynomial arms share color and line style: markers in turn.
+    lighter = plotting._tint(mlp, VARIANT_TINT)
+    assert styles[2] == {"color": lighter, "dash": "--", "marker": ""}
+    assert styles[3] == {"color": lighter, "dash": "--", "marker": "x"}
+    assert styles[4]["marker"] == ""
     # One family alone is drawn red, and a palette overrides by algorithm.
     alone = plotting.arm_styles(arms[:2])
     assert alone[0]["color"] == SINGLE_FAMILY_COLOR.lower()
@@ -1651,8 +1663,13 @@ def test_arm_styles_match_the_figures() -> None:
         plotting.arm_styles([{**arms[0], "family": "batch SVM"}])
     with pytest.raises(ValueError, match="no line style"):
         plotting.arm_styles([{**arms[0], "mode": "streaming"}])
-    with pytest.raises(ValueError, match="no fixed marker"):
+    with pytest.raises(ValueError, match="no fixed shade"):
         plotting.arm_styles([{**arms[0], "time_features": "wavelet"}])
+    # A palette color that matches another arm's shares its markers.
+    clash = plotting.arm_styles(arms[:1] + arms[2:3], {"mono": SINGLE_FAMILY_COLOR})
+    assert [style["marker"] for style in clash] == ["", "x"]
+    with pytest.raises(ValueError, match="share color"):
+        plotting.arm_styles([arms[0]] * (len(MARKERS) + 1))
 
 
 def test_tuck_references_fills_the_last_columns_blank_rows() -> None:
