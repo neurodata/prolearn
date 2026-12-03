@@ -5,8 +5,8 @@ Prospective risk on a task that flips
 Draw the first figure of the ``periodic-poisson`` experiment from its committed
 runs. The label is the sign of x, flipped every 10 steps, and each step
 holds a Poisson(1) number of samples. The learners ran once, with
-``experiments/run_periodic.py``, which wrote each run under
-``runs/periodic-poisson/``. Here ``experiments/draw_periodic.py`` reads the
+``experiments/run_settings.py``, which wrote each run under
+``runs/periodic-poisson/``. Here ``experiments/draw_settings.py`` reads the
 runs of the arms marked shown and draws the figure with
 :func:`prolearn.plotting.plot_risk`, as it does for the experiments page.
 This figure therefore changes whenever that page's does.
@@ -25,7 +25,7 @@ root = next(
     (
         p
         for p in (here, *here.parents)
-        if (p / "experiments" / "draw_periodic.py").is_file()
+        if (p / "experiments" / "draw_settings.py").is_file()
     ),
     None,
 )
@@ -34,7 +34,7 @@ if root is None:
 scripts = str(root / "experiments")
 sys.path.append(scripts)
 try:
-    from draw_periodic import figures, shown_runs
+    from draw_settings import figures, shown_runs
 finally:
     sys.path.remove(scripts)
 

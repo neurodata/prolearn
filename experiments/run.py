@@ -15,7 +15,7 @@ The jobs run from a checkout of the commit, ``$PROLEARN_CODE/<sha>``, by
 default ``~/prolearn-code/<sha>``, never from a working tree. Each arm and
 seed is one pueue job. An arm on a Transformer runs in the group ``metal``,
 on the GPU if there is one, unless ``--cpu``. Every other arm runs in the
-group ``experiments``. Each job runs ``run_periodic.py --export`` into the
+group ``experiments``. Each job runs ``run_settings.py --export`` into the
 results clone, ``$PROLEARN_RESULTS``, by default ``~/github/prolearn-results``,
 which ``push_runs.py`` pushes. A missing clone is made, with ``runs/`` alone.
 
@@ -77,7 +77,7 @@ FAIL = "Verdict: FAIL"
 KINDS = """
 import json, sys
 sys.path.insert(0, "experiments")
-import run_periodic as r
+import run_settings as r
 setting = r.SETTINGS[sys.argv[1]]
 arms = {arm: r.ARMS[arm][1] for arm in setting["arms"]}
 print(json.dumps({"arms": arms, "seeds": [r.SEEDS.start, r.SEEDS.stop]}))
@@ -331,11 +331,11 @@ def job(
 ) -> list[str]:
     """The ``pueue add`` command for one arm and seed."""
     device = "auto" if group == "metal" else "cpu"
-    # run_periodic.py writes <setting>.json into this folder. It sits beside
+    # run_settings.py writes <setting>.json into this folder. It sits beside
     # the checkout, so the checkout stays clean.
     out = folder.with_name(f"{folder.name}-results")
     run = uv([
-        "python", "experiments/run_periodic.py", args.setting, str(out),
+        "python", "experiments/run_settings.py", args.setting, str(out),
         "--arms", arm, "--seeds", str(seed), "--device", device,
         "--export", str(results), "--runs", str(checkpoints),
     ])  # fmt: skip

@@ -43,12 +43,12 @@ GIT = {"sha": "a", "dirty": False}
 def script() -> ModuleType:
     """The run script, imported from its file."""
     spec = importlib.util.spec_from_file_location(
-        "run_periodic", ROOT / "experiments" / "run_periodic.py"
+        "run_settings", ROOT / "experiments" / "run_settings.py"
     )
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    sys.modules["run_periodic"] = module
+    sys.modules["run_settings"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -182,7 +182,7 @@ def test_export_gives_each_run_its_files(
     monkeypatch.setattr(script, "SEEDS", range(1))
     for env in ("PROLEARN_PROGRESS", "PROLEARN_LIVE", "PROLEARN_RUNS"):
         monkeypatch.delenv(env, raising=False)
-    argv = ["run_periodic.py", "periodic-single", str(tmp_path / "out")]
+    argv = ["run_settings.py", "periodic-single", str(tmp_path / "out")]
     clone = tmp_path / "clone"
     monkeypatch.setattr(
         sys, "argv", [*argv, "--arms", "batch-mlp", "--export", str(clone)]
