@@ -162,6 +162,7 @@ def read_runs(
     setting: str,
     *,
     only_finished: bool = True,
+    with_failed: bool = True,
     arms: Collection[str] | None = None,
 ) -> dict[str, Any]:
     """A setting's runs, as a result file holds them.
@@ -174,6 +175,9 @@ def read_runs(
         The setting's name.
     only_finished : bool, default=True
         Leave out runs that have not reached every checkpoint.
+    with_failed : bool, default=True
+        Keep runs that raised. Only matters with ``only_finished=False``,
+        since a run that raised is not finished.
     arms : collection of str, optional
         Keep only these arms' runs. By default, every arm's.
 
@@ -194,6 +198,8 @@ def read_runs(
         if arms is not None and folder.parent.name not in arms:
             continue
         if only_finished and not finished(folder):
+            continue
+        if not with_failed and (folder / FAILED_NAME).exists():
             continue
         item = json.loads(stored.read_text())
         runs.append({**item["run"], "series": _records(folder)})
