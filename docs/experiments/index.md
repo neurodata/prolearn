@@ -1,6 +1,6 @@
 # Experiments
 
-Each setting page runs the MLPs and the trees on one simulated setting, and each learner page runs one kind of learner across settings. Every page draws its figures from committed result files, `docs/experiments/results/<setting>.json`. The scripts in `experiments/` write those files and draw the figures.
+Each setting page runs the MLPs and the trees on one simulated setting, and each learner page runs one kind of learner across settings. The figures draw from the committed runs in `runs/<setting>/`, one folder per arm and seed, keeping the arms that `runs/<setting>/status.toml` marks shown. The docs build draws them. The scripts in `experiments/` run the arms and draw the figures.
 
 ## The simplest switching task
 

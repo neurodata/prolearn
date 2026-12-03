@@ -1,30 +1,26 @@
-"""Every committed result file is valid."""
+"""Every committed run is finished and valid, and every arm is decided."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
+from run_files import finished, read_runs, read_status
 
-from prolearn.results import read_result
+from prolearn.results import _validate
 
-RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
-FILES = sorted(RESULTS.glob("*.json"))
-
-
-@pytest.mark.parametrize(
-    "path", FILES, ids=[str(p.relative_to(RESULTS)) for p in FILES]
-)
-def test_committed_result_file(path: Path) -> None:
-    """A committed result file passes the schema."""
-    read_result(path)
+ROOT = Path(__file__).resolve().parents[1]
+SETTINGS = sorted(p.name for p in (ROOT / "runs").iterdir() if p.is_dir()
+                  and not p.name.startswith("_"))  # fmt: skip
 
 
-def test_one_file_per_setting() -> None:
-    """Each setting has one file, named for it, directly in the folder."""
-    if not RESULTS.exists():
-        return
-    stray = [p for p in RESULTS.rglob("*.json") if p.parent != RESULTS]
-    assert stray == []
-    for path in FILES:
-        assert read_result(path)["setting"]["name"] == path.stem
+@pytest.mark.parametrize("setting", SETTINGS)
+def test_committed_runs(setting: str) -> None:
+    """Each run is finished, its arm is decided, and the setting is valid."""
+    base = ROOT / "runs" / setting
+    folders = sorted(base.glob("*/seed*"))
+    assert folders
+    assert all(finished(folder) for folder in folders)
+    status = read_status(ROOT, setting)
+    assert {folder.parent.name for folder in folders} <= set(status)
+    _validate(read_runs(ROOT, setting))
