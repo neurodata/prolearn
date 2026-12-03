@@ -395,6 +395,9 @@ class AstraModel:
                     file=sys.stderr,
                     flush=True,
                 )
+                if labels is None and reply.failed is None:
+                    # A bad reply's opening, to tell a refusal from a format slip.
+                    print(f"bad reply: {(reply.text or '')[:200]!r}", file=sys.stderr)
                 usage.add("api_calls", 1)
                 for name, value in reply.usage.items():
                     usage.add(name, value)
