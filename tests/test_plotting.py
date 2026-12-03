@@ -10,6 +10,7 @@ import base64
 import builtins
 import io
 import itertools
+import json
 import logging
 import math
 import re
@@ -67,11 +68,54 @@ def _close_figures() -> Iterator[None]:
     plt.close("all")
 
 
+@pytest.fixture(autouse=True)
+def _validate_each_result_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Validate each distinct result once per process, not at every draw.
+
+    Most tests draw the same synthetic results, and a check against the
+    schema takes about 40 ms. A result that fails is checked every time, so
+    each refusal still raises.
+    """
+    from prolearn import _draw, results
+
+    check = results._validate
+
+    def validate(result: dict[str, Any]) -> None:
+        key = json.dumps(result, sort_keys=True, default=repr)
+        if key not in _VALID:
+            check(result)
+            _VALID.add(key)
+
+    monkeypatch.setattr(_draw, "_validate", validate)
+    monkeypatch.setattr(results, "_validate", validate)
+
+
+_VALID: set[str] = set()
+"""The results :func:`_validate_each_result_once` has found valid."""
+
+
 @pytest.fixture(scope="module")
 def resources() -> dict[str, Any]:
-    """Resources."""
-    with ResourceMeter() as meter:
-        return meter.resources()
+    """A resources block, fixed, since no test here reads what it measured."""
+    return {
+        "energy": {
+            "source": None,
+            "idle_watts": {"value": None, "status": "absent"},
+            "other_load": True,
+        },
+        "hardware": {"chip": "test", "gpu": None, "memory_bytes": 1, "os": "test"},
+        "versions": {
+            "python": "3",
+            "prolearn": "0",
+            "numpy": "2",
+            "scikit-learn": "1",
+            "torch": None,
+            "jsonschema": "4",
+            "zeus": None,
+        },
+        "git": {"sha": "0" * 40, "dirty": False},
+        "environment": {"torch_threads": 1, "uv_lock_sha256": "0" * 64},
+    }
 
 
 def reading(value: float | None) -> dict[str, Any]:

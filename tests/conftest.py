@@ -2,6 +2,7 @@
 
 import functools
 import os
+import sys
 from typing import Any
 
 import pytest
@@ -12,6 +13,12 @@ import pytest
 # start, so each worker inherits it.
 for _name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(_name, "1")
+# Draw without a window. The macOS backend opens one for each figure.
+os.environ.setdefault("MPLBACKEND", "Agg")
+# Cache bytecode, and pytest's rewrite of each test module, in __pycache__.
+# Agents run Python with PYTHONDONTWRITEBYTECODE=1, which otherwise makes
+# each worker rewrite and compile every test module at every run.
+sys.dont_write_bytecode = False
 
 # Imported after the thread settings, which numpy reads when it loads.
 from prolearn.resources import _git_state as _REAL_GIT_STATE  # noqa: E402
@@ -53,3 +60,35 @@ def _read_git_once(monkeypatch: pytest.MonkeyPatch) -> None:
     from prolearn import resources
 
     monkeypatch.setattr(resources, "_git_state", lambda: dict(_git_state_once()))
+
+
+SLOW_CALL = 1.0
+"""Seconds a fast test may take before the summary names it. A worker's
+first torch call takes about 0.5 s, so a lower bar would name whichever
+test makes it."""
+
+_slow_calls: list[tuple[str, float]] = []
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    """Note each test not marked slow whose call took :data:`SLOW_CALL` s."""
+    if (
+        report.when == "call"
+        and report.duration >= SLOW_CALL
+        and "slow" not in report.keywords
+    ):
+        _slow_calls.append((report.nodeid, report.duration))
+
+
+def pytest_terminal_summary(
+    terminalreporter: Any, exitstatus: int, config: pytest.Config
+) -> None:
+    """Name the fast tests that ran slow, so they get the slow marker."""
+    if config.getoption("--runslow") or not _slow_calls:
+        return
+    terminalreporter.section(f"tests not marked slow that took {SLOW_CALL} s or more")
+    for nodeid, seconds in sorted(_slow_calls, key=lambda c: -c[1]):
+        terminalreporter.write_line(f"{seconds:5.2f}s {nodeid}")
+    terminalreporter.write_line(
+        "Shrink each one, or mark it @pytest.mark.slow if it cannot shrink."
+    )
