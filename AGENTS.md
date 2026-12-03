@@ -46,6 +46,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 - Every result file is JSON with a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
 - Draw figures from the finished runs in `runs/`, never from a live run. The docs draw only the arms `runs/<setting>/status.toml` marks shown.
+- Experiment pages describe the shape of the curves: when an arm leaves chance, how it falls, where it levels off, and how far apart curves sit on a log axis. They quote no result numbers, such as risks, means over seeds or FLOPs ratios, and hold no tables of them. The result files keep the numbers. Numbers that define a setting or a learner stay.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
 - Color marks the model, such as the MLPs, the trees or the Transformers. Batch and online arms of a model share its color, which is the same in every figure. Arms with time features other than harmonic or none, such as rotary steps, take a lighter shade and a legend column of their own.
 - Line style marks the mode: batch dashed, online solid. Markers do not mark time features. They only tell apart arms that share a color and line style, and carry no other meaning.
