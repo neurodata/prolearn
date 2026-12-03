@@ -4,14 +4,16 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 ## Design
 
-- The package design and its decisions are kept by the maintainer and are not in this repo.
-- Ask the maintainer about every design decision a task needs, in the issue that holds the task. Do not settle a choice yourself, even one with a conventional default.
+- Design questions and their answers live in this repo's issues. A rule that outlives its task goes into this file or the docs.
+- Where scikit-learn has a convention for a choice, follow it without asking, and say so in the issue. Examples are argument names, return shapes, and how a generator returns extra outputs. Where PyTorch's convention for the same choice differs, ask.
+- Ask the maintainer about every other design decision a task needs, in the issue that holds the task. Do not settle a choice yourself, even one with a conventional default.
 - Write code only after every question the task needs is answered.
 - Before writing an algorithm's code, write its pseudocode for its page in the docs' Algorithms section, and get the maintainer's confirmation.
+- Tag each implemented step with its pseudocode step id, write a property test per step, and give the second-lab reviewer the pseudocode page.
 
 ## Code provenance and licenses
 
-- Code from earlier prospective-learning repos, such as `neurodata/prolearn0` and `YuxinB/ProL`, may be reused where it is good and improved where it is not. Reused code keeps its license and notices: Apache-2.0 for `YuxinB/ProL`.
+- Code from earlier prospective-learning repos, such as `neurodata/prolearn0`, `YuxinB/ProL`, `neurodata/treeple` and `neurodata/SDTF`, may be reused where it is good and improved where it is not. Reused code keeps its license and notices: Apache-2.0 for `YuxinB/ProL`.
 - Write all other code new. Do not copy, port or adapt code from other projects.
 - A dependency, imported by `src/prolearn/` or shipped in its wheel, needs a license compatible with BSD-3-Clause.
 - A subprocess baseline needs only a license that permits the use. It is installed separately and never vendored or shipped. A runner script that imports it lives outside the wheel and runs as its own process.
@@ -22,6 +24,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - `run.py` runs a commit, never a working tree, and refuses files changed since it. A commit off `main` is pushed, tagged `run/<sha>`, and reviewed by a model from another lab with `commit-review`. Its jobs run only if the review passes. A commit on `main` was reviewed with its pull request.
 - Each checkpoint lands in `runs/<setting>/<arm>/seed<N>/` on `main` within about a minute. Each machine's pusher commits it with a deploy key, with no pull request. Only the run scripts and `run.py` write `runs/`.
 - `run.py SETTING ARM --show` marks an arm shown, and the next docs build draws it. `--show` refuses an arm with a seed unfinished, run on code not committed, or run from a commit with no passed review. `run.py SETTING ARM --drop "reason"` marks an arm dropped. An arm marked neither is undecided. The docs never show a dropped arm.
+- `experiments/plan.toml` names the arms each setting should run. Plan an arm by editing it in a pull request. `experiments/board.py` writes the board of where each planned arm stands, from the plan, `runs/` and pueue.
 - Check a finding that looks too good to trust before showing its arm.
 - An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
 - Each Skipjack job bills the account. Ask the maintainer before each `--skipjack` sweep.
