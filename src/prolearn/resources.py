@@ -639,7 +639,11 @@ class ResourceMeter:
             pickled, as :class:`prolearn.benchmarks.WorkerClassifier` reports
             its worker's model. A ``worker_peak_memory_bytes_`` attribute
             gives the worker's peak memory. Without a learner,
-            ``state_bytes`` is absent.
+            ``state_bytes`` is absent. A learner, or the ``estimator_`` it
+            wraps, that has ``parameters_`` and ``model_bytes_`` gives its
+            model's size: the learned numbers prediction reads, and the bytes
+            they and the rest of what prediction needs take as stored.
+            Without them, both are absent.
 
         Returns
         -------
@@ -648,8 +652,9 @@ class ResourceMeter:
             ``train_joules``, ``updates``, ``inference_flops``,
             ``inference_seconds``, ``inference_joules``,
             ``peak_memory_bytes``, ``device_peak_memory_bytes``,
-            ``python_peak_memory_bytes``, ``worker_peak_memory_bytes`` and
-            ``state_bytes``. ``peak_memory_bytes`` is this process's own.
+            ``python_peak_memory_bytes``, ``worker_peak_memory_bytes``,
+            ``state_bytes``, ``parameters`` and ``model_bytes``.
+            ``peak_memory_bytes`` is this process's own.
             A learner with a ``usage_`` dict, such as
             :class:`prolearn.benchmarks.AstraClassifier`, adds one reading
             per count, of how much it grew since the last snapshot.
@@ -684,6 +689,8 @@ class ResourceMeter:
             worker_peak, "absent" if worker_peak is None else "measured"
         )
         readings["state_bytes"] = _state_bytes(learner)
+        readings["parameters"] = _model_size(learner, "parameters_")
+        readings["model_bytes"] = _model_size(learner, "model_bytes_")
         readings.update(self._usage(learner))
         return readings
 
@@ -771,6 +778,12 @@ def _state_bytes(learner: object | None) -> Reading:
     if not hasattr(reporter, "state_bytes_"):
         return _reading(len(pickle.dumps(learner)), "measured")
     size: int | None = getattr(reporter, "state_bytes_", None)
+    return _reading(size, "absent" if size is None else "measured")
+
+
+def _model_size(learner: object | None, name: str) -> Reading:
+    """The learner's report of its model's size, absent if it gives none."""
+    size: int | None = getattr(_reporter(learner, name), name, None)
     return _reading(size, "absent" if size is None else "measured")
 
 

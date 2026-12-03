@@ -5,7 +5,9 @@ figure follows the layout of Fig. 2 in De Silva et al. (NeurIPS 2024). The two
 tasks are on the left. On the right, a strip of the active task sits above
 prospective risk, on one time axis. The linear-drift setting's risk figures
 are one panel each. In each setting, the arms whose risk ends significantly
-below chance get figures of their own, apart from the rest. Run from the
+below chance get figures of their own, apart from the rest. Once runs record
+their model's size, a bar chart gives each arm's parameters at its last
+checkpoint. Run from the
 repo root after ``run_settings.py``, naming the setting:
 
     uv run --extra plot python experiments/draw_settings.py periodic-poisson
@@ -202,6 +204,112 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
         key = tuple(run.get(k) for k in keys)
         parts["" if key in works else "-fails"].append(run)
     return {suffix: {**result, "runs": runs} for suffix, runs in parts.items()}
+
+
+def sized(result: dict[str, Any]) -> dict[str, Any]:
+    """The result without the runs whose last checkpoint has no positive
+    parameter count.
+
+    Runs recorded before the meter counted parameters have no ``parameters``
+    reading, and a learner that reports no size has an absent one. A model
+    with no parameters, such as boosted trees fit on one label, has no length
+    on a log axis, so it is left out too.
+    """
+    runs = [
+        run
+        for run in result["runs"]
+        if run["series"]
+        and ((run["series"][-1].get("parameters") or {}).get("value") or 0) > 0
+    ]
+    return {**result, "runs": runs}
+
+
+# A batch arm's bar is a lighter fill with a dashed edge, as its curves are
+# dashed, and an online arm's is solid.
+BAR_FILL = {"batch": 0.3, "online": 0.85}
+BAR_HEIGHT = 0.6
+
+
+def parameters_figure(
+    result: dict[str, Any], palette: dict[str, str] | None = None
+) -> tuple[Figure, str]:
+    """Each arm's parameters at its last checkpoint, as bars on a log axis.
+
+    Each bar reaches the median over the arm's seeds, with the time features'
+    marker at its end. A line spans the seeds when they differ, as a
+    forest's do. The arms take their colors from
+    :func:`prolearn.plotting.arm_styles`, largest at the top.
+    """
+    arms = _draw.group(_draw.expand(result))
+    styles = _draw.colors(arms, palette)
+    names = _draw.labels(arms)
+    # Only the last checkpoint is read, since a run resumed after the meter
+    # counted parameters has earlier checkpoints without the count.
+    last = {
+        arm: np.array(
+            [run["series"][-1]["parameters"]["value"] for run in arm.results],
+            dtype=float,
+        )
+        for arm in arms
+    }
+    order = sorted(arms, key=lambda arm: float(np.median(last[arm])))
+    with _draw.style():
+        figure, ax = plt.subplots(
+            figsize=(WIDTH, 0.8 + 0.3 * len(order)), layout="constrained"
+        )
+        for row, arm in enumerate(order):
+            color, dash, marker = styles[arm]
+            counts = last[arm]
+            median = float(np.median(counts))
+            ax.barh(
+                row,
+                median,
+                height=BAR_HEIGHT,
+                color=color,
+                alpha=BAR_FILL[arm.mode],
+                lw=0,
+            )
+            ax.barh(
+                row,
+                median,
+                height=BAR_HEIGHT,
+                fill=False,
+                edgecolor=color,
+                linestyle=dash,
+                lw=_draw.SEED_WIDTH,
+            )
+            if counts.min() < counts.max():
+                ax.hlines(row, counts.min(), counts.max(), color=_draw.INK, lw=0.8)
+            ax.plot(
+                median,
+                row,
+                marker=marker,
+                color=color,
+                markersize=_draw.MARKER_SIZE,
+                mfc="none" if marker == "o" else color,
+                linestyle="none",
+            )
+        values = np.concatenate([last[arm] for arm in order])
+        low, high = float(values.min()), float(values.max())
+        ax.set_xscale("log")
+        # The axis starts at the decade below the smallest bar, so every bar
+        # has length.
+        ax.set_xlim(10.0 ** np.floor(np.log10(0.99 * low)), high * 2.0)
+        _draw.log_ticks(ax.xaxis, *ax.get_xlim())
+        ax.set_yticks(range(len(order)), [names[arm] for arm in order])
+        ax.tick_params(axis="y", length=0)
+        ax.set_ylim(-0.6, len(order) - 0.4)
+        ax.set_xlabel("Parameters at the last checkpoint")
+    checkpoints = sorted({arm.checkpoints[-1] for arm in arms})
+    counts = sorted({len(arm.results) for arm in arms})
+    seeds = " to ".join(str(n) for n in (counts[0], counts[-1])[: len(counts)])
+    caption = (
+        "Parameters, the learned numbers prediction reads, at "
+        + ", ".join(f"t = {c}" for c in checkpoints)
+        + f". Bars reach the median over {seeds} seeds per arm, and a line "
+        "spans the seeds when they differ."
+    )
+    return figure, caption
 
 
 DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
@@ -517,7 +625,9 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
     panel each. Each figure is drawn only when
     reached, so the docs gallery draws only the first. A FLOPs figure is left
     out while no run of its part has trained, as at a live sweep's first
-    checkpoint, t = 0, since :func:`counted` keeps no run to draw.
+    checkpoint, t = 0, since :func:`counted` keeps no run to draw. The
+    parameters figure, of all the arms, comes last, and is left out while no
+    run has a parameter count, since :func:`sized` keeps none.
     """
     full = result
     result = {**result, "runs": [r for r in result["runs"] if in_setting_figures(r)]}
@@ -539,6 +649,12 @@ def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
     yield from context(name, full)
     yield from small_tf(name, full)
     yield from forecasters(name, full)
+    # The parameters figure holds every arm, the context learners and
+    # forecasters too.
+    every = sized(labelled(name, full))
+    if every["runs"]:
+        palette = DRIFT_COLORS if name in DRIFT_SETTINGS else None
+        yield f"{name}-parameters", *parameters_figure(every, palette)
 
 
 def shown_runs(root: Path, name: str) -> dict[str, Any]:

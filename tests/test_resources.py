@@ -31,6 +31,8 @@ READING_KEYS = {
     "python_peak_memory_bytes",
     "worker_peak_memory_bytes",
     "state_bytes",
+    "parameters",
+    "model_bytes",
 }
 
 
@@ -287,6 +289,28 @@ def test_state_bytes_is_pickle_length() -> None:
         "value": len(pickle.dumps(learner)),
         "status": "measured",
     }
+
+
+def test_model_size_is_the_learners_report() -> None:
+    """``parameters_`` and ``model_bytes_`` are read, from a wrapped learner
+    too, and are absent from a learner without them."""
+
+    class Sized:
+        parameters_ = 12
+        model_bytes_ = 96
+        state_bytes_ = 200
+
+    class Wrapper:
+        estimator_ = Sized()
+
+    for learner in (Sized(), Wrapper()):
+        record = ResourceMeter().snapshot(learner)
+        assert record["parameters"] == {"value": 12, "status": "measured"}
+        assert record["model_bytes"] == {"value": 96, "status": "measured"}
+    for learner in (None, {"weights": [1, 2]}):
+        record = ResourceMeter().snapshot(learner)
+        assert record["parameters"] == {"value": None, "status": "absent"}
+        assert record["model_bytes"] == {"value": None, "status": "absent"}
 
 
 def test_peak_memory_is_measured() -> None:

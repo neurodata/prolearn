@@ -337,6 +337,12 @@
         "state_bytes": {
           "$ref": "#/$defs/reading"
         },
+        "parameters": {
+          "$ref": "#/$defs/reading"
+        },
+        "model_bytes": {
+          "$ref": "#/$defs/reading"
+        },
         "input_tokens": {
           "$ref": "#/$defs/reading"
         },

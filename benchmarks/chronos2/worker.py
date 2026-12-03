@@ -21,6 +21,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from chronos import Chronos2Pipeline  # noqa: E402
 from prolearn_worker.forecast import ForecasterModel  # noqa: E402
+from prolearn_worker.size import network_size  # noqa: E402
 from torch.utils.flop_counter import FlopCounterMode  # noqa: E402
 
 
@@ -58,10 +59,15 @@ class Chronos2Model(ForecasterModel):
             t.untyped_storage().data_ptr(): t.untyped_storage() for t in tensors
         }
         self.weight_bytes = sum(s.nbytes() for s in storages.values())
+        self._size = network_size(self.pipeline.model)
 
     def state_bytes(self) -> int:
         """Return the size of the weights and the history the model holds."""
         return self.weight_bytes + super().state_bytes()
+
+    def model_size(self) -> tuple[int, int]:
+        """Return the weights and the bytes of the model's ``state_dict``."""
+        return self._size
 
     def forecast(
         self,
