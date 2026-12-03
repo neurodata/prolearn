@@ -18,22 +18,21 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 ## Workflow
 
-- One research question gets one GitHub issue, labeled `question`. Its body states the question and the figure that answers it.
-- The question's issue tracks its experiments, and nothing else does. Its task list has three steps, and each names what holds it:
+- One experiment gets one GitHub issue, labeled `experiment`. Its body states what the experiment runs, the question it answers, and the figure that shows the answer. Issues opened earlier with the label `question` keep it until they close.
+- The experiment's issue tracks its work, and nothing else does. Its task list has three steps, and each names what holds it:
   - **Code:** the code pull request.
   - **Runs:** the commit they ran from, the machine, and the pueue or Slurm job IDs.
   - **Results:** the results pull request.
 - A code pull request changes code, tests and docs, and carries no runs. Runs start from its merged commit on `main`.
 - A results pull request adds runs to a result file with `add_runs`, and draws its figures and pages. It changes no code under `src/`.
-- Label each run's pueue or Slurm job with its question, as `q` and the issue number: `pueue add --label q159`.
-- When the results pull request merges, the issue's body gets the result and a short conclusion that links the next question. Then the issue closes.
-- A finding that needs checking, such as a result too good to trust, becomes a task on its question's list before the page reports it.
-- Work that answers no question, such as tooling, run infrastructure or figure styles, gets its own issue or pull request, which closes when it merges.
-- One task gets one branch, one worktree and one pull request. The pull request names its task and refers to the question's issue with `Refs #N`. It uses `Refs`, never `Closes`, since the issue closes by hand once its result is written.
-- A task gets its own issue only when it needs design questions of its own. Make it a sub-issue of the question's issue, with `gh issue create --parent N`.
+- Label each run's pueue or Slurm job with its experiment's issue, as `q` and the issue number: `pueue add --label q159`.
+- When the results pull request merges, the issue's body gets the result and a short conclusion. Then the issue closes.
+- A finding that needs checking, such as a result too good to trust, becomes a task on its experiment's list before the page reports it.
+- Work outside any experiment, such as tooling, run infrastructure or figure styles, gets its own issue or pull request, which closes when it merges.
+- One task gets one branch, one worktree and one pull request. The pull request names its task and refers to the experiment's issue with `Refs #N`. It uses `Refs`, never `Closes`, since the issue closes by hand once its result is written.
+- A task gets its own issue only when it needs design questions of its own, such as a new arm on an experiment. Make it a sub-issue of the experiment's issue, with `gh issue create --parent N`.
 - Branch from the latest `origin/main`. Do not edit the main checkout.
 - Claim a task before starting: assign its sub-issue, or open a draft pull request for it. Leave tasks another agent has claimed.
-- At most two questions are open at once. Do not start a task while three agent pull requests wait on review.
 - An issue waits on the maintainer while a question comment in it has no last line starting with **Answer:**. A later comment that starts with an **Answer** line also answers it. An agent writes an **Answer** line only to record the maintainer's decision.
 - An issue is blocked by issue N when its body or a comment says "Blocked by #N". No labels mark either state.
 - Keep each pull request to one purpose, and add its user-facing changes to `CHANGELOG.md` under "Unreleased".
