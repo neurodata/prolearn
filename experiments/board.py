@@ -205,6 +205,46 @@ def count_seeds(runs: Path, setting: str, arm: str) -> Seeds:
     return out
 
 
+def ran(root: Path, setting: str) -> list[str]:
+    """The arms with a seed folder or a ``status.toml`` line on a setting.
+
+    Parameters
+    ----------
+    root : Path
+        The repository, whose ``runs/`` folder holds the runs.
+    setting : str
+        The setting.
+
+    Returns
+    -------
+    list of str
+        The arms, sorted.
+    """
+    folder = root / "runs" / setting
+    found = {p.parent.name for p in folder.glob("*/seed*")}
+    return sorted(found | set(read_status(root, setting)))
+
+
+def planned(s: Table, root: Path) -> list[str]:
+    """A setting's planned arms, then any other arm that has runs there.
+
+    Parameters
+    ----------
+    s : dict
+        The setting's table in the plan.
+    root : Path
+        The repository.
+
+    Returns
+    -------
+    list of str
+        The arms the board shows a state for on this setting.
+    """
+    arms = list(s.get("arms", []))
+    off = set(arms) | set(s.get("not_applicable", []))
+    return arms + [arm for arm in ran(root, s["name"]) if arm not in off]
+
+
 def pueue_jobs(status: Table) -> dict[tuple[str, str], str]:
     """Map (setting, arm) to running or queued, from the jobs' labels.
 
@@ -368,7 +408,10 @@ def board(
     jobs: dict[tuple[str, str], str],
     now: str,
 ) -> dict[str, Any]:
-    """The board: one row per arm the plan names, one column per setting.
+    """The board: one row per arm, one column per setting.
+
+    The rows are the arms the plan names, and any arm with runs on a planned
+    setting, so a run off the plan still shows.
 
     Parameters
     ----------
@@ -389,11 +432,12 @@ def board(
         The board, as the dashboard reads it.
     """
     columns = settings(plan)
+    shown = {s["name"]: planned(s, root) for _, s in columns}
     listed = list(
         dict.fromkeys(
             arm
             for _, s in columns
-            for arm in [*s.get("arms", []), *s.get("not_applicable", [])]
+            for arm in [*shown[s["name"]], *s.get("not_applicable", [])]
         )
     )
     index = {arm: i for i, arm in enumerate(listed)}
@@ -403,7 +447,7 @@ def board(
         cells = {}
         for _, s in columns:
             name = s["name"]
-            if arm in s.get("arms", []):
+            if arm in shown[name]:
                 seeds = count_seeds(root / "runs", name, arm)
                 target = seed_target(plan, name)
                 status = decided[name].get(arm)
@@ -451,12 +495,13 @@ def board(
     }
 
 
-def plan_problems(plan: Table, code: Code) -> list[str]:
-    """Plan entries the code does not have.
+def plan_problems(plan: Table, code: Code, root: Path | None = None) -> list[str]:
+    """Plan entries the code does not have, and runs the plan does not list.
 
     An arm the plan names must be in ``ARMS``, unless the setting's
     ``issues`` table names the issue that proposed it. A setting must be in
-    ``SETTINGS``.
+    ``SETTINGS``. With ``root``, an arm with runs on a setting must be in the
+    setting's ``arms`` or ``not_applicable``.
 
     Parameters
     ----------
@@ -464,6 +509,8 @@ def plan_problems(plan: Table, code: Code) -> list[str]:
         The parsed plan.
     code : Code
         What ``run_settings.py`` defines.
+    root : Path, optional
+        The repository, whose runs are checked against the plan.
 
     Returns
     -------
@@ -486,6 +533,11 @@ def plan_problems(plan: Table, code: Code) -> list[str]:
         for arm in s.get("not_applicable", []):
             if arm not in code.specs:
                 out.append(f"the plan marks arm {arm} N/A on {name}, which ARMS lacks")
+        if root is not None:
+            for arm in planned(s, root)[len(s.get("arms", [])) :]:
+                out.append(
+                    f"arm {arm} has runs on {name}, which the plan does not list"
+                )
     return out
 
 
@@ -542,7 +594,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     plan = tomllib.loads(PLAN.read_text())
     code = parse_runner(RUNNER.read_text())
-    for line in plan_problems(plan, code):
+    for line in plan_problems(plan, code, ROOT):
         print(f"board: {line}", file=sys.stderr)
     now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
     data = board(plan, code, ROOT, pueue_jobs(fetch_pueue()), now)

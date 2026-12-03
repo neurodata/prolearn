@@ -92,6 +92,8 @@ def test_arm_state_order() -> None:
     assert arm_state(True, Seeds(failed=1), 3, None, None) == FAILED
     assert arm_state(True, Seeds(failed=1), 3, QUEUED, None) == QUEUED
     assert arm_state(True, Seeds(1), 3, None, None) == PARTIAL
+    assert arm_state(True, Seeds(1, failed=1), 3, None, None) == PARTIAL
+    assert arm_state(True, Seeds(3, failed=1), 3, None, None) == DONE
     assert arm_state(True, Seeds(1), 3, RUNNING, None) == RUNNING
     assert arm_state(True, Seeds(3), 3, RUNNING, None) == DONE
     assert arm_state(True, Seeds(3), 3, None, "shown") == SHOWN
@@ -121,6 +123,7 @@ def test_board_cells(tmp_path: Path) -> None:
     seed(tmp_path, "one", "batch-mlp", 1, done=True)
     seed(tmp_path, "one", "online-mlp", 0, done=True)
     seed(tmp_path, "two", "batch-gbt", 0, done=False)
+    seed(tmp_path, "two", "online-mlp", 0, done=True)
     (tmp_path / "runs" / "one" / "status.toml").write_text('"batch-mlp" = "shown"\n')
     out = board(PLAN, CODE, tmp_path, {}, "now")
     assert out["schema"] == "dashboard.board/1"
@@ -139,6 +142,10 @@ def test_board_cells(tmp_path: Path) -> None:
     assert cells["batch-new"]["one"]["state"] == PLANNED
     assert cells["batch-new"]["one"]["links"][0]["text"] == "issue #7"
     assert cells["batch-new"]["two"]["state"] == NOT_PLANNED
+    assert cells["online-mlp"]["two"]["state"] == PARTIAL
+    assert arm_board.plan_problems(PLAN, CODE, tmp_path) == [
+        "arm online-mlp has runs on two, which the plan does not list"
+    ]
     assert out["columns"][0] == {"id": "one", "label": "one", "group": "T1 switching"}
 
 
@@ -167,9 +174,10 @@ def test_plan_problems() -> None:
 
 
 def test_the_plan_matches_the_runner() -> None:
-    """The real plan names only arms and settings the runner has, or proposed arms."""
+    """The real plan matches the runner, and lists every arm with runs."""
     plan = tomllib.loads(arm_board.PLAN.read_text())
-    assert plan_problems(plan, parse_runner(arm_board.RUNNER.read_text())) == []
+    code = parse_runner(arm_board.RUNNER.read_text())
+    assert plan_problems(plan, code, arm_board.ROOT) == []
 
 
 def test_main_writes_the_board(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

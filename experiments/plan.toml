@@ -58,6 +58,7 @@ arms = [
     "batch-transformer-small",
     "batch-transformer-small-harmonic",
     "batch-transformer-small-rotary",
+    "batch-transformer-small-rotary-context64",
     "batch-qwen",
     "batch-gemma",
 ]
