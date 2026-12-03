@@ -17,7 +17,6 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.extra import numpy as hnp
 from prolearn_worker import read_message, serve, write_message
-from sklearn.exceptions import NotFittedError
 
 from prolearn import benchmarks
 from prolearn.benchmarks import WorkerClassifier, WorkerError
@@ -25,6 +24,14 @@ from prolearn.datasets import make_periodic
 from prolearn.model_selection import evaluate_over_time
 from prolearn.resources import ResourceMeter
 from prolearn.weights import UniformWeights
+
+
+def _not_fitted() -> type[Exception]:
+    """sklearn's NotFittedError, imported only by the tests that raise it."""
+    from sklearn.exceptions import NotFittedError
+
+    return NotFittedError
+
 
 TESTS = Path(__file__).parent
 
@@ -176,6 +183,7 @@ def test_a_message_cut_short_ends_the_stream() -> None:
 # Each call
 
 
+@pytest.mark.slow
 def test_fit_predict_and_predict_proba(model: MajorityWorker) -> None:
     """Each call reaches the worker, and its reply comes back."""
     X, y, t = data([0, 1, 1])
@@ -213,7 +221,7 @@ def test_partial_fit_continues(model: MajorityWorker) -> None:
 def test_inputs_are_checked_before_sending(model: MajorityWorker) -> None:
     """Bad shapes and labels raise here, and the worker is untouched."""
     X, y, t = data([0, 1])
-    with pytest.raises(NotFittedError):
+    with pytest.raises(_not_fitted()):
         model.predict(X, t=t)
     with pytest.raises(ValueError, match="outside classes"):
         model.fit(X, y, t=t, classes=[0])
@@ -245,6 +253,7 @@ def test_replies_carry_the_meters_counts(model: MajorityWorker) -> None:
     assert model.worker_peak_memory_bytes_ > 1_000_000
 
 
+@pytest.mark.slow
 def test_noise_on_standard_output_does_not_break_the_protocol() -> None:
     """A library that prints in the worker cannot corrupt a reply."""
     X, y, t = data([0, 1, 1])
@@ -253,6 +262,7 @@ def test_noise_on_standard_output_does_not_break_the_protocol() -> None:
         np.testing.assert_array_equal(model.predict(X, t=t), [1, 1, 1])
 
 
+@pytest.mark.slow
 def test_standard_error_goes_to_the_log_file(tmp_path: Path) -> None:
     """The worker's standard error is appended to the log file."""
     log = tmp_path / "run.log"
@@ -288,6 +298,7 @@ def test_an_error_in_the_worker_is_raised_here(tmp_path: Path) -> None:
         np.testing.assert_array_equal(model.predict(X, t=t), [1, 1, 1])
 
 
+@pytest.mark.slow
 def test_a_worker_that_exits_leaves_the_estimator_unfitted() -> None:
     """A dead worker raises with its exit code, and fit starts a new one."""
     X, y, t = data([0, 1, 1])
@@ -299,22 +310,23 @@ def test_a_worker_that_exits_leaves_the_estimator_unfitted() -> None:
         assert info.value.returncode == 3
         assert model._process is None
         assert not hasattr(model, "classes_")
-        with pytest.raises(NotFittedError):
+        with pytest.raises(_not_fitted()):
             model.predict_proba(X, t=t)
         model.fit(X, y, t=t)
         assert pid(model) != first
         assert model.predict_proba(X, t=t).shape == (3, 2)
 
 
+@pytest.mark.slow
 def test_a_call_past_its_timeout_kills_the_worker() -> None:
     """On timeout, the worker is killed and the estimator is unfitted."""
     X, y, t = data([0, 1])
-    with MajorityWorker(sleep=1.0, timeout=60.0) as model:
+    with MajorityWorker(sleep=0.3, timeout=60.0) as model:
         model.fit(X, y, t=t)
-        model.set_params(timeout=0.5)
+        model.set_params(timeout=0.1)
         worker = model._process
         assert worker is not None
-        with pytest.raises(WorkerError, match=r"more than 0\.5 s on predict"):
+        with pytest.raises(WorkerError, match=r"more than 0\.1 s on predict"):
             model.predict(X, t=t)
         assert worker.poll() is not None
         assert model._process is None
@@ -354,6 +366,7 @@ def test_the_checkouts_benchmarks_folder_is_the_default() -> None:
 # Parameters and closing
 
 
+@pytest.mark.slow
 def test_set_params_restarts_the_worker_at_the_next_fit(model: MajorityWorker) -> None:
     """The worker's hyperparameters are fixed at start."""
     X, y, t = data([0, 1, 1])
@@ -385,11 +398,12 @@ def test_close_ends_the_worker_and_unfits() -> None:
     model.close()
     assert worker.returncode == 0
     assert model._process is None
-    with pytest.raises(NotFittedError):
+    with pytest.raises(_not_fitted()):
         model.predict(X, t=t)
     model.close()
 
 
+@pytest.mark.slow
 def test_a_with_block_and_garbage_collection_close_the_worker() -> None:
     """The worker ends with the block, or when the estimator is collected."""
     X, y, t = data([0, 1])
@@ -417,6 +431,7 @@ def test_a_live_worker_cannot_be_pickled(model: MajorityWorker) -> None:
     pickle.dumps(model)
 
 
+@pytest.mark.slow
 def test_a_worker_killed_from_outside_is_lost() -> None:
     """A worker killed by a signal raises WorkerError, unfits, and closes."""
     X, y, t = data([0, 1])
@@ -516,12 +531,15 @@ def test_malformed_lines_are_refused(line: bytes) -> None:
         read_message(io.BytesIO(line))
 
 
+@pytest.mark.slow
 def test_a_malformed_reply_loses_the_worker(
     model: MajorityWorker, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A reply that is not a message, or not ok or error, ends the worker."""
     X, y, t = data([0, 1])
     model.fit(X, y, t=t)
+    # The worker is not exiting, so the grace before the kill is only waited.
+    monkeypatch.setattr(benchmarks, "_EXIT_GRACE", 0.05)
 
     def odd(_stream: Any) -> Any:
         arrays: dict[str, int] = {}

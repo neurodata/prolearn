@@ -243,6 +243,7 @@ def test_reading_a_non_finite_number(tmp_path: Path, constant: str) -> None:
 @given(
     checkpoints=st.lists(st.integers(1, 10_000), min_size=1, max_size=6, unique=True)
 )
+@pytest.mark.slow
 def test_any_increasing_checkpoints_are_valid(checkpoints: list[int]) -> None:
     """A result built by the meter at increasing checkpoints is valid."""
     result = make_result(tuple(sorted(checkpoints)))
@@ -302,6 +303,7 @@ def seeded(seed: int, algorithm: str = "test") -> dict[str, Any]:
     return {**make_result()["runs"][0], "seed": seed, "algorithm": algorithm}
 
 
+@pytest.mark.slow
 def test_add_runs_starts_and_extends_a_file(tmp_path: Path) -> None:
     """The first runs start the file from ``new``, and later runs join it."""
     path = tmp_path / "s.json"
@@ -313,6 +315,7 @@ def test_add_runs_starts_and_extends_a_file(tmp_path: Path) -> None:
     assert [run["seed"] for run in result["runs"]] == [0, 1]
 
 
+@pytest.mark.slow
 def test_old_runs_take_the_file_commit(tmp_path: Path) -> None:
     """A run with no commit of its own keeps the file's when others join."""
     path = tmp_path / "s.json"
@@ -324,6 +327,7 @@ def test_old_runs_take_the_file_commit(tmp_path: Path) -> None:
     assert second["git"] == {"sha": None, "dirty": True}
 
 
+@pytest.mark.slow
 def test_add_runs_refuses_a_repeat(tmp_path: Path) -> None:
     """A run that repeats an arm and seed in the file is refused, and the
     file is left as it was."""
@@ -336,6 +340,7 @@ def test_add_runs_refuses_a_repeat(tmp_path: Path) -> None:
     assert path.read_text() == before
 
 
+@pytest.mark.slow
 def test_add_runs_drops_and_restarts(tmp_path: Path) -> None:
     """``drop`` removes runs before the new ones join, and ``restart`` starts
     the file again from ``new``."""
@@ -358,6 +363,7 @@ def test_add_runs_drops_and_restarts(tmp_path: Path) -> None:
     assert [run["seed"] for run in read_result(path)["runs"]] == [2]
 
 
+@pytest.mark.slow
 def test_jobs_adding_at_once_each_keep_their_runs(tmp_path: Path) -> None:
     """Jobs that add runs to one file at the same time all keep their runs.
 

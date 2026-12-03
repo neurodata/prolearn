@@ -445,6 +445,10 @@ def _read_message(
     return header, arrays
 
 
+# Seconds a lost worker that is exiting gets to report its own exit code.
+_EXIT_GRACE = 1.0
+
+
 def _signal_group(worker: subprocess.Popen[bytes]) -> None:
     """Kill a worker's process group, which holds uv and its child."""
     if worker.poll() is not None:
@@ -755,15 +759,15 @@ class WorkerClassifier:
     def _lost(self, reason: str, *, wait: bool = True) -> WorkerError:
         """Clean up after a worker that is gone or hung, and describe it.
 
-        With ``wait``, a worker that is exiting gets a second to report its
-        own exit code before it is killed.
+        With ``wait``, a worker that is exiting gets :data:`_EXIT_GRACE`
+        seconds to report its own exit code before it is killed.
         """
         worker = self._detach()
         code = None
         if worker is not None:
             if wait:
                 with contextlib.suppress(subprocess.TimeoutExpired):
-                    worker.wait(timeout=1.0)
+                    worker.wait(timeout=_EXIT_GRACE)
             exited = worker.poll()
             _signal_group(worker)
             killed = _reap(worker)

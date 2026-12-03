@@ -40,6 +40,25 @@ def _no_idle_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.0)
 
 
+_REAL_GIT_STATE = resources._git_state
+
+
+@pytest.fixture(autouse=True)
+def _real_git_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test the real git reader, which conftest.py replaces elsewhere."""
+    monkeypatch.setattr(resources, "_git_state", _REAL_GIT_STATE)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_reads() -> Iterator[None]:
+    """Read the chip and the lock again in each test, which may fake them."""
+    resources._chip.cache_clear()
+    resources._checkout_top.cache_clear()
+    yield
+    resources._chip.cache_clear()
+    resources._checkout_top.cache_clear()
+
+
 @pytest.fixture
 def no_zeus(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make the meter run as if Zeus were missing."""
@@ -435,6 +454,7 @@ def test_the_meter_counts_linear_backward_as_torch_calls_it(
 
 @pytest.mark.parametrize("shape", [(16, 64), (4, 16, 64)])
 @pytest.mark.parametrize("input_grad", [False, True])
+@pytest.mark.slow
 def test_linear_layer_flops_match_between_cpu_and_mps(
     shape: tuple[int, ...], input_grad: bool
 ) -> None:
@@ -1118,9 +1138,13 @@ def _zeus_works() -> bool:
         return False
 
 
-@pytest.mark.skipif(not _zeus_works(), reason="needs Zeus and a counter it can read")
+@pytest.mark.slow
 def test_real_zeus_energy(monkeypatch: pytest.MonkeyPatch) -> None:
     """On this machine, Zeus gives a busy half second positive joules."""
+    # Checked here, not in a skipif, so that collecting the tests does not
+    # start a Zeus monitor.
+    if not _zeus_works():
+        pytest.skip("needs Zeus and a counter it can read")
     monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.2)
     meter = ResourceMeter(energy=True)
     with meter.measure("learn"):

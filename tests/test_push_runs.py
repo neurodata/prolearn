@@ -55,6 +55,7 @@ def write(folder: Path, name: str) -> None:
     path.write_text("{}\n")
 
 
+@pytest.mark.slow
 def test_new_files_are_committed_and_pushed(remote: Path, tmp_path: Path) -> None:
     """The new files reach main in one commit whose message says how many."""
     mac = clone(remote, tmp_path / "mac")
@@ -67,6 +68,7 @@ def test_new_files_are_committed_and_pushed(remote: Path, tmp_path: Path) -> Non
     assert "runs/s/arm/seed0/run.json" in files
 
 
+@pytest.mark.slow
 def test_nothing_new_pushes_nothing(remote: Path, tmp_path: Path) -> None:
     """With no new files, no commit is made."""
     mac = clone(remote, tmp_path / "mac")
@@ -75,6 +77,7 @@ def test_nothing_new_pushes_nothing(remote: Path, tmp_path: Path) -> None:
     assert git(remote, "rev-parse", "main") == before
 
 
+@pytest.mark.slow
 def test_a_push_behind_another_rebases_onto_it(remote: Path, tmp_path: Path) -> None:
     """When the other machine pushed first, the push rebases and keeps both."""
     mac, cluster = clone(remote, tmp_path / "mac"), clone(remote, tmp_path / "hpc")
@@ -87,6 +90,7 @@ def test_a_push_behind_another_rebases_onto_it(remote: Path, tmp_path: Path) -> 
     assert "runs/s/arm/seed0/step-00000020.json" in files
 
 
+@pytest.mark.slow
 def test_a_commit_left_by_a_failed_push_is_pushed_later(
     remote: Path, tmp_path: Path
 ) -> None:
@@ -100,6 +104,7 @@ def test_a_commit_left_by_a_failed_push_is_pushed_later(
     assert "runs/s/arm/seed0/run.json" in files
 
 
+@pytest.mark.slow
 def test_files_outside_runs_and_temporary_files_stay_out(
     remote: Path, tmp_path: Path
 ) -> None:
@@ -119,6 +124,7 @@ def test_files_outside_runs_and_temporary_files_stay_out(
     assert "notes.txt" in git(mac, "diff", "--cached", "--name-only")
 
 
+@pytest.mark.slow
 def test_a_commit_that_is_not_run_files_is_never_pushed(
     remote: Path, tmp_path: Path
 ) -> None:
@@ -134,6 +140,7 @@ def test_a_commit_that_is_not_run_files_is_never_pushed(
     assert git(remote, "rev-parse", "main") == before
 
 
+@pytest.mark.slow
 def test_a_commit_of_run_files_under_another_message_is_never_pushed(
     remote: Path, tmp_path: Path
 ) -> None:
@@ -163,6 +170,7 @@ def test_until_needs_every(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
         main()
 
 
+@pytest.mark.slow
 def test_every_stops_after_the_push_that_follows_the_marker(
     remote: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

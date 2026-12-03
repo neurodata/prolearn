@@ -21,3 +21,6 @@ runs/**/.*.tmp
 docs/experiments/figures/*.svg
 !docs/experiments/figures/periodic-poisson-optimizers-risk.svg
 docs/experiments/figures/*-figures.json
+
+# pytest-testmon's record of which tests read which code
+.testmondata*
