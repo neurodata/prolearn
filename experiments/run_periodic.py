@@ -241,6 +241,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small-harmonic",
             "batch-transformer-small-rotary",
             "batch-transformer-small",
+            "batch-transformer-small-rotary-context64",
         ],
     },
 }
@@ -272,6 +273,12 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "rotary",
     ),
     "batch-transformer-small": ("TF (small)", "Transformer", "batch", None),
+    "batch-transformer-small-rotary-context64": (
+        "RoPE-TF (small, context 64)",
+        "Transformer",
+        "batch",
+        "rotary",
+    ),
     "online-transformer-harmonic": ("Pro-OTF", "Transformer", "online", "harmonic"),
     "online-transformer-rotary": ("RoPE-OTF", "Transformer", "online", "rotary"),
     "online-transformer": ("OTF", "Transformer", "online", None),
@@ -310,6 +317,18 @@ SMALL_TRANSFORMER_ARMS = (
     "batch-transformer-small-rotary",
     "batch-transformer-small",
 )
+# Each small Transformer arm's settings, in place of the defaults. RoPE-TF
+# (small, context 64) keeps the small sizes with the default context of 64,
+# to tell the context apart from the size (#180). With one sample per step, a
+# context of 8 spans fewer steps than the 10 between the periodic task's
+# switches, and one of 64 spans several switches.
+SMALL_TRANSFORMER_SETTINGS: dict[str, dict[str, int]] = {
+    **dict.fromkeys(SMALL_TRANSFORMER_ARMS, SMALL_TRANSFORMER),
+    "batch-transformer-small-rotary-context64": {
+        **SMALL_TRANSFORMER,
+        "context_length": 64,
+    },
+}
 # Each polynomial arm's basis. Every polynomial arm reads its features on a
 # window from step 1 to H steps past the latest checkpoint or update.
 POLYNOMIAL: dict[str, str] = {
@@ -695,7 +714,7 @@ def run(
             early_stopping=mode == "batch",
             random_state=seed,
             device=torch_device,
-            **(SMALL_TRANSFORMER if slug in SMALL_TRANSFORMER_ARMS else {}),
+            **SMALL_TRANSFORMER_SETTINGS.get(slug, {}),
         )
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":

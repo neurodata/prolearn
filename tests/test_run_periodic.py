@@ -1473,3 +1473,38 @@ def test_main_saves_runs_in_folders_and_removes_them_after(
         other.name
         != script.run_folder(runs, "periodic-single", tmp_path / "y.json", "a", 0).name
     )
+
+
+def test_small_rotary_transformer_runs_with_the_default_context(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RoPE-TF (small, context 64) has the small sizes and the default
+    context of 64, and runs on the periodic task with one sample per step
+    (#180)."""
+    pytest.importorskip("torch")
+    from prolearn.nn import TorchTransformerClassifier
+
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = model
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    slug = "batch-transformer-small-rotary-context64"
+    assert slug in script.SETTINGS["periodic-single"]["arms"]
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-single"]
+    run = script.run(setting, slug, 0, git, device="cpu")
+    assert run["algorithm"] == "RoPE-TF (small, context 64)"
+    assert run["positions"] == "step"
+    default = TorchTransformerClassifier().context_length
+    expected = {**script.SMALL_TRANSFORMER, "context_length": default}
+    assert default == 64
+    for name, value in expected.items():
+        assert run[name] == value
+        assert getattr(seen["model"], name) == value
+    # Only the context differs from RoPE-TF (small).
+    small = script.SMALL_TRANSFORMER_SETTINGS["batch-transformer-small-rotary"]
+    differs = {k for k in expected if expected[k] != small[k]}
+    assert differs == {"context_length"}
