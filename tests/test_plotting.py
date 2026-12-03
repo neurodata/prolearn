@@ -298,34 +298,7 @@ def test_risk_has_two_panels_with_shared_y(
     assert left.get_shared_y_axes().joined(left, right)
 
 
-def test_risk_without_instantaneous_has_one_panel(resources: dict[str, Any]) -> None:
-    """With instantaneous=False, one panel draws prospective risk over time."""
-    risks = [0.5, 0.4, 0.3, 0.2, 0.1]
-    run = make(resources, risks=risks, instantaneous=[0.9] * 5)
-    figure, _ = plot_risk([run], instantaneous=False)
-    (ax,) = figure.axes
-    assert ax.get_ylabel() == "Prospective risk"
-    assert ax.get_xscale() == "linear"
-    np.testing.assert_allclose(data(curves(ax)["with time"], "y"), risks)
-    _, given = plt.subplots()
-    figure, _ = plot_risk([run], instantaneous=False, ax=given)
-    assert figure.axes == [given]
-    with pytest.raises(ValueError, match="1 axes"):
-        plot_risk([run], instantaneous=False, ax=plt.subplots(1, 2)[1])
-
-
-def test_single_model_is_red_and_markers_tell_arms_apart(
-    resources: dict[str, Any],
-) -> None:
-    """With one model, both arms are red, and the second has the first marker."""
-    figure, _ = plot_risk(two_arms(resources))
-    lines = curves(figure.axes[0])
-    assert to_hex(lines["with time"].get_color()) == SINGLE_FAMILY_COLOR.lower()
-    assert to_hex(lines["without time"].get_color()) == SINGLE_FAMILY_COLOR.lower()
-    assert lines["with time"].get_marker() in ("None", None, "")
-    assert lines["without time"].get_marker() == "x"
-
-
+@pytest.mark.slow
 def test_families_keep_fixed_colors(resources: dict[str, Any]) -> None:
     """Across families, each family takes its color from the table."""
     results = [
@@ -338,6 +311,7 @@ def test_families_keep_fixed_colors(resources: dict[str, Any]) -> None:
         assert to_hex(lines[family].get_color()) == color.lower()
 
 
+@pytest.mark.slow
 def test_palette_replaces_family_colors_by_algorithm(
     resources: dict[str, Any],
 ) -> None:
@@ -379,130 +353,11 @@ def test_batch_and_online_share_a_color() -> None:
     assert len(set(FAMILY_COLORS.values())) == len(batches)
 
 
-@pytest.mark.parametrize(("mode", "style"), [("batch", "--"), ("online", "-")])
-def test_mode_sets_line_style(mode: str, style: str, resources: dict[str, Any]) -> None:
-    """Batch arms are dashed and online arms solid, the seeds' lines too."""
-    assert MODE_STYLES[mode] == style
-    figure, _ = plot_risk([make(resources, mode=mode, seed=s) for s in range(2)])
-    ax = figure.axes[0]
-    assert curves(ax)["with time"].get_linestyle() == style
-    seeds = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
-    assert len(seeds) == 2
-    assert {ln.get_linestyle() for ln in seeds} == {style}
-
-
-@pytest.mark.parametrize("features", ["harmonic", None, "rotary", "polynomial"])
-def test_time_features_set_no_marker(
-    features: str | None, resources: dict[str, Any]
-) -> None:
-    """An arm alone in its color and line style has no marker, whatever its
-    time features."""
-    results = [make(resources, time_features=features, seed=s) for s in range(2)]
-    figure, _ = plot_risk(results)
-    ax = figure.axes[0]
-    assert curves(ax)["with time"].get_marker() in ("None", None, "")
-    seeds = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
-    assert len(seeds) == 2
-    assert all(ln.get_marker() in ("None", None, "") for ln in seeds)
-
-
-def test_markers_mark_only_shared_styles(resources: dict[str, Any]) -> None:
-    """Markers go to the second and later arms of a shared color and line
-    style, in order, on the mean curve alone."""
-    results = [
-        make(resources, algorithm=name, time_features=features, seed=s)
-        for name, features in (("a", None), ("b", "harmonic"), ("c", None))
-        for s in range(2)
-    ]
-    figure, _ = plot_risk(results)
-    ax = figure.axes[0]
-    lines = curves(ax)
-    assert [lines[n].get_marker() for n in "abc"] == ["None", "x", "o"]
-    seeds = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
-    assert all(ln.get_marker() in ("None", None, "") for ln in seeds)
-
-
 def test_markers_and_styles_leave_dotted_to_chance() -> None:
     """No mode is dotted, which the chance line uses, and markers differ."""
     assert ":" not in MODE_STYLES.values()
     assert MARKERS[0] == ""
     assert len(set(MARKERS)) == len(MARKERS)
-
-
-def test_mean_and_interval_from_ten_seeds(resources: dict[str, Any]) -> None:
-    """From 10 seeds, each curve is the mean with its 95% interval as a band."""
-    rng = np.random.default_rng(0)
-    risks = rng.uniform(0.1, 0.5, size=(10, len(LOG_CHECKPOINTS)))
-    results = [
-        make(resources, seed=s, risks=list(map(float, risks[s]))) for s in range(10)
-    ]
-    figure, caption = plot_risk(results)
-    ax = figure.axes[0]
-    line = curves(ax)["with time"]
-    np.testing.assert_allclose(data(line, "y"), risks.mean(axis=0))
-    np.testing.assert_allclose(data(line, "x"), LOG_CHECKPOINTS)
-    assert line.get_linewidth() > mpl.rcParamsDefault["lines.linewidth"]
-    (band,) = bands(ax)
-    vertices = np.asarray(band.get_paths()[0].vertices, dtype=float)
-    half = 1.96 * risks.std(axis=0, ddof=1) / np.sqrt(len(risks))
-    low, high = risks.mean(axis=0) - half, risks.mean(axis=0) + half
-    for t, lo, hi in zip(LOG_CHECKPOINTS, low, high, strict=True):
-        at_t = vertices[np.isclose(vertices[:, 0], t), 1]
-        assert np.isclose(at_t.min(), lo)
-        assert np.isclose(at_t.max(), hi)
-    assert band.get_alpha() == pytest.approx(0.2)
-    assert not [ln for ln in unlabeled(ax) if ln.get_color() == line.get_color()]
-    assert "mean over 10 seeds per arm" in caption
-    assert "95% interval" in caption
-
-
-@pytest.mark.parametrize("n_seeds", [1, 2, 5, 9])
-def test_mean_and_thin_seed_lines_below_ten(
-    n_seeds: int, resources: dict[str, Any]
-) -> None:
-    """Below 10 seeds, the mean comes with each seed as a thin line."""
-    rng = np.random.default_rng(n_seeds)
-    risks = rng.choice([0.2, 0.8], size=(n_seeds, len(LOG_CHECKPOINTS)))
-    results = [
-        make(resources, seed=s, risks=list(map(float, risks[s])))
-        for s in range(n_seeds)
-    ]
-    figure, caption = plot_risk(results)
-    ax = figure.axes[0]
-    median = curves(ax)["with time"]
-    np.testing.assert_allclose(data(median, "y"), risks.mean(axis=0))
-    assert f"the mean over {n_seeds} seeds" in caption
-    seeds = [
-        ln
-        for ln in unlabeled(ax)
-        if ln.get_color() == median.get_color() and ln.get_linestyle() == "--"
-    ]
-    assert len(seeds) == n_seeds
-    assert all(ln.get_linewidth() < median.get_linewidth() for ln in seeds)
-    assert not bands(ax)
-    assert "Thin lines show each seed" in caption
-
-
-def test_reference_lines(resources: dict[str, Any]) -> None:
-    """Chance is thin muted gray dotted, Bayes thin dashed in the ink."""
-    figure, caption = plot_risk([make(resources)])
-    for ax in figure.axes:
-        lines = curves(ax)
-        chance, bayes = lines["Chance"], lines["Bayes-optimal"]
-        assert list(data(chance, "y")) == [0.5, 0.5]
-        assert to_hex(chance.get_color()) == MUTED
-        assert chance.get_linestyle() == ":"
-        assert list(data(bayes, "y")) == [0.1, 0.1]
-        assert to_hex(bayes.get_color()) == INK
-        assert bayes.get_linestyle() == "--"
-    assert "Bayes" not in caption
-
-
-def test_missing_bayes_goes_in_caption(resources: dict[str, Any]) -> None:
-    """Missing bayes goes in caption."""
-    figure, caption = plot_risk([make(resources, bayes=None)])
-    assert "Bayes-optimal" not in curves(figure.axes[0])
-    assert caption.endswith("Bayes level not shown: no closed form on this setting.")
 
 
 def test_refuses_without_chance(resources: dict[str, Any]) -> None:
@@ -558,60 +413,6 @@ def test_refuses_invalid_file(resources: dict[str, Any]) -> None:
         plot_risk([make(resources)], against="seconds")
 
 
-def test_log_spaced_checkpoints_draw_a_linear_time_axis(
-    resources: dict[str, Any],
-) -> None:
-    """Time is on a linear axis, whatever the checkpoints' spacing."""
-    for spacing in ("log", None):
-        results = [make(resources, spacing=spacing)]
-        for figure in (
-            plot_risk(results)[0],
-            plot_paired_differences(two_arms(resources))[0],
-        ):
-            for ax in figure.axes:
-                assert ax.get_xscale() == "linear"
-            plt.close(figure)
-
-
-def test_every_step_axis_is_linear(resources: dict[str, Any]) -> None:
-    """Every step axis is linear."""
-    figure, _ = plot_risk([make(resources, checkpoints=STEP_CHECKPOINTS)])
-    ax = figure.axes[0]
-    assert ax.get_xscale() == "linear"
-    assert tick_values(ax, "x") == [1.0, 5.0]
-    assert ax.get_xlabel() == "Time step"
-
-
-def test_y_axis_reaches_the_highest_curve(resources: dict[str, Any]) -> None:
-    """Y axis reaches the highest curve."""
-    figure, _ = plot_risk([make(resources, risks=[0.9, 0.8, 0.7, 0.6, 0.5])])
-    assert figure.axes[0].get_ylim() == (0.0, 0.9)
-
-
-def test_null_instantaneous_risk_is_a_gap(resources: dict[str, Any]) -> None:
-    """Null instantaneous risk is a gap."""
-    figure, _ = plot_risk([make(resources, instantaneous=[None, 0.3, 0.3, 0.3, 0.3])])
-    line = curves(figure.axes[1])["with time"]
-    assert math.isnan(data(line, "y")[0])
-
-
-def test_against_flops(resources: dict[str, Any]) -> None:
-    """One panel, prospective risk against the median cumulative FLOPs."""
-    results = [
-        make(resources, seed=s, flops=[1e6 * (i + 1) * (s + 1) for i in range(5)])
-        for s in range(5)
-    ]
-    figure, _ = plot_risk(results, against="train_flops")
-    (ax,) = figure.axes
-    assert ax.get_xscale() == "log"
-    assert ax.get_ylabel() == "Prospective risk"
-    assert ax.get_xlabel() == "Cumulative training FLOPs, log scale"
-    line = curves(ax)["with time"]
-    np.testing.assert_allclose(data(line, "x"), 3e6 * np.arange(1, 6))
-    assert tick_values(ax, "x") == [1e6, 1e7]
-    assert [t.get_text() for t in ax.get_xticklabels()] == ["1M", "10M"]
-
-
 @pytest.mark.parametrize(
     ("exponent", "label"),
     [
@@ -655,16 +456,6 @@ def test_si_numbers(value: float, label: str) -> None:
     assert si_number(value) == label
 
 
-def test_many_decades_label_every_decade(resources: dict[str, Any]) -> None:
-    """Across many decades, every decade is ticked and labeled."""
-    flops = [10.0**k for k in (3, 5, 7, 9, 11)]
-    figure, _ = plot_risk([make(resources, flops=flops)], against="train_flops")
-    ax = figure.axes[0]
-    assert tick_values(ax, "x") == [10.0**k for k in range(3, 12)]
-    labels = [t.get_text() for t in ax.get_xticklabels()]
-    assert labels == ["1k", "10k", "100k", "1M", "10M", "100M", "1G", "10G", "100G"]
-
-
 def label_boxes(figure: Figure, ax: Axes) -> list[Any]:
     """The drawn boxes of an axes's non-empty x tick labels."""
     figure.canvas.draw()
@@ -675,6 +466,7 @@ def label_boxes(figure: Figure, ax: Axes) -> list[Any]:
     ]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("width", [4.8, 7.2])
 def test_decade_labels_do_not_touch(width: float, resources: dict[str, Any]) -> None:
     """Nine labeled decades fit side by side at the figures' widths."""
@@ -687,6 +479,7 @@ def test_decade_labels_do_not_touch(width: float, resources: dict[str, Any]) -> 
         assert left.x1 < right.x0
 
 
+@pytest.mark.slow
 def test_log_axis_without_a_decade(resources: dict[str, Any]) -> None:
     """With no decade in range, a log axis is ticked and labeled at its ends."""
     figure, _ = plot_risk(
@@ -705,24 +498,7 @@ def test_refuses_absent_computation(resources: dict[str, Any]) -> None:
         plot_risk([make(resources, flops=[None, 1, 2, 3, 4])], against="train_flops")
 
 
-def test_zero_on_a_log_axis(resources: dict[str, Any]) -> None:
-    """0 is drawn left of an axis break, ticked and labeled 0."""
-    flops = [0.0, 1e3, 1e4, 1e5, 1e6]
-    figure, _ = plot_risk([make(resources, flops=flops)], against="train_flops")
-    ax = figure.axes[0]
-    figure.canvas.draw()
-    line = curves(ax)["with time"]
-    stand_in = 1e3 / 10**0.75
-    np.testing.assert_allclose(data(line, "x"), [stand_in, *flops[1:]])
-    ticks = tick_values(ax, "x")
-    assert any(np.isclose(ticks, stand_in))
-    labels = {t.get_text() for t in ax.get_xticklabels()}
-    assert "0" in labels
-    cut = stand_in * 10**0.4
-    assert not [t for t in ticks if stand_in * 1.001 < t < cut]
-    assert [t for t in ax.texts if t.get_text() == "//"]
-
-
+@pytest.mark.slow
 def test_time_zero_on_a_linear_axis(resources: dict[str, Any]) -> None:
     """On a linear time axis, t = 0 is an ordinary point, with no break."""
     results = [
@@ -736,6 +512,7 @@ def test_time_zero_on_a_linear_axis(resources: dict[str, Any]) -> None:
     assert not ax.texts
 
 
+@pytest.mark.slow
 def test_draws_into_given_axes(resources: dict[str, Any]) -> None:
     """Draws into given axes."""
     figure, axes = plt.subplots(1, 2)
@@ -747,67 +524,6 @@ def test_draws_into_given_axes(resources: dict[str, Any]) -> None:
     figure, ax = plt.subplots()
     plot_risk([make(resources)], against="train_flops", ax=ax)
     assert curves(ax)["with time"]
-
-
-def test_legend_below_the_panels(resources: dict[str, Any]) -> None:
-    """Legend below the panels."""
-    figure, _ = plot_risk(two_arms(resources))
-    (legend,) = figure.legends
-    assert [t.get_text() for t in legend.get_texts()] == [
-        "with time",
-        "without time",
-        "Chance",
-        "Bayes-optimal",
-    ]
-    assert all(ax.get_legend() is None for ax in figure.axes)
-    figure.canvas.draw()
-    legend_top = legend.get_window_extent().y1
-    assert all(legend_top <= ax.get_window_extent().y0 for ax in figure.axes)
-
-
-def test_size_fonts_and_spines(resources: dict[str, Any]) -> None:
-    """Figures are 7.2 inches wide or less, with text of 10 pt or more."""
-    for figure in (
-        plot_risk(two_arms(resources))[0],
-        plot_risk(two_arms(resources), against="train_flops")[0],
-        plot_paired_differences(two_arms(resources))[0],
-    ):
-        assert figure.get_figwidth() <= 7.2
-        texts = [t for t in figure.findobj(Text) if t.get_text()]
-        assert texts
-        assert all(float(t.get_fontsize()) >= 10 for t in texts)
-        scaled = max(10.0, 12 * figure.get_figwidth() / 6.5)
-        for ax in figure.axes:
-            for label in ax.get_xticklabels() + ax.get_yticklabels():
-                assert float(label.get_fontsize()) == pytest.approx(scaled)
-        for ax in figure.axes:
-            assert not ax.spines["top"].get_visible()
-            assert not ax.spines["right"].get_visible()
-            assert not any(g.get_visible() for g in ax.get_xgridlines())
-
-
-@pytest.mark.parametrize("against", ["t", "train_flops"])
-def test_legend_fits_the_figure(against: str, resources: dict[str, Any]) -> None:
-    """With four arms, the legend stays inside the figure's width."""
-    results = [
-        make(
-            resources,
-            algorithm=f"{mode} MLP {kind}",
-            family=f"{mode} MLP",
-            mode=mode,
-            time_features="harmonic" if kind == "with time" else None,
-            seed=s,
-        )
-        for mode in ("batch", "online")
-        for kind in ("with time", "without time")
-        for s in range(2)
-    ]
-    figure, _ = plot_risk(results, against=against)
-    figure.canvas.draw()
-    (legend,) = figure.legends
-    box = legend.get_window_extent()
-    assert box.x0 >= 0
-    assert box.x1 <= figure.bbox.width
 
 
 def family_arms(
@@ -849,6 +565,7 @@ def legend_columns(figure: Figure) -> list[list[str]]:
     return [[name for _, name in sorted(columns[x])] for x in sorted(columns)]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("families", "expected"),
     [
@@ -906,34 +623,7 @@ def test_legend_column_per_family_pair(
     assert box.x1 <= figure.bbox.width
 
 
-def test_rotary_arms_take_a_lighter_shade(resources: dict[str, Any]) -> None:
-    """A rotary arm is its model's color moved half way toward white."""
-    arms = [
-        ("Pro", "batch Transformer", "harmonic"),
-        ("RoPE", "batch Transformer", "rotary"),
-        ("MLP", "batch MLP", "harmonic"),
-    ]
-    results = [
-        make(
-            resources,
-            algorithm=name,
-            family=family,
-            mode="batch",
-            time_features=features,
-            seed=s,
-        )
-        for name, family, features in arms
-        for s in range(2)
-    ]
-    figure, _ = plot_risk(results)
-    lines = curves(figure.axes[0])
-    r, g, b = to_rgb(FAMILY_COLORS["batch Transformer"])
-    assert VARIANT_TINT == 0.5
-    assert to_hex(lines["Pro"].get_color()) == to_hex((r, g, b))
-    lighter = (r + (1 - r) / 2, g + (1 - g) / 2, b + (1 - b) / 2)
-    assert to_hex(lines["RoPE"].get_color()) == to_hex(lighter)
-
-
+@pytest.mark.slow
 def test_rotary_arms_take_their_own_column(resources: dict[str, Any]) -> None:
     """Rotary arms sit in a column beside their model's, rows aligned."""
     results = [
@@ -957,6 +647,7 @@ def test_rotary_arms_take_their_own_column(resources: dict[str, Any]) -> None:
     ]
 
 
+@pytest.mark.slow
 def test_legend_columns_follow_palette(resources: dict[str, Any]) -> None:
     """Families listed out of palette order still take the palette's columns."""
     families = ["batch GBT", "online MLP", "batch MLP"]
@@ -974,42 +665,7 @@ def test_legend_columns_follow_palette(resources: dict[str, Any]) -> None:
     ]
 
 
-def test_legend_pads_short_columns(resources: dict[str, Any]) -> None:
-    """A short column is padded with blank entries that draw nothing."""
-    results = family_arms(resources, ["batch MLP"]) + [
-        make(
-            resources,
-            algorithm="polynomial",
-            family="batch MLP",
-            time_features="polynomial",
-            seed=s,
-        )
-        for s in range(2)
-    ]
-    figure, _ = plot_risk(results)
-    assert legend_columns(figure) == [
-        ["batch MLP with", "batch MLP without"],
-        ["polynomial", ""],
-        ["Chance", "Bayes-optimal"],
-    ]
-    (legend,) = figure.legends
-    handles = legend.legend_handles
-    texts = legend.get_texts()
-    blanks = [
-        (handle, text)
-        for handle, text in zip(handles, texts, strict=True)
-        if not text.get_text()
-    ]
-    assert len(blanks) == 1
-    figure.canvas.draw()
-    for handle, text in blanks:
-        assert handle is not None
-        assert not handle.get_visible()
-        assert text.get_window_extent().width == 0
-    drawn = [h for h, t in zip(handles, texts, strict=True) if t.get_text()]
-    assert all(h is not None and h.get_visible() for h in drawn)
-
-
+@pytest.mark.slow
 def test_arms_without_time_take_free_harmonic_rows(
     resources: dict[str, Any],
 ) -> None:
@@ -1037,13 +693,6 @@ def test_arms_without_time_take_free_harmonic_rows(
         ["poly batch", "poly online"],
         ["Chance", "Bayes-optimal"],
     ]
-
-
-def test_legend_without_bayes_pads_references(resources: dict[str, Any]) -> None:
-    """Without a Bayes level, chance alone tops the last column."""
-    results = family_arms(resources, ["batch MLP", "online MLP"], bayes=None)
-    figure, _ = plot_risk(results)
-    assert legend_columns(figure)[-1] == ["Chance", "", "", ""]
 
 
 @pytest.mark.slow
@@ -1079,76 +728,7 @@ def test_legend_fits_every_family(resources: dict[str, Any]) -> None:
     assert box.x1 <= figure.bbox.width
 
 
-def test_y_axis_ticks_chance_and_bayes(resources: dict[str, Any]) -> None:
-    """The risk axis is ticked and labeled at the chance and Bayes levels."""
-    for against in ("t", "train_flops"):
-        figure, _ = plot_risk([make(resources, bayes=0.1, chance=0.5)], against=against)
-        figure.canvas.draw()
-        for ax in figure.axes:
-            ticks = tick_values(ax, "y")
-            assert any(np.isclose(ticks, 0.5))
-            assert any(np.isclose(ticks, 0.1))
-        labels = {t.get_text() for t in figure.axes[0].get_yticklabels()}
-        assert {"0.1", "0.5"} <= labels
-        plt.close(figure)
-
-
-def test_settings_do_not_leak(resources: dict[str, Any]) -> None:
-    """Settings do not leak."""
-    before = dict(mpl.rcParams)
-    plot_risk([make(resources)])
-    assert dict(mpl.rcParams) == before
-
-
-def test_paired_differences_by_default(resources: dict[str, Any]) -> None:
-    """Each arm with time features is paired with its time-ablated twin."""
-    rng = np.random.default_rng(1)
-    a = rng.uniform(0.1, 0.5, size=(10, 5))
-    b = rng.uniform(0.1, 0.5, size=(10, 5))
-    results = [
-        make(resources, seed=s, risks=list(map(float, a[s]))) for s in range(10)
-    ] + [
-        make(
-            resources,
-            algorithm="without time",
-            time_features=None,
-            seed=s,
-            risks=list(map(float, b[s])),
-        )
-        for s in range(10)
-    ]
-    figure, caption = plot_paired_differences(results)
-    (ax,) = figure.axes
-    assert ax.get_title() == "with time minus without time"
-    median = next(ln for ln in ax.get_lines() if ln.get_linewidth() == 2.0)
-    np.testing.assert_allclose(data(median, "y"), (a - b).mean(axis=0))
-    zero = next(ln for ln in ax.get_lines() if list(data(ln, "y")) == [0, 0])
-    assert to_hex(zero.get_color()) == INK
-    assert bands(ax)
-    low, high = ax.get_ylim()
-    assert low <= 0 <= high
-    assert 0.0 in tick_values(ax, "y")
-    assert "per pair" in caption
-
-
-def test_paired_differences_pair_by_seed(resources: dict[str, Any]) -> None:
-    """Files given in any order pair by ``run.seed``."""
-    first = [make(resources, seed=s, risks=[0.1 * s] * 5) for s in range(3)]
-    second = [
-        make(
-            resources,
-            algorithm="without time",
-            time_features=None,
-            seed=s,
-            risks=[0.05 * s] * 5,
-        )
-        for s in reversed(range(3))
-    ]
-    figure, _ = plot_paired_differences(first + second)
-    median = next(ln for ln in figure.axes[0].get_lines() if ln.get_linewidth() == 2.0)
-    np.testing.assert_allclose(data(median, "y"), [0.05] * 5)
-
-
+@pytest.mark.slow
 def test_paired_differences_named_pairs(resources: dict[str, Any]) -> None:
     """Paired differences named pairs."""
     results = two_arms(resources) + [
@@ -1237,44 +817,6 @@ def test_strip_line_ends_strips_only_ascii(text: str, stripped: str) -> None:
     from prolearn._draw import strip_line_ends
 
     assert strip_line_ends(text) == stripped
-
-
-def test_dark_page_colors(resources: dict[str, Any]) -> None:
-    """Figures are drawn for a dark page: an opaque background and light ink."""
-    for figure in (
-        plot_risk(two_arms(resources))[0],
-        plot_risk(two_arms(resources), against="train_flops")[0],
-        plot_paired_differences(two_arms(resources))[0],
-    ):
-        assert to_hex(figure.get_facecolor(), keep_alpha=True) == BACKGROUND + "ff"
-        for ax in figure.axes:
-            assert to_hex(ax.get_facecolor()) == BACKGROUND
-            for spine in ("left", "bottom"):
-                assert to_hex(ax.spines[spine].get_edgecolor()) == INK
-            ticks = ax.get_xticklabels() + ax.get_yticklabels()
-            labels = [ax.xaxis.label, ax.yaxis.label, ax.title]
-            for text in ticks + labels:
-                if text.get_text():
-                    assert to_hex(text.get_color()) == INK
-        for text in figure.legends[0].get_texts() if figure.legends else []:
-            assert to_hex(text.get_color()) == INK
-
-
-def test_theme_faces(resources: dict[str, Any]) -> None:
-    """Labels, ticks and legends are in the body face, panel titles in the sans."""
-    figure, _ = plot_risk(two_arms(resources))
-    figure.canvas.draw()
-    for ax in figure.axes:
-        assert ax.title.get_fontfamily()[0] == "NewComputerModern Sans"
-        resolved = fontManager.findfont(ax.title.get_fontproperties())
-        assert Path(resolved).name == "NewCMSans10-Bold.otf"
-        assert ax.title.get_fontweight() in ("bold", 700)
-        for text in [ax.xaxis.label, *ax.get_xticklabels(), *ax.get_yticklabels()]:
-            assert text.get_fontfamily()[0] == "NewComputerModern"
-    for text in figure.legends[0].get_texts():
-        assert text.get_fontfamily()[0] == "NewComputerModern"
-        resolved = fontManager.findfont(text.get_fontproperties())
-        assert Path(resolved).name == "NewCM10-Book.otf"
 
 
 @pytest.mark.parametrize(
@@ -1409,13 +951,6 @@ def test_center_matches_numpy(risks: list[list[float]]) -> None:
     plt.close(figure)
 
 
-def test_figure_type(resources: dict[str, Any]) -> None:
-    """Figure type."""
-    figure, caption = plot_risk([make(resources)])
-    assert isinstance(figure, Figure)
-    assert isinstance(caption, str)
-
-
 @pytest.mark.parametrize(
     ("height", "low", "high", "ticks"),
     [
@@ -1463,17 +998,7 @@ def test_near_zero_cutoff_in_label_heights() -> None:
     assert EndTicks(-1.0, 0.001, 10).tick_values(-1.0, 0.001) == [-1.0, 0.0, 0.001]
 
 
-def test_end_ticks_follow_new_limits(resources: dict[str, Any]) -> None:
-    """After a caller changes the limits, the end ticks sit at the new ends.
-
-    The Bayes level, 0.1, is in view and keeps its tick. Chance, 0.5, is not.
-    """
-    figure, _ = plot_risk([make(resources)])
-    ax = figure.axes[0]
-    ax.set_ylim(0.0, 0.3)
-    assert tick_values(ax, "y") == pytest.approx([0.0, 0.1, 0.3])
-
-
+@pytest.mark.slow
 def test_labels_tell_families_apart(resources: dict[str, Any]) -> None:
     """Arms that share an algorithm name get labels that say how they differ."""
     results = [
@@ -1486,6 +1011,7 @@ def test_labels_tell_families_apart(resources: dict[str, Any]) -> None:
     assert texts[:2] == ["prospective, batch MLP", "prospective, batch GBT"]
 
 
+@pytest.mark.slow
 def test_labels_name_every_differing_field(resources: dict[str, Any]) -> None:
     """Mode and time features join the label only where they differ."""
     results = [
@@ -1512,6 +1038,7 @@ def test_refuses_reference_label_as_algorithm(
         plot_risk([make(resources, algorithm=name)])
 
 
+@pytest.mark.slow
 def test_paired_titles_and_caption(resources: dict[str, Any]) -> None:
     """Panel titles use the unique labels, and the caption places the levels."""
     results = [
@@ -1532,6 +1059,7 @@ def test_paired_titles_and_caption(resources: dict[str, Any]) -> None:
     assert "zero line" in caption
 
 
+@pytest.mark.slow
 def test_axes_grid_is_flattened(resources: dict[str, Any]) -> None:
     """A 2 by 2 grid of axes from plt.subplots serves four pairs."""
     _, axes = plt.subplots(2, 2)
@@ -1573,42 +1101,6 @@ def test_a_batch_only_model_keeps_the_columns_after_it(
         [None, None, "Chronos-2", None],
         [None, None, "GRU", "OGRU"],
     ]
-
-
-def test_arms_that_share_a_style_take_markers_in_turn(
-    resources: dict[str, Any],
-) -> None:
-    """Arms alike in family, mode and features share a shade, and differ by
-    marker, in the order of MARKERS."""
-    names = ("Pro-MLP (a)", "Pro-MLP (b)", "Pro-MLP (c)")
-    results = [
-        make(resources, algorithm=name, time_features="polynomial", seed=0)
-        for name in names
-    ]
-    figure, _ = plot_risk(results)
-    lines = curves(figure.axes[0])
-    shades = {to_hex(lines[name].get_color()) for name in names}
-    assert len(shades) == 1
-    assert [lines[name].get_marker() for name in names] == ["None", "x", "o"]
-
-
-def test_arms_that_share_a_style_each_keep_a_legend_row(
-    resources: dict[str, Any],
-) -> None:
-    """Arms alike in family, mode and features each keep their own legend
-    entry, in their column, above none of the reference lines."""
-    names = ("Pro-MLP (a)", "Pro-MLP (b)", "Pro-MLP (c)")
-    results = [
-        make(resources, algorithm=name, time_features="polynomial", seed=0)
-        for name in names
-    ]
-    figure, _ = plot_risk(results)
-    (legend,) = figure.legends
-    texts = [text.get_text() for text in legend.get_texts()]
-    for name in names:
-        assert texts.count(name) == 1
-    # The three fill their one column from the top, before the references.
-    assert texts[:3] == list(names)
 
 
 def test_shared_arms_fill_free_rows_of_their_column() -> None:
@@ -1735,6 +1227,7 @@ def test_tuck_references_fills_the_last_columns_blank_rows() -> None:
     assert _draw.tuck_references([["a", "b"], ["d", None]], ["Chance", "Bayes"]) is None
 
 
+@pytest.mark.slow
 def test_wide_legend_tucks_references(resources: dict[str, Any]) -> None:
     """A legend wider than the figure moves the reference lines into the
     blank rows of the last model column."""
@@ -1766,3 +1259,443 @@ def test_wide_legend_tucks_references(resources: dict[str, Any]) -> None:
     columns = legend_columns(figure)
     assert "Chance" in columns[-1]
     assert columns[-1][0] not in ("Chance", "Bayes-optimal", "")
+
+
+# The shared figures. The fast tests draw four figures, one of each kind the
+# docs show, and check every rule they can on those. The tests above that
+# need input of their own are marked slow.
+
+
+def drawn(figure: Figure) -> Figure:
+    """``figure``, drawn once, so its layout holds after pyplot closes it."""
+    figure.canvas.draw()
+    return figure
+
+
+SHARED_ARMS = (
+    ("Pro-MLP", "batch MLP", "batch", "harmonic"),
+    ("MLP", "batch MLP", "batch", None),
+    ("Pro-OMLP", "online MLP", "online", "harmonic"),
+    ("OMLP", "online MLP", "online", None),
+    ("Pro-TF", "batch Transformer", "batch", "harmonic"),
+    ("RoPE-TF", "batch Transformer", "batch", "rotary"),
+    ("Poly-a", "batch MLP", "batch", "polynomial"),
+    ("Poly-b", "batch MLP", "batch", "polynomial"),
+    ("Poly-c", "batch MLP", "batch", "polynomial"),
+)
+"""Arms of three models, batch and online, with every kind of time feature
+and three arms that share a color and line style."""
+
+HIGHEST = 0.9
+"""The highest risk any seed of the shared risk figure reaches."""
+
+FLOPS = (0.0, 1e3, 1e5, 1e7, 1e9)
+"""The first seed's cumulative FLOPs. Seed ``s`` spends ``s + 1`` times as
+many, so the median seed spends three times these."""
+
+
+def shared_risks(i: int, seed: int) -> list[float]:
+    """Arm ``i``'s risks at the five checkpoints, by seed."""
+    return [0.2 + 0.03 * i + 0.01 * seed, 0.3, 0.25, 0.2, 0.15 + 0.01 * seed]
+
+
+@pytest.fixture(scope="module")
+def over_time(resources: dict[str, Any]) -> tuple[Figure, str, list[Any], bool]:
+    """Risk over time, two panels, for every shared arm, two seeds each.
+
+    Pro-MLP's first instantaneous risk is missing, and OMLP's second seed
+    reaches :data:`HIGHEST`. Also returns the arms' results and whether
+    the rc settings came back as they were.
+    """
+    results = []
+    for i, (name, family, mode, features) in enumerate(SHARED_ARMS):
+        for seed in range(2):
+            risks = shared_risks(i, seed)
+            if name == "OMLP" and seed == 1:
+                risks[1] = HIGHEST
+            instantaneous: list[float | None] = list(risks)
+            if name == "Pro-MLP":
+                instantaneous[0] = None
+            results.append(
+                make(
+                    resources,
+                    algorithm=name,
+                    family=family,
+                    mode=mode,
+                    time_features=features,
+                    seed=seed,
+                    risks=risks,
+                    instantaneous=instantaneous,
+                    spacing="log",
+                )
+            )
+    before = dict(mpl.rcParams)
+    figure, caption = plot_risk(results)
+    unchanged = dict(mpl.rcParams) == before
+    return drawn(figure), caption, results, unchanged
+
+
+@pytest.fixture(scope="module")
+def against_flops(resources: dict[str, Any]) -> tuple[Figure, str]:
+    """Risk against FLOPs, from zero across six decades, five seeds of one
+    arm, on a setting with no Bayes level."""
+    results = [
+        make(resources, seed=s, bayes=None, flops=[f * (s + 1) for f in FLOPS])
+        for s in range(5)
+    ]
+    figure, caption = plot_risk(results, against="train_flops")
+    return drawn(figure), caption
+
+
+@pytest.fixture(scope="module")
+def one_panel(resources: dict[str, Any]) -> tuple[Figure, str, NDArray[np.float64]]:
+    """Prospective risk alone, ten seeds of one arm at every step 1 to 5.
+
+    Also returns the seeds' risks, a row per seed.
+    """
+    risks = np.random.default_rng(0).uniform(0.1, 0.5, size=(10, 5))
+    results = [
+        make(
+            resources,
+            seed=s,
+            risks=list(map(float, risks[s])),
+            instantaneous=[0.9] * 5,
+            checkpoints=STEP_CHECKPOINTS,
+        )
+        for s in range(10)
+    ]
+    figure, caption = plot_risk(results, instantaneous=False)
+    return drawn(figure), caption, risks
+
+
+@pytest.fixture(scope="module")
+def paired(
+    resources: dict[str, Any],
+) -> tuple[Figure, str, NDArray[np.float64]]:
+    """Paired differences of an arm and its time-ablated twin, ten seeds,
+    the twin's files in reverse seed order. Also returns the differences."""
+    rng = np.random.default_rng(1)
+    a = rng.uniform(0.1, 0.5, size=(10, 5))
+    b = rng.uniform(0.1, 0.5, size=(10, 5))
+    results = [
+        make(resources, seed=s, risks=list(map(float, a[s]))) for s in range(10)
+    ] + [
+        make(
+            resources,
+            algorithm="without time",
+            time_features=None,
+            seed=s,
+            risks=list(map(float, b[s])),
+        )
+        for s in reversed(range(10))
+    ]
+    figure, caption = plot_paired_differences(results)
+    return drawn(figure), caption, a - b
+
+
+@pytest.fixture(scope="module")
+def shared_figures(
+    over_time: tuple[Any, ...],
+    against_flops: tuple[Any, ...],
+    one_panel: tuple[Any, ...],
+    paired: tuple[Any, ...],
+) -> list[Figure]:
+    """The four shared figures."""
+    return [over_time[0], against_flops[0], one_panel[0], paired[0]]
+
+
+def no_marker(line: Line2D) -> bool:
+    """Whether a line has no marker."""
+    return line.get_marker() in ("None", None, "")
+
+
+def test_risk_over_time_has_two_panels(over_time: tuple[Any, ...]) -> None:
+    """Prospective and instantaneous risk sit side by side on one y scale,
+    over linear time, whatever the checkpoints' spacing."""
+    figure, caption, _, _ = over_time
+    assert isinstance(figure, Figure)
+    assert isinstance(caption, str)
+    left, right = figure.axes
+    assert left.get_title() == "Prospective risk"
+    assert right.get_title() == "Instantaneous risk"
+    assert left.get_shared_y_axes().joined(left, right)
+    for ax in figure.axes:
+        assert ax.get_xscale() == "linear"
+        np.testing.assert_allclose(data(curves(ax)["MLP"], "x"), LOG_CHECKPOINTS)
+
+
+def test_models_keep_their_colors_and_modes_their_styles(
+    over_time: tuple[Any, ...],
+) -> None:
+    """Each model takes its family's color, batch and online alike. Batch arms
+    are dashed and online arms solid, their seeds' lines too. Rotary and
+    polynomial arms take their model's color half way toward white."""
+    figure, _, _, _ = over_time
+    ax = figure.axes[0]
+    lines = curves(ax)
+    for name, family, mode, features in SHARED_ARMS:
+        color = FAMILY_COLORS[family]
+        if features in ("rotary", "polynomial"):
+            r, g, b = to_rgb(color)
+            color = to_hex((r + (1 - r) / 2, g + (1 - g) / 2, b + (1 - b) / 2))
+        assert to_hex(lines[name].get_color()) == color.lower()
+        assert lines[name].get_linestyle() == MODE_STYLES[mode]
+        seeds = [
+            ln
+            for ln in unlabeled(ax)
+            if ln.get_linewidth() < 1 and ln.get_color() == lines[name].get_color()
+        ]
+        assert {ln.get_linestyle() for ln in seeds} >= {MODE_STYLES[mode]}
+    assert VARIANT_TINT == 0.5
+
+
+def test_markers_mark_only_shared_styles(over_time: tuple[Any, ...]) -> None:
+    """An arm alone in its color and line style has no marker. Arms that share
+    them take markers in turn, on the mean curve alone."""
+    figure, _, _, _ = over_time
+    ax = figure.axes[0]
+    lines = curves(ax)
+    for name in ("Pro-MLP", "Pro-OMLP", "Pro-TF", "RoPE-TF", "Poly-a"):
+        assert no_marker(lines[name])
+    assert [lines[n].get_marker() for n in ("Poly-a", "Poly-b", "Poly-c")] == [
+        "None",
+        "x",
+        "o",
+    ]
+    assert lines["MLP"].get_marker() == "x"
+    assert lines["OMLP"].get_marker() == "x"
+    assert all(no_marker(ln) for ln in unlabeled(ax) if ln.get_linewidth() < 1)
+
+
+def test_mean_and_thin_seed_lines_below_ten(over_time: tuple[Any, ...]) -> None:
+    """Below 10 seeds, each curve is the mean, with each seed as a thin line."""
+    figure, caption, _, _ = over_time
+    ax = figure.axes[0]
+    lines = curves(ax)
+    for i, (name, *_) in enumerate(SHARED_ARMS):
+        seeds = np.array([shared_risks(i, s) for s in range(2)])
+        if name == "OMLP":
+            seeds[1, 1] = HIGHEST
+        np.testing.assert_allclose(data(lines[name], "y"), seeds.mean(axis=0))
+    thin = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
+    assert len(thin) == 2 * len(SHARED_ARMS)
+    assert not bands(ax)
+    assert "the mean over 2 seeds per arm" in caption
+    assert "Thin lines show each seed" in caption
+
+
+def test_reference_lines_and_their_ticks(over_time: tuple[Any, ...]) -> None:
+    """Chance is thin muted gray dotted, Bayes thin dashed in the ink, and the
+    risk axis is ticked and labeled at both. It reaches the highest seed."""
+    figure, caption, _, _ = over_time
+    figure.canvas.draw()
+    for ax in figure.axes:
+        lines = curves(ax)
+        chance, bayes = lines["Chance"], lines["Bayes-optimal"]
+        assert list(data(chance, "y")) == [0.5, 0.5]
+        assert to_hex(chance.get_color()) == MUTED
+        assert chance.get_linestyle() == ":"
+        assert list(data(bayes, "y")) == [0.1, 0.1]
+        assert to_hex(bayes.get_color()) == INK
+        assert bayes.get_linestyle() == "--"
+        ticks = tick_values(ax, "y")
+        assert any(np.isclose(ticks, 0.5))
+        assert any(np.isclose(ticks, 0.1))
+        assert ax.get_ylim() == (0.0, HIGHEST)
+    labels = {t.get_text() for t in figure.axes[0].get_yticklabels()}
+    assert {"0.1", "0.5"} <= labels
+    assert "Bayes" not in caption
+
+
+def test_null_instantaneous_risk_is_a_gap(over_time: tuple[Any, ...]) -> None:
+    """A missing instantaneous risk leaves a gap in that panel alone."""
+    figure, _, _, _ = over_time
+    assert math.isnan(data(curves(figure.axes[1])["Pro-MLP"], "y")[0])
+    assert not np.isnan(data(curves(figure.axes[0])["Pro-MLP"], "y")).any()
+
+
+def test_legend_columns(over_time: tuple[Any, ...]) -> None:
+    """The legend sits below the panels, inside the figure, a column per
+    model and variant, rows aligned by mode then time features. Short columns
+    are padded with blank entries that draw nothing."""
+    figure, _, _, _ = over_time
+    assert legend_columns(figure) == [
+        ["Pro-MLP", "Pro-OMLP", "MLP", "OMLP"],
+        ["Poly-a", "Poly-b", "Poly-c", ""],
+        ["Pro-TF", "", "", ""],
+        ["RoPE-TF", "", "", ""],
+        ["Chance", "Bayes-optimal", "", ""],
+    ]
+    (legend,) = figure.legends
+    assert all(ax.get_legend() is None for ax in figure.axes)
+    box = legend.get_window_extent()
+    assert all(box.y1 <= ax.get_window_extent().y0 for ax in figure.axes)
+    assert box.x0 >= 0
+    assert box.x1 <= figure.bbox.width
+    for handle, text in zip(legend.legend_handles, legend.get_texts(), strict=True):
+        assert handle is not None
+        if text.get_text():
+            assert handle.get_visible()
+        else:
+            assert not handle.get_visible()
+            assert text.get_window_extent().width == 0
+
+
+def test_settings_do_not_leak(over_time: tuple[Any, ...]) -> None:
+    """Drawing leaves matplotlib's rc settings as they were."""
+    assert over_time[3]
+
+
+def test_against_flops(against_flops: tuple[Figure, str]) -> None:
+    """One panel, prospective risk against the median cumulative FLOPs on a
+    log axis. Every decade is ticked and labeled, and zero is drawn left of
+    an axis break, ticked and labeled 0."""
+    figure, _ = against_flops
+    (ax,) = figure.axes
+    figure.canvas.draw()
+    assert ax.get_xscale() == "log"
+    assert ax.get_ylabel() == "Prospective risk"
+    assert ax.get_xlabel() == "Cumulative training FLOPs, log scale"
+    stand_in = 1e3 / 10**0.75
+    line = curves(ax)["with time"]
+    np.testing.assert_allclose(data(line, "x"), [stand_in, *(3 * f for f in FLOPS[1:])])
+    ticks = tick_values(ax, "x")
+    assert ticks[0] == pytest.approx(stand_in)
+    assert ticks[1:] == [10.0**k for k in range(3, 10)]
+    labels = [t.get_text() for t in ax.get_xticklabels()]
+    assert labels == ["0", "1k", "10k", "100k", "1M", "10M", "100M", "1G"]
+    assert [t for t in ax.texts if t.get_text() == "//"]
+    assert any(np.isclose(tick_values(ax, "y"), 0.5))
+
+
+def test_without_bayes(against_flops: tuple[Figure, str]) -> None:
+    """With no Bayes level, the caption says why, and chance alone tops the
+    references' column."""
+    figure, caption = against_flops
+    assert "Bayes-optimal" not in curves(figure.axes[0])
+    assert caption.endswith("Bayes level not shown: no closed form on this setting.")
+    assert legend_columns(figure)[-1][0] == "Chance"
+    assert not any("Bayes-optimal" in column for column in legend_columns(figure))
+
+
+def test_one_panel_mean_and_interval(one_panel: tuple[Any, ...]) -> None:
+    """With instantaneous=False, one panel draws prospective risk over time.
+    From 10 seeds, each curve is the mean with its 95% interval as a band.
+    Every step is on a linear axis ticked at its ends. One model is red."""
+    figure, caption, risks = one_panel
+    (ax,) = figure.axes
+    assert ax.get_ylabel() == "Prospective risk"
+    assert ax.get_xscale() == "linear"
+    assert ax.get_xlabel() == "Time step"
+    assert tick_values(ax, "x") == [1.0, 5.0]
+    line = curves(ax)["with time"]
+    assert to_hex(line.get_color()) == SINGLE_FAMILY_COLOR.lower()
+    np.testing.assert_allclose(data(line, "y"), risks.mean(axis=0))
+    np.testing.assert_allclose(data(line, "x"), STEP_CHECKPOINTS)
+    assert line.get_linewidth() > mpl.rcParamsDefault["lines.linewidth"]
+    (band,) = bands(ax)
+    vertices = np.asarray(band.get_paths()[0].vertices, dtype=float)
+    half = 1.96 * risks.std(axis=0, ddof=1) / np.sqrt(len(risks))
+    low, high = risks.mean(axis=0) - half, risks.mean(axis=0) + half
+    for t, lo, hi in zip(STEP_CHECKPOINTS, low, high, strict=True):
+        at_t = vertices[np.isclose(vertices[:, 0], t), 1]
+        assert np.isclose(at_t.min(), lo)
+        assert np.isclose(at_t.max(), hi)
+    assert band.get_alpha() == pytest.approx(0.2)
+    assert not [ln for ln in unlabeled(ax) if ln.get_color() == line.get_color()]
+    assert "mean over 10 seeds per arm" in caption
+    assert "95% interval" in caption
+
+
+def test_end_ticks_follow_new_limits(one_panel: tuple[Any, ...]) -> None:
+    """After a caller changes the limits, the end ticks sit at the new ends.
+
+    The Bayes level, 0.1, is in view and keeps its tick. Chance, 0.5, is not.
+    """
+    (ax,) = one_panel[0].axes
+    limits = ax.get_ylim()
+    try:
+        ax.set_ylim(0.0, 0.3)
+        assert tick_values(ax, "y") == pytest.approx([0.0, 0.1, 0.3])
+    finally:
+        ax.set_ylim(*limits)
+
+
+def test_given_axes_must_match_the_panels(resources: dict[str, Any]) -> None:
+    """A figure drawn into given axes needs one axes per panel."""
+    run = make(resources)
+    with pytest.raises(ValueError, match="1 axes"):
+        plot_risk([run], instantaneous=False, ax=plt.subplots(1, 2)[1])
+    with pytest.raises(ValueError, match="needs 2 axes"):
+        plot_risk([run], ax=plt.subplots()[1])
+
+
+def test_paired_differences(paired: tuple[Any, ...]) -> None:
+    """Each arm with time features is paired, by seed, with its time-ablated
+    twin. The curve is the mean difference with its interval, over linear
+    time, about a zero line in the ink."""
+    figure, caption, differences = paired
+    (ax,) = figure.axes
+    assert ax.get_title() == "with time minus without time"
+    assert ax.get_xscale() == "linear"
+    median = next(ln for ln in ax.get_lines() if ln.get_linewidth() == 2.0)
+    np.testing.assert_allclose(data(median, "y"), differences.mean(axis=0))
+    zero = next(ln for ln in ax.get_lines() if list(data(ln, "y")) == [0, 0])
+    assert to_hex(zero.get_color()) == INK
+    assert bands(ax)
+    low, high = ax.get_ylim()
+    assert low <= 0 <= high
+    assert 0.0 in tick_values(ax, "y")
+    assert "per pair" in caption
+
+
+def test_size_fonts_and_spines(shared_figures: list[Figure]) -> None:
+    """Figures are 7.2 inches wide or less, with text of 10 pt or more, and no
+    top or right spine or grid."""
+    for figure in shared_figures:
+        assert figure.get_figwidth() <= 7.2
+        texts = [t for t in figure.findobj(Text) if t.get_text()]
+        assert texts
+        assert all(float(t.get_fontsize()) >= 10 for t in texts)
+        scaled = max(10.0, 12 * figure.get_figwidth() / 6.5)
+        for ax in figure.axes:
+            for label in ax.get_xticklabels() + ax.get_yticklabels():
+                assert float(label.get_fontsize()) == pytest.approx(scaled)
+            assert not ax.spines["top"].get_visible()
+            assert not ax.spines["right"].get_visible()
+            assert not any(g.get_visible() for g in ax.get_xgridlines())
+
+
+def test_dark_page_colors(shared_figures: list[Figure]) -> None:
+    """Figures are drawn for a dark page: an opaque background and light ink."""
+    for figure in shared_figures:
+        assert to_hex(figure.get_facecolor(), keep_alpha=True) == BACKGROUND + "ff"
+        for ax in figure.axes:
+            assert to_hex(ax.get_facecolor()) == BACKGROUND
+            for spine in ("left", "bottom"):
+                assert to_hex(ax.spines[spine].get_edgecolor()) == INK
+            ticks = ax.get_xticklabels() + ax.get_yticklabels()
+            labels = [ax.xaxis.label, ax.yaxis.label, ax.title]
+            for text in ticks + labels:
+                if text.get_text():
+                    assert to_hex(text.get_color()) == INK
+        for text in figure.legends[0].get_texts() if figure.legends else []:
+            assert to_hex(text.get_color()) == INK
+
+
+def test_theme_faces(over_time: tuple[Any, ...]) -> None:
+    """Labels, ticks and legends are in the body face, panel titles in the sans."""
+    figure = over_time[0]
+    figure.canvas.draw()
+    for ax in figure.axes:
+        assert ax.title.get_fontfamily()[0] == "NewComputerModern Sans"
+        resolved = fontManager.findfont(ax.title.get_fontproperties())
+        assert Path(resolved).name == "NewCMSans10-Bold.otf"
+        assert ax.title.get_fontweight() in ("bold", 700)
+        for text in [ax.xaxis.label, *ax.get_xticklabels(), *ax.get_yticklabels()]:
+            assert text.get_fontfamily()[0] == "NewComputerModern"
+    for text in figure.legends[0].get_texts():
+        if text.get_text():
+            assert text.get_fontfamily()[0] == "NewComputerModern"
+            resolved = fontManager.findfont(text.get_fontproperties())
+            assert Path(resolved).name == "NewCM10-Book.otf"

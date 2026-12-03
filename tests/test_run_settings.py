@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -1110,10 +1111,23 @@ def test_drift_figures_split_by_last_quarter() -> None:
     assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
 
 
-@pytest.mark.slow
-def test_parameters_figure_waits_for_counts() -> None:
+def no_figure(*_: Any, **__: Any) -> tuple[None, str]:
+    """Stand in for a function that draws one figure."""
+    return None, ""
+
+
+def no_figures(*_: Any) -> Iterator[Any]:
+    """Stand in for a function that draws figures."""
+    return iter(())
+
+
+def test_parameters_figure_waits_for_counts(monkeypatch: pytest.MonkeyPatch) -> None:
     """The parameters figure is left out of a result without parameter
-    counts, and drawn once runs carry them, with every arm."""
+    counts, and drawn once runs carry them, with every arm.
+
+    Four runs are enough, and the other figures are stubbed, since only the
+    parameters figure is checked.
+    """
     pytest.importorskip("matplotlib")
     import matplotlib.pyplot as plt
 
@@ -1124,8 +1138,13 @@ def test_parameters_figure_waits_for_counts() -> None:
         result = committed("periodic-single")
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    stems = [stem for stem, figure, _ in draw_settings.figures("x", result)]
-    plt.close("all")
+    result["runs"] = [r for r in result["runs"] if r["seed"] == 0][:4]
+    for stub in ("risk_figure", "drift_risk", "plot_risk"):
+        monkeypatch.setattr(draw_settings, stub, no_figure)
+    for stub in ("context", "small_tf", "forecasters"):
+        monkeypatch.setattr(draw_settings, stub, no_figures)
+    stems = [stem for stem, _, _ in draw_settings.figures("x", result)]
+    assert stems
     assert "x-parameters" not in stems
     # Only the last checkpoint holds a count, as in a run resumed after the
     # meter counted parameters.
@@ -1135,6 +1154,7 @@ def test_parameters_figure_waits_for_counts() -> None:
     result["runs"][1]["series"][-1]["parameters"] = {"value": 0, "status": "measured"}
     assert len(draw_settings.sized(result)["runs"]) == len(result["runs"]) - 2
     drawn = {stem: (f, c) for stem, f, c in draw_settings.figures("x", result)}
+    assert list(drawn)[-1] == "x-parameters"
     figure, caption = drawn["x-parameters"]
     arms = {(r["algorithm"], r["mode"]) for r in draw_settings.sized(result)["runs"]}
     assert len(figure.axes[0].get_yticklabels()) == len(arms)
