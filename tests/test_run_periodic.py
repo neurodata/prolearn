@@ -238,12 +238,55 @@ def run_adding(
 def test_seeds_run_every_arm_on_the_named_seeds(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """--seeds alone runs every arm on those seeds, and adds to the file."""
+    """--seeds alone runs every arm but the hosted ones on those seeds."""
     written = run_adding(script, monkeypatch, tmp_path, "--seeds", "2,0")
-    arms = list(script.SETTINGS["periodic-single"]["arms"])
+    arms = [
+        slug
+        for slug in script.SETTINGS["periodic-single"]["arms"]
+        if slug not in script.NAMED_ONLY
+    ]
+    assert "batch-astra" not in arms
     assert written["plan"] == [(slug, seed) for slug in arms for seed in (2, 0)]
     assert written["restart"] is False
     assert written["drop"] is None
+
+
+def test_astra_runs_only_when_named(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Astra bills by the token, so --arms must name it."""
+    written = run_adding(
+        script, monkeypatch, tmp_path, "--arms", "batch-astra", "--seeds", "0"
+    )
+    assert written["plan"] == [("batch-astra", 0)]
+
+
+def test_astra_arm_fields(script: ModuleType) -> None:
+    """Astra is a batch language model that reads the raw steps."""
+    fields = script.arm_fields("batch-astra")
+    assert fields == {
+        "algorithm": "Astra",
+        "family": "batch LLM",
+        "mode": "batch",
+        "time_features": "steps",
+    }
+
+
+def test_astra_records_its_settings(script: ModuleType) -> None:
+    """The run records the worker, the text format, the prices and backend."""
+    model = script.AstraClassifier(prices=script.ASTRA_PRICES)
+    params = script.language_model_params(model)
+    assert params["worker"] == "astra"
+    assert params["model"] == "gpt-6.2-astra"
+    assert params["reasoning_effort"] == "low"
+    assert params["prices"] == script.ASTRA_PRICES
+    built = script.AstraClassifier(max_concurrency=script.ASTRA_CONCURRENCY)
+    assert built.max_concurrency == 4
+    assert params["backend"] == "api"
+    assert "codex_version" not in params
+    on_codex = script.language_model_params(script.AstraClassifier(backend="codex"))
+    assert "codex_version" in on_codex
+    assert "log_file" not in params
 
 
 def test_no_flags_start_a_new_file(

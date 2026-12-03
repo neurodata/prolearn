@@ -208,6 +208,9 @@ def _answer(
             value = size()
             if value is not None:
                 fields["state_bytes"] = int(value)
+    usage = getattr(model, "usage", None)
+    if usage is not None:
+        fields["usage"] = {str(k): float(v) for k, v in usage().items()}
     fields["peak_rss_bytes"] = peak_rss_bytes()
     return out, fields
 
@@ -229,6 +232,8 @@ def serve(
       training call, or None.
     - ``n_updates`` and ``n_iter`` give the parameter updates and epochs
       after a training call.
+    - ``usage()`` returns counts summed over the model's life, such as the
+      tokens and dollars of a hosted model's calls. Every reply carries them.
 
     Every reply carries the worker's peak RSS. An exception in a call, or
     a result that cannot be sent without pickle, is sent back as an
