@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- `experiments/plan.toml` names the arms planned on each setting, and the issue that proposed each new one. `experiments/board.py --out FILE` writes a JSON board, schema `dashboard.board/1`, of where each planned arm stands on each setting: planned, coded, queued, running, failed, some or all seeds, shown or dropped. It reads the plan, `ARMS`, `runs/` and pueue, and reports plan entries the code lacks (#216).
 - `experiments/draw_periodic.py SETTING --unfinished --runs <clone>` draws every run so far of each arm not marked dropped, finished or not, as a dashboard that watches the results clone does at each new checkpoint. An arm with an unfinished seed is cut to the checkpoints all its seeds reached. Runs that raised are left out. `read_runs` takes `with_failed` (#196).
 - Each `draw_periodic.py` draw writes `<setting>-figures.json` beside its figures: when it drew, from how many runs, and each figure's file and caption in page order. It removes the figures the last draw listed and this one did not make (#196).
 - `linear-drift-steep` adds Pro-OMLP (Legendre), `online-mlp-legendre-ahead`: Pro-OMLP (monomial) with the Legendre basis of Pro-MLP (Legendre), on the same window. It shares Pro-MLP (Legendre)'s gray, and its solid line marks it online.

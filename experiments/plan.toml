@@ -1,0 +1,137 @@
+# The plan: each experiment, its settings and the arms planned on each.
+#
+# experiments/board.py reads this file and writes the board of arm states. It
+# checks each setting and arm against SETTINGS and ARMS in
+# experiments/run_settings.py. The plan holds content, not state: never write
+# "running", "shown" or the like here. The run folders under runs/ and each
+# setting's status.toml hold the state.
+#
+# Arms use run_settings.py's names, such as "batch-mlp-harmonic".
+#
+# A setting's not_applicable list names arms that cannot run there, such as a
+# forecaster on a setting with more than one sample per step. The board shows
+# them as N/A, and any other arm off a setting's plan as not planned.
+#
+# A setting's issues table names the issue that proposed each new arm, in a
+# [stage.experiment.setting.issues] sub-table at the setting's end, one
+# "arm" = issue per line. The board links it, and an arm with an issue may be
+# planned before run_settings.py defines it. Plan an arm by editing this file
+# in a pull request.
+#
+# A stage's seeds is how many seeds each arm should have. A setting may set
+# its own. The board shows an arm's finished seeds against it, such as "2/3".
+
+[[stage]]
+id = "1c"
+name = "The rest of Stages 1 and 1b, on tabular data"
+seeds = 3  # each arm's seeds, until the settings are final
+
+[[stage.experiment]]
+id = "T4"
+name = "simplest switching"
+summary = "A task that flips periodically, with period 10."
+questions = [99, 102, 115]
+
+[[stage.experiment.setting]]
+name = "periodic-single"
+label = "single"
+arms = [
+    "batch-mlp-harmonic",
+    "batch-mlp",
+    "online-mlp-harmonic",
+    "online-mlp",
+    "batch-gbt-harmonic",
+    "batch-gbt",
+    "online-arf-harmonic",
+    "online-arf",
+    "batch-transformer-harmonic",
+    "batch-transformer-rotary",
+    "batch-transformer",
+    "online-transformer-harmonic",
+    "online-transformer-rotary",
+    "online-transformer",
+    "batch-gru",
+    "online-gru",
+    "batch-chronos2",
+    "batch-deepar",
+    "batch-astra",
+    "batch-transformer-small",
+    "batch-transformer-small-harmonic",
+    "batch-transformer-small-rotary",
+    "batch-qwen",
+    "batch-gemma",
+]
+
+[stage.experiment.setting.issues]
+"batch-astra" = 179
+"batch-transformer-small" = 180
+"batch-transformer-small-harmonic" = 180
+"batch-transformer-small-rotary" = 180
+"batch-qwen" = 190
+"batch-gemma" = 190
+
+[[stage.experiment.setting]]
+name = "periodic-poisson"
+label = "poisson"
+not_applicable = ["batch-chronos2", "batch-deepar"]
+arms = [
+    "batch-mlp-harmonic",
+    "batch-mlp",
+    "online-mlp-harmonic",
+    "online-mlp",
+    "batch-gbt-harmonic",
+    "batch-gbt",
+    "online-arf-harmonic",
+    "online-arf",
+    "batch-transformer-harmonic",
+    "batch-transformer-rotary",
+    "batch-transformer",
+    "online-transformer-harmonic",
+    "online-transformer-rotary",
+    "online-transformer",
+    "batch-gru",
+    "online-gru",
+]
+
+[[stage.experiment]]
+id = "T7"
+name = "infinitely many tasks"
+summary = "Linear drift at slope 0.4. Slope 0.1 ran first and gets no new runs."
+questions = [116, 159, 178]
+
+[[stage.experiment.setting]]
+name = "linear-drift-steep"
+label = "steep"
+not_applicable = ["batch-chronos2", "batch-deepar"]
+arms = [
+    "batch-mlp-harmonic",
+    "batch-mlp",
+    "online-mlp-harmonic",
+    "online-mlp",
+    "batch-mlp-monomial-ahead",
+    "batch-mlp-legendre-ahead",
+    "online-mlp-monomial-ahead",
+    "batch-transformer-harmonic",
+    "batch-transformer-rotary",
+    "batch-transformer",
+    "batch-transformer-monomial-ahead",
+    "batch-gbt-harmonic",
+    "batch-gbt",
+    "online-arf-harmonic",
+    "online-arf",
+    "online-transformer-harmonic",
+    "online-transformer-rotary",
+    "online-transformer",
+    "batch-gru",
+    "online-gru",
+    "batch-transformer-small",
+    "batch-transformer-small-harmonic",
+    "batch-transformer-small-rotary",
+    "online-mlp-legendre-ahead",
+]
+
+[stage.experiment.setting.issues]
+"batch-transformer-small" = 180
+"batch-transformer-small-harmonic" = 180
+"batch-transformer-small-rotary" = 180
+"online-mlp-legendre-ahead" = 203
