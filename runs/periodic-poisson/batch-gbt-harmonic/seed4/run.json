@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "setting": {
+    "name": "periodic-poisson",
+    "params": {
+      "n_steps": 500,
+      "period": 10,
+      "samples_per_step": "poisson(1)"
+    }
+  },
+  "reference": {
+    "bayes": {
+      "value": 0.0
+    },
+    "chance": {
+      "value": 0.5
+    }
+  },
+  "resources": {
+    "energy": {
+      "source": null,
+      "idle_watts": {
+        "value": null,
+        "status": "absent"
+      },
+      "other_load": true
+    },
+    "hardware": {
+      "chip": "Apple M4",
+      "gpu": null,
+      "memory_bytes": 25769803776,
+      "os": "macOS-15.7.3-arm64-arm-64bit-Mach-O"
+    },
+    "versions": {
+      "python": "3.14.3",
+      "prolearn": "0.1.0.dev0",
+      "numpy": "2.5.5",
+      "scikit-learn": "1.9.1",
+      "torch": "2.15.0",
+      "jsonschema": "4.26.0",
+      "zeus": null
+    },
+    "git": {
+      "sha": "970bf53844e993b7a94b7d6d5dbf997a15a0f750",
+      "dirty": false
+    }
+  },
+  "run": {
+    "algorithm": "Pro-Forest",
+    "family": "batch GBT",
+    "time_features": "harmonic",
+    "mode": "batch",
+    "seed": 4,
+    "checkpoints": [
+      0,
+      50,
+      100,
+      150,
+      200,
+      250,
+      300,
+      350,
+      400,
+      450,
+      500
+    ],
+    "checkpoint_spacing": "linear",
+    "weights": "uniform",
+    "horizon": 200,
+    "n_futures": 100,
+    "max_iter": 100,
+    "early_stopping": "prospective",
+    "validation_fraction": 0.2,
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 20,
+    "flops": "approximate",
+    "git": {
+      "sha": "970bf53844e993b7a94b7d6d5dbf997a15a0f750",
+      "dirty": false
+    },
+    "environment": {
+      "torch_threads": 4,
+      "uv_lock_sha256": "d8aa2f4f8ed2cb990dbab68d51f4adcf3fa48eb4aa1462cd20cc000aff57749a"
+    }
+  }
+}
