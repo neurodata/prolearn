@@ -172,6 +172,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-transformer",
             "batch-gru",
             "online-gru",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
+            "batch-transformer-monomial-ahead",
         ],
     },
     "linear-drift": {
