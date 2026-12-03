@@ -269,6 +269,7 @@ def test_seeds_run_every_arm_on_the_named_seeds(
         if slug not in script.NAMED_ONLY
     ]
     assert "batch-astra" not in arms
+    assert "batch-qwen" not in arms
     assert written["plan"] == [(slug, seed) for slug in arms for seed in (2, 0)]
     assert written["restart"] is False
     assert written["drop"] is None
@@ -293,6 +294,17 @@ def test_astra_arm_fields(script: ModuleType) -> None:
         "mode": "batch",
         "time_features": "steps",
     }
+
+
+def test_qwen_arm_fields(script: ModuleType) -> None:
+    """Qwen is a batch language model that reads the raw steps."""
+    assert script.arm_fields("batch-qwen") == {
+        "algorithm": "Qwen",
+        "family": "batch LLM",
+        "mode": "batch",
+        "time_features": "steps",
+    }
+    assert "batch-qwen" in script.SETTINGS["periodic-single"]["arms"]
 
 
 def test_astra_records_its_settings(script: ModuleType) -> None:

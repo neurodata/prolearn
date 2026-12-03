@@ -49,6 +49,7 @@ __all__ = [
     "AstraClassifier",
     "Chronos2Classifier",
     "DeepARClassifier",
+    "QwenClassifier",
     "WorkerClassifier",
     "WorkerError",
 ]
@@ -1333,6 +1334,130 @@ class AstraClassifier(WorkerClassifier):
 
     def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
         """Return Astra's label of each sample.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        t : array-like of shape (n_samples,)
+            The step of each sample.
+
+        Returns
+        -------
+        ndarray of shape (n_samples,)
+            The predicted labels. A sample left unlabeled after the retries
+            gets a label outside ``classes_``, so it counts as an error.
+        """
+        self._check_fitted()
+        inputs, steps, _ = self._check(X, t)
+        out = self._call("predict", {"X": inputs, "t": steps})
+        labels = np.asarray(out.get("y"))
+        if labels.shape != (inputs.shape[0],):
+            raise WorkerError(
+                f"the worker's labels have shape {labels.shape}, "
+                f"not {(inputs.shape[0],)}"
+            )
+        return labels
+
+
+class QwenClassifier(WorkerClassifier):
+    """Qwen3.5-0.8B's labels for each future, from the history in context.
+
+    Qwen3.5-0.8B is an open-weight language model from Alibaba's Qwen team,
+    under Apache-2.0. It runs as :class:`AstraClassifier` does, with the
+    same prompt, reply format and retry rule, and only the model swapped.
+    The worker, ``benchmarks/qwen/``, starts a vLLM server on this
+    machine's GPU at the first prediction, and posts each future's prompt
+    to its chat endpoint, with thinking on and capped at
+    ``thinking_budget`` tokens. vLLM runs on Linux only.
+
+    The worker estimates each prediction's FLOPs as 2 per language model
+    parameter per token, and reports its tokens, calls, bad replies,
+    unlabeled rows and the seconds its predictions held the GPU in
+    ``usage_``. Nothing is priced.
+
+    Parameters
+    ----------
+    model : str, default="Qwen/Qwen3.5-0.8B"
+        The Hugging Face checkpoint vLLM serves.
+    thinking_budget : int, default=2048
+        The most thinking tokens per call.
+    temperature, top_p, top_k, presence_penalty : float, int
+        The sampling settings. By default the model card's for thinking
+        mode: 0.6, 0.95, 20 and 1.5.
+    seed : int, default=0
+        The server's seed.
+    n_retries : int, default=2
+        How many times a bad reply is asked again.
+    n_failures : int, default=5
+        How many calls in a row that fail outright make the call raise
+        :class:`WorkerError`. Before that, each failure waits, from
+        ``backoff`` seconds and doubling, and tries again.
+    backoff : float, default=30.0
+        The first wait after a failed call, in seconds.
+    call_timeout : float, default=1800.0
+        The seconds one call may take before it counts as failed.
+    max_concurrency : int, default=4
+        How many calls run at once.
+    dtype : str, default="bfloat16"
+        The weights' type on the GPU.
+    max_model_len : int, optional
+        The longest prompt and reply vLLM serves. By default the model's.
+    start_timeout : float, default=1800.0
+        The seconds the server may take to start, with any download.
+    api_base : str, optional
+        A running server's address. By default the worker starts its own.
+    benchmarks_dir, timeout, log_file
+        As for :class:`WorkerClassifier`.
+    """
+
+    worker_name: ClassVar[str] = "qwen"
+
+    def __init__(
+        self,
+        model: str = "Qwen/Qwen3.5-0.8B",
+        thinking_budget: int = 2048,
+        temperature: float = 0.6,
+        top_p: float = 0.95,
+        top_k: int = 20,
+        presence_penalty: float = 1.5,
+        seed: int = 0,
+        n_retries: int = 2,
+        n_failures: int = 5,
+        backoff: float = 30.0,
+        call_timeout: float = 1800.0,
+        max_concurrency: int = 4,
+        dtype: str = "bfloat16",
+        max_model_len: int | None = None,
+        start_timeout: float = 1800.0,
+        api_base: str | None = None,
+        *,
+        benchmarks_dir: str | os.PathLike[str] | None = None,
+        timeout: float | None = None,
+        log_file: str | os.PathLike[str] | None = None,
+    ) -> None:
+        self.model = model
+        self.thinking_budget = thinking_budget
+        self.temperature = temperature
+        self.top_p = top_p
+        self.top_k = top_k
+        self.presence_penalty = presence_penalty
+        self.seed = seed
+        self.n_retries = n_retries
+        self.n_failures = n_failures
+        self.backoff = backoff
+        self.call_timeout = call_timeout
+        self.max_concurrency = max_concurrency
+        self.dtype = dtype
+        self.max_model_len = max_model_len
+        self.start_timeout = start_timeout
+        self.api_base = api_base
+        super().__init__(
+            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+        )
+
+    def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
+        """Return Qwen's label of each sample.
 
         Parameters
         ----------

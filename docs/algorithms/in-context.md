@@ -2,7 +2,7 @@
 
 ## Algorithm: labeling futures in context
 
-Gives a language model the history as text, and asks it for the labels of one future's rows. The model's weights never change, and it trains on nothing. Each future is its own call, so the rows of one future never see another's. Astra, {class}`prolearn.benchmarks.AstraClassifier`, runs it with OpenAI's GPT-6.2 Astra.
+Gives a language model the history as text, and asks it for the labels of one future's rows. The model's weights never change, and it trains on nothing. Each future is its own call, so the rows of one future never see another's. Astra, {class}`prolearn.benchmarks.AstraClassifier`, runs it with OpenAI's GPT-6.2 Astra. Qwen, {class}`prolearn.benchmarks.QwenClassifier`, runs it with Qwen3.5-0.8B, an open-weight model, on a GPU.
 
 A sample keeps its raw step here, as for the context learners: the history $\mathcal D_{1:t}$ holds $\left(s, x_{s}, y_{s}\right)$ for $s = 1, \ldots, t$.
 
@@ -10,7 +10,7 @@ A sample keeps its raw step here, as for the context learners: the history $\mat
 
 - the history $\mathcal D_{1:t}$
 - the $K$ futures' query rows $\left(t+\Delta, x_{t+\Delta}^{(k)}\right)$ for $\Delta = 1, \ldots, H$
-- a language model, for example GPT-6.2 Astra
+- a language model, for example GPT-6.2 Astra or Qwen3.5-0.8B
 - $R$: the number of retries
 
 **Output:**
@@ -37,3 +37,5 @@ A sample keeps its raw step here, as for the context learners: the history $\mat
 **Text.** The history's rows are `t,x,y`, one sample per line in step order, and the query rows are `i,t,x`, numbered from 1. Numbers are written to 4 significant figures, and steps as integers. The prompt gives no hint that the rule changes over time. It asks for one line `i,y` per query row, and asks the model to answer without running commands. Each label is matched to its row by `i`, so a model that loses count leaves only the rows it skips unlabeled. A row labeled twice with different labels stays unlabeled. A reply is bad if it has no usable `i,y` line, or if the model ran a command or used another tool.
 
 **Code.** The worker in `benchmarks/astra/` posts each call to OpenAI's Responses API, with no tools and nothing stored, at most 4 at a time in the runs. The key comes from `$OPENAI_API_KEY`. The worker can also run each call through `codex exec` on a Codex login, which adds Codex's own instructions, about 23k tokens, to every call. A call that fails outright, such as on a rate limit, is not a reply: it is tried again after a wait, and raises after 5 failures in a row, so the run stops and can resume. The model's FLOPs are unknown. Each checkpoint records the tokens, calls, bad replies, unlabeled rows and the dollars they cost at OpenAI's published prices. The comments `# step: in_context.learn`, `# step: in_context.prompt`, `# step: in_context.ask` and `# step: in_context.predict` mark the steps.
+
+**Qwen.** The worker in `benchmarks/qwen/` starts a vLLM server on the job's GPU and posts each call to its chat endpoint, at most 4 at a time. The weights are `Qwen/Qwen3.5-0.8B` in bf16, under Apache-2.0. Thinking is on, and capped at 2048 tokens per call: at the cap the thinking ends and the model writes its answer. The retry rule, the prompt and the failure rule are Astra's. Each checkpoint records the tokens, calls, bad replies, unlabeled rows and GPU-seconds. Its FLOPs are an estimate, 2 FLOPs per parameter per token.

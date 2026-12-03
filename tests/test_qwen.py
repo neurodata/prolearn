@@ -1,0 +1,356 @@
+"""Qwen labels each future in context, through a stand-in for vLLM.
+
+No test runs the model. A fake chat endpoint on a local port reads each
+prompt and answers as the test sets it to: with the true labels, cut off,
+with a tool call, or with an error status. A fake ``vllm`` command serves
+the same endpoint, to test how the model starts and stops its server.
+"""
+
+from __future__ import annotations
+
+import http.server
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+import qwen_model
+from astra_model import build_prompt
+from qwen_model import QwenModel, count_rows, read_chat
+
+from prolearn.benchmarks import QwenClassifier
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def history() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Three samples, labeled 1 when x > 0."""
+    X = np.array([[0.5], [-1.25], [2.0]])
+    return X, (X[:, 0] > 0).astype(int), np.array([1, 2, 3])
+
+
+def futures() -> tuple[np.ndarray, np.ndarray]:
+    """Two futures of three rows each, split where the step goes back."""
+    X = np.array([[1.1], [-1.7], [1.3], [-0.2], [0.9], [-3.0]])
+    return X, np.array([4, 5, 6, 4, 5, 6])
+
+
+def chat(text: str | None, finish: str = "stop", tools: bool = False) -> bytes:
+    """A chat completion that answers ``text``."""
+    message: dict[str, Any] = {
+        "role": "assistant",
+        "content": text,
+        "reasoning": "thinking",
+    }
+    if tools:
+        message["tool_calls"] = [{"id": "a", "type": "function"}]
+    return json.dumps(
+        {
+            "choices": [{"message": message, "finish_reason": finish}],
+            "usage": {
+                "prompt_tokens": 100,
+                "completion_tokens": 30,
+                "prompt_tokens_details": {"cached_tokens": 40},
+                "completion_tokens_details": {"reasoning_tokens": 20},
+            },
+        }
+    ).encode()
+
+
+class FakeVLLM(http.server.BaseHTTPRequestHandler):
+    """A stand-in for vLLM's ``/health`` and ``/v1/chat/completions``.
+
+    ``good`` labels each query row 1 when x > 0. ``cut`` answers with no
+    content, cut off in its thinking. ``tool`` answers with a tool call.
+    ``down`` answers 500 and ``long`` answers 400.
+    """
+
+    def do_GET(self) -> None:
+        """Say the server is healthy."""
+        self.send_response(200)
+        self.end_headers()
+
+    def do_POST(self) -> None:
+        """Answer one request with the next mode."""
+        server: Any = self.server
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        server.requests.append((self.path, body))
+        mode = server.modes.pop(0) if len(server.modes) > 1 else server.modes[0]
+        if mode in ("down", "long"):
+            self.send_response(500 if mode == "down" else 400)
+            self.end_headers()
+            self.wfile.write(b'{"error": "no"}')
+            return
+        prompt = body["messages"][0]["content"]
+        queries = prompt.split("i,t,x\n")[-1]
+        rows = re.findall(r"^(\d+),\d+,(\S+)$", queries, re.MULTILINE)
+        text = "\n".join(f"{i},{int(float(x) > 0)}" for i, x in rows)
+        data = {
+            "good": chat(text),
+            "cut": chat(None, finish="length"),
+            "tool": chat(text, tools=True),
+        }[mode]
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        """Keep the test output quiet."""
+
+
+@pytest.fixture
+def vllm() -> Iterator[Any]:
+    """Serve the fake vLLM on a free local port."""
+    server: Any = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeVLLM)
+    requests: list[Any] = []
+    server.requests = requests
+    server.modes = ["good"]
+    server.base = f"http://127.0.0.1:{server.server_address[1]}/v1"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+def fitted(vllm: Any, **params: Any) -> QwenModel:
+    """A Qwen model on the fake server, fit to the history, with no waits."""
+    qwen = QwenModel(api_base=vllm.base, backoff=0.0, **params)
+    X, y, t = history()
+    qwen.fit(X, y, t)
+    return qwen
+
+
+def test_count_rows_reads_the_query_rows() -> None:
+    """The rows to label are those after the i,t,x header."""
+    X, y, t = history()
+    prompt = build_prompt(X, y, t, X[:2], t[:2])
+    assert count_rows(prompt) == 2
+    assert count_rows(build_prompt(X[:0], y[:0], t[:0], X, t)) == 3
+
+
+def test_the_request_thinks_within_its_budget() -> None:
+    """Thinking is on and capped, the reply has room for each row, and no
+    tools or seed are sent."""
+    qwen = QwenModel(thinking_budget=100)
+    X, y, t = history()
+    body = qwen.request(build_prompt(X, y, t, X, t))
+    assert body["model"] == "Qwen/Qwen3.5-0.8B"
+    assert body["thinking_token_budget"] == 100
+    assert body["chat_template_kwargs"] == {"enable_thinking": True}
+    assert body["max_tokens"] == 100 + qwen_model.ANSWER_MARGIN + 3 * 8
+    assert (body["temperature"], body["top_p"], body["top_k"]) == (0.6, 0.95, 20)
+    assert body["presence_penalty"] == 1.5
+    assert "tools" not in body
+    assert "seed" not in body
+
+
+def test_read_chat_reads_the_answer_tools_and_usage() -> None:
+    """The content is the answer, a tool call marks it, and the usage maps
+    to Astra's fields. A response with no choices raises."""
+    reply = read_chat(json.loads(chat("1,0")))
+    assert reply.text == "1,0"
+    assert reply.used_tools is False
+    assert reply.failed is None
+    assert reply.usage["input_tokens"] == 100
+    assert reply.usage["cached_input_tokens"] == 40
+    assert reply.usage["output_tokens"] == 30
+    assert reply.usage["reasoning_output_tokens"] == 20
+    assert read_chat(json.loads(chat("1,0", tools=True))).used_tools is True
+    assert read_chat(json.loads(chat(None, finish="length"))).text is None
+    with pytest.raises(ValueError, match="no choices"):
+        read_chat({"choices": []})
+
+
+@pytest.mark.slow
+def test_each_future_is_one_chat_call(vllm: Any) -> None:
+    """Each future is one request to the chat endpoint, labeled from its reply,
+    with tokens, FLOPs and GPU-seconds counted, and nothing priced."""
+    qwen = fitted(vllm, max_concurrency=1)
+    X, t = futures()
+    np.testing.assert_array_equal(qwen.predict(X, t), (X[:, 0] > 0).astype(int))
+    assert [path for path, _ in vllm.requests] == ["/v1/chat/completions"] * 2
+    prompt = vllm.requests[0][1]["messages"][0]["content"]
+    assert prompt.endswith("i,t,x\n1,4,1.1\n2,5,-1.7\n3,6,1.3\n")
+    usage = qwen.usage()
+    assert usage["api_calls"] == 2
+    assert usage["input_tokens"] == 200
+    assert usage["output_tokens"] == 60
+    assert usage["gpu_seconds"] > 0
+    assert "api_dollars" not in usage
+    assert qwen.count_flops("predict") == 2.0 * qwen_model.LANGUAGE_PARAMETERS * 260
+    assert qwen.count_flops("predict") == 0.0
+    assert qwen.count_flops("fit") == 0.0
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mode", ["cut", "tool"])
+def test_a_bad_reply_is_asked_again(vllm: Any, mode: str) -> None:
+    """A reply cut off before its answer, or with a tool call, is bad, and
+    asked again with the same prompt."""
+    vllm.modes = [mode, "good"]
+    qwen = fitted(vllm)
+    X, t = futures()
+    np.testing.assert_array_equal(
+        qwen.predict(X[:3], t[:3]), (X[:3, 0] > 0).astype(int)
+    )
+    assert len(vllm.requests) == 2
+    assert qwen.usage()["bad_replies"] == 1
+
+
+@pytest.mark.slow
+def test_a_failed_call_is_tried_again_then_raises(vllm: Any) -> None:
+    """A server error is not a reply: it is tried again, and after n_failures
+    in a row it raises."""
+    vllm.modes = ["down", "good"]
+    qwen = fitted(vllm)
+    X, t = futures()
+    qwen.predict(X[:3], t[:3])
+    assert qwen.usage()["failed_calls"] == 1
+    vllm.modes = ["down"]
+    with pytest.raises(RuntimeError, match="failed 5 times in a row"):
+        qwen.predict(X[:3], t[:3])
+
+
+@pytest.mark.slow
+def test_a_refused_request_raises_at_once(vllm: Any) -> None:
+    """A 400, such as a prompt longer than the context, is not tried again."""
+    vllm.modes = ["long"]
+    qwen = fitted(vllm)
+    X, t = futures()
+    with pytest.raises(RuntimeError, match="vllm refused the call, HTTP 400"):
+        qwen.predict(X[:3], t[:3])
+    assert len(vllm.requests) == 1
+
+
+# The fake vllm command: it serves the fake endpoint on the port it is given,
+# after writing its arguments to the file $FAKE_VLLM_ARGS names. In mode
+# "die" it exits at once.
+FAKE_SERVE = """\
+import http.server, json, os, sys
+sys.path[:0] = {paths!r}
+from test_qwen import FakeVLLM
+args = sys.argv[1:]
+with open(os.environ["FAKE_VLLM_ARGS"], "w") as out:
+    json.dump(args, out)
+if os.environ.get("FAKE_VLLM_MODE") == "die":
+    sys.exit(3)
+server = http.server.HTTPServer(
+    ("127.0.0.1", int(args[args.index("--port") + 1])), FakeVLLM
+)
+server.requests = []
+server.modes = ["good"]
+server.serve_forever()
+"""
+
+
+@pytest.fixture
+def fake_vllm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A ``vllm`` command that runs the fake server."""
+    script = tmp_path / "fake_vllm.py"
+    paths = [
+        str(ROOT / folder)
+        for folder in (
+            "tests",
+            "benchmarks/worker",
+            "benchmarks/astra",
+            "benchmarks/qwen",
+        )
+    ]
+    script.write_text(FAKE_SERVE.format(paths=paths))
+    command = tmp_path / "vllm"
+    command.write_text(f'#!/bin/sh\nexec {sys.executable} {script} "$@"\n')
+    command.chmod(command.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("FAKE_VLLM_ARGS", str(tmp_path / "args.json"))
+    return command
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name != "posix", reason="needs a POSIX shell")
+def test_the_model_starts_and_stops_its_server(fake_vllm: Path) -> None:
+    """The first call starts vllm serve, text only with Qwen3's reasoning
+    parser and the seed, waits until it is healthy, and close stops it."""
+    qwen = QwenModel(vllm=str(fake_vllm), seed=7, backoff=0.0, max_model_len=4096)
+    X, y, t = history()
+    qwen.fit(X, y, t)
+    Xf, tf = futures()
+    np.testing.assert_array_equal(qwen.predict(Xf, tf), (Xf[:, 0] > 0).astype(int))
+    args = json.loads(Path(os.environ["FAKE_VLLM_ARGS"]).read_text())
+    assert args[:2] == ["serve", "Qwen/Qwen3.5-0.8B"]
+    assert args[args.index("--reasoning-parser") + 1] == "qwen3"
+    assert args[args.index("--seed") + 1] == "7"
+    assert args[args.index("--max-model-len") + 1] == "4096"
+    assert "--language-model-only" in args
+    server = qwen.server
+    assert server is not None
+    qwen.close()
+    assert server.poll() is not None
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name != "posix", reason="needs a POSIX shell")
+def test_a_server_that_dies_while_starting_raises(
+    fake_vllm: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A server that exits before it is healthy raises, with its exit code."""
+    monkeypatch.setenv("FAKE_VLLM_MODE", "die")
+    qwen = QwenModel(vllm=str(fake_vllm), backoff=0.0)
+    X, y, t = history()
+    qwen.fit(X, y, t)
+    with pytest.raises(RuntimeError, match="exited with 3 while starting"):
+        qwen.predict(X[:1], t[:1])
+
+
+def test_the_classifier_names_its_worker() -> None:
+    """The classifier runs benchmarks/qwen/ with its own settings."""
+    clf = QwenClassifier(seed=3, thinking_budget=512)
+    assert clf.worker_name == "qwen"
+    params = clf._worker_params()
+    assert params["seed"] == 3
+    assert params["thinking_budget"] == 512
+    assert set(params) <= set(
+        QwenModel.__init__.__code__.co_varnames[
+            1 : QwenModel.__init__.__code__.co_argcount
+        ]
+    )
+
+
+def test_worker_environment_is_locked_to_linux() -> None:
+    """The lock file is committed, and pins vLLM for Linux only."""
+    folder = ROOT / "benchmarks" / "qwen"
+    assert (folder / "uv.lock").is_file()
+    assert os.access(folder / "worker.py", os.R_OK)
+    text = (folder / "pyproject.toml").read_text()
+    assert '"vllm==0.34.0"' in text
+    assert "environments = [\"sys_platform == 'linux'\"]" in text
+
+
+@pytest.mark.slow
+def test_the_worker_imports_astra_model() -> None:
+    """The worker script finds astra_model in Astra's folder, as on the cluster,
+    with only the worker package on the path."""
+    worker = ROOT / "benchmarks" / "qwen" / "worker.py"
+    code = (
+        "import runpy, sys; "
+        f"names = runpy.run_path({str(worker)!r}, run_name='check'); "
+        "sys.stderr.write(names['QwenModel'].__name__)"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "benchmarks" / "worker")},
+        cwd=ROOT / "benchmarks" / "qwen",
+    )
+    assert done.stderr.endswith("QwenModel")

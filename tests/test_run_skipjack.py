@@ -65,3 +65,19 @@ def test_job_ids_come_from_the_last_jobs_line() -> None:
     assert job_ids("noise\njobs: 1 2 3\n") == ["1", "2", "3"]
     with pytest.raises(ValueError, match="no job ids"):
         job_ids("Submitted\n")
+
+
+def test_a_cpu_sweep_asks_for_no_gpu_and_syncs_no_worker() -> None:
+    """By default the array runs on the low partition's CPUs."""
+    text = script(sweep())
+    assert "--gres" not in text
+    assert "--project" not in text
+    assert "export HF_HOME=/weka/scratch/jhu/jvogels3/hf-cache" in text
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_a_gpu_sweep_is_valid_bash() -> None:
+    """With GPUs and a worker to sync, Bash still parses the script."""
+    text = script(sweep(gpus=1, partition="a100", sync=["benchmarks/qwen"]))
+    assert "--gres=gpu:1" in text
+    subprocess.run(["bash", "-n"], input=text, text=True, check=True)

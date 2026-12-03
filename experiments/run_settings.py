@@ -92,6 +92,7 @@ from prolearn.benchmarks import (
     AstraClassifier,
     Chronos2Classifier,
     DeepARClassifier,
+    QwenClassifier,
     WorkerClassifier,
 )
 from prolearn.datasets import make_linear_drift, make_periodic
@@ -242,6 +243,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small",
             "batch-transformer-small-rotary-context64",
             "batch-astra",
+            "batch-qwen",
         ],
     },
 }
@@ -287,6 +289,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
     "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
+    "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
@@ -408,9 +411,12 @@ TRAINED_FORECASTERS = {"DeepAR"}
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # The language models: each reads the history as text at each checkpoint, and
 # labels each future in context. Astra calls OpenAI's Responses API and bills
-# by the token, so it runs only when --arms names it.
-LANGUAGE_MODELS: dict[str, type[AstraClassifier]] = {"Astra": AstraClassifier}
-NAMED_ONLY = {"batch-astra"}
+# by the token. Qwen serves Qwen3.5-0.8B with vLLM, which needs a Linux GPU,
+# and takes the run's seed. Each runs only when --arms names it.
+NAMED_ONLY = {"batch-astra", "batch-qwen"}
+# The license of each open-weight language model's weights, as its run
+# records it.
+LANGUAGE_MODEL_LICENSES = {"Qwen": "Apache-2.0"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
 # requests under 272K input tokens, read from its model page on 2026-12-02.
 ASTRA_PRICES = {"input": 8.0, "cached_input": 0.4, "cache_write": 10.0, "output": 40.0}
@@ -802,10 +808,14 @@ def run(
         )
         params = forecaster_params(model, kind)
     elif kind == "LLM":
-        model = LANGUAGE_MODELS[algorithm](
-            prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY
+        model = (
+            QwenClassifier(seed=seed, max_concurrency=ASTRA_CONCURRENCY)
+            if algorithm == "Qwen"
+            else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
         )
         params = language_model_params(model)
+        if algorithm in LANGUAGE_MODEL_LICENSES:
+            params["weights_license"] = LANGUAGE_MODEL_LICENSES[algorithm]
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training
         # time includes the import.
