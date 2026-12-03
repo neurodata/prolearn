@@ -1076,12 +1076,12 @@ def test_parameters_figure_waits_for_counts() -> None:
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
 
         result = committed("periodic-single")
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    stems = [stem for stem, figure, _ in draw_periodic.figures("x", result)]
+    stems = [stem for stem, figure, _ in draw_settings.figures("x", result)]
     plt.close("all")
     assert "x-parameters" not in stems
     # Only the last checkpoint holds a count, as in a run resumed after the
@@ -1090,10 +1090,10 @@ def test_parameters_figure_waits_for_counts() -> None:
         run["series"][-1]["parameters"] = {"value": 1000 + 10 * i, "status": "measured"}
     result["runs"][0]["series"][-1]["parameters"] = {"value": None, "status": "absent"}
     result["runs"][1]["series"][-1]["parameters"] = {"value": 0, "status": "measured"}
-    assert len(draw_periodic.sized(result)["runs"]) == len(result["runs"]) - 2
-    drawn = {stem: (f, c) for stem, f, c in draw_periodic.figures("x", result)}
+    assert len(draw_settings.sized(result)["runs"]) == len(result["runs"]) - 2
+    drawn = {stem: (f, c) for stem, f, c in draw_settings.figures("x", result)}
     figure, caption = drawn["x-parameters"]
-    arms = {(r["algorithm"], r["mode"]) for r in draw_periodic.sized(result)["runs"]}
+    arms = {(r["algorithm"], r["mode"]) for r in draw_settings.sized(result)["runs"]}
     assert len(figure.axes[0].get_yticklabels()) == len(arms)
     assert figure.axes[0].get_xscale() == "log"
     assert caption.startswith("Parameters, the learned numbers prediction reads")
