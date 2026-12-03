@@ -14,4 +14,6 @@ coverage.xml
 .DS_Store
 docs/sg_execution_times.rst
 *.json.lock
-runs/
+checkpoints/
+# Files the run scripts write under runs/ before moving them into place.
+runs/**/.*.tmp
