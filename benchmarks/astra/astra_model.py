@@ -3,19 +3,20 @@
 This module needs only NumPy, so the tests import it without the worker.
 
 The model reads the history as rows of a step, an input and a label, then
-one future's rows of a step and an input, and answers with a label for each
-of them. Nothing is trained, and no weights change. Each future is its own
-call, so one future's rows never see another's. The calls run through
-``codex exec`` on the caller's Codex login, at most ``max_concurrency`` at
-a time.
+one future's rows of a step and an input, each numbered by ``i``, and
+answers with an ``i,y`` line for each of them. Nothing is trained, and no
+weights change. Each future is its own call, so one future's rows never see
+another's. The calls run through ``codex exec`` on the caller's Codex login,
+at most ``max_concurrency`` at a time.
 
-A reply is bad when it has not exactly one label of 0 or 1 per row, or when
-the model ran a command or used any other tool. A bad reply is asked again,
-up to ``n_retries`` times. A row still unlabeled after that gets a label
-outside the classes, so it counts as an error. A call that fails outright,
-such as on a rate limit or a lost connection, is not a reply: it waits and
-tries again, up to ``n_failures`` times, then raises, so the run stops and
-can resume.
+Each label is matched to its row by ``i``. A row the reply skips, or labels
+twice with different labels, stays unlabeled. A reply is bad when it has no
+usable ``i,y`` line, or when the model ran a command or used any other tool.
+A bad reply is asked again, up to ``n_retries`` times. A row unlabeled in
+the last reply gets a label outside the classes, so it counts as an error.
+A call that fails outright, such as on a rate limit or a lost connection,
+is not a reply: it waits and tries again, and raises after ``n_failures``
+failures in a row, so the run stops and can resume.
 """
 
 from __future__ import annotations
@@ -42,7 +43,8 @@ USAGE_FIELDS = (
     "output_tokens",
     "reasoning_output_tokens",
 )
-LABEL = re.compile(r"^[01]$")
+# One line of a reply: a query row's number i and its label y.
+LABEL = re.compile(r"^\s*(\d+)\s*,\s*([01])\s*$")
 
 
 def format_number(value: float) -> str:
@@ -99,26 +101,48 @@ def build_prompt(
         lines.append("No samples have been seen yet.")
     lines += [
         "",
-        f"Give the label y of each of the {query_t.size} rows below. Answer with "
-        "one line per row, in the same order, holding only its label, 0 or 1, "
-        "and nothing else. Answer directly: do not run commands or use tools.",
+        f"Give the label y of each of the {query_t.size} rows below, which are "
+        "numbered by i. Answer with one line per row, i,y: the row's number "
+        "and its label, 0 or 1, and nothing else. Answer directly: do not run "
+        "commands or use tools.",
         "",
-        ",".join(["t", *names]),
+        ",".join(["i", "t", *names]),
     ]
-    lines.extend(row(s, x) for s, x in zip(query_t, query_X, strict=True))
+    lines.extend(
+        f"{i},{row(s, x)}"
+        for i, (s, x) in enumerate(zip(query_t, query_X, strict=True), start=1)
+    )
     return "\n".join(lines) + "\n"
 
 
 def parse_labels(text: str, n_rows: int) -> np.ndarray | None:
-    """Read one label per row from a reply, or None if it has not exactly that.
+    """Read each row's label from the reply's ``i,y`` lines, by its number.
 
-    Blank lines and spaces around a label are ignored. Any other line makes
-    the reply bad.
+    Lines of any other form, and numbers outside 1 to ``n_rows``, are
+    ignored. A row the reply skips, or gives two different labels, stays
+    unlabeled, as -1.
+
+    Returns
+    -------
+    ndarray of shape (n_rows,) or None
+        Each row's label, 0 or 1, or -1 where it has none. None when the
+        reply has no usable line, which makes it bad.
     """
-    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
-    if len(lines) != n_rows or not all(LABEL.match(line) for line in lines):
+    labels = np.full(n_rows, -1, dtype=np.int64)
+    seen: dict[int, set[int]] = {}
+    for line in text.splitlines():
+        match = LABEL.match(line)
+        if match is None:
+            continue
+        i, label = int(match.group(1)), int(match.group(2))
+        if 1 <= i <= n_rows:
+            seen.setdefault(i, set()).add(label)
+    if not seen:
         return None
-    return np.array([int(line) for line in lines], dtype=np.int64)
+    for i, found in seen.items():
+        if len(found) == 1:
+            labels[i - 1] = found.pop()
+    return labels
 
 
 @dataclass
@@ -418,6 +442,7 @@ class AstraModel:
                 usage.add("unlabeled_samples", rows.size)
             else:
                 out[rows] = labels
+                usage.add("unlabeled_samples", int(np.sum(labels < 0)))
             for name, value in usage.totals.items():
                 self._usage.add(name, value)
         return out

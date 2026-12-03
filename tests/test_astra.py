@@ -39,8 +39,11 @@ calls = sum(1 for _ in open(log))
 modes = open(os.environ["FAKE_CODEX_MODE"]).read().split()
 mode = modes[min(calls, len(modes)) - 1]
 rows = prompt.strip().split("\\n")
-start = len(rows) - 1 - rows[::-1].index("t,x")
-labels = [str(int(float(row.split(",")[1]) > 0)) for row in rows[start + 1 :]]
+start = len(rows) - 1 - rows[::-1].index("i,t,x")
+labels = [f"{row.split(',')[0]},{int(float(row.split(',')[2]) > 0)}"
+          for row in rows[start + 1 :]]
+if mode == "skip":
+    labels = labels[:-1]
 usage = {"input_tokens": 100, "cached_input_tokens": 60,
          "cache_write_input_tokens": 0, "output_tokens": 10,
          "reasoning_output_tokens": 4}
@@ -53,7 +56,8 @@ if mode == "fail":
 if mode == "tool":
     emit({"type": "item.completed",
           "item": {"id": "a", "type": "command_execution", "command": "ls"}})
-text = "\\n".join(labels) if mode in ("good", "tool") else "I cannot tell."
+text = ("\\n".join(labels) if mode in ("good", "tool", "skip")
+        else "I cannot tell.")
 emit({"type": "item.completed", "item": {"id": "b", "type": "agent_message",
                                          "text": text}})
 emit({"type": "turn.completed", "usage": usage})
@@ -91,8 +95,9 @@ def test_prompt_holds_the_rows_to_4_significant_figures() -> None:
     prompt = build_prompt(X, y, t, np.array([[210.54321]]), np.array([4]))
     lines = prompt.splitlines()
     assert lines[2:6] == ["t,x,y", "1,1.5,1", "2,-1.235,0", "3,1.8,1"]
-    assert lines[-2:] == ["t,x", "4,210.5"]
+    assert lines[-2:] == ["i,t,x", "1,4,210.5"]
     assert "1 rows below" in prompt
+    assert "i,y" in prompt
     assert "change" not in prompt
 
 
@@ -103,22 +108,25 @@ def test_prompt_without_history_says_so() -> None:
         empty, np.zeros(0), np.zeros(0), np.ones((1, 2)), np.array([1])
     )
     assert "No samples have been seen yet." in prompt
-    assert prompt.splitlines()[-2:] == ["t,x1,x2", "1,1,1"]
+    assert prompt.splitlines()[-2:] == ["i,t,x1,x2", "1,1,1,1"]
 
 
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("1\n0\n1", [1, 0, 1]),
-        ("\n 1 \n\n0\n1\n", [1, 0, 1]),
-        ("1\n0", None),
-        ("1\n0\n2", None),
-        ("1, 0, 1", None),
-        ("Labels:\n1\n0\n1", None),
+        ("1,1\n2,0\n3,1", [1, 0, 1]),
+        ("Labels:\n 3 , 1 \n\n1,1\n2,0\n", [1, 0, 1]),
+        ("1,1\n2,0", [1, 0, -1]),
+        ("1,1\n2,2\n3,0\n4,1", [1, -1, 0]),
+        ("1,1\n1,0\n2,0\n2,0", [-1, 0, -1]),
+        ("1\n0\n1", None),
+        ("I cannot tell.", None),
+        ("0,1\n9,0", None),
     ],
 )
 def test_parse_labels(text: str, expected: list[int] | None) -> None:
-    """A reply is good only with exactly one label of 0 or 1 per row."""
+    """Labels match rows by number. A skipped, conflicting or unnumbered row
+    stays unlabeled, and a reply with no usable line is bad."""
     labels = parse_labels(text, 3)
     if expected is None:
         assert labels is None
@@ -167,8 +175,8 @@ def test_each_future_is_its_own_call(codex: Any) -> None:
     np.testing.assert_array_equal(astra.predict(X, t), (X[:, 0] > 0).astype(int))
     prompts = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(prompts) == 2
-    assert prompts[0].endswith("t,x\n4,1.1\n5,-1.7\n6,1.3\n")
-    assert prompts[1].endswith("t,x\n4,-1.9\n5,-1.1\n6,1.6\n")
+    assert prompts[0].endswith("i,t,x\n1,4,1.1\n2,5,-1.7\n3,6,1.3\n")
+    assert prompts[1].endswith("i,t,x\n1,4,-1.9\n2,5,-1.1\n3,6,1.6\n")
     usage = astra.usage()
     assert usage["api_calls"] == 2
     assert usage["input_tokens"] == 200
@@ -187,6 +195,19 @@ def test_a_reply_that_ran_a_command_is_asked_again(codex: Any) -> None:
     )
     assert astra.usage()["api_calls"] == 2
     assert astra.usage()["bad_replies"] == 1
+
+
+def test_a_skipped_row_is_unlabeled_and_the_rest_kept(codex: Any) -> None:
+    """A reply that skips a row is not bad: only that row counts as an error."""
+    path, _ = codex("skip")
+    astra = model(path)
+    X, t = futures()
+    labels = astra.predict(X[:3], t[:3])
+    np.testing.assert_array_equal(labels[:2], (X[:2, 0] > 0).astype(int))
+    assert labels[2] == -1
+    assert astra.usage()["api_calls"] == 1
+    assert astra.usage()["bad_replies"] == 0
+    assert astra.usage()["unlabeled_samples"] == 1
 
 
 def test_rows_left_unlabeled_count_as_errors(codex: Any) -> None:

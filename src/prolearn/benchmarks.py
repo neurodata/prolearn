@@ -1192,12 +1192,13 @@ class AstraClassifier(WorkerClassifier):
     history and trains nothing. To predict, it splits the rows into futures
     wherever the step goes back. For each future, one call of ``codex exec``
     on the caller's Codex login gives the model the history as rows of
-    ``t``, ``x`` and ``y``, then the future's rows of ``t`` and ``x``, and
-    asks for one label of 0 or 1 per row. Numbers are written to 4
-    significant figures. A reply that has not exactly one label per row, or
-    in which the model ran a command or used another tool, is asked again,
-    up to ``n_retries`` times. A row still unlabeled gets a label outside
-    ``classes_``, so it counts as an error. The worker is
+    ``t``, ``x`` and ``y``, then the future's rows of ``t`` and ``x``, each
+    numbered by ``i``, and asks for one line ``i,y`` per row, with a label of
+    0 or 1. Numbers are written to 4 significant figures. Each label is
+    matched to its row by ``i``. A reply with no usable ``i,y`` line, or in
+    which the model ran a command or used another tool, is asked again, up
+    to ``n_retries`` times. A row the last reply leaves unlabeled gets a
+    label outside ``classes_``, so it counts as an error. The worker is
     ``benchmarks/astra/``.
 
     The model's FLOPs are unknown, so the worker reports none. It reports
