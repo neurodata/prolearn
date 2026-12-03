@@ -69,9 +69,6 @@ dev = [
 
 [tool.uv]
 default-groups = ["dev"]
-# Compile bytecode at install. Agents run with PYTHONDONTWRITEBYTECODE=1,
-# which otherwise makes each test worker recompile torch on import.
-compile-bytecode = true
 # Resolve only for Python 3.11.5 and later, where the docs theme's
 # soupsieve has its security fixes. requires-python stays >=3.11.
 environments = ["python_full_version >= '3.11.5'"]
