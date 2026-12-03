@@ -6,6 +6,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Added
 
+- `experiments/run.py --skipjack` runs arms on JHU's Skipjack cluster, through the login's shared SSH socket. A commit that needs a review is reviewed first, on the Mac, and nothing is submitted unless it passes. One SSH session makes a checkout of the commit on scratch and submits a Slurm array, a task per arm and seed with `--cpus` and `--time`, plus a 1-CPU job that pushes the runs to `main` each minute and stops after the array ends. `--at`, `--after` and `--hold` become `sbatch --begin`, `--dependency=afterok` and `--hold`. `experiments/run_skipjack.py` builds the submission (#196).
 - `experiments/run_periodic.py --export <clone>` writes each run into a results clone as it goes, one file per checkpoint, under `runs/<setting>/<arm>/seed<N>/`: `run.json` with the run's entry and the setting's header, `step-<t>.json` per checkpoint, and `failed.json` if the run raises. A rerun of an arm and seed replaces its folder. `experiments/run_files.py` writes and reads these files, and `read_runs` returns a setting's runs as a result file holds them (#196).
 - `experiments/push_runs.py <clone>` commits the new run files in a results clone and pushes them, rebasing when another machine pushed first. `--every` repeats it, and `--agent` prints a launchd agent that runs it each minute (#196).
 - `experiments/run.py SETTING ARM... --seeds 0-2` queues one pueue job per arm and seed, run from a checkout of the commit with `--export` into the results clone. It refuses changes not yet committed. A commit off `main` is pushed, tagged `run/<sha>`, and reviewed by `commit-review` first, and its jobs run only if the review passes. Transformer arms go to the group `metal`, the rest to `experiments`. `--at`, `--after` and `--hold` schedule the jobs, and `--dry-run` prints them (#196).
@@ -14,6 +15,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- `run.py` clones the results clone through `github-prolearn-runs`, the SSH alias of the Mac's write deploy key, which the ruleset on `main` lets push `runs/` (#196).
 - The four result files in `docs/experiments/results/` move into `runs/`, one folder per arm and seed, with each run as it was. `linear-drift`'s arms are marked dropped, since no page draws them. The rest are marked shown (#196).
 - The experiment figures draw from the shown arms' finished runs in `runs/`, in the order of each setting's arms, and the docs build draws them with `experiments/draw_periodic.py --all`. They are no longer committed. `draw_periodic.py` reads `runs/` from another clone with `--runs` (#196).
 - `run_periodic.py` writes its result file to the gitignored `checkpoints/results/` when no folder is named (#196).

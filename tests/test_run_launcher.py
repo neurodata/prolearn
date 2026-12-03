@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,8 +24,13 @@ class FakeShell(launcher.Shell):
     on_main: bool = True
     branch: str = "topic"
     tag: str = ""
+    socket: bool = True
+    review_exit: int = 0
+    stdin: str | None = None
 
-    def read(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
+    def read(
+        self, cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None
+    ) -> str:
         """Answer a command that changes nothing."""
         cmd = list(cmd)
         if cmd[:2] == ["git", "rev-parse"]:
@@ -42,12 +48,22 @@ class FakeShell(launcher.Shell):
         return str(len(self.log))
 
     def ok(self, cmd: Sequence[str], cwd: Path | None = None) -> bool:
-        """Whether the commit is on main."""
+        """Whether the login socket is up, or the commit is on main."""
+        if list(cmd[:2]) == ["ssh", "-O"]:
+            return self.socket
         return self.on_main
 
-    def change(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
-        """Log a command that changes something, and give it a pueue id."""
+    def change(
+        self, cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None
+    ) -> str:
+        """Log a command that changes something, and give it a pueue id, or
+        answer as the reviewer or the cluster would."""
         self.log.append(list(cmd))
+        if cmd[0] == launcher.REVIEW and self.review_exit:
+            raise subprocess.CalledProcessError(self.review_exit, list(cmd))
+        if cmd[0] == "ssh":
+            self.stdin = stdin
+            return "Submitted\njobs: 101 102 103"
         return str(len(self.log) - 1)
 
 
@@ -378,3 +394,43 @@ def test_show_checks_every_seed_already_there(
     assert launcher.main(argv, FakeShell()) == 1
     assert "seed 1 ran on code not committed" in capsys.readouterr().err
     assert pushed == []
+
+
+def test_skipjack_reviews_then_submits(capsys: pytest.CaptureFixture[str]) -> None:
+    """Off main, the review runs and passes before the one SSH submission,
+    which runs every arm and seed and queues no pueue job."""
+    shell = FakeShell(on_main=False)
+    argv = ["linear", "batch-mlp", "batch-transformer", "--seeds", "0-1"]
+    assert launcher.main([*argv, "--skipjack", "--issue", "159"], shell) == 0
+    names = [cmd[0] for cmd in shell.log]
+    assert names.index(launcher.REVIEW) < names.index("ssh")
+    assert not [cmd for cmd in shell.log if cmd[:2] == ["pueue", "add"]]
+    assert shell.stdin is not None
+    assert "--array=0-3" in shell.stdin
+    assert "--job-name=q159-linear-aaaaaaa" in shell.stdin
+    assert "array 101, pusher 102, marker 103" in capsys.readouterr().out
+
+
+def test_skipjack_refuses_a_failed_review(capsys: pytest.CaptureFixture[str]) -> None:
+    """A review that fails, or gives no verdict, submits nothing."""
+    for code, why in ((2, "failed"), (1, "no verdict")):
+        shell = FakeShell(on_main=False, review_exit=code)
+        assert launcher.main(["linear", "batch-mlp", "--skipjack"], shell) == 1
+        assert shell.stdin is None
+        assert why in capsys.readouterr().err
+
+
+def test_skipjack_needs_a_login(capsys: pytest.CaptureFixture[str]) -> None:
+    """Without the login's socket, nothing is reviewed or submitted."""
+    shell = FakeShell(on_main=False, socket=False)
+    assert launcher.main(["linear", "batch-mlp", "--skipjack"], shell) == 1
+    assert "ssh skipjack" in capsys.readouterr().err
+    assert not [cmd for cmd in shell.log if cmd[0] in (launcher.REVIEW, "ssh")]
+
+
+def test_skipjack_on_main_needs_no_review() -> None:
+    """A commit on main is submitted without a review."""
+    shell = FakeShell()
+    assert launcher.main(["linear", "batch-mlp", "--skipjack"], shell) == 0
+    assert not [cmd for cmd in shell.log if cmd[0] == launcher.REVIEW]
+    assert shell.stdin is not None
