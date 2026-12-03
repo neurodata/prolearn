@@ -71,7 +71,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 Run the checks before opening a pull request:
 
 ```bash
-uv sync
+uv sync --compile-bytecode
 uv run pre-commit run --all-files
 uv run pytest --testmon
 uv run python experiments/draw_settings.py --all

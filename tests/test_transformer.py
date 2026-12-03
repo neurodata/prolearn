@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+import functools
 import pickle
 from pathlib import Path
 from typing import Any
@@ -586,14 +588,29 @@ def _masked_proba(
     fitted._network.eval()
     out = []
     with torch.no_grad():
-        for start in range(0, t.size, 1024):
-            rows = n_context + np.arange(start, min(start + 1024, t.size))
+        chunk = fitted._predict_chunk
+        for start in range(0, t.size, chunk):
+            rows = n_context + np.arange(start, min(start + chunk, t.size))
             sequences = fitted._sequences(
                 known_X, known_y, known_t, np.array([n_context]), rows[None]
             )
             logits = fitted._query_logits(sequences)[0]
             out.append(torch.softmax(logits.double(), dim=-1).numpy())
     return np.concatenate(out)
+
+
+N_QUERIES = 40
+"""Queries per check, more than two of :func:`small_chunks`' chunks."""
+
+
+@pytest.fixture
+def small_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Predict and score in chunks of 16 rows, so few queries cross them."""
+    from prolearn.nn import _transformer
+    from prolearn.nn._context import _ContextClassifier
+
+    monkeypatch.setattr(_transformer, "_PREDICT_CHUNK", 16)
+    monkeypatch.setattr(_ContextClassifier, "_predict_chunk", 16)
 
 
 ARMS = {
@@ -607,7 +624,7 @@ ARMS = {
 @pytest.mark.parametrize("mode", ["batch", "online"])
 @pytest.mark.parametrize("n_context", [0, 5, 16])
 def test_predict_keeps_only_the_masked_attention(
-    arm: str, mode: str, n_context: int
+    arm: str, mode: str, n_context: int, small_chunks: None
 ) -> None:
     """Predict: computing only kept attention matches the masked sequence.
 
@@ -621,8 +638,8 @@ def test_predict_keeps_only_the_masked_attention(
     fitted.context_y_ = fitted.context_y_[keep]
     fitted.context_t_ = fitted.context_t_[keep]
     rng = np.random.default_rng(1)
-    queries = rng.normal(size=(1500, 1))
-    steps = 41 + rng.integers(0, 5, size=1500)
+    queries = rng.normal(size=(N_QUERIES, 1))
+    steps = 41 + rng.integers(0, 5, size=N_QUERIES)
     np.testing.assert_allclose(
         fitted.predict_proba(queries, t=steps),
         _masked_proba(fitted, queries, steps),
@@ -635,8 +652,15 @@ def _fitted_arm(arm: str, mode: str) -> TorchTransformerClassifier:
     """One of the six arms, trained on a stream so its weights are live.
 
     Its classes are 10 and 20, so a label left unencoded would not pass as
-    its class index.
+    its class index. Each arm trains once per process, and each call gets
+    a copy, so a test may change it.
     """
+    return copy.deepcopy(_train_arm(arm, mode))
+
+
+@functools.cache
+def _train_arm(arm: str, mode: str) -> TorchTransformerClassifier:
+    """Train one of the six arms for :func:`_fitted_arm`."""
     settings: dict[str, Any] = dict(ARMS[arm])
     if settings.pop("time_features", None):
         settings["time_features"] = SinusoidalTimeFeatures(n_features=4).fit()
@@ -657,27 +681,27 @@ def _fitted_arm(arm: str, mode: str) -> TorchTransformerClassifier:
 def _held_out_rows(
     end: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """``end`` context rows, then 1,500 held-out rows at later steps.
+    """``end`` context rows, then ``N_QUERIES`` held-out rows at later steps.
 
     The labels are class indices, as `fit` passes them to held-out scoring.
     """
-    X, y, t = stream(end + 1500, seed=2)
+    X, y, t = stream(end + N_QUERIES, seed=2)
     rng = np.random.default_rng(3)
-    steps = np.concatenate([t[:end], end + 1 + np.sort(rng.integers(0, 5, 1500))])
-    return X, y, steps, np.arange(end, end + 1500)
+    later = end + 1 + np.sort(rng.integers(0, 5, N_QUERIES))
+    return X, y, np.concatenate([t[:end], later]), np.arange(end, end + N_QUERIES)
 
 
 @pytest.mark.parametrize("arm", list(ARMS))
 @pytest.mark.parametrize("mode", ["batch", "online"])
 @pytest.mark.parametrize("end", [0, 5, 16])
 def test_held_out_scoring_keeps_only_the_masked_attention(
-    arm: str, mode: str, end: int
+    arm: str, mode: str, end: int, small_chunks: None
 ) -> None:
     """Fit: held-out losses through the prediction path match the masked path.
 
     ``end`` rows precede the held-out rows, so contexts with empty slots and
-    an empty context are checked too. The 1,500 held-out rows cross the
-    masked path's chunk boundary.
+    an empty context are checked too. The held-out rows cross the chunk
+    boundaries of both paths.
     """
     from prolearn.nn._context import _ContextClassifier
 

@@ -138,7 +138,7 @@ addopts = [
     "--strict-markers",
     "--strict-config",
     "-ra",
-    "--numprocesses=auto",
+    "--numprocesses=4",
     "--dist=worksteal",
 ]
 xfail_strict = true
