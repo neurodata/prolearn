@@ -54,13 +54,18 @@ For example, to track every run with a tracker installed on its own:
         python experiments/run_periodic.py periodic-poisson
 
 Each run saves its checkpoints as it goes, in a run folder under ``--runs``,
-by default ``$PROLEARN_RUNS``, or ``runs/`` in the repo. Point it outside the
+by default ``$PROLEARN_RUNS``, or ``checkpoints/`` in the repo. Point it outside the
 worktree, so a run outlives its worktree. Run the same command again after a
 stop, and each run picks up after its last saved checkpoint, and each
 finished run is not run again. A batch learner is refit to that checkpoint,
 and an online learner loads the state it saved there. ``--fresh`` starts
 every run over. The run folders are removed once their runs are in the
 result file.
+
+``--export`` names a results clone. Each run is written there as it goes,
+one file per checkpoint, under ``runs/<setting>/<arm>/seed<N>/``, in the
+format ``run_files.py`` describes. A rerun of an arm and seed replaces its
+folder. ``push_runs.py`` pushes the new files from the clone.
 
 ``--live`` names a folder, by default ``$PROLEARN_LIVE``, for figures drawn
 while the sweep runs. At each checkpoint of each run, the result so far is
@@ -91,6 +96,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
+from run_files import RunFiles
 from run_folder import RunFolder
 from scipy.stats import poisson
 
@@ -125,8 +131,9 @@ SEEDS = range(3)
 PROGRESS_ENV = "PROLEARN_PROGRESS"
 LIVE_ENV = "PROLEARN_LIVE"
 RUNS_ENV = "PROLEARN_RUNS"
-# Where run folders go when $PROLEARN_RUNS is not set: gitignored.
-RUNS = Path(__file__).resolve().parents[1] / "runs"
+# Where run folders go when $PROLEARN_RUNS is not set: gitignored. The
+# repo's runs/ holds the results pushed from each machine instead.
+RUNS = Path(__file__).resolve().parents[1] / "checkpoints"
 DRAW = Path(__file__).resolve().with_name("draw_periodic.py")
 # The parameters that set how a worker runs, not what it computes.
 LAUNCH_PARAMS = ("benchmarks_dir", "timeout", "log_file")
@@ -162,6 +169,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-transformer",
             "batch-gru",
             "online-gru",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
+            "batch-transformer-monomial-ahead",
         ],
     },
     "linear-drift": {
@@ -669,6 +679,7 @@ def run(
     on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
     folder: Path | None = None,
     fresh: bool = False,
+    files: RunFiles | None = None,
 ) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file.
 
@@ -684,6 +695,10 @@ def run(
     from the last. The run keeps the git state of its first attempt. When
     a later attempt ran other code, the run lists that code's git states as
     ``resumed_git``.
+
+    ``files``, if given, writes the run as files for a results clone: its
+    entry when it starts, each checkpoint's record, its entry again when it
+    ends, and ``failed.json`` if it raises an `Exception`.
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
@@ -808,37 +823,46 @@ def run(
         )
         if restored:
             meter.load_state_dict(restored[-1]["meter"])
+        if files is not None:
+            files.start(run_, series_so_far)
 
         def checkpoint(record: dict[str, Any]) -> None:
             if saved is not None:
                 entry = {"record": record, "meter": meter.state_dict(), "git": git}
-                files = None
+                learner_files = None
                 if mode == "online":
 
-                    def files(folder: Path) -> None:
+                    def learner_files(folder: Path) -> None:
                         learner.save(folder / "learner")
 
-                saved.save(record["t"], entry, files)
+                saved.save(record["t"], entry, learner_files)
+            if files is not None:
+                files.checkpoint(record)
             series_so_far.append(record)
             if on_checkpoint is not None:
                 done = len(series_so_far)
                 partial = {**run_, "checkpoints": grid[:done], "series": series_so_far}
                 on_checkpoint(partial)
 
-        series = evaluate_over_time(
-            learner,
-            X,
-            y,
-            t,
-            futures,
-            UniformWeights(horizon),
-            mode=mode,
-            buffer_size=params.get("buffer_size", BUFFER_SIZE),
-            meter=meter,
-            callback=callback,
-            on_checkpoint=checkpoint,
-            resume=series_so_far[:],
-        )
+        try:
+            series = evaluate_over_time(
+                learner,
+                X,
+                y,
+                t,
+                futures,
+                UniformWeights(horizon),
+                mode=mode,
+                buffer_size=params.get("buffer_size", BUFFER_SIZE),
+                meter=meter,
+                callback=callback,
+                on_checkpoint=checkpoint,
+                resume=series_so_far[:],
+            )
+        except Exception as error:
+            if files is not None:
+                files.fail(error)
+            raise
         if saved is not None:
             others: list[dict[str, Any]] = []
             for entry in saved.finished():
@@ -846,6 +870,8 @@ def run(
                     others.append(entry["git"])
             if others:
                 run_ = {**run_, "resumed_git": others}
+    if files is not None:
+        files.finish(run_)
     return {**run_, "series": series}
 
 
@@ -1223,7 +1249,14 @@ def main() -> None:
         type=Path,
         default=Path(os.environ.get(RUNS_ENV) or RUNS),
         help="a folder for the run folders, which save each checkpoint so a "
-        f"stopped run can resume. By default ${RUNS_ENV}, or runs/ in the repo",
+        f"stopped run can resume. By default ${RUNS_ENV}, or checkpoints/ in the "
+        "repo",
+    )
+    parser.add_argument(
+        "--export",
+        type=Path,
+        help="a results clone, to write each run in as files, one per "
+        "checkpoint, under runs/<setting>/<arm>/seed<N>/",
     )
     parser.add_argument(
         "--fresh",
@@ -1307,6 +1340,11 @@ def main() -> None:
         "runs": [],
     }
     git, environment = resources["git"], resources["environment"]
+    header = {
+        "setting": new["setting"],
+        "reference": new["reference"],
+        "resources": {k: v for k, v in resources.items() if k != "environment"},
+    }
     runs: list[dict[str, Any]] = []
     shown = {**new, "runs": list(before)}
     live = LiveFigures(args.live, name) if args.live is not None else None
@@ -1352,6 +1390,15 @@ def main() -> None:
                     else functools.partial(live.update, shown),
                     folder=folders[slug, seed],
                     fresh=args.fresh,
+                    files=None
+                    if args.export is None
+                    else RunFiles(
+                        args.export,
+                        header,
+                        slug,
+                        seed,
+                        extra={"environment": environment},
+                    ),
                 )
                 # Each run records its environment, as it does its commit,
                 # since runs appended to a file may come from another one.
