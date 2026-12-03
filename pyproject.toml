@@ -116,9 +116,10 @@ convention = "numpy"
 
 [tool.pyrefly]
 project-includes = [
-    "src", "tests", "examples", "experiments", "benchmarks/worker", "docs/conf.py",
+    "src", "tests", "examples", "experiments", "benchmarks/worker",
+    "benchmarks/astra/astra_model.py", "docs/conf.py",
 ]
-search-path = ["src", "tests", "experiments", "benchmarks/worker"]
+search-path = ["src", "tests", "experiments", "benchmarks/worker", "benchmarks/astra"]
 
 [tool.pyrefly.errors]
 deprecated = "error"
@@ -129,9 +130,10 @@ pytorch-efficiency-lints = "error"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# The worker side of the subprocess protocol, which the tests read directly,
-# and the helpers the experiment scripts import from beside them.
-pythonpath = ["benchmarks/worker", "experiments"]
+# The worker side of the subprocess protocol and Astra's model, which the
+# tests read directly, and the helpers the experiment scripts import from
+# beside them.
+pythonpath = ["benchmarks/worker", "benchmarks/astra", "experiments"]
 addopts = ["--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
 
