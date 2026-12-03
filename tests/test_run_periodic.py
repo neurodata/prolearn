@@ -1263,15 +1263,13 @@ def test_parameters_figure_waits_for_counts() -> None:
     pytest.importorskip("matplotlib")
     import matplotlib.pyplot as plt
 
-    from prolearn.results import read_result
-
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         import draw_periodic
+
+        result = committed("periodic-single")
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    path = ROOT / "docs" / "experiments" / "results" / "periodic-single.json"
-    result = read_result(path)
     stems = [stem for stem, figure, _ in draw_periodic.figures("x", result)]
     plt.close("all")
     assert "x-parameters" not in stems

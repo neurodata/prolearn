@@ -39,7 +39,7 @@ from typing import IO, Any, ClassVar, Self
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from prolearn import _arf_flops
+from prolearn import _arf_flops, _tree_size
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
 from prolearn.resources import _run
@@ -103,6 +103,14 @@ class ARFClassifier:
         :meth:`predict_proba`, counted when first read.
     flops_status_ : {"estimated"}
         The label of ``flops_``.
+    parameters_ : int
+        The learned numbers the trees' predictions read: each branch's
+        feature and threshold, each active leaf's class counts, adaptive
+        tallies and Gaussians, and each inactive leaf's class counts.
+        Background trees are left out.
+    model_bytes_ : int
+        The bytes of those numbers as River stores them, with the child ids
+        and the active leaves' sampled feature indices.
 
     Notes
     -----
@@ -176,6 +184,23 @@ class ARFClassifier:
         """
         load_state(self, path)
         return self
+
+    def _size(self) -> tuple[int, int]:
+        if not hasattr(self, "_forest"):
+            raise AttributeError(
+                "parameters_ and model_bytes_ are set by the first call"
+            )
+        return _tree_size.arf_size(self._forest)
+
+    @property
+    def parameters_(self) -> int:
+        """The learned numbers the trees' predictions read."""
+        return self._size()[0]
+
+    @property
+    def model_bytes_(self) -> int:
+        """The bytes of what the trees' predictions read, as River stores them."""
+        return self._size()[1]
 
     @property
     def flops_(self) -> float:

@@ -15,7 +15,7 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from prolearn import _tree_flops
+from prolearn import _tree_flops, _tree_size
 
 __all__ = ["HistGradientBoostingClassifier"]
 
@@ -92,6 +92,13 @@ class HistGradientBoostingClassifier:
         time to the call.
     flops_status_ : {"measured", "estimated"}
         The label of ``flops_``.
+    parameters_ : int
+        The learned numbers prediction reads: each split's feature and
+        threshold, each leaf's value and the baseline. A model with no trees
+        has none.
+    model_bytes_ : int
+        The bytes of those numbers as stored, with each node's child indices
+        and leaf flag.
 
     Notes
     -----
@@ -170,6 +177,23 @@ class HistGradientBoostingClassifier:
         state = self.__dict__.copy()
         state.pop("_count", None)
         return state
+
+    def _size(self) -> tuple[int, int]:
+        if not hasattr(self, "_boosted"):
+            raise AttributeError("parameters_ and model_bytes_ are set by fit")
+        if self._boosted is None:
+            return 0, 0
+        return _tree_size.gbt_size(self._boosted)
+
+    @property
+    def parameters_(self) -> int:
+        """The learned numbers prediction reads, set by :meth:`fit`."""
+        return self._size()[0]
+
+    @property
+    def model_bytes_(self) -> int:
+        """The bytes of what prediction reads, set by :meth:`fit`."""
+        return self._size()[1]
 
     @property
     def flops_(self) -> float:
