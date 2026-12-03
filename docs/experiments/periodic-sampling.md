@@ -6,15 +6,15 @@ Two tasks take turns. Each sees the same inputs, one number from one of two sepa
 
 ![Left: the label each task gives each input interval. Right: the active task at each step, above prospective risk over time, for the arms that end significantly below chance](figures/periodic-poisson-risk.svg)
 
-_**Figure 1.** Learners that read the time leave chance, and all but Pro-OForest end within 0.1 of the Bayes risk by step 500. Left: the label each task gives each input interval. Top right: the active task at each step. Bottom right: prospective risk, the mean of 3 seeds in bold and each seed thin. Pro- arms read harmonic time features, and O marks an online learner. Dotted: chance. Dashed: Bayes risk. Single seeds above 0.6 are cut off at the top._
+_**Figure 1.** Learners that read the time leave chance, and all but Pro-OForest end near the Bayes risk. Left: the label each task gives each input interval. Top right: the active task at each step. Bottom right: prospective risk, the mean of 3 seeds in bold and each seed thin. Pro- arms read harmonic time features, and O marks an online learner. Dotted: chance. Dashed: Bayes risk. Single seeds above 0.6 are cut off at the top._
 
-The batch learners stay at chance for a while, then fall steeply: Pro-Forest first, then Pro-MLP. Their online counterparts start falling sooner but descend more gradually. Pro-OForest is the slowest and still well above the others at step 500.
+The batch learners stay at chance for a while, then fall steeply: Pro-Forest first, then Pro-MLP. Their online counterparts start falling sooner but descend more gradually. Pro-OForest is the slowest and still well above the others at the last checkpoint.
 
 ![Left: the label each task gives each input interval. Right: the active task at each step, above prospective risk over time, for the arms that do not end significantly below chance](figures/periodic-poisson-risk-fails.svg)
 
 _**Figure 2.** Learners that ignore time stay at chance. Panels and lines as in Figure 1. Their risk against training FLOPs is [here](figures/periodic-poisson-flops-fails.svg)._
 
-The arms without time, MLP, OMLP, Forest and OForest, stay between 0.49 and 0.51.
+The arms without time, MLP, OMLP, Forest and OForest, stay flat at chance throughout.
 
 ![Prospective risk against cumulative training FLOPs, for the arms that end significantly below chance](figures/periodic-poisson-flops.svg)
 

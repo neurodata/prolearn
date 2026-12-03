@@ -28,4 +28,4 @@ Pro-OMLP (monomial) separates the features from batch training. It stays near th
 
 The harmonic features do not help the trees either. Pro-Forest and Pro-OForest sit at chance with Forest and OForest.
 
-**Cost.** The online MLPs spend the fewest training FLOPs, and Pro-OMLP (monomial) costs no more than OMLP. The batch MLPs spend 10 to 100 times more.
+**Cost.** The online MLPs spend the fewest training FLOPs, and Pro-OMLP (monomial) costs no more than OMLP. The batch MLPs' curves sit one to two orders of magnitude to their right.
