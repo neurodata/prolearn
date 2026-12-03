@@ -1262,7 +1262,8 @@ def test_wide_legend_tucks_references(resources: dict[str, Any]) -> None:
 
 
 # The shared figures. The fast tests draw four figures, one of each kind the
-# docs show, and check every rule they can on those. The tests above that
+# docs show, and check every rule they can on those. Each test process draws
+# the ones its tests use. The tests above that
 # need input of their own are marked slow.
 
 
@@ -1297,6 +1298,14 @@ many, so the median seed spends three times these."""
 def shared_risks(i: int, seed: int) -> list[float]:
     """Arm ``i``'s risks at the five checkpoints, by seed."""
     return [0.2 + 0.03 * i + 0.01 * seed, 0.3, 0.25, 0.2, 0.15 + 0.01 * seed]
+
+
+def seed_risks(i: int) -> list[list[float]]:
+    """Arm ``i``'s two seeds' risks, as the shared risk figure draws them."""
+    seeds = [shared_risks(i, s) for s in range(2)]
+    if SHARED_ARMS[i][0] == "OMLP":
+        seeds[1][1] = HIGHEST
+    return seeds
 
 
 @pytest.fixture(scope="module")
@@ -1440,12 +1449,16 @@ def test_models_keep_their_colors_and_modes_their_styles(
             color = to_hex((r + (1 - r) / 2, g + (1 - g) / 2, b + (1 - b) / 2))
         assert to_hex(lines[name].get_color()) == color.lower()
         assert lines[name].get_linestyle() == MODE_STYLES[mode]
+    thin = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
+    for i, (name, _, mode, _) in enumerate(SHARED_ARMS):
         seeds = [
             ln
-            for ln in unlabeled(ax)
-            if ln.get_linewidth() < 1 and ln.get_color() == lines[name].get_color()
+            for ln in thin
+            if any(np.allclose(data(ln, "y"), risks) for risks in seed_risks(i))
         ]
-        assert {ln.get_linestyle() for ln in seeds} >= {MODE_STYLES[mode]}
+        assert len(seeds) == 2
+        assert all(ln.get_linestyle() == MODE_STYLES[mode] for ln in seeds)
+        assert all(ln.get_color() == lines[name].get_color() for ln in seeds)
     assert VARIANT_TINT == 0.5
 
 
@@ -1473,9 +1486,7 @@ def test_mean_and_thin_seed_lines_below_ten(over_time: tuple[Any, ...]) -> None:
     ax = figure.axes[0]
     lines = curves(ax)
     for i, (name, *_) in enumerate(SHARED_ARMS):
-        seeds = np.array([shared_risks(i, s) for s in range(2)])
-        if name == "OMLP":
-            seeds[1, 1] = HIGHEST
+        seeds = np.array(seed_risks(i))
         np.testing.assert_allclose(data(lines[name], "y"), seeds.mean(axis=0))
     thin = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
     assert len(thin) == 2 * len(SHARED_ARMS)
