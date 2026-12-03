@@ -15,24 +15,26 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def trimmed(result: dict[str, Any]) -> dict[str, Any]:
+    """``result`` with the first two seeds of each arm and the first four
+    checkpoints of each run, which is all most tests read, so that drawing
+    and checking it stay fast."""
+    runs = [
+        {**run, "checkpoints": run["checkpoints"][:4], "series": run["series"][:4]}
+        for run in result["runs"]
+        if run["seed"] < 2
+    ]
+    return {**result, "runs": runs}
+
+
 def committed(name: str, *, full: bool = False) -> dict[str, Any]:
     """Every committed run of a setting, as a result file holds them, in the
-    order the figures draw them.
-
-    Unless ``full``, each run keeps its first four checkpoints, which is all
-    most tests read, so that drawing and checking a result stay fast.
-    """
+    order the figures draw them, :func:`trimmed` unless ``full``."""
     from draw_periodic import in_order
     from run_files import read_runs
 
     result = in_order(name, read_runs(ROOT, name))
-    if full:
-        return result
-    runs = [
-        {**run, "checkpoints": run["checkpoints"][:4], "series": run["series"][:4]}
-        for run in result["runs"]
-    ]
-    return {**result, "runs": runs}
+    return result if full else trimmed(result)
 
 
 @pytest.fixture(autouse=True)
@@ -46,6 +48,17 @@ def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.delenv("PROLEARN_LIVE", raising=False)
     monkeypatch.delenv("PROLEARN_RUNS", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def few_futures(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Score two futures per checkpoint, not 100, in every test that runs
+    the script. The tests check what a run records, not its risk."""
+    if "script" in request.fixturenames:
+        script = request.getfixturevalue("script")
+        monkeypatch.setattr(script, "N_FUTURES", 2)
 
 
 @pytest.fixture(scope="module")
@@ -813,9 +826,8 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
     script: ModuleType, slug: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Each arm added to steep drift completes on 20 samples per step."""
-    # Two futures per checkpoint, not 100, and a few training rounds keep
-    # the test fast. It checks that each arm runs, not how well it learns.
-    monkeypatch.setattr(script, "N_FUTURES", 2)
+    # A few training rounds keep the test fast. It checks that each arm
+    # runs, not how well it learns.
     for name in ("HistGradientBoostingClassifier", "TorchGRUClassifier"):
         monkeypatch.setattr(script, name, few_rounds(getattr(script, name)))
     if script.ARMS[slug][1] == "ARF":
@@ -1679,7 +1691,7 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
         import draw_periodic
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = draw_periodic.shown_runs(ROOT, name)
+    result = trimmed(draw_periodic.shown_runs(ROOT, name))
     context = {r["algorithm"] for r in result["runs"]} - {
         r["algorithm"] for r in result["runs"] if draw_periodic.in_setting_figures(r)
     }

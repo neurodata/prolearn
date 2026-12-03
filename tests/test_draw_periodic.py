@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
-import draw_periodic
 import pytest
 from run_files import export_result, write_status
 
@@ -16,6 +16,15 @@ HEADER: dict[str, Any] = {
     "reference": NOTHING,
     "resources": NOTHING,
 }
+
+
+@pytest.fixture(scope="module")
+def draw_periodic() -> ModuleType:
+    """The figure script, imported by the tests that use it, since it loads
+    matplotlib and scipy."""
+    import draw_periodic
+
+    return draw_periodic
 
 
 def entry(algorithm: str, mode: str, features: str | None, seed: int) -> dict[str, Any]:
@@ -30,7 +39,7 @@ def entry(algorithm: str, mode: str, features: str | None, seed: int) -> dict[st
     }
 
 
-def test_runs_follow_the_settings_arm_order() -> None:
+def test_runs_follow_the_settings_arm_order(draw_periodic: ModuleType) -> None:
     """Runs sort by the setting's arms, then seed, and unknown arms go last."""
     runs = [
         entry("Unknown", "batch", None, 0),
@@ -43,7 +52,7 @@ def test_runs_follow_the_settings_arm_order() -> None:
     assert names == [("Pro-MLP", 0), ("MLP", 0), ("MLP", 1), ("Unknown", 0)]
 
 
-def test_only_shown_arms_are_drawn(tmp_path: Path) -> None:
+def test_only_shown_arms_are_drawn(draw_periodic: ModuleType, tmp_path: Path) -> None:
     """Runs of arms not marked shown are left out."""
     result = {**HEADER, "runs": [entry("MLP", "batch", None, 0)]}
     export_result(result, tmp_path, lambda run: "batch-mlp")
@@ -58,7 +67,7 @@ def test_only_shown_arms_are_drawn(tmp_path: Path) -> None:
 
 
 def test_all_draws_each_setting_with_a_shown_arm(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    draw_periodic: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """--all draws the settings with a shown arm, and skips the rest."""
     for name, value in (("a", "shown"), ("b", "dropped: no")):

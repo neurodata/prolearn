@@ -1138,10 +1138,13 @@ def _zeus_works() -> bool:
         return False
 
 
-@pytest.mark.skipif(not _zeus_works(), reason="needs Zeus and a counter it can read")
 @pytest.mark.slow
 def test_real_zeus_energy(monkeypatch: pytest.MonkeyPatch) -> None:
     """On this machine, Zeus gives a busy half second positive joules."""
+    # Checked here, not in a skipif, so that collecting the tests does not
+    # start a Zeus monitor.
+    if not _zeus_works():
+        pytest.skip("needs Zeus and a counter it can read")
     monkeypatch.setattr(ResourceMeter, "idle_seconds", 0.2)
     meter = ResourceMeter(energy=True)
     with meter.measure("learn"):
