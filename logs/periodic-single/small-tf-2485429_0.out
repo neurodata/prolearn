@@ -1,0 +1,2 @@
+task 0: periodic-single batch-transformer-small-harmonic seed 0 on ccl003
+/weka/scratch/jhu/jvogels3/prolearn-out/periodic-single/batch-transformer-small-harmonic-seed0/periodic-single.json

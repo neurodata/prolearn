@@ -1,0 +1,2 @@
+task 8: periodic-single batch-transformer-small seed 2 on ccl253
+/weka/scratch/jhu/jvogels3/prolearn-out/periodic-single/batch-transformer-small-seed2/periodic-single.json

@@ -1,0 +1,36 @@
+{"progress/elapsed": 0.0, "step": 0, "time": "2026-12-03T02:52:57.249+00:00"}
+{"eval/prospective_risk": 0.5000000000000001, "progress/elapsed": 8.542, "progress/n_steps": 500, "step": 0, "time": "2026-12-03T02:53:05.792+00:00", "train/flops": 0.0, "train/seconds": 8.17114661890082}
+{"step": 49, "time": "2026-12-03T02:53:07.251+00:00"}
+{"eval/prospective_risk": 0.4984000000000002, "progress/elapsed": 10.276, "progress/n_steps": 500, "step": 50, "time": "2026-12-03T02:53:07.525+00:00", "train/flops": 195770560.0, "train/seconds": 9.62481108121574}
+{"eval/instantaneous_risk": 1.0, "eval/prospective_risk": 0.5000000000000001, "progress/elapsed": 12.301, "progress/n_steps": 500, "step": 100, "time": "2026-12-03T02:53:09.551+00:00", "train/flops": 450225472.0, "train/seconds": 11.333379038027488}
+{"eval/instantaneous_risk": 1.0, "eval/prospective_risk": 0.5004000000000001, "progress/elapsed": 16.133, "progress/n_steps": 500, "step": 150, "time": "2026-12-03T02:53:13.383+00:00", "train/flops": 982798848.0, "train/seconds": 14.864823111798614}
+{"step": 199, "time": "2026-12-03T02:53:17.252+00:00"}
+{"step": 199, "time": "2026-12-03T02:53:27.253+00:00"}
+{"step": 199, "time": "2026-12-03T02:53:37.253+00:00"}
+{"eval/instantaneous_risk": 1.0, "eval/prospective_risk": 0.4683000000000001, "progress/elapsed": 40.257, "progress/n_steps": 500, "step": 200, "time": "2026-12-03T02:53:37.507+00:00", "train/flops": 4963919872.0, "train/seconds": 32.76709436636884}
+{"step": 249, "time": "2026-12-03T02:53:47.254+00:00"}
+{"eval/instantaneous_risk": 1.0, "eval/prospective_risk": 0.49965000000000015, "progress/elapsed": 53.278, "progress/n_steps": 500, "step": 250, "time": "2026-12-03T02:53:50.527+00:00", "train/flops": 7440979584.0, "train/seconds": 45.401219821185805}
+{"step": 299, "time": "2026-12-03T02:53:57.255+00:00"}
+{"eval/instantaneous_risk": 1.0, "eval/prospective_risk": 0.49805000000000016, "progress/elapsed": 61.217, "progress/n_steps": 500, "step": 300, "time": "2026-12-03T02:53:58.467+00:00", "train/flops": 8685437312.0, "train/seconds": 52.94781532208435}
+{"eval/instantaneous_risk": 1.0, "eval/prospective_risk": 0.5091000000000002, "progress/elapsed": 69.377, "progress/n_steps": 500, "step": 350, "time": "2026-12-03T02:54:06.627+00:00", "train/flops": 9964897088.0, "train/seconds": 60.667450613342226}
+{"step": 399, "time": "2026-12-03T02:54:07.256+00:00"}
+{"step": 399, "time": "2026-12-03T02:54:17.257+00:00"}
+{"step": 399, "time": "2026-12-03T02:54:27.258+00:00"}
+{"step": 399, "time": "2026-12-03T02:54:37.259+00:00"}
+{"step": 399, "time": "2026-12-03T02:54:47.260+00:00"}
+{"step": 399, "time": "2026-12-03T02:54:57.261+00:00"}
+{"step": 399, "time": "2026-12-03T02:55:07.262+00:00"}
+{"step": 399, "time": "2026-12-03T02:55:17.263+00:00"}
+{"eval/instantaneous_risk": 1.0, "eval/prospective_risk": 0.36720000000000014, "progress/elapsed": 142.25, "progress/n_steps": 500, "step": 400, "time": "2026-12-03T02:55:19.499+00:00", "train/flops": 26599600448.0, "train/seconds": 132.89107226626948}
+{"step": 449, "time": "2026-12-03T02:55:27.264+00:00"}
+{"step": 449, "time": "2026-12-03T02:55:37.267+00:00"}
+{"step": 449, "time": "2026-12-03T02:55:47.268+00:00"}
+{"step": 449, "time": "2026-12-03T02:55:57.269+00:00"}
+{"step": 449, "time": "2026-12-03T02:56:07.270+00:00"}
+{"step": 449, "time": "2026-12-03T02:56:17.271+00:00"}
+{"eval/instantaneous_risk": 1.0, "eval/prospective_risk": 0.34325000000000006, "progress/elapsed": 203.654, "progress/n_steps": 500, "step": 450, "time": "2026-12-03T02:56:20.903+00:00", "train/flops": 40863666368.0, "train/seconds": 193.63830955687445}
+{"step": 499, "time": "2026-12-03T02:56:27.272+00:00"}
+{"step": 499, "time": "2026-12-03T02:56:37.273+00:00"}
+{"step": 499, "time": "2026-12-03T02:56:47.274+00:00"}
+{"step": 499, "time": "2026-12-03T02:56:57.276+00:00"}
+{"eval/instantaneous_risk": 1.0, "eval/prospective_risk": 0.5024000000000002, "progress/elapsed": 241.002, "progress/n_steps": 500, "step": 500, "time": "2026-12-03T02:56:58.251+00:00", "train/flops": 48894832064.0, "train/seconds": 230.3963336595334}
