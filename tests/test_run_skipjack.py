@@ -1,0 +1,67 @@
+"""Tests for the Bash that submits a sweep to Skipjack."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+
+import pytest
+from run_skipjack import Sweep, job_ids, options, script
+
+SHA = "b" * 40
+
+
+def sweep(**kwargs: object) -> Sweep:
+    """A sweep of two arms and two seeds."""
+    tasks = [("batch-mlp", 0), ("batch-mlp", 1), ("online-mlp", 0), ("online-mlp", 1)]
+    return Sweep(setting="linear-drift-steep", sha=SHA, tasks=tasks, **kwargs)  # type: ignore[arg-type]
+
+
+def test_the_array_runs_each_task_on_its_arm_and_seed() -> None:
+    """The array has a task per arm and seed, read from two Bash arrays."""
+    text = script(sweep())
+    assert "--array=0-3" in text
+    assert "ARMS=(batch-mlp batch-mlp online-mlp online-mlp)" in text
+    assert "SEEDS=(0 1 0 1)" in text
+    assert "--cpus-per-task=4" in text
+    assert "--time=12:00:00" in text
+    assert "--account=jvogels3 --comment=accept_cost --partition=low" in text
+    assert f"--export {'/weka/scratch/jhu/jvogels3'}/prolearn-results" in text
+    assert "--device cpu" in text
+
+
+def test_the_pusher_starts_with_the_array_and_stops_after_it() -> None:
+    """The pusher waits for the array to start, and the marker for it to end,
+    with $array left for Bash to fill in."""
+    text = script(sweep())
+    assert '"--dependency=after:$array"' in text
+    assert '"--dependency=afterany:$array"' in text
+    assert "push_runs.py /weka/scratch/jhu/jvogels3/prolearn-results --every 60" in text
+    assert text.rstrip().endswith('echo "jobs: $array $pusher $marker"')
+
+
+def test_scheduling_maps_to_slurm() -> None:
+    """--at, --after and --hold become --begin, afterok and --hold."""
+    found = options(sweep(begin="now+1hour", after=["7", "8"], hold=True))
+    assert found == ["--begin=now+1hour", "--dependency=afterok:7:8", "--hold"]
+    assert options(sweep()) == []
+
+
+def test_the_name_carries_the_issue() -> None:
+    """With an issue, the jobs' name starts with q and its number."""
+    assert sweep().name == "linear-drift-steep-bbbbbbb"
+    assert sweep(issue=159).name == "q159-linear-drift-steep-bbbbbbb"
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_the_script_is_valid_bash() -> None:
+    """Bash parses the whole script, heredocs included."""
+    text = script(sweep(begin="now", after=["1"], hold=True, issue=3))
+    subprocess.run(["bash", "-n"], input=text, text=True, check=True)
+
+
+def test_job_ids_come_from_the_last_jobs_line() -> None:
+    """The ids are read from the script's last line, and their absence fails."""
+    assert job_ids("noise\njobs: 1 2 3\n") == ["1", "2", "3"]
+    with pytest.raises(ValueError, match="no job ids"):
+        job_ids("Submitted\n")

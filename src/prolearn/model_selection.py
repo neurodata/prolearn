@@ -79,8 +79,10 @@ def evaluate_over_time(
     latest ``buffer_size`` samples, or all of the step's new samples if there
     are more, and takes one ``partial_fit`` call on them. At a step with no
     samples it makes no update. In batch mode, it
-    keeps every sample, and at each checkpoint it calls ``fit`` on all of
-    them, which trains from new weights. Between checkpoints its parameters
+    keeps every sample, and at each checkpoint :math:`t` it calls ``fit`` on
+    all of them, with ``span=(1, t)``, which trains from new weights. The span
+    holds every step seen, so time features that fit a window reach step
+    :math:`t` even when it has no samples. Between checkpoints its parameters
     stay as they are. A batch learner with ``update_context(X, y, *, t)``,
     such as :class:`prolearn.nn.TorchTransformerClassifier`, takes each
     step's new samples between checkpoints into the context it predicts
@@ -101,8 +103,8 @@ def evaluate_over_time(
     ----------
     estimator : object
         A learner with ``predict(X, *, t)``, and ``partial_fit(X, y, *, t,
-        classes)`` for online mode or ``fit(X, y, *, t, classes)`` for batch
-        mode, such as
+        classes)`` for online mode or ``fit(X, y, *, t, span, classes)`` for
+        batch mode, such as
         :class:`prolearn.prospective.ProspectiveClassifier`. It is trained in
         place.
     X : array-like of shape (n_samples, n_features)
@@ -221,12 +223,22 @@ def evaluate_over_time(
             update["eval/instantaneous_risk"] = instantaneous
         callback(update)
 
-    def learn(rows: NDArray[np.int64], *, refit: bool) -> None:
-        # A fit starts its count of updates from zero.
+    def learn(rows: NDArray[np.int64], *, refit: bool, now: int = 0) -> None:
+        # A fit starts its count of updates from zero. A batch fit at step
+        # now has seen steps 1 to now, whether or not they hold samples.
         before = 0 if refit else (_updates(estimator) or 0)
-        call = estimator.fit if refit else estimator.partial_fit
         with meter.measure("learn"):
-            call(inputs[rows], labels[rows], t=steps[rows], classes=classes)
+            if refit and now:
+                estimator.fit(
+                    inputs[rows],
+                    labels[rows],
+                    t=steps[rows],
+                    span=(1, now),
+                    classes=classes,
+                )
+            else:
+                call = estimator.fit if refit else estimator.partial_fit
+                call(inputs[rows], labels[rows], t=steps[rows], classes=classes)
             after = _updates(estimator)
             if after is not None:
                 meter.add_updates(after - before)
@@ -251,9 +263,18 @@ def evaluate_over_time(
         first = int(restored[-1]["t"]) + 1
         if batch:
             buffer = np.arange(starts[first - 1], dtype=np.int64)
-            estimator.fit(
-                inputs[buffer], labels[buffer], t=steps[buffer], classes=classes
-            )
+            if first > 1:
+                estimator.fit(
+                    inputs[buffer],
+                    labels[buffer],
+                    t=steps[buffer],
+                    span=(1, first - 1),
+                    classes=classes,
+                )
+            else:
+                estimator.fit(
+                    inputs[buffer], labels[buffer], t=steps[buffer], classes=classes
+                )
         else:
             # An online learner's state was loaded by the caller. Its buffer
             # holds the latest samples to the checkpoint, as perceive left it.
@@ -296,7 +317,7 @@ def evaluate_over_time(
                 meter.add_flops(0, status="measured")
             if refit:
                 # step: batch.learn
-                learn(buffer, refit=True)
+                learn(buffer, refit=True, now=s)
                 epochs = _epochs(estimator)
                 fitted = True
         elif s:

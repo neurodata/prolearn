@@ -14,9 +14,10 @@ Three settings, each from Bai et al. (AGI 2025):
   read one value per step, so they run on neither drift setting.
 
 Writes one result file per setting, holding every arm and seed, as
-``docs/experiments/results/<setting>.json``, or under the folder given as the
-second argument. With ``--arms``, it runs only the named arms and appends
-their runs to the setting's file, or starts the file if it has none.
+``checkpoints/results/<setting>.json``, or under the folder given as the
+second argument. The docs draw from ``runs/``, which ``--export`` writes.
+With ``--arms``, it runs only the named arms and appends their runs to the
+setting's file, or starts the file if it has none.
 ``--seeds`` does the same for the named seeds, so one setting's runs can
 split across jobs that run at once. With ``--replace`` as well, it first
 drops the earlier runs of those arms and seeds from the file. Jobs that run
@@ -54,13 +55,18 @@ For example, to track every run with a tracker installed on its own:
         python experiments/run_periodic.py periodic-poisson
 
 Each run saves its checkpoints as it goes, in a run folder under ``--runs``,
-by default ``$PROLEARN_RUNS``, or ``runs/`` in the repo. Point it outside the
+by default ``$PROLEARN_RUNS``, or ``checkpoints/`` in the repo. Point it outside the
 worktree, so a run outlives its worktree. Run the same command again after a
 stop, and each run picks up after its last saved checkpoint, and each
 finished run is not run again. A batch learner is refit to that checkpoint,
 and an online learner loads the state it saved there. ``--fresh`` starts
 every run over. The run folders are removed once their runs are in the
 result file.
+
+``--export`` names a results clone. Each run is written there as it goes,
+one file per checkpoint, under ``runs/<setting>/<arm>/seed<N>/``, in the
+format ``run_files.py`` describes. A rerun of an arm and seed replaces its
+folder. ``push_runs.py`` pushes the new files from the clone.
 
 ``--live`` names a folder, by default ``$PROLEARN_LIVE``, for figures drawn
 while the sweep runs. At each checkpoint of each run, the result so far is
@@ -91,6 +97,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
+from run_files import RunFiles
 from run_folder import RunFolder
 from scipy.stats import poisson
 
@@ -116,7 +123,9 @@ from prolearn.resources import ResourceMeter
 from prolearn.results import _locked, add_runs, read_result, write_result
 from prolearn.weights import UniformWeights
 
-RESULTS = Path(__file__).resolve().parents[1] / "docs" / "experiments" / "results"
+# Where result files go when no folder is named: gitignored, since the docs
+# draw from runs/, which --export writes.
+RESULTS = Path(__file__).resolve().parents[1] / "checkpoints" / "results"
 N_FUTURES = 100
 BUFFER_SIZE = 8
 LEARNING_RATE = 0.3
@@ -126,8 +135,9 @@ SEEDS = range(3)
 PROGRESS_ENV = "PROLEARN_PROGRESS"
 LIVE_ENV = "PROLEARN_LIVE"
 RUNS_ENV = "PROLEARN_RUNS"
-# Where run folders go when $PROLEARN_RUNS is not set: gitignored.
-RUNS = Path(__file__).resolve().parents[1] / "runs"
+# Where run folders go when $PROLEARN_RUNS is not set: gitignored. The
+# repo's runs/ holds the results pushed from each machine instead.
+RUNS = Path(__file__).resolve().parents[1] / "checkpoints"
 DRAW = Path(__file__).resolve().with_name("draw_periodic.py")
 # The parameters that set how a worker runs, not what it computes.
 LAUNCH_PARAMS = ("benchmarks_dir", "timeout", "log_file")
@@ -163,6 +173,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-transformer",
             "batch-gru",
             "online-gru",
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-legendre-ahead",
+            "batch-transformer-monomial-ahead",
         ],
     },
     "linear-drift": {
@@ -178,7 +191,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp",
             "batch-mlp-monomial-ahead",
             "batch-mlp-legendre-ahead",
-            "batch-mlp-legendre",
             # Rotary steps give relative position without a trend feature.
             "batch-transformer-rotary",
         ],
@@ -196,7 +208,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp",
             "batch-mlp-monomial-ahead",
             "batch-mlp-legendre-ahead",
-            "batch-mlp-legendre",
             "batch-transformer-harmonic",
             "batch-transformer-rotary",
             "online-mlp-monomial-ahead",
@@ -211,6 +222,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-transformer",
             "batch-gru",
             "online-gru",
+            "batch-transformer-small-harmonic",
+            "batch-transformer-small-rotary",
+            "batch-transformer-small",
         ],
     },
     "periodic-single": {
@@ -238,6 +252,10 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-gru",
             "batch-chronos2",
             "batch-deepar",
+            "batch-transformer-small-harmonic",
+            "batch-transformer-small-rotary",
+            "batch-transformer-small",
+            "batch-transformer-small-rotary-context64",
             "batch-astra",
         ],
     },
@@ -257,6 +275,25 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-transformer-harmonic": ("Pro-TF", "Transformer", "batch", "harmonic"),
     "batch-transformer-rotary": ("RoPE-TF", "Transformer", "batch", "rotary"),
     "batch-transformer": ("TF", "Transformer", "batch", None),
+    "batch-transformer-small-harmonic": (
+        "Pro-TF (small)",
+        "Transformer",
+        "batch",
+        "harmonic",
+    ),
+    "batch-transformer-small-rotary": (
+        "RoPE-TF (small)",
+        "Transformer",
+        "batch",
+        "rotary",
+    ),
+    "batch-transformer-small": ("TF (small)", "Transformer", "batch", None),
+    "batch-transformer-small-rotary-context64": (
+        "RoPE-TF (small, context 64)",
+        "Transformer",
+        "batch",
+        "rotary",
+    ),
     "online-transformer-harmonic": ("Pro-OTF", "Transformer", "online", "harmonic"),
     "online-transformer-rotary": ("RoPE-OTF", "Transformer", "online", "rotary"),
     "online-transformer": ("OTF", "Transformer", "online", None),
@@ -265,49 +302,60 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
     "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
-    "batch-mlp-monomial-fit": ("Pro-MLP (mono, fit)", "MLP", "batch", "polynomial"),
-    "batch-mlp-monomial": ("Pro-MLP (mono)", "MLP", "batch", "polynomial"),
-    "batch-mlp-legendre": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
-    "batch-mlp-monomial-ahead": (
-        "Pro-MLP (mono, fit + H)",
-        "MLP",
-        "batch",
-        "polynomial",
-    ),
-    "batch-mlp-legendre-ahead": (
-        "Pro-MLP (Legendre, fit + H)",
-        "MLP",
-        "batch",
-        "polynomial",
-    ),
+    "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
+    "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
-        "Pro-OMLP (mono, fit + H)",
+        "Pro-OMLP (monomial)",
         "MLP",
         "online",
         "polynomial",
     ),
     "batch-transformer-monomial-ahead": (
-        "Pro-TF (mono, fit + H)",
+        "Pro-TF (monomial)",
         "Transformer",
         "batch",
         "polynomial",
     ),
 }
-# Each polynomial arm's basis and window: "fit" to the first and last step
-# seen, "ahead" to the first step seen and H steps past the last, or "fixed"
-# to the setting's steps, 0 to T + H.
-POLYNOMIAL: dict[str, tuple[str, Literal["fit", "ahead", "fixed"]]] = {
-    "batch-mlp-monomial-fit": ("monomial", "fit"),
-    "batch-mlp-monomial-ahead": ("monomial", "ahead"),
-    "batch-mlp-legendre-ahead": ("legendre", "ahead"),
+# The small Transformer arms' sizes, in place of the defaults (#180). With 16
+# dimensions, one block and a feedforward of 32, the network has 2,946 weights
+# with harmonic features, about as many as Pro-MLP's 2,786. A context of 8
+# samples matches the online MLP's buffer of 8.
+SMALL_TRANSFORMER: dict[str, int] = {
+    "d_model": 16,
+    "nhead": 2,
+    "num_layers": 1,
+    "dim_feedforward": 32,
+    "context_length": 8,
+}
+SMALL_TRANSFORMER_ARMS = (
+    "batch-transformer-small-harmonic",
+    "batch-transformer-small-rotary",
+    "batch-transformer-small",
+)
+# Each small Transformer arm's settings, in place of the defaults. RoPE-TF
+# (small, context 64) keeps the small sizes with the default context of 64,
+# to tell the context apart from the size (#180). With one sample per step, a
+# context of 8 spans fewer steps than the 10 between the periodic task's
+# switches, and one of 64 spans several switches.
+SMALL_TRANSFORMER_SETTINGS: dict[str, dict[str, int]] = {
+    **dict.fromkeys(SMALL_TRANSFORMER_ARMS, SMALL_TRANSFORMER),
+    "batch-transformer-small-rotary-context64": {
+        **SMALL_TRANSFORMER,
+        "context_length": 64,
+    },
+}
+# Each polynomial arm's basis. Every polynomial arm reads its features on a
+# window from step 1 to H steps past the latest checkpoint or update.
+POLYNOMIAL: dict[str, str] = {
+    "batch-mlp-monomial-ahead": "monomial",
+    "batch-mlp-legendre-ahead": "legendre",
     # Online, the window is fit again at every update, to the first step
     # seen and H past the latest, as the batch arm fits it at each checkpoint.
-    "online-mlp-monomial-ahead": ("monomial", "ahead"),
+    "online-mlp-monomial-ahead": "monomial",
     # The Transformer fits the window itself, at each fit, as the MLP's
     # wrapper does.
-    "batch-transformer-monomial-ahead": ("monomial", "ahead"),
-    "batch-mlp-monomial": ("monomial", "fixed"),
-    "batch-mlp-legendre": ("legendre", "fixed"),
+    "batch-transformer-monomial-ahead": "monomial",
 }
 
 
@@ -391,14 +439,11 @@ DRIFT_COLORS = {
     "OMLP": "#56B4E9",
     "Pro-MLP": "#F0E442",
     "Pro-OMLP": "#F0E442",
-    "Pro-MLP (mono, fit)": "#CC79A7",
-    "Pro-MLP (mono)": "#9BE15D",
-    "Pro-MLP (Legendre)": "#B6A6F5",
-    "Pro-MLP (mono, fit + H)": "#DDDDDD",
-    "Pro-MLP (Legendre, fit + H)": "#8C8C8C",
+    "Pro-MLP (monomial)": "#DDDDDD",
+    "Pro-MLP (Legendre)": "#8C8C8C",
     # The online arm shares its batch arm's color, and its solid line marks
     # it online.
-    "Pro-OMLP (mono, fit + H)": "#DDDDDD",
+    "Pro-OMLP (monomial)": "#DDDDDD",
 }
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
@@ -413,12 +458,9 @@ EARLY_STOPPING = {
     "OMLP": "classical",
     "Pro-Forest": "prospective",
     "Forest": "classical",
-    "Pro-MLP (mono, fit)": "prospective",
-    "Pro-MLP (mono, fit + H)": "prospective",
-    "Pro-MLP (Legendre, fit + H)": "prospective",
-    "Pro-OMLP (mono, fit + H)": "prospective",
-    "Pro-MLP (mono)": "prospective",
+    "Pro-MLP (monomial)": "prospective",
     "Pro-MLP (Legendre)": "prospective",
+    "Pro-OMLP (monomial)": "prospective",
 }
 
 
@@ -437,21 +479,14 @@ def checkpoints(setting: dict[str, Any]) -> list[int]:
 def time_features(slug: str, setting: dict[str, Any]) -> Any:
     """The arm's time features: harmonic, polynomial or none.
 
-    A fixed polynomial window spans steps 0 to T + H, every step a learner is
-    trained or scored on. It comes from the setting, not from the data. A
-    window fit ahead takes the steps seen and H, not T.
+    A polynomial window is fit to the steps seen and runs H steps past the
+    last, so it takes H but not T.
     """
     kind = ARMS[slug][3]
     if kind == "harmonic":
         return SinusoidalTimeFeatures()
     if kind == "polynomial":
-        basis, window = POLYNOMIAL[slug]
-        if window == "ahead":
-            return AheadTimeFeatures(basis, ahead=setting["horizon"])
-        if window == "fixed":
-            span = (0, setting["n_steps"] + setting["horizon"])
-            return PolynomialTimeFeatures(basis, window=span)
-        return PolynomialTimeFeatures(basis)
+        return AheadTimeFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
     return None
 
 
@@ -696,6 +731,7 @@ def run(
     on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
     folder: Path | None = None,
     fresh: bool = False,
+    files: RunFiles | None = None,
 ) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file.
 
@@ -711,12 +747,16 @@ def run(
     from the last. The run keeps the git state of its first attempt. When
     a later attempt ran other code, the run lists that code's git states as
     ``resumed_git``.
+
+    ``files``, if given, writes the run as files for a results clone: its
+    entry when it starts, each checkpoint's record, its entry again when it
+    ends, and ``failed.json`` if it raises an `Exception`.
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
     X, y, t, futures = split_stream(setting, seed)
     grid = checkpoints(setting)
-    if slug in POLYNOMIAL and POLYNOMIAL[slug][1] != "fixed":
+    if slug in POLYNOMIAL:
         # A window fit to the data has no steps to fit before any data, so
         # this arm skips checkpoint 0. Its other checkpoints keep the same
         # futures as every other arm, so their risks still pair by seed.
@@ -741,6 +781,7 @@ def run(
             early_stopping=mode == "batch",
             random_state=seed,
             device=torch_device,
+            **SMALL_TRANSFORMER_SETTINGS.get(slug, {}),
         )
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
@@ -839,37 +880,46 @@ def run(
         )
         if restored:
             meter.load_state_dict(restored[-1]["meter"])
+        if files is not None:
+            files.start(run_, series_so_far)
 
         def checkpoint(record: dict[str, Any]) -> None:
             if saved is not None:
                 entry = {"record": record, "meter": meter.state_dict(), "git": git}
-                files = None
+                learner_files = None
                 if mode == "online":
 
-                    def files(folder: Path) -> None:
+                    def learner_files(folder: Path) -> None:
                         learner.save(folder / "learner")
 
-                saved.save(record["t"], entry, files)
+                saved.save(record["t"], entry, learner_files)
+            if files is not None:
+                files.checkpoint(record)
             series_so_far.append(record)
             if on_checkpoint is not None:
                 done = len(series_so_far)
                 partial = {**run_, "checkpoints": grid[:done], "series": series_so_far}
                 on_checkpoint(partial)
 
-        series = evaluate_over_time(
-            learner,
-            X,
-            y,
-            t,
-            futures,
-            UniformWeights(horizon),
-            mode=mode,
-            buffer_size=params.get("buffer_size", BUFFER_SIZE),
-            meter=meter,
-            callback=callback,
-            on_checkpoint=checkpoint,
-            resume=series_so_far[:],
-        )
+        try:
+            series = evaluate_over_time(
+                learner,
+                X,
+                y,
+                t,
+                futures,
+                UniformWeights(horizon),
+                mode=mode,
+                buffer_size=params.get("buffer_size", BUFFER_SIZE),
+                meter=meter,
+                callback=callback,
+                on_checkpoint=checkpoint,
+                resume=series_so_far[:],
+            )
+        except Exception as error:
+            if files is not None:
+                files.fail(error)
+            raise
         if saved is not None:
             others: list[dict[str, Any]] = []
             for entry in saved.finished():
@@ -877,6 +927,8 @@ def run(
                     others.append(entry["git"])
             if others:
                 run_ = {**run_, "resumed_git": others}
+    if files is not None:
+        files.finish(run_)
     return {**run_, "series": series}
 
 
@@ -902,54 +954,33 @@ def arm_fields(slug: str) -> dict[str, Any]:
     }
 
 
-def figure_part(run_: dict[str, Any], *, forecaster: bool = False) -> str:
-    """The suffix of the figure that draws a run: with time, or ``-no-time``.
-
-    Runs with time features or rotary steps go in the main figure, and runs
-    without in the ``-no-time`` one. The pretrained forecasters stay at
-    chance, so they go with the runs without time. A run's ``worker`` field,
-    or ``forecaster``, marks one. The trained forecasters leave chance, so
-    they go in the main figure, with the arms that learn the task. So do the
-    language models, which read each step.
-    """
-    if run_.get("algorithm") in TRAINED_FORECASTERS | set(LANGUAGE_MODELS):
-        return ""
-    if forecaster or "worker" in run_ or run_["time_features"] is None:
-        return "-no-time"
-    return ""
-
-
 def tracker_styles(
     name: str, result: dict[str, Any], slugs: list[str]
 ) -> dict[str, dict[str, str]]:
     """Each planned arm's style for a progress tracker, keyed by slug.
 
-    Each figure picks its arms' styles on its own, so the arms are grouped by
-    :func:`figure_part` as ``draw_periodic.py`` splits them. Within a figure,
-    the file's earlier arms come first, then the planned ones, in the order
-    the figure meets them, and :func:`prolearn.plotting.arm_styles` styles
-    them. Each style adds ``label``, the arm's algorithm.
+    A tracker draws a setting's arms together, while the figures split them
+    by result, which a tracker cannot know ahead of time. So the setting's
+    arms are styled as one figure: the file's earlier arms first, then the
+    planned ones, in order, by :func:`prolearn.plotting.arm_styles`. No two
+    arms of a setting then share color, line style and marker. Each style
+    adds ``label``, the arm's algorithm.
     """
     keys = ("algorithm", "family", "mode", "time_features")
-    parts: dict[str, dict[tuple[Any, ...], dict[str, Any]]] = {}
+    arms: dict[tuple[Any, ...], dict[str, Any]] = {}
     for run_ in result["runs"]:
-        arms = parts.setdefault(figure_part(run_), {})
         arms.setdefault(tuple(run_[k] for k in keys), {k: run_[k] for k in keys})
     where = {}
     for slug in slugs:
         fields = arm_fields(slug)
-        part = figure_part(fields, forecaster=ARMS[slug][1] in FORECASTERS)
         key = tuple(fields[k] for k in keys)
-        parts.setdefault(part, {}).setdefault(key, fields)
-        where[slug] = (part, key)
-    palette = PALETTES.get(name)
-    styled = {
-        part: dict(zip(arms, arm_styles(list(arms.values()), palette), strict=True))
-        for part, arms in parts.items()
-    }
+        arms.setdefault(key, fields)
+        where[slug] = key
+    styled = dict(
+        zip(arms, arm_styles(list(arms.values()), PALETTES.get(name)), strict=True)
+    )
     return {
-        slug: {**styled[part][key], "label": ARMS[slug][0]}
-        for slug, (part, key) in where.items()
+        slug: {**styled[key], "label": ARMS[slug][0]} for slug, key in where.items()
     }
 
 
@@ -1275,7 +1306,14 @@ def main() -> None:
         type=Path,
         default=Path(os.environ.get(RUNS_ENV) or RUNS),
         help="a folder for the run folders, which save each checkpoint so a "
-        f"stopped run can resume. By default ${RUNS_ENV}, or runs/ in the repo",
+        f"stopped run can resume. By default ${RUNS_ENV}, or checkpoints/ in the "
+        "repo",
+    )
+    parser.add_argument(
+        "--export",
+        type=Path,
+        help="a results clone, to write each run in as files, one per "
+        "checkpoint, under runs/<setting>/<arm>/seed<N>/",
     )
     parser.add_argument(
         "--fresh",
@@ -1363,6 +1401,11 @@ def main() -> None:
         "runs": [],
     }
     git, environment = resources["git"], resources["environment"]
+    header = {
+        "setting": new["setting"],
+        "reference": new["reference"],
+        "resources": {k: v for k, v in resources.items() if k != "environment"},
+    }
     runs: list[dict[str, Any]] = []
     shown = {**new, "runs": list(before)}
     live = LiveFigures(args.live, name) if args.live is not None else None
@@ -1408,6 +1451,15 @@ def main() -> None:
                     else functools.partial(live.update, shown),
                     folder=folders[slug, seed],
                     fresh=args.fresh,
+                    files=None
+                    if args.export is None
+                    else RunFiles(
+                        args.export,
+                        header,
+                        slug,
+                        seed,
+                        extra={"environment": environment},
+                    ),
                 )
                 # Each run records its environment, as it does its commit,
                 # since runs appended to a file may come from another one.

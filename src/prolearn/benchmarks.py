@@ -40,6 +40,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn import _arf_flops
+from prolearn._span import check_span
 from prolearn._state import load_state, save_state
 from prolearn.resources import _run
 
@@ -892,6 +893,7 @@ class WorkerClassifier:
         y: ArrayLike,
         *,
         t: ArrayLike,
+        span: tuple[int, int] | None = None,
         classes: ArrayLike | None = None,
     ) -> WorkerClassifier:
         """Train the worker's model from scratch on these samples.
@@ -904,6 +906,10 @@ class WorkerClassifier:
             The labels.
         t : array-like of shape (n_samples,)
             The step of each sample.
+        span : tuple of (int, int), optional
+            The first and last step seen, as in
+            :meth:`prolearn.prospective.ProspectiveClassifier.fit`. Checked,
+            then ignored: the worker's model reads the steps of its samples.
         classes : array-like of shape (n_classes,), optional
             Every label. By default, the labels in ``y``.
 
@@ -915,6 +921,8 @@ class WorkerClassifier:
         # A fit with bad inputs leaves the estimator as it was.
         inputs, steps, labels = self._check(X, t, y, features=False)
         assert labels is not None
+        if span is not None:
+            check_span(span, steps)
         found = np.unique(labels if classes is None else np.asarray(classes))
         self._check_labels(labels, found)
         self._forget()
