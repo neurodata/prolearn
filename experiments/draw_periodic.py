@@ -226,8 +226,15 @@ def drift_parts(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return split({**result, "runs": runs})
 
 
-def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
-    """Prospective risk in one panel, each arm in its own color."""
+def drift_risk(
+    result: dict[str, Any],
+    against: str,
+    palette: dict[str, str] | None = None,
+) -> tuple[Figure, str]:
+    """Prospective risk in one panel, each arm in its own color.
+
+    ``palette`` maps an arm to its color, the drift palette by default.
+    """
     if against != "t":
         result = counted(result)
     figure, caption = _draw.plot_risk(
@@ -235,7 +242,7 @@ def drift_risk(result: dict[str, Any], against: str) -> tuple[Figure, str]:
         against=against,
         instantaneous=False,
         ax=None,
-        palette=DRIFT_COLORS,
+        palette=DRIFT_COLORS if palette is None else palette,
     )
     if against == "t":
         risk_axis(figure.axes[0], result)
@@ -260,6 +267,26 @@ def fit_legend(figure: Figure) -> None:
 # default batch Transformers (#180), and stay out of the setting's figures.
 SMALL_TF = ("TF (small)", "Pro-TF (small)", "RoPE-TF (small)")
 SMALL_TF_PEERS = ("MLP", "Pro-MLP", "TF", "Pro-TF", "RoPE-TF", *SMALL_TF)
+# Each arm of the small Transformers' figures has a color of its own, since
+# six of them are Transformers. The MLPs keep the drift pages' blue and
+# yellow. Each default Transformer and its small one take a dark and a light
+# hue of one kind: green and olive, red and orange, wine and pink. The colors
+# are from Paul Tol's schemes and the Okabe-Ito palette.
+SMALL_TF_COLORS = {
+    "MLP": "#56B4E9",
+    "Pro-MLP": "#F0E442",
+    "TF": "#117733",
+    "TF (small)": "#999933",
+    "Pro-TF": "#CC3311",
+    "Pro-TF (small)": "#EE7733",
+    "RoPE-TF": "#882255",
+    "RoPE-TF (small)": "#CC79A7",
+}
+SMALL_TF_COLORS |= {
+    DRIFT_LABELS[arm]: color
+    for arm, color in SMALL_TF_COLORS.items()
+    if arm in DRIFT_LABELS
+}
 
 
 def keep(
@@ -287,16 +314,8 @@ def small_tf(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, s
                 for r in part["runs"]
             ],
         }
-        yield f"{name}-small-tf-risk", *drift_risk(part, "t")
-        yield f"{name}-small-tf-flops", *drift_risk(part, "train_flops")
-        return
-    figure, caption = plot_risk(part, instantaneous=False)
-    risk_axis(figure.axes[0], part)
-    fit_legend(figure)
-    yield f"{name}-small-tf-risk", figure, caption
-    figure, caption = plot_risk(counted(part), against="train_flops")
-    fit_legend(figure)
-    yield f"{name}-small-tf-flops", figure, caption
+    yield f"{name}-small-tf-risk", *drift_risk(part, "t", SMALL_TF_COLORS)
+    yield f"{name}-small-tf-flops", *drift_risk(part, "train_flops", SMALL_TF_COLORS)
 
 
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
