@@ -38,7 +38,7 @@ class FakeShell(launcher.Shell):
         if cmd[:2] == ["git", "fetch"]:
             return ""
         if cmd[0] == "uv":
-            return "noise\n" + json.dumps(KINDS)
+            return "noise\n" + json.dumps({"arms": KINDS, "seeds": [0, 3]})
         return str(len(self.log))
 
     def ok(self, cmd: Sequence[str], cwd: Path | None = None) -> bool:
@@ -57,6 +57,7 @@ def places(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PROLEARN_CODE", str(tmp_path / "code"))
     monkeypatch.setenv("PROLEARN_RESULTS", str(tmp_path / "results"))
     monkeypatch.delenv("PROLEARN_WITH", raising=False)
+    monkeypatch.delenv("PROLEARN_RUNS", raising=False)
     (tmp_path / "results" / ".git").mkdir(parents=True)
     return tmp_path
 
@@ -77,6 +78,28 @@ def test_seeds_read_ranges_and_lists() -> None:
     assert launcher.seeds("0,3,5-6") == [0, 3, 5, 6]
     with pytest.raises(ValueError, match="twice"):
         launcher.seeds("0-2,1")
+    with pytest.raises(ValueError, match="backward"):
+        launcher.seeds("2-0")
+
+
+def test_seeds_outside_the_scripts_refuse(capsys: pytest.CaptureFixture[str]) -> None:
+    """A seed the run script does not run stops the launch."""
+    shell = FakeShell()
+    assert launcher.main(["linear", "batch-mlp", "--seeds", "3"], shell) == 1
+    assert not jobs(shell)
+    assert "outside" in capsys.readouterr().err
+
+
+def test_the_issue_and_checkpoints_reach_each_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--issue starts each label, and $PROLEARN_RUNS holds the checkpoints."""
+    monkeypatch.setenv("PROLEARN_RUNS", str(tmp_path / "ckpt"))
+    shell = FakeShell()
+    launcher.main(["linear", "batch-mlp", "--seeds", "0", "--issue", "159"], shell)
+    (job,) = jobs(shell)
+    assert option(job, "-l") == "q159 · linear · batch-mlp · seed0"
+    assert option(job, "--runs") == str(tmp_path / "ckpt")
 
 
 def test_a_commit_on_main_runs_at_once(places: Path) -> None:
@@ -97,6 +120,7 @@ def test_a_commit_on_main_runs_at_once(places: Path) -> None:
     assert option(first, "--device") == "cpu"
     assert option(queued[2], "--device") == "auto"
     assert option(first, "--export") == str(places / "results")
+    assert option(first, "--runs") == str(places / "code" / "checkpoints")
     assert "--after" not in first
     out = Path(first[first.index("experiments/run_periodic.py") + 2])
     assert out == places / "code" / f"{SHA}-results"
