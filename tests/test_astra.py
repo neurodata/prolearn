@@ -361,7 +361,9 @@ class FakeAPI(http.server.BaseHTTPRequestHandler):
 
     ``good`` labels each query row 1 when x > 0. ``slow`` answers 429,
     ``down`` answers 500, ``denied`` answers 401 and ``broke`` answers 429
-    for an account out of credit. ``cut`` answers with an
+    for an account out of credit. ``echo`` answers 500 with the request's
+    headers in its body. ``garbage`` and ``list`` answer 200 with text that
+    is not JSON and with a JSON list. ``cut`` answers with an
     incomplete response.
     """
 
@@ -371,6 +373,17 @@ class FakeAPI(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         server.requests.append((self.path, dict(self.headers), body))
         mode = server.modes.pop(0) if len(server.modes) > 1 else server.modes[0]
+        if mode in ("echo", "garbage", "list"):
+            status = 500 if mode == "echo" else 200
+            text = {
+                "echo": json.dumps({"error": {"type": str(self.headers)}}),
+                "garbage": "<html>bad gateway",
+                "list": "[1, 2]",
+            }[mode]
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(text.encode())
+            return
         if mode in ("slow", "down", "denied", "broke"):
             codes = {"slow": 429, "down": 500, "denied": 401, "broke": 429}
             self.send_response(codes[mode])
@@ -451,7 +464,7 @@ def test_the_api_backend_labels_each_future(api: Any) -> None:
     assert usage["api_dollars"] == pytest.approx(2 * (320 + 24 + 400) / 1e6)
 
 
-@pytest.mark.parametrize("mode", ["slow", "down", "cut"])
+@pytest.mark.parametrize("mode", ["slow", "down", "cut", "garbage", "list"])
 def test_the_api_tries_a_failed_call_again(api: Any, mode: str) -> None:
     """A rate limit, a server error or a cut-off response is not a reply."""
     api.modes = [mode, "good"]
@@ -493,6 +506,20 @@ def test_a_refused_call_raises_at_once(api: Any, mode: str, code: int) -> None:
     with pytest.raises(RuntimeError, match=f"HTTP {code}"):
         astra.predict(X[:3], t[:3])
     assert len(api.requests) == 1
+
+
+def test_an_error_body_never_reaches_a_message(
+    api: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A body that echoes the key stays out of the log and the exception."""
+    api.modes = ["echo"]
+    astra = api_model(api, n_failures=2)
+    X, t = futures()
+    with pytest.raises(RuntimeError) as raised:
+        astra.predict(X[:3], t[:3])
+    assert "test-key" not in str(raised.value)
+    assert "test-key" not in capsys.readouterr().err
+    assert "HTTP 500" in str(raised.value)
 
 
 def test_read_response_marks_tool_use() -> None:

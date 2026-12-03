@@ -202,6 +202,20 @@ def read_events(stdout: str) -> Reply:
     return Reply(text, used_tools, usage, failed)
 
 
+def error_kind(body: bytes) -> str:
+    """The type and code of an API error body, or ``"unreadable"``.
+
+    Only these two short fields leave the body, so a body that echoes the
+    request's headers cannot carry the key into a message.
+    """
+    try:
+        error = json.loads(body).get("error") or {}
+        parts = [str(error.get(field)) for field in ("type", "code")]
+    except (AttributeError, TypeError, ValueError):
+        return "unreadable"
+    return "/".join(p if re.fullmatch(r"[a-z_]{1,40}", p) else "?" for p in parts)
+
+
 def read_response(response: dict[str, Any]) -> Reply:
     """Read a Responses API response: its text, any tool use and its usage.
 
@@ -415,8 +429,10 @@ class AstraModel:
         response that is not completed fails the call, so it is tried again.
         A missing key, a 429 for an account out of credit, or another error
         status, such as a wrong key or model name, raises at once, since
-        trying again cannot help. The key never
-        appears in a message.
+        trying again cannot help. A response that is not a readable JSON
+        object fails the call. Messages carry only the status and the
+        error's type and code, never the body, so a server that echoes the
+        request cannot leak the key.
         """
         empty = dict.fromkeys(USAGE_FIELDS, 0)
         key = os.environ.get("OPENAI_API_KEY")
@@ -443,18 +459,22 @@ class AstraModel:
             with urllib.request.urlopen(request, timeout=self.call_timeout) as answer:
                 response = json.loads(answer.read())
         except urllib.error.HTTPError as error:
-            detail = error.read()[:300].decode(errors="replace")
-            out_of_credit = "insufficient_quota" in detail
+            kind = error_kind(error.read())
+            detail = f"HTTP {error.code} ({kind})"
+            out_of_credit = kind.startswith("insufficient_quota")
             if (error.code in (408, 409, 429) and not out_of_credit) or (
                 error.code >= 500
             ):
-                return Reply(None, False, empty, f"HTTP {error.code}: {detail}")
-            raise RuntimeError(
-                f"the API refused the call, HTTP {error.code}: {detail}"
-            ) from None
+                return Reply(None, False, empty, detail)
+            raise RuntimeError(f"the API refused the call, {detail}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as error:
-            return Reply(None, False, empty, f"no response: {error}")
-        return read_response(response)
+            return Reply(None, False, empty, f"no response: {type(error).__name__}")
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return Reply(None, False, empty, "the response was not JSON")
+        try:
+            return read_response(response)
+        except (AttributeError, TypeError, ValueError):
+            return Reply(None, False, empty, "the response had an unknown shape")
 
     def _call_codex(self, prompt: str) -> Reply:
         """Run one call in an empty folder, with the prompt on its stdin."""
