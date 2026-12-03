@@ -779,6 +779,15 @@ def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> N
     assert not set(palette.values()) & others
 
 
+def few_rounds(cls: Any) -> Any:
+    """A maker of ``cls`` that trains for at most three rounds."""
+
+    def make(**kwargs: Any) -> Any:
+        return cls(**kwargs, max_iter=3)
+
+    return make
+
+
 STEEP_NEW_ARMS = (
     "batch-gbt-harmonic",
     "batch-gbt",
@@ -795,9 +804,14 @@ STEEP_NEW_ARMS = (
 
 @pytest.mark.parametrize("slug", STEEP_NEW_ARMS)
 def test_steep_drift_arms_run_on_a_tiny_drift_stream(
-    script: ModuleType, slug: str
+    script: ModuleType, slug: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Each arm added to steep drift completes on 20 samples per step."""
+    # Two futures per checkpoint, not 100, and a few training rounds keep
+    # the test fast. It checks that each arm runs, not how well it learns.
+    monkeypatch.setattr(script, "N_FUTURES", 2)
+    for name in ("HistGradientBoostingClassifier", "TorchGRUClassifier"):
+        monkeypatch.setattr(script, name, few_rounds(getattr(script, name)))
     if script.ARMS[slug][1] == "ARF":
         pytest.importorskip("river")
     else:
