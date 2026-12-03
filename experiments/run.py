@@ -23,6 +23,16 @@ which ``push_runs.py`` pushes. A missing clone is made, with ``runs/`` alone.
 ``--after`` holds them until pueue jobs end well. ``--hold`` leaves them
 stashed until ``pueue enqueue``. ``--dry-run`` prints what it would do.
 
+``--skipjack`` runs the arms on JHU's Skipjack cluster instead, through the
+login's shared SSH socket, so ``ssh skipjack`` must be logged in. A commit
+that needs a review is reviewed first, on this machine, and nothing is
+submitted unless it passes. Then one Slurm array runs a task per arm and
+seed, each with ``--cpus`` CPUs and ``--time``, on the CPU, beside a job that
+pushes the runs to ``main`` each minute. See ``run_skipjack.py``. There,
+``--at`` is ``sbatch --begin``, ``--after`` takes Slurm job ids for
+``--dependency=afterok``, and ``--hold`` is ``sbatch --hold``, released with
+``scontrol release``. Every job bills the account.
+
 Each job keeps its checkpoints in ``$PROLEARN_RUNS``, by default
 ``$PROLEARN_CODE/checkpoints``, outside every checkout. ``--issue N`` starts
 each job's label with ``qN``.
@@ -52,10 +62,13 @@ from pathlib import Path
 
 from push_runs import push
 from run_files import DROPPED, SHOWN, finished, read_status, write_status
+from run_skipjack import HOST, Sweep, job_ids, script
 
 REMOTE = "origin"
 MAIN = "main"
-URL = "https://github.com/neurodata/prolearn.git"
+# The SSH alias of the Mac's write deploy key, which the ruleset on main lets
+# push runs/ without a pull request. Its ~/.ssh/config entry is in #196.
+URL = "git@github-prolearn-runs:neurodata/prolearn.git"
 EXTRAS = ("torch", "plot", "benchmarks")
 REVIEWS = "reviews"
 REVIEW = "commit-review"
@@ -86,10 +99,12 @@ class Shell:
     dry: bool = False
     log: list[list[str]] = field(default_factory=list)
 
-    def read(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
+    def read(
+        self, cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None
+    ) -> str:
         """Run a command that changes nothing, and return what it prints."""
         done = subprocess.run(
-            list(cmd), cwd=cwd, check=True, capture_output=True, text=True
+            list(cmd), cwd=cwd, check=True, capture_output=True, text=True, input=stdin
         )
         return done.stdout.strip()
 
@@ -98,13 +113,17 @@ class Shell:
         done = subprocess.run(list(cmd), cwd=cwd, capture_output=True, text=True)
         return done.returncode == 0
 
-    def change(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
+    def change(
+        self, cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None
+    ) -> str:
         """Run a command that changes something, unless dry, and log it."""
         self.log.append(list(cmd))
         if self.dry:
             print("would run:", shlex.join(cmd))
+            if stdin is not None:
+                print(stdin)
             return "0"
-        return self.read(cmd, cwd)
+        return self.read(cmd, cwd, stdin)
 
 
 def seeds(text: str) -> list[int]:
@@ -198,16 +217,14 @@ def kinds(shell: Shell, folder: Path, setting: str) -> tuple[dict[str, str], ran
     return read["arms"], range(*read["seeds"])
 
 
-def review(
-    shell: Shell, folder: Path, results: Path, sha: str, on_main: bool
-) -> str | None:
-    """Queue the review of the commit, if it needs one.
+def review_needed(results: Path, sha: str, on_main: bool) -> Path | None:
+    """Where the commit's review goes, or None when it needs none: it is on
+    ``main``, or an earlier review passed.
 
-    Returns
-    -------
-    str or None
-        The pueue id of the review job, or None when no review is needed:
-        the commit is on ``main``, or an earlier review passed.
+    Raises
+    ------
+    Refused
+        If an earlier review failed.
     """
     if on_main:
         return None
@@ -218,11 +235,88 @@ def review(
             return None
         if FAIL in text:
             raise Refused(f"the review of {sha[:7]} failed. Read {path}")
+    return path
+
+
+def review(
+    shell: Shell, folder: Path, results: Path, sha: str, on_main: bool
+) -> str | None:
+    """Queue the review of the commit, if it needs one.
+
+    Returns
+    -------
+    str or None
+        The pueue id of the review job, or None when no review is needed.
+    """
+    path = review_needed(results, sha, on_main)
+    if path is None:
+        return None
     cmd = [REVIEW, str(folder), f"{REMOTE}/{MAIN}", "--out", str(path)]
     label = f"review {sha[:7]}"
     return shell.change(
         ["pueue", "add", "-p", "-g", REVIEWS, "-l", label, "--", *cmd]
     ).strip()
+
+
+def review_now(
+    shell: Shell, folder: Path, results: Path, sha: str, on_main: bool
+) -> bool:
+    """Review the commit now, if it needs it, and wait for the verdict.
+
+    Returns
+    -------
+    bool
+        Whether a review ran.
+
+    Raises
+    ------
+    Refused
+        If the review fails, or writes no verdict.
+    """
+    path = review_needed(results, sha, on_main)
+    if path is None:
+        return False
+    print(f"reviewing {sha[:7]} before submitting, which takes a few minutes")
+    cmd = [REVIEW, str(folder), f"{REMOTE}/{MAIN}", "--out", str(path)]
+    try:
+        shell.change(cmd)
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 2:
+            raise Refused(f"the review of {sha[:7]} failed. Read {path}") from None
+        raise Refused(f"the review of {sha[:7]} wrote no verdict") from None
+    return True
+
+
+def submit_skipjack(
+    shell: Shell,
+    args: argparse.Namespace,
+    sha: str,
+    chosen: Sequence[int],
+) -> list[str]:
+    """Submit the sweep to Skipjack over the login's socket.
+
+    Returns
+    -------
+    list of str
+        The Slurm ids of the array, the pusher and the marker job.
+    """
+    sweep = Sweep(
+        setting=args.setting,
+        sha=sha,
+        tasks=[(arm, seed) for arm in args.arms for seed in chosen],
+        cpus=args.cpus,
+        time=args.time,
+        begin=args.at,
+        after=[*filter(None, args.after.split(","))],
+        hold=args.hold,
+        issue=args.issue,
+    )
+    cmd = ["ssh", "-o", "BatchMode=yes", HOST, "bash", "-l", "-s"]
+    try:
+        out = shell.change(cmd, stdin=script(sweep))
+    except subprocess.CalledProcessError as error:
+        raise Refused(f"the submission to {HOST} failed:\n{error.stderr}") from None
+    return [] if shell.dry else job_ids(out)
 
 
 def job(
@@ -356,6 +450,15 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     parser.add_argument(
         "--drop", metavar="REASON", help="mark the arms dropped, and run nothing"
     )
+    parser.add_argument(
+        "--skipjack", action="store_true", help="run on Skipjack, through Slurm"
+    )
+    parser.add_argument(
+        "--cpus", type=int, default=4, help="with --skipjack, CPUs per task"
+    )
+    parser.add_argument(
+        "--time", default="12:00:00", help="with --skipjack, each task's time limit"
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     if args.show and args.drop is not None:
@@ -400,6 +503,21 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
                 f"{allowed.start} to {allowed.stop - 1}"
             )
         results_clone(shell, results)
+        if args.skipjack:
+            if not shell.ok(["ssh", "-O", "check", HOST]):
+                raise Refused(f"no login to {HOST}. Run `ssh {HOST}` first")
+            ran = review_now(shell, folder, results, sha, on_main)
+            ids = submit_skipjack(shell, args, sha, chosen)
+            if args.dry_run:
+                print(f"{sha[:7]}: dry run, nothing submitted")
+            else:
+                where = "on main" if on_main else "reviewed" + (" now" if ran else "")
+                array, pusher, marker = ids
+                print(
+                    f"{sha[:7]} ({where}): {HOST} array {array}, "
+                    f"pusher {pusher}, marker {marker}"
+                )
+            return 0
         reviewed = review(shell, folder, results, sha, on_main)
     except Refused as error:
         print(f"run.py: {error}", file=sys.stderr)

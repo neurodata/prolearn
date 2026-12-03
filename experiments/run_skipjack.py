@@ -1,0 +1,180 @@
+"""Submit runs to JHU's Skipjack cluster, for ``run.py --skipjack``.
+
+One SSH session, over the login's shared socket, submits three Slurm jobs:
+
+- an array with one task per arm and seed, each running ``run_periodic.py
+  --export`` into the cluster's results clone,
+- a 1-CPU pusher that starts with the array and runs ``push_runs.py --every
+  60`` on that clone, so each checkpoint reaches ``main`` within about a
+  minute,
+- a marker job, once the array ends however it ends, that tells the pusher to
+  push one last time and stop.
+
+Before that, the session makes a checkout of the commit on the cluster's
+scratch, with its environment, and the results clone if it is missing. The
+pusher pushes with the cluster's write deploy key. Every job bills the
+account. Slurm holds the jobs itself, as ``--at``, ``--after`` and ``--hold``
+ask, since the login that submits them expires.
+"""
+
+from __future__ import annotations
+
+import shlex
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+HOST = "skipjack"
+SCRATCH = "/weka/scratch/jhu/jvogels3"
+REPO = "$HOME/github/prolearn"
+UV = "$HOME/.local/bin/uv"
+KEY = "$HOME/.ssh/prolearn_deploy"
+FETCH_URL = "https://github.com/neurodata/prolearn.git"
+PUSH_URL = "git@github.com:neurodata/prolearn.git"
+ACCOUNT = ("--account=jvogels3", "--comment=accept_cost", "--partition=low")
+# Tasks start this many seconds apart: uv's shared cache on weka failed a task
+# with "Text file busy" when the tasks of a sweep started at once.
+STAGGER = 30
+PUSHER_TIME = "3-00:00:00"
+JOBS = "jobs:"
+
+
+@dataclass(frozen=True)
+class Sweep:
+    """What one submission runs, and how Slurm schedules it."""
+
+    setting: str
+    sha: str
+    tasks: list[tuple[str, int]]
+    cpus: int = 4
+    time: str = "12:00:00"
+    begin: str | None = None
+    after: Sequence[str] = ()
+    hold: bool = False
+    issue: int | None = None
+
+    @property
+    def name(self) -> str:
+        """The jobs' name: the setting and the commit, and the issue if any."""
+        name = f"{self.setting}-{self.sha[:7]}"
+        return f"q{self.issue}-{name}" if self.issue else name
+
+
+def options(sweep: Sweep) -> list[str]:
+    """The ``sbatch`` options that schedule the array."""
+    found = []
+    if sweep.begin:
+        found.append(f"--begin={sweep.begin}")
+    if sweep.after:
+        found.append(f"--dependency=afterok:{':'.join(sweep.after)}")
+    if sweep.hold:
+        found.append("--hold")
+    return found
+
+
+def _sbatch(variable: str, flags: Sequence[str], body: str, after: str = "") -> str:
+    """Bash that submits ``body`` with ``flags`` and keeps its job id.
+
+    ``after`` is a dependency on the array, left unquoted so Bash fills in
+    ``$array``.
+    """
+    line = shlex.join(["sbatch", "--parsable", *ACCOUNT, *flags])
+    if after:
+        line += f' "--dependency={after}:$array"'
+    head = "#!/bin/bash\nset -euo pipefail\n"
+    return f"{variable}=$({line} <<'SBATCH'\n{head}{body}SBATCH\n)\n"
+
+
+def script(sweep: Sweep) -> str:
+    """The Bash the login node runs to set up and submit the sweep.
+
+    It prints a last line ``jobs: <array> <pusher> <marker>``.
+    """
+    q = shlex.quote
+    code = f"{SCRATCH}/prolearn-code/{sweep.sha}"
+    results = f"{SCRATCH}/prolearn-results"
+    logs = f"{SCRATCH}/slurm/logs"
+    marker = f"{SCRATCH}/slurm/{sweep.name}.done"
+    arms = " ".join(q(arm) for arm, _ in sweep.tasks)
+    seeds = " ".join(str(seed) for _, seed in sweep.tasks)
+    env = (
+        f'export GIT_SSH_COMMAND="ssh -i {KEY} -o IdentitiesOnly=yes"\n'
+        f"export UV_CACHE_DIR={SCRATCH}/uv-cache\n"
+    )
+    log = f"--output={logs}/%x-%A_%a.out", f"--error={logs}/%x-%A_%a.err"
+    one = f"--output={logs}/%x-%j.out", f"--error={logs}/%x-%j.err"
+    task = (
+        f"ARMS=({arms})\nSEEDS=({seeds})\n"
+        "ARM=${ARMS[$SLURM_ARRAY_TASK_ID]}\nSEED=${SEEDS[$SLURM_ARRAY_TASK_ID]}\n"
+        f"sleep $((SLURM_ARRAY_TASK_ID * {STAGGER}))\n"
+        "export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK "
+        "MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK\n"
+        f"export UV_CACHE_DIR={SCRATCH}/uv-cache\n"
+        f"cd {code}\n"
+        'echo "$ARM seed $SEED on $(hostname)"\n'
+        f"{UV} run --no-sync python experiments/run_periodic.py {q(sweep.setting)} "
+        f"{SCRATCH}/prolearn-out/{sweep.name} "
+        '--arms "$ARM" --seeds "$SEED" --device cpu '
+        f"--export {results} --runs {SCRATCH}/prolearn-runs\n"
+    )
+    pusher = (
+        f"{env}cd {code}\n"
+        f"{UV} run --no-sync python experiments/push_runs.py {results} "
+        f"--every 60 --until {marker}\n"
+    )
+    flags = [
+        f"--job-name={sweep.name}",
+        f"--cpus-per-task={sweep.cpus}",
+        f"--time={sweep.time}",
+        f"--array=0-{len(sweep.tasks) - 1}",
+        *log,
+        *options(sweep),
+    ]
+    return (
+        "set -euo pipefail\n"
+        f"{env}"
+        f"mkdir -p {logs} {SCRATCH}/prolearn-code\n"
+        f"git -C {REPO} fetch -q {FETCH_URL} {sweep.sha} || "
+        f"git -C {REPO} fetch -q {FETCH_URL} refs/tags/run/{sweep.sha}\n"
+        f"[ -d {code} ] || git -C {REPO} worktree add -q --detach {code} {sweep.sha}\n"
+        f"(cd {code} && {UV} sync -q --locked "
+        "--extra torch --extra plot --extra benchmarks)\n"
+        f"if [ ! -d {results}/.git ]; then\n"
+        f"  git clone -q --filter=blob:none --sparse {PUSH_URL} {results}\n"
+        f"  git -C {results} sparse-checkout set runs\n"
+        "fi\n"
+        f'git -C {results} config user.name "skipjack runs"\n'
+        f"git -C {results} config user.email jvogels3@skipjack.invalid\n"
+        f"rm -f {marker}\n"
+        + _sbatch("array", flags, task)
+        + _sbatch(
+            "pusher",
+            [
+                f"--job-name={sweep.name}-push",
+                "--cpus-per-task=1",
+                f"--time={PUSHER_TIME}",
+                *one,
+            ],
+            pusher,
+            after="after",
+        )
+        + _sbatch(
+            "marker",
+            [
+                f"--job-name={sweep.name}-done",
+                "--cpus-per-task=1",
+                "--time=00:05:00",
+                *one,
+            ],
+            f"touch {marker}\n",
+            after="afterany",
+        )
+        + f'echo "{JOBS} $array $pusher $marker"\n'
+    )
+
+
+def job_ids(output: str) -> list[str]:
+    """The job ids the script printed, array first."""
+    for line in reversed(output.splitlines()):
+        if line.startswith(JOBS):
+            return line.removeprefix(JOBS).split()
+    raise ValueError(f"no job ids in the cluster's output:\n{output}")
