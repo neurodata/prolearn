@@ -131,6 +131,13 @@ BUFFER_SIZE = 8
 LEARNING_RATE = 0.3
 ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
+# Online MLPs that train with their own learning rate and epochs per update.
+# Pro-OMLP (Legendre) learns little at the shared settings. A sweep on seed 0
+# of linear-drift-steep picked these: the only setting that reached the Bayes
+# risk and stayed there. Higher rates diverged.
+ONLINE_TUNED: dict[str, dict[str, float | int]] = {
+    "Pro-OMLP (Legendre)": {"learning_rate_init": 1.0, "max_partial_fit_steps": 50},
+}
 SEEDS = range(3)
 PROGRESS_ENV = "PROLEARN_PROGRESS"
 LIVE_ENV = "PROLEARN_LIVE"
@@ -829,11 +836,19 @@ def run(
         model = ARFClassifier(random_state=seed)
         params = arf_params(model)
     else:
+        training: dict[str, Any] = (
+            {"solver": "sgd", "learning_rate_init": LEARNING_RATE}
+            if mode == "batch"
+            else {
+                "solver": ONLINE_SOLVER,
+                "learning_rate_init": ONLINE_RATE,
+                **ONLINE_TUNED.get(algorithm, {}),
+            }
+        )
         model = TorchMLPClassifier(
-            solver="sgd" if mode == "batch" else ONLINE_SOLVER,
-            learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE,
             early_stopping=EARLY_STOPPING[algorithm],
             random_state=seed,
+            **training,
         )
         params = mlp_params(model, mode)
     # The Transformer, the GRU, the forecasters and the language models read

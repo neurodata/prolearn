@@ -696,6 +696,37 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
     }
 
 
+@pytest.mark.parametrize(
+    ("slug", "rate", "epochs"),
+    [
+        ("online-mlp-monomial-ahead", 0.1, 10),
+        ("online-mlp-legendre-ahead", 1.0, 50),
+        ("batch-mlp-legendre-ahead", 0.3, None),
+    ],
+)
+def test_only_the_online_legendre_mlp_trains_with_its_own_rate(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    slug: str,
+    rate: float,
+    epochs: int | None,
+) -> None:
+    """Pro-OMLP (Legendre) records rate 1.0 and 50 epochs per update.
+
+    Its monomial sibling keeps the shared online settings, and the batch
+    Legendre arm the batch rate.
+    """
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    run = script.run(script.SETTINGS["linear-drift-steep"], slug, 0, git)
+    assert run["learning_rate_init"] == rate
+    assert run.get("max_partial_fit_steps") == epochs
+
+
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
