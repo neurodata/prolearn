@@ -38,11 +38,11 @@
       "scikit-learn": "1.9.1",
       "torch": "2.15.0",
       "jsonschema": "4.26.0",
-      "zeus": "0.17.0"
+      "zeus": null
     },
     "git": {
-      "sha": "4a8ab42162d514a13d0aaf565177c16f750a4233",
-      "dirty": true
+      "sha": "e185a4bf4294ecde8a1e35a1f2058949ca70a7bd",
+      "dirty": false
     }
   },
   "run": {
@@ -68,7 +68,7 @@
     "weights": "uniform",
     "horizon": 50,
     "n_futures": 100,
-    "device": "cpu",
+    "device": "mps",
     "d_model": 64,
     "nhead": 4,
     "num_layers": 2,
@@ -81,12 +81,12 @@
     "optimizer": "Muon and AdamW, at nanochat's rates",
     "buffer_size": 178,
     "git": {
-      "sha": "dfbbd5c03e77bd392b2c198e679533ce8527f260",
-      "dirty": true
+      "sha": "e185a4bf4294ecde8a1e35a1f2058949ca70a7bd",
+      "dirty": false
     },
     "environment": {
       "torch_threads": 4,
-      "uv_lock_sha256": "635f656a6e8078e3f99883f4c25f91871db6959c6dac14a7697b4ea578fc6af6"
+      "uv_lock_sha256": "d8aa2f4f8ed2cb990dbab68d51f4adcf3fa48eb4aa1462cd20cc000aff57749a"
     }
   }
 }
