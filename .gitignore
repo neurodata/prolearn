@@ -20,3 +20,4 @@ runs/**/.*.tmp
 # The docs build draws these from runs/, with draw_periodic.py --all.
 docs/experiments/figures/*.svg
 !docs/experiments/figures/periodic-poisson-optimizers-risk.svg
+docs/experiments/figures/*-figures.json

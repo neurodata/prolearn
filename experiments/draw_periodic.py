@@ -16,16 +16,29 @@ The figures draw the finished runs under ``runs/<setting>/`` of the arms that
 ``runs/<setting>/status.toml`` marks shown. ``--all`` draws every setting
 with a shown arm, as the docs build does. ``--runs`` reads ``runs/`` from
 another clone, such as the results clone. ``--result`` and ``--out`` draw a
-result file into another folder, as ``run_periodic.py --live`` does after
-each run.
+result file into another folder.
+
+``--unfinished`` draws every run so far, finished or not, of each arm not
+marked dropped, as a dashboard that watches the results clone does at each
+new checkpoint. An arm with an unfinished seed is cut to the checkpoints all
+its seeds reached, so its seeds share checkpoints. Runs that raised are left
+out. A retired setting, whose every arm is dropped, has nothing to draw: the
+script stops with an error and its last figures stay as they are.
+
+Each draw writes ``<setting>-figures.json`` beside the figures: when it drew,
+from how many runs, and each figure's file and caption, in page order. A
+figure the last draw made and this one does not is removed, so a folder
+holds only the figures of its latest draw.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -35,8 +48,8 @@ import run_periodic
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from run_files import read_runs, shown
-from run_periodic import ARMS, PALETTES, SETTINGS
+from run_files import read_runs, read_status, shown
+from run_periodic import ARMS, PALETTES, SETTINGS, with_running
 from scipy import stats
 
 from prolearn import _draw
@@ -542,6 +555,43 @@ def shown_runs(root: Path, name: str) -> dict[str, Any]:
     return in_order(name, result)
 
 
+def so_far(root: Path, name: str) -> dict[str, Any]:
+    """Every run so far of a setting's arms not marked dropped, as one figure
+    shows them.
+
+    Runs that raised are left out. An unfinished run keeps the checkpoints it
+    reached. It then joins its arm by `run_periodic.with_running`, longest
+    first, so an arm with an unfinished seed is cut to the checkpoints all its
+    seeds reached.
+
+    Raises
+    ------
+    ValueError
+        If the setting has no run with a checkpoint.
+    """
+    base = Path(root) / "runs" / name
+    status = read_status(root, name)
+    dropped = {
+        arm for arm, v in status.items() if v.partition(":")[0].strip() == "dropped"
+    }
+    arms = {p.name for p in base.iterdir() if p.is_dir()} - dropped
+    result = read_runs(root, name, only_finished=False, with_failed=False, arms=arms)
+    done: list[dict[str, Any]] = []
+    going: list[dict[str, Any]] = []
+    for run_ in result["runs"]:
+        reached = len(run_["series"])
+        if reached == len(run_["checkpoints"]):
+            done.append(run_)
+        elif reached:
+            going.append({**run_, "checkpoints": run_["checkpoints"][:reached]})
+    runs = done
+    for run_ in sorted(going, key=lambda r: -len(r["checkpoints"])):
+        runs = with_running(runs, run_)
+    if not runs:
+        raise ValueError(f"{base} has no run with a checkpoint")
+    return in_order(name, {**result, "runs": runs})
+
+
 def in_order(name: str, result: dict[str, Any]) -> dict[str, Any]:
     """The result with its runs in the order of the setting's arms, then seed.
 
@@ -560,8 +610,18 @@ def in_order(name: str, result: dict[str, Any]) -> dict[str, Any]:
 
 
 def draw(name: str, result: dict[str, Any], out: Path) -> None:
-    """Draw a setting's figures into ``out``, each written whole, then moved."""
+    """Draw a setting's figures into ``out``, each written whole, then moved.
+
+    Then write ``<name>-figures.json`` beside them, and remove each figure the
+    last draw listed there that this draw did not make.
+    """
     out.mkdir(parents=True, exist_ok=True)
+    listed = out / f"{name}-figures.json"
+    try:
+        before = {f["name"] for f in json.loads(listed.read_text())["figures"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        before = set()
+    made: list[dict[str, str]] = []
     for stem, figure, caption in figures(name, result):
         path = out / f"{stem}.svg"
         # Each draw has a temporary file of its own, since the live jobs of
@@ -571,7 +631,21 @@ def draw(name: str, result: dict[str, Any], out: Path) -> None:
         )
         plt.close(figure)
         os.replace(partial, path)
+        made.append({"name": path.name, "caption": caption})
         print(path, caption)
+    for old in before - {f["name"] for f in made}:
+        # Only a bare file name, so a bad list cannot reach outside ``out``.
+        if Path(old).name == old and old.endswith(".svg"):
+            (out / old).unlink(missing_ok=True)
+    drawn = {
+        "setting": name,
+        "drawn": datetime.now(UTC).isoformat(timespec="seconds"),
+        "runs": len(result["runs"]),
+        "figures": made,
+    }
+    partial = listed.with_name(f".{listed.name}.{uuid.uuid4().hex}.tmp")
+    partial.write_text(json.dumps(drawn, indent=1) + "\n")
+    os.replace(partial, listed)
 
 
 def main() -> None:
@@ -592,7 +666,14 @@ def main() -> None:
     )
     parser.add_argument("--result", type=Path, help="the result file to draw")
     parser.add_argument("--out", type=Path, default=DOCS / "figures")
+    parser.add_argument(
+        "--unfinished",
+        action="store_true",
+        help="draw every run so far of each arm not marked dropped",
+    )
     args = parser.parse_args()
+    if args.unfinished and (args.all or args.result):
+        parser.error("--unfinished draws one setting from --runs")
     if args.all:
         for status in sorted((args.runs / "runs").glob("*/status.toml")):
             name = status.parent.name
@@ -600,7 +681,12 @@ def main() -> None:
                 draw(name, shown_runs(args.runs, name), args.out)
         return
     name = args.setting
-    result = read_result(args.result) if args.result else shown_runs(args.runs, name)
+    if args.result:
+        result = read_result(args.result)
+    elif args.unfinished:
+        result = so_far(args.runs, name)
+    else:
+        result = shown_runs(args.runs, name)
     draw(name, result, args.out)
 
 
