@@ -1614,13 +1614,28 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
         names = {h.get_label() for h in handles}
         if stem.startswith((f"{name}-risk", f"{name}-flops")):
             assert not names & labels
-        elif "-context-" in stem:
-            mode = stem.split("-context-")[1].split("-")[0]
-            arms = draw_periodic.CONTEXT_ARMS[mode]
-            drift = {draw_periodic.DRIFT_LABELS.get(a, a) for a in arms}
-            assert names <= (
-                drift if name in draw_periodic.DRIFT_SETTINGS else set(arms)
-            )
+        elif "-context-" in stem or "-forecasters-" in stem:
+            if "-context-" in stem:
+                mode = stem.split("-context-")[1].split("-")[0]
+                arms = draw_periodic.CONTEXT_ARMS[mode]
+            else:
+                arms = draw_periodic.FORECASTER_ARMS
+            # Every arm the setting ran is drawn, and no other. A FLOPs
+            # figure leaves out an arm that trains on nothing.
+            ran = {
+                r["algorithm"]
+                for r in result["runs"]
+                if r["algorithm"] in arms
+                and (
+                    stem.endswith("-risk")
+                    or any(c["train_flops"]["value"] for c in r["series"])
+                )
+            }
+            expected = {draw_periodic.DRIFT_LABELS.get(a, a) for a in ran}
+            if name not in draw_periodic.DRIFT_SETTINGS:
+                expected = ran
+            assert names == expected
+            assert {arms[0], draw_periodic.DRIFT_LABELS.get(arms[0])} & names
             assert len({h.get_color() for h in handles}) == len(handles)
         draw_periodic.plt.close(figure)
     drawn = name in draw_periodic.CONTEXT_SETTINGS
@@ -1628,3 +1643,5 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
         assert (f"{name}-context-{mode}-risk" in stems) == drawn
         assert (f"{name}-context-{mode}-flops" in stems) == drawn
     assert (f"{name}-forecasters-risk" in stems) == forecasters
+    if forecasters:
+        assert {"DeepAR", "Chronos-2"} <= {r["algorithm"] for r in result["runs"]}
