@@ -87,10 +87,11 @@ def check_ahead(clone: Path, remote: str, branch: str) -> None:
         ).stdout.split()
         outside = [name for name in touched if not name.startswith("runs/")]
         if outside or not subject.startswith(PREFIX):
+            where = f": it touches {', '.join(outside)}" if outside else ""
             raise ValueError(
                 f"{clone} holds commit {sha[:7]}, {subject!r}, which is not a "
-                f"commit of run files{': it touches ' + ', '.join(outside) if outside else ''}. "
-                "Move it out of the results clone, then push again"
+                f"commit of run files{where}. Move it out of the results "
+                "clone, then push again"
             )
 
 
