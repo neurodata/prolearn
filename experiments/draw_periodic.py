@@ -22,7 +22,8 @@ result file into another folder.
 marked dropped, as a dashboard that watches the results clone does at each
 new checkpoint. An arm with an unfinished seed is cut to the checkpoints all
 its seeds reached, so its seeds share checkpoints. Runs that raised are left
-out.
+out. A retired setting, whose every arm is dropped, has nothing to draw: the
+script stops with an error and its last figures stay as they are.
 
 Each draw writes ``<setting>-figures.json`` beside the figures: when it drew,
 from how many runs, and each figure's file and caption, in page order. A
@@ -570,7 +571,9 @@ def so_far(root: Path, name: str) -> dict[str, Any]:
     """
     base = Path(root) / "runs" / name
     status = read_status(root, name)
-    dropped = {arm for arm, v in status.items() if v.startswith("dropped")}
+    dropped = {
+        arm for arm, v in status.items() if v.partition(":")[0].strip() == "dropped"
+    }
     arms = {p.name for p in base.iterdir() if p.is_dir()} - dropped
     result = read_runs(root, name, only_finished=False, with_failed=False, arms=arms)
     done: list[dict[str, Any]] = []
