@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -30,7 +29,7 @@ def trimmed(result: dict[str, Any]) -> dict[str, Any]:
 def committed(name: str, *, full: bool = False) -> dict[str, Any]:
     """Every committed run of a setting, as a result file holds them, in the
     order the figures draw them, :func:`trimmed` unless ``full``."""
-    from draw_periodic import in_order
+    from draw_settings import in_order
     from run_files import read_runs
 
     result = in_order(name, read_runs(ROOT, name))
@@ -46,7 +45,6 @@ def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     the faked runs here. A test that needs one sets it itself.
     """
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
-    monkeypatch.delenv("PROLEARN_LIVE", raising=False)
     monkeypatch.delenv("PROLEARN_RUNS", raising=False)
 
 
@@ -65,14 +63,14 @@ def few_futures(
 def script() -> ModuleType:
     """The run script, imported from its file."""
     spec = importlib.util.spec_from_file_location(
-        "run_periodic", ROOT / "experiments" / "run_periodic.py"
+        "run_settings", ROOT / "experiments" / "run_settings.py"
     )
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     # Registered as an import would be, so pickle finds the classes the
     # script defines, such as AheadTimeFeatures, as these objects.
-    sys.modules["run_periodic"] = module
+    sys.modules["run_settings"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -137,7 +135,7 @@ def run_main(
     monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "load_writer", load_writer)
     monkeypatch.setattr(script, "SEEDS", range(2))
-    argv = ["run_periodic.py", "periodic-poisson", str(tmp_path)]
+    argv = ["run_settings.py", "periodic-poisson", str(tmp_path)]
     if flag:
         argv += ["--progress", "any:writer"]
     monkeypatch.setattr(sys, "argv", argv)
@@ -207,7 +205,7 @@ def test_arms_start_a_file_when_there_is_none(
     monkeypatch.setattr(script, "run", fake_run)
     monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(2))
-    argv = ["run_periodic.py", "periodic-single", str(tmp_path)]
+    argv = ["run_settings.py", "periodic-single", str(tmp_path)]
     monkeypatch.setattr(sys, "argv", [*argv, "--arms", "batch-mlp,online-mlp"])
     script.main()
     result = written["result"]
@@ -253,7 +251,7 @@ def run_adding(
     monkeypatch.setattr(script, "run", fake_run)
     monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(3))
-    argv = ["run_periodic.py", "periodic-single", str(tmp_path), *flags]
+    argv = ["run_settings.py", "periodic-single", str(tmp_path), *flags]
     monkeypatch.setattr(sys, "argv", argv)
     script.main()
     return written
@@ -439,14 +437,14 @@ def test_an_empty_flag_turns_the_environment_off(
     monkeypatch.setattr(script, "run", run)
     monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(1))
-    argv = ["run_periodic.py", "periodic-poisson", str(tmp_path), "--progress", ""]
+    argv = ["run_settings.py", "periodic-poisson", str(tmp_path), "--progress", ""]
     monkeypatch.setattr(sys, "argv", argv)
     script.main()
 
 
 @pytest.fixture(scope="module")
 def sweep() -> ModuleType:
-    """The optimizer sweep, imported from its file next to run_periodic.py."""
+    """The optimizer sweep, imported from its file next to run_settings.py."""
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         spec = importlib.util.spec_from_file_location(
@@ -483,7 +481,7 @@ def test_a_missing_writer_stops_before_any_run(
     monkeypatch.setattr(module, "ResourceMeter", run)
     argv = [f"{name}.py", str(tmp_path / "out.json")]
     if name == "script":
-        argv = ["run_periodic.py", "periodic-poisson", str(tmp_path)]
+        argv = ["run_settings.py", "periodic-poisson", str(tmp_path)]
     if from_env:
         monkeypatch.setenv("PROLEARN_PROGRESS", spec)
     else:
@@ -506,7 +504,7 @@ def test_a_writer_that_is_not_there_stops_the_script(
 ) -> None:
     """A module that imports but lacks the function also stops the script."""
     monkeypatch.setenv("PROLEARN_PROGRESS", "json:nothing_here")
-    monkeypatch.setattr(sys, "argv", ["run_periodic.py", "periodic-poisson"])
+    monkeypatch.setattr(sys, "argv", ["run_settings.py", "periodic-poisson"])
     with pytest.raises(SystemExit):
         script.main()
     assert "nothing_here" in capsys.readouterr().err
@@ -690,10 +688,17 @@ def test_online_ahead_window_starts_at_the_first_step_seen(
     assert model.predict(X, t=np.full(3, 55)).shape == (3,)
 
 
+@pytest.mark.parametrize(
+    ("slug", "basis"),
+    [
+        ("online-mlp-monomial-ahead", "monomial"),
+        ("online-mlp-legendre-ahead", "legendre"),
+    ],
+)
 def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str, basis: str
 ) -> None:
-    """The online ahead arm has no window at step 0, and trains online."""
+    """Each online ahead arm has no window at step 0, and trains online."""
     seen: dict[str, Any] = {}
 
     def evaluate(*a: Any, **k: Any) -> Any:
@@ -703,11 +708,11 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["linear-drift-steep"]
-    run = script.run(setting, "online-mlp-monomial-ahead", 0, git)
+    run = script.run(setting, slug, 0, git)
     assert seen["mode"] == "online"
     assert run["checkpoints"] == list(range(50, 501, 50))
     assert run["time_feature_params"] == {
-        "basis": "monomial",
+        "basis": basis,
         "degree": 4,
         "window": None,
         "ahead": 50,
@@ -717,9 +722,9 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the same arms as the slope-0.1 setting, plus the online arm with
-    the window fit H ahead, three more Transformers (TF, Pro-TF and Pro-TF
-    with that window), the trees, online Transformers and GRUs of the
+    It runs the same arms as the slope-0.1 setting, plus the online arms with
+    the window fit H ahead in both bases, three more Transformers (TF, Pro-TF
+    and Pro-TF with that window), the trees, online Transformers and GRUs of the
     periodic settings, and the three small Transformers.
     """
     setting = script.SETTINGS["linear-drift-steep"]
@@ -730,6 +735,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "batch-transformer-harmonic",
         "batch-transformer-monomial-ahead",
         "online-mlp-monomial-ahead",
+        "online-mlp-legendre-ahead",
         "batch-gbt-harmonic",
         "batch-gbt",
         "online-arf-harmonic",
@@ -817,6 +823,7 @@ STEEP_NEW_ARMS = (
     "online-transformer",
     "batch-gru",
     "online-gru",
+    "online-mlp-legendre-ahead",
 )
 
 
@@ -835,12 +842,17 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
     else:
         pytest.importorskip("torch")
     steep = script.SETTINGS["linear-drift-steep"]
-    setting = {**steep, "n_steps": 10, "horizon": 5}
+    # An online arm on a window fit H ahead has no window before its first
+    # update, so it skips step 0 and its first checkpoint must follow step 1.
+    ahead = script.ARMS[slug][2:] == ("online", "polynomial")
+    n_steps = 20 if ahead else 10
+    setting = {**steep, "n_steps": n_steps, "horizon": 5}
     git: dict[str, Any] = {"sha": None, "dirty": None}
     run = script.run(setting, slug, 0, git, device="cpu")
-    assert run["checkpoints"] == list(range(11))
+    grid = script.checkpoints(setting)[int(ahead) :]
+    assert run["checkpoints"] == grid
     risks = [r["prospective_risk"] for r in run["series"]]
-    assert len(risks) == 11
+    assert len(risks) == len(grid)
     assert all(0 <= r <= 1 for r in risks)
 
 
@@ -960,60 +972,6 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     assert script.tracker_levels(result) == {"chance": 0.5}
 
 
-@pytest.mark.slow
-def test_live_figures_draw_the_result_so_far(
-    script: ModuleType, tmp_path: Path
-) -> None:
-    """The live folder holds the result so far and its figures.
-
-    A running run joins with its checkpoints so far, and its arm's finished
-    seeds are cut to them.
-    """
-    pytest.importorskip("matplotlib")
-    from prolearn.results import read_result
-
-    full = committed("linear-drift")
-    folder = tmp_path / "linear-drift"
-    folder.mkdir()
-    (folder / "stale-risk.svg").write_text("<svg/>")
-    live = script.LiveFigures(tmp_path, "linear-drift")
-    assert not (folder / "stale-risk.svg").exists()
-    live.update({**full, "runs": []})
-    assert live.drawing is None
-    assert not (folder / "result.json").exists()
-
-    timed = [r for r in full["runs"] if r["time_features"] is not None]
-    first, same_arm = (
-        timed[0],
-        next(r for r in timed[1:] if script.arm_key(r) == script.arm_key(timed[0])),
-    )
-    running = {**first, "checkpoints": first["checkpoints"][:3],
-               "series": first["series"][:3]}  # fmt: skip
-    result: dict[str, Any] = {**full, "runs": []}
-    live.update(result, running)
-    live.wait()
-    assert read_result(folder / "result.json")["runs"] == [running]
-    # The first arm with time is Pro-MLP (Fourier), which fails on the drift.
-    assert first["algorithm"] == "Pro-MLP"
-    assert sorted(p.name for p in folder.glob("*.svg")) == [
-        "linear-drift-flops-fails.svg",
-        "linear-drift-risk-fails.svg",
-    ]
-    result["runs"].append(first)
-    partial = {**same_arm, "checkpoints": same_arm["checkpoints"][:2],
-               "series": same_arm["series"][:2]}  # fmt: skip
-    live.update(result, partial)
-    live.wait()
-    cut = {**first, "checkpoints": first["checkpoints"][:2],
-           "series": first["series"][:2]}  # fmt: skip
-    assert read_result(folder / "result.json")["runs"] == [cut, partial]
-    live.update(result)
-    live.wait()
-    assert read_result(folder / "result.json")["runs"] == [first]
-    assert not list(folder.glob("*.tmp"))
-    assert not list(folder.glob(".*.tmp"))
-
-
 def test_with_running_cuts_only_its_arm(script: ModuleType) -> None:
     """Only the running run's arm is cut, and an arm off its grid is left out."""
     grid = [10, 20, 30]
@@ -1031,115 +989,6 @@ def test_with_running_cuts_only_its_arm(script: ModuleType) -> None:
     assert script.with_running([same, other], off) == [same, other]
 
 
-def test_merge_jobs_shows_each_run_once(script: ModuleType) -> None:
-    """Shared earlier runs appear once, and running seeds of an arm share a cut."""
-    grid = [10, 20, 30]
-
-    def made(algorithm: str, seed: int, n: int) -> dict[str, Any]:
-        return {"algorithm": algorithm, "family": "mlp", "time_features": None,
-                "mode": "batch", "seed": seed, "checkpoints": grid[:n],
-                "series": [{"t": t} for t in grid[:n]]}  # fmt: skip
-
-    earlier, other = made("a", 0, 3), made("b", 0, 3)
-    jobs = [
-        {"runs": [earlier, other], "running": made("a", 1, 1)},
-        {"runs": [earlier, made("a", 2, 3)], "running": made("a", 3, 2)},
-        {"runs": [earlier], "running": None},
-    ]
-    assert script.merge_jobs(jobs) == [
-        made("a", 0, 1),
-        other,
-        made("a", 2, 1),
-        made("a", 3, 1),
-        made("a", 1, 1),
-    ]
-    # A run that runs again in place of its finished copy, as with --replace.
-    again = [{"runs": [earlier], "running": made("a", 0, 2)}]
-    assert script.merge_jobs(again) == [made("a", 0, 2)]
-    # Two jobs given the same seed run it twice, and it is drawn once.
-    twice = [{"runs": [earlier], "running": made("a", 1, n)} for n in (1, 2)]
-    assert script.merge_jobs(twice) == [made("a", 0, 2), made("a", 1, 2)]
-    assert script.merge_jobs([]) == []
-
-
-def test_a_process_start_ignores_time_zone_and_locale(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Jobs with other time zones or locales agree on when a process started."""
-    here = script.started(os.getpid())
-    assert here
-    monkeypatch.setenv("TZ", "Asia/Tokyo")
-    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
-    assert script.started(os.getpid()) == here
-
-
-def test_live_figures_merge_every_jobs_file(
-    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Two jobs of one setting draw one figure of both, and keep each other's files.
-
-    A new job removes the files of jobs that have ended, as one whose pid a
-    later process took, and clears the figures only when no other job runs.
-    """
-    import json
-    import socket
-    import subprocess
-
-    from prolearn.results import read_result
-
-    ended = subprocess.Popen([sys.executable, "-c", ""])
-    ended.wait()
-
-    def no_draw(self: object) -> None:
-        return None
-
-    monkeypatch.setattr(script.LiveFigures, "draw", no_draw)
-    full = committed("linear-drift")
-    timed = [r for r in full["runs"] if r["time_features"] is not None]
-    first = timed[0]
-    seeds = [r for r in timed if script.arm_key(r) == script.arm_key(first)]
-    a, b = seeds[0], seeds[1]
-    folder = tmp_path / "linear-drift"
-    folder.mkdir()
-    host = socket.gethostname()
-
-    def job(
-        pid: int, running: dict[str, Any] | None, started: str | None = None
-    ) -> Path:
-        path = folder / f"job-{host}-{pid}.json"
-        owner = {"host": host, "pid": pid,
-                 "started": started or script.started(pid)}  # fmt: skip
-        path.write_text(json.dumps({"job": owner, "runs": [], "running": running}))
-        return path
-
-    def cut(run_: dict[str, Any], n: int) -> dict[str, Any]:
-        return {**run_, "checkpoints": run_["checkpoints"][:n],
-                "series": run_["series"][:n]}  # fmt: skip
-
-    dead = job(ended.pid, cut(b, 4))
-    reused = job(os.getppid(), cut(b, 4), started="Thu Jan  1 00:00:00 1970")
-    (folder / "old-risk.svg").write_text("<svg/>")
-    script.LiveFigures(tmp_path, "linear-drift")
-    assert not dead.exists()
-    assert not reused.exists()
-    assert not (folder / "old-risk.svg").exists()
-
-    other = job(os.getppid(), cut(b, 3))
-    away = folder / "job-elsewhere-1.json"
-    away.write_text(json.dumps(
-        {"job": {"host": "elsewhere", "pid": 1}, "runs": [], "running": None}
-    ))  # fmt: skip
-    (folder / "now-risk.svg").write_text("<svg/>")
-    live = script.LiveFigures(tmp_path, "linear-drift")
-    assert other.exists()
-    assert away.exists()
-    assert (folder / "now-risk.svg").exists()
-    live.update({**full, "runs": []}, cut(a, 5))
-    assert read_result(folder / "result.json")["runs"] == [cut(a, 3), cut(b, 3)]
-    assert live.job.exists()
-    assert other.exists()
-
-
 def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
     """A killed sweep unwinds, so its cleanup and last redraw run."""
     import signal
@@ -1152,31 +1001,6 @@ def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
         assert signal.getsignal(signal.SIGTERM) is signal.SIG_IGN
     finally:
         signal.signal(signal.SIGTERM, before)
-
-
-def test_live_figures_redraw_after_a_failed_draw(
-    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A redraw killed with the sweep is run again before the sweep exits."""
-    live = script.LiveFigures(tmp_path, "linear-drift")
-    codes = iter([-15, 0])
-    started: list[int] = []
-
-    class Drawing:
-        def __init__(self, *args: object, **kwargs: object) -> None:
-            started.append(1)
-            self.code = next(codes)
-
-        def wait(self) -> int:
-            return self.code
-
-        def poll(self) -> int:
-            return self.code
-
-    monkeypatch.setattr(script.subprocess, "Popen", Drawing)
-    live.draw()
-    live.wait()
-    assert len(started) == 2
 
 
 def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> None:
@@ -1208,7 +1032,7 @@ def test_tracker_styles_match_the_committed_figures(
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     result = committed(name)
@@ -1220,7 +1044,7 @@ def test_tracker_styles_match_the_committed_figures(
     )
     palette = script.PALETTES.get(name)
     drawn = 0
-    for part in draw_periodic.split(result).values():
+    for part in draw_settings.split(result).values():
         if not part["runs"]:
             continue
         arms = _draw.group(_draw.expand(part))
@@ -1244,15 +1068,15 @@ def test_drift_figures_split_by_last_quarter() -> None:
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = draw_periodic.keep(
+    result = draw_settings.keep(
         committed("linear-drift-steep", full=True),
-        draw_periodic.SMALL_TF,
+        draw_settings.SMALL_TF,
         drop=True,
     )
-    parts = draw_periodic.drift_parts(result)
+    parts = draw_settings.drift_parts(result)
 
     def names(part: str) -> set[str]:
         return {r["algorithm"] for r in parts[part]["runs"]}
@@ -1261,6 +1085,7 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "Pro-MLP (monomial)",
         "Pro-OMLP (monomial)",
         "Pro-MLP (Legendre)",
+        "Pro-OMLP (Legendre)",
         "Pro-TF (monomial)",
         "Pro-OMLP (Fourier)",
         "OMLP",
@@ -1291,19 +1116,19 @@ def test_beats_chance_needs_a_margin_and_a_test() -> None:
     seed reads its mean over the last quarter of its checkpoints."""
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
 
     def runs(*late: float | None) -> list[dict[str, Any]]:
         return [{"series": [{"t": 100, "prospective_risk": v}]} for v in late]
 
-    assert not draw_periodic.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
-    assert not draw_periodic.beats_chance(runs(0.0), 0.5)
-    assert not draw_periodic.beats_chance(runs(0.46, 0.0, 0.5), 0.5)
-    assert not draw_periodic.beats_chance(runs(0.1, None, 0.1), 0.5)
-    assert draw_periodic.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
-    assert draw_periodic.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
+    assert not draw_settings.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
+    assert not draw_settings.beats_chance(runs(0.0), 0.5)
+    assert not draw_settings.beats_chance(runs(0.46, 0.0, 0.5), 0.5)
+    assert not draw_settings.beats_chance(runs(0.1, None, 0.1), 0.5)
+    assert draw_settings.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
+    assert draw_settings.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
 
 
 def test_late_risk_averages_the_last_quarter() -> None:
@@ -1311,7 +1136,7 @@ def test_late_risk_averages_the_last_quarter() -> None:
     quarter, and checkpoints before it are left out."""
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     series = [
@@ -1325,9 +1150,9 @@ def test_late_risk_averages_the_last_quarter() -> None:
             (500, 0.5),
         ]
     ]
-    assert draw_periodic.late_risk({"series": series}) == pytest.approx(0.2)
+    assert draw_settings.late_risk({"series": series}) == pytest.approx(0.2)
     empty = [{"t": 0, "prospective_risk": 0.1}, {"t": 100, "prospective_risk": None}]
-    assert draw_periodic.late_risk({"series": empty}) is None
+    assert draw_settings.late_risk({"series": empty}) is None
 
 
 @pytest.mark.parametrize("name", ["linear-drift", "periodic-poisson"])
@@ -1342,7 +1167,7 @@ def test_figures_leave_out_flops_before_any_training(name: str) -> None:
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     result = committed(name)
@@ -1353,7 +1178,7 @@ def test_figures_leave_out_flops_before_any_training(name: str) -> None:
     ]
     assert first
     stems = []
-    for stem, figure, _ in draw_periodic.figures(name, {**result, "runs": first}):
+    for stem, figure, _ in draw_settings.figures(name, {**result, "runs": first}):
         stems.append(stem)
         plt.close(figure)
     assert stems
@@ -1439,6 +1264,7 @@ def close_sizes(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
     [
         "online-mlp-harmonic",
         "online-mlp-monomial-ahead",
+        "online-mlp-legendre-ahead",
         "online-transformer-harmonic",
         "online-gru",
         "online-arf-harmonic",
@@ -1555,7 +1381,7 @@ def test_main_saves_runs_in_folders_and_removes_them_after(
     monkeypatch.setattr(script, "run", fake_run)
     monkeypatch.setattr(script, "add_runs", add_runs)
     runs = tmp_path / "runs"
-    argv = ["run_periodic.py", "periodic-single", str(tmp_path / "out")]
+    argv = ["run_settings.py", "periodic-single", str(tmp_path / "out")]
     flags = ["--arms", "batch-mlp", "--seeds", "0,1", "--runs", str(runs)]
     monkeypatch.setattr(sys, "argv", [*argv, *flags])
     script.main()
@@ -1581,20 +1407,20 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     result = committed(name)
     stems = []
-    for stem, figure, _ in draw_periodic.figures(name, result):
+    for stem, figure, _ in draw_settings.figures(name, result):
         stems.append(stem)
         names = {text.get_text() for text in figure.legends[0].get_texts()}
         small = {n for n in names if "small" in n}
         if "small-tf" in stem:
             drawn = {r["algorithm"] for r in result["runs"]}
             assert small == {
-                draw_periodic.DRIFT_LABELS.get(n, n) if name != "periodic-single" else n
-                for n in draw_periodic.SMALL_TF
+                draw_settings.DRIFT_LABELS.get(n, n) if name != "periodic-single" else n
+                for n in draw_settings.SMALL_TF
                 if n in drawn
             }
             assert "TF" in names
@@ -1607,11 +1433,11 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
                 for h in figure.legends[0].legend_handles
                 if isinstance(h, Line2D) and h.get_label() not in levels
             }
-            arms = [n for n in draw_periodic.SMALL_TF_PEERS if n in drawn]
+            arms = [n for n in draw_settings.SMALL_TF_PEERS if n in drawn]
             assert len(colors) == len(arms)
         else:
             assert not small
-        draw_periodic.plt.close(figure)
+        draw_settings.plt.close(figure)
     assert {f"{name}-small-tf-risk", f"{name}-small-tf-flops"} <= set(stems)
 
 
@@ -1688,17 +1514,17 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = trimmed(draw_periodic.shown_runs(ROOT, name))
+    result = trimmed(draw_settings.shown_runs(ROOT, name))
     context = {r["algorithm"] for r in result["runs"]} - {
-        r["algorithm"] for r in result["runs"] if draw_periodic.in_setting_figures(r)
+        r["algorithm"] for r in result["runs"] if draw_settings.in_setting_figures(r)
     }
-    labels = {draw_periodic.DRIFT_LABELS.get(a, a) for a in context} | context
+    labels = {draw_settings.DRIFT_LABELS.get(a, a) for a in context} | context
     levels = ("Chance", "Bayes-optimal")
     stems = []
-    for stem, figure, _ in draw_periodic.figures(name, result):
+    for stem, figure, _ in draw_settings.figures(name, result):
         stems.append(stem)
         handles = [
             h
@@ -1711,9 +1537,9 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
         elif "-context-" in stem or "-forecasters-" in stem:
             if "-context-" in stem:
                 mode = stem.split("-context-")[1].split("-")[0]
-                arms = draw_periodic.CONTEXT_ARMS[mode]
+                arms = draw_settings.CONTEXT_ARMS[mode]
             else:
-                arms = draw_periodic.FORECASTER_ARMS
+                arms = draw_settings.FORECASTER_ARMS
             # Every arm the setting ran is drawn, and no other. A FLOPs
             # figure leaves out an arm that trains on nothing.
             ran = {
@@ -1725,14 +1551,14 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
                     or any(c["train_flops"]["value"] for c in r["series"])
                 )
             }
-            expected = {draw_periodic.DRIFT_LABELS.get(a, a) for a in ran}
-            if name not in draw_periodic.DRIFT_SETTINGS:
+            expected = {draw_settings.DRIFT_LABELS.get(a, a) for a in ran}
+            if name not in draw_settings.DRIFT_SETTINGS:
                 expected = ran
             assert names == expected
-            assert {arms[0], draw_periodic.DRIFT_LABELS.get(arms[0])} & names
+            assert {arms[0], draw_settings.DRIFT_LABELS.get(arms[0])} & names
             assert len({h.get_color() for h in handles}) == len(handles)
-        draw_periodic.plt.close(figure)
-    drawn = name in draw_periodic.CONTEXT_SETTINGS
+        draw_settings.plt.close(figure)
+    drawn = name in draw_settings.CONTEXT_SETTINGS
     for mode in ("batch", "online"):
         assert (f"{name}-context-{mode}-risk" in stems) == drawn
         assert (f"{name}-context-{mode}-flops" in stems) == drawn

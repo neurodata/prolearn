@@ -1,0 +1,161 @@
+"""Tests for how the figure script picks and orders the runs it draws."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+from run_files import export_result, write_status
+
+NOTHING: dict[str, Any] = {}
+HEADER: dict[str, Any] = {
+    "setting": {"name": "periodic-poisson", "params": NOTHING},
+    "reference": NOTHING,
+    "resources": NOTHING,
+}
+
+
+@pytest.fixture(scope="module")
+def draw_settings() -> ModuleType:
+    """The figure script, imported by the tests that use it, since it loads
+    matplotlib and scipy."""
+    import draw_settings
+
+    return draw_settings
+
+
+def entry(algorithm: str, mode: str, features: str | None, seed: int) -> dict[str, Any]:
+    """A finished run's entry of one arm."""
+    return {
+        "algorithm": algorithm,
+        "mode": mode,
+        "time_features": features,
+        "seed": seed,
+        "checkpoints": [0],
+        "series": [{"t": 0}],
+    }
+
+
+def test_runs_follow_the_settings_arm_order(draw_settings: ModuleType) -> None:
+    """Runs sort by the setting's arms, then seed, and unknown arms go last."""
+    runs = [
+        entry("Unknown", "batch", None, 0),
+        entry("MLP", "batch", None, 1),
+        entry("Pro-MLP", "batch", "harmonic", 0),
+        entry("MLP", "batch", None, 0),
+    ]
+    ordered = draw_settings.in_order("periodic-poisson", {"runs": runs})["runs"]
+    names = [(r["algorithm"], r["seed"]) for r in ordered]
+    assert names == [("Pro-MLP", 0), ("MLP", 0), ("MLP", 1), ("Unknown", 0)]
+
+
+def test_only_shown_arms_are_drawn(draw_settings: ModuleType, tmp_path: Path) -> None:
+    """Runs of arms not marked shown are left out."""
+    result = {**HEADER, "runs": [entry("MLP", "batch", None, 0)]}
+    export_result(result, tmp_path, lambda run: "batch-mlp")
+    pro = {**HEADER, "runs": [entry("Pro-MLP", "batch", "harmonic", 0)]}
+    export_result(pro, tmp_path, lambda run: "batch-mlp-harmonic")
+    write_status(tmp_path, "periodic-poisson", {"batch-mlp": "dropped: no"})
+    with pytest.raises(ValueError, match="no finished run to show"):
+        draw_settings.shown_runs(tmp_path, "periodic-poisson")
+    write_status(tmp_path, "periodic-poisson", {"batch-mlp-harmonic": "shown"})
+    runs = draw_settings.shown_runs(tmp_path, "periodic-poisson")["runs"]
+    assert [r["algorithm"] for r in runs] == ["Pro-MLP"]
+
+
+def test_all_draws_each_setting_with_a_shown_arm(
+    draw_settings: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--all draws the settings with a shown arm, and skips the rest."""
+    for name, value in (("a", "shown"), ("b", "dropped: no")):
+        setting = {"name": name, "params": NOTHING}
+        result = {
+            **HEADER,
+            "setting": setting,
+            "runs": [entry("MLP", "batch", None, 0)],
+        }
+        export_result(result, tmp_path, lambda run: "batch-mlp")
+        write_status(tmp_path, name, {"batch-mlp": value})
+    drawn: list[str] = []
+
+    def draw(name: str, result: dict[str, Any], out: Path) -> None:
+        drawn.append(name)
+
+    monkeypatch.setattr(draw_settings, "draw", draw)
+    argv = ["draw_settings.py", "--all", "--runs", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", argv)
+    draw_settings.main()
+    assert drawn == ["a"]
+
+
+def partial(entry_: dict[str, Any], reached: int) -> dict[str, Any]:
+    """An entry planned to four checkpoints that reached ``reached``."""
+    return {
+        **entry_,
+        "family": entry_["algorithm"],
+        "checkpoints": [0, 1, 2, 3],
+        "series": [{"t": t} for t in range(reached)],
+    }
+
+
+def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(
+    draw_settings: ModuleType, tmp_path: Path
+) -> None:
+    """Unfinished seeds join their arm, cut to the checkpoints all reached.
+
+    Dropped arms are left out, undecided arms are kept, and a seed with no
+    checkpoint yet is left out.
+    """
+    mlp = entry("MLP", "batch", None, 0)
+    runs = {
+        "batch-mlp": [partial(mlp, 4), partial({**mlp, "seed": 1}, 2)],
+        "batch-mlp-harmonic": [partial(entry("Pro-MLP", "batch", "harmonic", 0), 3)],
+        "batch-gbt": [partial(entry("Forest", "batch", None, 0), 4)],
+        "online-mlp": [partial(entry("OMLP", "online", None, 0), 0)],
+    }
+    for arm, entries in runs.items():
+        export_result({**HEADER, "runs": entries}, tmp_path, lambda run, a=arm: a)
+    write_status(tmp_path, "periodic-poisson", {"batch-gbt": "dropped: no"})
+    drawn = draw_settings.so_far(tmp_path, "periodic-poisson")["runs"]
+    got = {(r["algorithm"], r["seed"]): r["checkpoints"] for r in drawn}
+    assert got == {
+        ("MLP", 0): [0, 1],
+        ("MLP", 1): [0, 1],
+        ("Pro-MLP", 0): [0, 1, 2],
+    }
+    assert all(len(r["series"]) == len(r["checkpoints"]) for r in drawn)
+
+
+def test_draw_lists_its_figures_and_removes_old_ones(
+    draw_settings: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each draw lists what it made, and removes what only the last draw made."""
+    import matplotlib.pyplot as plt
+
+    stems = ["s-risk", "s-flops", "s-no-time"]
+
+    def figures(name: str, result: dict[str, Any]) -> Any:
+        for stem in stems:
+            yield stem, plt.figure(), f"caption of {stem}"
+
+    monkeypatch.setattr(draw_settings, "figures", figures)
+    stray = tmp_path / "other-risk.svg"
+    stray.write_text("<svg/>")
+    draw_settings.draw("s", {"runs": [{}, {}]}, tmp_path)
+    stems = ["s-risk", "s-flops"]
+    draw_settings.draw("s", {"runs": [{}]}, tmp_path)
+    assert sorted(p.name for p in tmp_path.glob("*.svg")) == [
+        "other-risk.svg",
+        "s-flops.svg",
+        "s-risk.svg",
+    ]
+    listed = json.loads((tmp_path / "s-figures.json").read_text())
+    assert listed["runs"] == 1
+    assert listed["figures"] == [
+        {"name": "s-risk.svg", "caption": "caption of s-risk"},
+        {"name": "s-flops.svg", "caption": "caption of s-flops"},
+    ]

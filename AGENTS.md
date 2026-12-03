@@ -71,6 +71,6 @@ Run the checks before opening a pull request:
 uv sync
 uv run pre-commit run --all-files
 uv run pytest --testmon
-uv run python experiments/draw_periodic.py --all
+uv run python experiments/draw_settings.py --all
 uv run sphinx-build -W --keep-going docs docs/_build/html
 ```
