@@ -145,10 +145,13 @@ def _records(folder: Path) -> list[dict[str, Any]]:
 
 
 def finished(folder: str | Path) -> bool:
-    """Whether every checkpoint of the run in ``folder`` has its step file."""
+    """Whether every checkpoint of the run in ``folder`` has its step file,
+    and the run did not fail."""
     folder = Path(folder)
     stored = folder / RUN_NAME
-    if not stored.exists():
+    # A run can fail after its last checkpoint, so failed.json outranks the
+    # step files.
+    if not stored.exists() or (folder / FAILED_NAME).exists():
         return False
     planned = json.loads(stored.read_text())["run"]["checkpoints"]
     return all((folder / step_name(int(t))).exists() for t in planned)

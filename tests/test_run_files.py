@@ -253,3 +253,14 @@ def test_a_status_must_be_shown_or_dropped_with_a_reason(
     with pytest.raises(ValueError, match="not shown or dropped"):
         write_status(tmp_path, "tiny", {"arm": value})
     assert not (tmp_path / "runs" / "tiny" / "status.toml").exists()
+
+
+def test_a_run_that_failed_after_its_last_checkpoint_is_not_finished(
+    tmp_path: Path,
+) -> None:
+    """failed.json marks a run unfinished, even with every step file."""
+    (folder,) = export_result({**HEADER, "runs": [entry(0)]}, tmp_path, lambda r: "a")
+    assert finished(folder)
+    (folder / "failed.json").write_text("{}")
+    assert not finished(folder)
+    assert read_runs(tmp_path, "tiny")["runs"] == []

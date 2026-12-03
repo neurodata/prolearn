@@ -29,8 +29,9 @@ each job's label with ``qN``.
 
 ``--show`` marks arms shown in ``runs/<setting>/status.toml`` in the results
 clone, so the docs draw them, and pushes it. It refuses an arm with a seed of
-``--seeds`` missing or unfinished, a run on code not committed, or a run whose
-commit is neither on ``main`` nor reviewed with a pass. ``--drop REASON``
+``--seeds`` missing or unfinished, or with any of its seeds unfinished, run
+on code not committed, or run from a commit neither on ``main`` nor reviewed
+with a pass. ``--drop REASON``
 marks arms dropped, with the reason. Neither queues a job.
 
 ``$PROLEARN_WITH`` names packages to add to each job's environment, such as a
@@ -271,9 +272,15 @@ def reviewed(shell: Shell, results: Path, sha: str) -> bool:
 def why_not_shown(
     shell: Shell, results: Path, setting: str, arm: str, chosen: Sequence[int]
 ) -> list[str]:
-    """What keeps an arm from being shown: each problem, or none."""
+    """What keeps an arm from being shown: each problem, or none.
+
+    The figures draw every seed of a shown arm, so each seed already in the
+    clone is checked, besides each of ``chosen``.
+    """
     problems = []
-    for seed in chosen:
+    there = (results / "runs" / setting / arm).glob("seed*")
+    found = {int(f.name.removeprefix("seed")) for f in there if f.name[4:].isdigit()}
+    for seed in sorted(found | set(chosen)):
         folder = results / "runs" / setting / arm / f"seed{seed}"
         if not finished(folder):
             problems.append(f"seed {seed} has no finished run in {folder}")

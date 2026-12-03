@@ -365,3 +365,16 @@ def test_a_dry_decision_writes_nothing(places: Path, pushed: list[Path]) -> None
     assert launcher.main(["linear", "batch-mlp", "--drop", "x"], shell) == 0
     assert launcher.read_status(places / "results", "linear") == {}
     assert pushed == []
+
+
+def test_show_checks_every_seed_already_there(
+    places: Path, pushed: list[Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A seed outside --seeds is drawn too, so its problems stop --show."""
+    results = places / "results"
+    finished_run(results, "batch-mlp", 0, SHA, dirty=False)
+    finished_run(results, "batch-mlp", 1, SHA, dirty=True)
+    argv = ["linear", "batch-mlp", "--seeds", "0", "--show"]
+    assert launcher.main(argv, FakeShell()) == 1
+    assert "seed 1 ran on code not committed" in capsys.readouterr().err
+    assert pushed == []
