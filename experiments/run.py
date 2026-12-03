@@ -217,7 +217,8 @@ def job(
 ) -> list[str]:
     """The ``pueue add`` command for one arm and seed."""
     device = "auto" if group == "metal" else "cpu"
-    out = folder.with_name(f"{folder.name}.out")
+    # The result file sits beside the checkout, so the checkout stays clean.
+    out = folder.with_name(f"{folder.name}.{args.setting}.json")
     run = uv([
         "python", "experiments/run_periodic.py", args.setting, str(out),
         "--arms", arm, "--seeds", str(seed), "--device", device,
@@ -244,9 +245,7 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     parser.add_argument(
         "--after", default="", help="comma-separated pueue jobs to wait on"
     )
-    parser.add_argument(
-        "--hold", action="store_true", help="leave the jobs stashed"
-    )
+    parser.add_argument("--hold", action="store_true", help="leave the jobs stashed")
     parser.add_argument(
         "--cpu", action="store_true", help="run Transformers on the CPU too"
     )
@@ -262,6 +261,7 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     results = Path(
         os.environ.get("PROLEARN_RESULTS") or home / "github" / "prolearn-results"
     )
+    code, results = code.expanduser().resolve(), results.expanduser().resolve()
     repo = Path(shell.read(git("rev-parse", "--show-toplevel")))
     try:
         check_clean(shell, repo)
@@ -286,6 +286,9 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
         for seed in chosen:
             command = job(args, folder, results, arm, seed, group, after)
             ids.append(shell.change(command).strip())
+    if args.dry_run:
+        print(f"{sha[:7]}: dry run, {len(ids)} jobs not queued")
+        return 0
     where = "on main" if on_main else f"reviewed in pueue job {reviewed}"
     if not on_main and reviewed is None:
         where = "already reviewed"

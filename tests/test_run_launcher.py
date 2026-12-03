@@ -99,14 +99,14 @@ def test_a_commit_on_main_runs_at_once(places: Path) -> None:
     assert option(first, "--export") == str(places / "results")
     assert "--after" not in first
     out = Path(first[first.index("experiments/run_periodic.py") + 2])
-    assert out == places / "code" / f"{SHA}.out"
+    assert out == places / "code" / f"{SHA}.linear.json"
 
 
 def test_the_checkout_is_made_once(places: Path) -> None:
     """A checkout of the commit is made when missing, and reused after."""
     shell = FakeShell()
     launcher.main(["linear", "batch-mlp"], shell)
-    assert ["worktree", "add"] == shell.log[0][1:3]
+    assert shell.log[0][1:3] == ["worktree", "add"]
     (places / "code" / SHA).mkdir(parents=True)
     again = FakeShell()
     launcher.main(["linear", "batch-mlp"], again)
@@ -203,12 +203,12 @@ def test_scheduling_options_reach_every_job() -> None:
 
 def test_prolearn_with_adds_packages(monkeypatch: pytest.MonkeyPatch) -> None:
     """Each package in $PROLEARN_WITH joins each job's environment."""
-    monkeypatch.setenv("PROLEARN_WITH", "/a/runboard:rich")
+    monkeypatch.setenv("PROLEARN_WITH", "/a/tracker:rich")
     shell = FakeShell()
     launcher.main(["linear", "batch-mlp", "--seeds", "0"], shell)
     (job,) = jobs(shell)
     run = job[job.index("--") + 1 :]
-    assert run[run.index("/a/runboard") - 1] == "--with"
+    assert run[run.index("/a/tracker") - 1] == "--with"
     assert run[run.index("rich") - 1] == "--with"
 
 
