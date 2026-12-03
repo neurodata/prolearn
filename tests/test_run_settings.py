@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def committed(name: str) -> dict[str, Any]:
     """Every committed run of a setting, as a result file holds them, in the
     order the figures draw them."""
-    from draw_periodic import in_order
+    from draw_settings import in_order
     from run_files import read_runs
 
     return in_order(name, read_runs(ROOT, name))
@@ -39,14 +39,14 @@ def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 def script() -> ModuleType:
     """The run script, imported from its file."""
     spec = importlib.util.spec_from_file_location(
-        "run_periodic", ROOT / "experiments" / "run_periodic.py"
+        "run_settings", ROOT / "experiments" / "run_settings.py"
     )
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     # Registered as an import would be, so pickle finds the classes the
     # script defines, such as AheadTimeFeatures, as these objects.
-    sys.modules["run_periodic"] = module
+    sys.modules["run_settings"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -111,7 +111,7 @@ def run_main(
     monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "load_writer", load_writer)
     monkeypatch.setattr(script, "SEEDS", range(2))
-    argv = ["run_periodic.py", "periodic-poisson", str(tmp_path)]
+    argv = ["run_settings.py", "periodic-poisson", str(tmp_path)]
     if flag:
         argv += ["--progress", "any:writer"]
     monkeypatch.setattr(sys, "argv", argv)
@@ -181,7 +181,7 @@ def test_arms_start_a_file_when_there_is_none(
     monkeypatch.setattr(script, "run", fake_run)
     monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(2))
-    argv = ["run_periodic.py", "periodic-single", str(tmp_path)]
+    argv = ["run_settings.py", "periodic-single", str(tmp_path)]
     monkeypatch.setattr(sys, "argv", [*argv, "--arms", "batch-mlp,online-mlp"])
     script.main()
     result = written["result"]
@@ -227,7 +227,7 @@ def run_adding(
     monkeypatch.setattr(script, "run", fake_run)
     monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(3))
-    argv = ["run_periodic.py", "periodic-single", str(tmp_path), *flags]
+    argv = ["run_settings.py", "periodic-single", str(tmp_path), *flags]
     monkeypatch.setattr(sys, "argv", argv)
     script.main()
     return written
@@ -413,14 +413,14 @@ def test_an_empty_flag_turns_the_environment_off(
     monkeypatch.setattr(script, "run", run)
     monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(1))
-    argv = ["run_periodic.py", "periodic-poisson", str(tmp_path), "--progress", ""]
+    argv = ["run_settings.py", "periodic-poisson", str(tmp_path), "--progress", ""]
     monkeypatch.setattr(sys, "argv", argv)
     script.main()
 
 
 @pytest.fixture(scope="module")
 def sweep() -> ModuleType:
-    """The optimizer sweep, imported from its file next to run_periodic.py."""
+    """The optimizer sweep, imported from its file next to run_settings.py."""
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
         spec = importlib.util.spec_from_file_location(
@@ -457,7 +457,7 @@ def test_a_missing_writer_stops_before_any_run(
     monkeypatch.setattr(module, "ResourceMeter", run)
     argv = [f"{name}.py", str(tmp_path / "out.json")]
     if name == "script":
-        argv = ["run_periodic.py", "periodic-poisson", str(tmp_path)]
+        argv = ["run_settings.py", "periodic-poisson", str(tmp_path)]
     if from_env:
         monkeypatch.setenv("PROLEARN_PROGRESS", spec)
     else:
@@ -480,7 +480,7 @@ def test_a_writer_that_is_not_there_stops_the_script(
 ) -> None:
     """A module that imports but lacks the function also stops the script."""
     monkeypatch.setenv("PROLEARN_PROGRESS", "json:nothing_here")
-    monkeypatch.setattr(sys, "argv", ["run_periodic.py", "periodic-poisson"])
+    monkeypatch.setattr(sys, "argv", ["run_settings.py", "periodic-poisson"])
     with pytest.raises(SystemExit):
         script.main()
     assert "nothing_here" in capsys.readouterr().err
@@ -1006,7 +1006,7 @@ def test_tracker_styles_match_the_committed_figures(
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     result = committed(name)
@@ -1018,7 +1018,7 @@ def test_tracker_styles_match_the_committed_figures(
     )
     palette = script.PALETTES.get(name)
     drawn = 0
-    for part in draw_periodic.split(result).values():
+    for part in draw_settings.split(result).values():
         if not part["runs"]:
             continue
         arms = _draw.group(_draw.expand(part))
@@ -1042,13 +1042,13 @@ def test_drift_figures_split_by_last_quarter() -> None:
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = draw_periodic.keep(
-        committed("linear-drift-steep"), draw_periodic.SMALL_TF, drop=True
+    result = draw_settings.keep(
+        committed("linear-drift-steep"), draw_settings.SMALL_TF, drop=True
     )
-    parts = draw_periodic.drift_parts(result)
+    parts = draw_settings.drift_parts(result)
 
     def names(part: str) -> set[str]:
         return {r["algorithm"] for r in parts[part]["runs"]}
@@ -1088,19 +1088,19 @@ def test_beats_chance_needs_a_margin_and_a_test() -> None:
     seed reads its mean over the last quarter of its checkpoints."""
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
 
     def runs(*late: float | None) -> list[dict[str, Any]]:
         return [{"series": [{"t": 100, "prospective_risk": v}]} for v in late]
 
-    assert not draw_periodic.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
-    assert not draw_periodic.beats_chance(runs(0.0), 0.5)
-    assert not draw_periodic.beats_chance(runs(0.46, 0.0, 0.5), 0.5)
-    assert not draw_periodic.beats_chance(runs(0.1, None, 0.1), 0.5)
-    assert draw_periodic.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
-    assert draw_periodic.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
+    assert not draw_settings.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
+    assert not draw_settings.beats_chance(runs(0.0), 0.5)
+    assert not draw_settings.beats_chance(runs(0.46, 0.0, 0.5), 0.5)
+    assert not draw_settings.beats_chance(runs(0.1, None, 0.1), 0.5)
+    assert draw_settings.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
+    assert draw_settings.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
 
 
 def test_late_risk_averages_the_last_quarter() -> None:
@@ -1108,7 +1108,7 @@ def test_late_risk_averages_the_last_quarter() -> None:
     quarter, and checkpoints before it are left out."""
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     series = [
@@ -1122,9 +1122,9 @@ def test_late_risk_averages_the_last_quarter() -> None:
             (500, 0.5),
         ]
     ]
-    assert draw_periodic.late_risk({"series": series}) == pytest.approx(0.2)
+    assert draw_settings.late_risk({"series": series}) == pytest.approx(0.2)
     empty = [{"t": 0, "prospective_risk": 0.1}, {"t": 100, "prospective_risk": None}]
-    assert draw_periodic.late_risk({"series": empty}) is None
+    assert draw_settings.late_risk({"series": empty}) is None
 
 
 @pytest.mark.parametrize("name", ["linear-drift", "periodic-poisson"])
@@ -1139,7 +1139,7 @@ def test_figures_leave_out_flops_before_any_training(name: str) -> None:
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     result = committed(name)
@@ -1150,7 +1150,7 @@ def test_figures_leave_out_flops_before_any_training(name: str) -> None:
     ]
     assert first
     stems = []
-    for stem, figure, _ in draw_periodic.figures(name, {**result, "runs": first}):
+    for stem, figure, _ in draw_settings.figures(name, {**result, "runs": first}):
         stems.append(stem)
         plt.close(figure)
     assert stems
@@ -1349,7 +1349,7 @@ def test_main_saves_runs_in_folders_and_removes_them_after(
     monkeypatch.setattr(script, "run", fake_run)
     monkeypatch.setattr(script, "add_runs", add_runs)
     runs = tmp_path / "runs"
-    argv = ["run_periodic.py", "periodic-single", str(tmp_path / "out")]
+    argv = ["run_settings.py", "periodic-single", str(tmp_path / "out")]
     flags = ["--arms", "batch-mlp", "--seeds", "0,1", "--runs", str(runs)]
     monkeypatch.setattr(sys, "argv", [*argv, *flags])
     script.main()
@@ -1374,20 +1374,20 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     result = committed(name)
     stems = []
-    for stem, figure, _ in draw_periodic.figures(name, result):
+    for stem, figure, _ in draw_settings.figures(name, result):
         stems.append(stem)
         names = {text.get_text() for text in figure.legends[0].get_texts()}
         small = {n for n in names if "small" in n}
         if "small-tf" in stem:
             drawn = {r["algorithm"] for r in result["runs"]}
             assert small == {
-                draw_periodic.DRIFT_LABELS.get(n, n) if name != "periodic-single" else n
-                for n in draw_periodic.SMALL_TF
+                draw_settings.DRIFT_LABELS.get(n, n) if name != "periodic-single" else n
+                for n in draw_settings.SMALL_TF
                 if n in drawn
             }
             assert "TF" in names
@@ -1400,11 +1400,11 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
                 for h in figure.legends[0].legend_handles
                 if isinstance(h, Line2D) and h.get_label() not in levels
             }
-            arms = [n for n in draw_periodic.SMALL_TF_PEERS if n in drawn]
+            arms = [n for n in draw_settings.SMALL_TF_PEERS if n in drawn]
             assert len(colors) == len(arms)
         else:
             assert not small
-        draw_periodic.plt.close(figure)
+        draw_settings.plt.close(figure)
     assert {f"{name}-small-tf-risk", f"{name}-small-tf-flops"} <= set(stems)
 
 
@@ -1479,17 +1479,17 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
 
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_periodic
+        import draw_settings
     finally:
         sys.path.remove(str(ROOT / "experiments"))
-    result = draw_periodic.shown_runs(ROOT, name)
+    result = draw_settings.shown_runs(ROOT, name)
     context = {r["algorithm"] for r in result["runs"]} - {
-        r["algorithm"] for r in result["runs"] if draw_periodic.in_setting_figures(r)
+        r["algorithm"] for r in result["runs"] if draw_settings.in_setting_figures(r)
     }
-    labels = {draw_periodic.DRIFT_LABELS.get(a, a) for a in context} | context
+    labels = {draw_settings.DRIFT_LABELS.get(a, a) for a in context} | context
     levels = ("Chance", "Bayes-optimal")
     stems = []
-    for stem, figure, _ in draw_periodic.figures(name, result):
+    for stem, figure, _ in draw_settings.figures(name, result):
         stems.append(stem)
         handles = [
             h
@@ -1502,9 +1502,9 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
         elif "-context-" in stem or "-forecasters-" in stem:
             if "-context-" in stem:
                 mode = stem.split("-context-")[1].split("-")[0]
-                arms = draw_periodic.CONTEXT_ARMS[mode]
+                arms = draw_settings.CONTEXT_ARMS[mode]
             else:
-                arms = draw_periodic.FORECASTER_ARMS
+                arms = draw_settings.FORECASTER_ARMS
             # Every arm the setting ran is drawn, and no other. A FLOPs
             # figure leaves out an arm that trains on nothing.
             ran = {
@@ -1516,14 +1516,14 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
                     or any(c["train_flops"]["value"] for c in r["series"])
                 )
             }
-            expected = {draw_periodic.DRIFT_LABELS.get(a, a) for a in ran}
-            if name not in draw_periodic.DRIFT_SETTINGS:
+            expected = {draw_settings.DRIFT_LABELS.get(a, a) for a in ran}
+            if name not in draw_settings.DRIFT_SETTINGS:
                 expected = ran
             assert names == expected
-            assert {arms[0], draw_periodic.DRIFT_LABELS.get(arms[0])} & names
+            assert {arms[0], draw_settings.DRIFT_LABELS.get(arms[0])} & names
             assert len({h.get_color() for h in handles}) == len(handles)
-        draw_periodic.plt.close(figure)
-    drawn = name in draw_periodic.CONTEXT_SETTINGS
+        draw_settings.plt.close(figure)
+    drawn = name in draw_settings.CONTEXT_SETTINGS
     for mode in ("batch", "online"):
         assert (f"{name}-context-{mode}-risk" in stems) == drawn
         assert (f"{name}-context-{mode}-flops" in stems) == drawn

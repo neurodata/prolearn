@@ -19,6 +19,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 ### Changed
 
 - The tests run in parallel, one process per core with one thread each, through `pytest-xdist`. `pytest -n0` runs them in one process. The steep-drift smoke test scores two futures per checkpoint and trains the GBT and GRU arms for three rounds. On a 10-core Mac the suite with coverage takes 43 s, down from 4 min 35 s.
+- `experiments/run_periodic.py` and `experiments/draw_periodic.py` are now `experiments/run_settings.py` and `experiments/draw_settings.py`, since they run and draw every setting, the linear-drift ones too. Their tests move with them. The flags are unchanged (#196).
 - `experiments/run_periodic.py` no longer takes `--live` or reads `$PROLEARN_LIVE`. The live figures come from the runs written into the results clone, redrawn by `draw_periodic.py --unfinished` when a checkpoint lands, so they hold every machine's runs. Before, each sweep drew only its own host's runs (#196).
 - The 16 figures that `experiments/draw_periodic.py --all` draws leave git. #205 gitignored them but left them tracked, so each local redraw showed them as changed. The docs build draws them as before, and `periodic-poisson-optimizers-risk.svg`, which no run draws, stays committed (#196).
 - `run.py` clones the results clone through `github-prolearn-runs`, the SSH alias of the Mac's write deploy key, which the ruleset on `main` lets push `runs/` (#196).

@@ -1,7 +1,7 @@
 """Run the MLPs, the trees, the Transformers and the GRUs, with and without
 time, on a task that changes over time.
 
-Three settings, each from Bai et al. (AGI 2025):
+Four settings, each from Bai et al. (AGI 2025):
 
 - ``periodic-poisson``, Fig. 2: the label is the sign of x, flipped in every
   second block of P = 10 steps, with a Poisson(1) number of samples per step.
@@ -28,19 +28,19 @@ T + H steps, the same for every arm, so their risks pair by seed. At each
 checkpoint the arm is scored on K continuations: the stream's next H steps,
 and K - 1 drawn fresh. Run from the repo root, naming the setting:
 
-    uv run --extra torch --extra plot python experiments/run_periodic.py \
+    uv run --extra torch --extra plot python experiments/run_settings.py \
         periodic-poisson --arms batch-gbt-harmonic,batch-gbt
-    uv run --extra torch --extra plot python experiments/run_periodic.py \
+    uv run --extra torch --extra plot python experiments/run_settings.py \
         periodic-poisson --arms batch-mlp,online-mlp --replace
-    uv run --extra torch --extra plot python experiments/run_periodic.py \
+    uv run --extra torch --extra plot python experiments/run_settings.py \
         linear-drift
-    uv run --extra torch --extra plot python experiments/run_periodic.py \
+    uv run --extra torch --extra plot python experiments/run_settings.py \
         linear-drift --arms batch-mlp --seeds 0
     uv run --extra torch --extra benchmarks --extra plot \
-        python experiments/run_periodic.py periodic-poisson \
+        python experiments/run_settings.py periodic-poisson \
         --arms online-arf-harmonic,online-arf
     uv run --extra torch --extra benchmarks --extra plot \
-        python experiments/run_periodic.py periodic-single \
+        python experiments/run_settings.py periodic-single \
         --arms batch-mlp-harmonic,batch-mlp
 
 ``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``,
@@ -50,7 +50,7 @@ For example, to track every run with a tracker installed on its own:
 
     export PROLEARN_PROGRESS=tracker:writer
     uv run --extra torch --extra plot --with /path/to/tracker \
-        python experiments/run_periodic.py periodic-poisson
+        python experiments/run_settings.py periodic-poisson
 
 Each run saves its checkpoints as it goes, in a run folder under ``--runs``,
 by default ``$PROLEARN_RUNS``, or ``checkpoints/`` in the repo. Point it outside the

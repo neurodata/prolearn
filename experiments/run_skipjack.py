@@ -2,7 +2,7 @@
 
 One SSH session, over the login's shared socket, submits three Slurm jobs:
 
-- an array with one task per arm and seed, each running ``run_periodic.py
+- an array with one task per arm and seed, each running ``run_settings.py
   --export`` into the cluster's results clone,
 - a 1-CPU pusher that starts with the array and runs ``push_runs.py --every
   60`` on that clone, so each checkpoint reaches ``main`` within about a
@@ -111,7 +111,7 @@ def script(sweep: Sweep) -> str:
         f"export UV_CACHE_DIR={SCRATCH}/uv-cache\n"
         f"cd {code}\n"
         'echo "$ARM seed $SEED on $(hostname)"\n'
-        f"{UV} run --no-sync python experiments/run_periodic.py {q(sweep.setting)} "
+        f"{UV} run --no-sync python experiments/run_settings.py {q(sweep.setting)} "
         f"{SCRATCH}/prolearn-out/{sweep.name} "
         '--arms "$ARM" --seeds "$SEED" --device cpu '
         f"--export {results} --runs {SCRATCH}/prolearn-runs\n"
