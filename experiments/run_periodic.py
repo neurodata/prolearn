@@ -374,6 +374,9 @@ NAMED_ONLY = {"batch-astra"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
 # requests under 272K input tokens, read from its model page on 2026-12-02.
 ASTRA_PRICES = {"input": 8.0, "cached_input": 0.4, "cache_write": 10.0, "output": 40.0}
+# Calls at once. At 8, a ChatGPT login's rate limit answered 429 within
+# minutes. At 2, a smoke run of 1,165 calls on gpt-6-luna had none.
+ASTRA_CONCURRENCY = 2
 # Each setting's colors by algorithm, which replace the family colors in its
 # figures. The drift settings give each MLP arm with time its own color, since
 # most of their MLP arms differ only in time features. Mostly Okabe and Ito's
@@ -760,7 +763,9 @@ def run(
         )
         params = forecaster_params(model, kind)
     elif kind == "LLM":
-        model = LANGUAGE_MODELS[algorithm](prices=ASTRA_PRICES)
+        model = LANGUAGE_MODELS[algorithm](
+            prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY
+        )
         params = language_model_params(model)
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training

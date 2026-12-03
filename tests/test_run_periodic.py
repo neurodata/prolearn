@@ -272,6 +272,8 @@ def test_astra_records_its_settings(script: ModuleType) -> None:
     assert params["model"] == "gpt-6.2-astra"
     assert params["reasoning_effort"] == "low"
     assert params["prices"] == script.ASTRA_PRICES
+    built = script.AstraClassifier(max_concurrency=script.ASTRA_CONCURRENCY)
+    assert built.max_concurrency == 2
     assert "codex_version" in params
     assert "log_file" not in params
 
