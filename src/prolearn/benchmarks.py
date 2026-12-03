@@ -1190,8 +1190,9 @@ class AstraClassifier(WorkerClassifier):
 
     Astra is OpenAI's frontier language model. Each :meth:`fit` keeps the
     history and trains nothing. To predict, it splits the rows into futures
-    wherever the step goes back. For each future, one call of ``codex exec``
-    on the caller's Codex login gives the model the history as rows of
+    wherever the step goes back. For each future, one call to OpenAI's
+    Responses API, or to ``codex exec`` on the caller's Codex login, gives
+    the model the history as rows of
     ``t``, ``x`` and ``y``, then the future's rows of ``t`` and ``x``, each
     numbered by ``i``, and asks for one line ``i,y`` per row, with a label of
     0 or 1. Numbers are written to 4 significant figures. Each label is
@@ -1208,7 +1209,7 @@ class AstraClassifier(WorkerClassifier):
     Parameters
     ----------
     model : str, default="gpt-6.2-astra"
-        The model that ``codex exec`` runs.
+        The model that answers.
     reasoning_effort : str, default="low"
         Its reasoning effort.
     n_retries : int, default=2
@@ -1227,8 +1228,15 @@ class AstraClassifier(WorkerClassifier):
         Dollars per million ``input``, ``cached_input``, ``cache_write`` and
         ``output`` tokens. By default, OpenAI's standard prices for
         ``gpt-6.2-astra`` on 2026-12-02: 8, 0.4, 10 and 40.
+    backend : {"api", "codex"}, default="api"
+        How calls reach the model. ``"api"`` posts to the Responses API at
+        ``api_base``, with the key in ``$OPENAI_API_KEY`` and no tools.
+        ``"codex"`` runs ``codex exec``, which adds Codex's own
+        instructions, about 23k tokens, to every call.
+    api_base : str, default="https://api.openai.com/v1"
+        The API's address, for the ``"api"`` backend.
     codex : str, default="codex"
-        The ``codex`` command.
+        The ``codex`` command, for the ``"codex"`` backend.
     benchmarks_dir, timeout, log_file
         As for :class:`WorkerClassifier`.
     """
@@ -1245,6 +1253,8 @@ class AstraClassifier(WorkerClassifier):
         call_timeout: float = 1800.0,
         max_concurrency: int = 8,
         prices: dict[str, float] | None = None,
+        backend: str = "api",
+        api_base: str = "https://api.openai.com/v1",
         codex: str = "codex",
         *,
         benchmarks_dir: str | os.PathLike[str] | None = None,
@@ -1259,6 +1269,8 @@ class AstraClassifier(WorkerClassifier):
         self.call_timeout = call_timeout
         self.max_concurrency = max_concurrency
         self.prices = prices
+        self.backend = backend
+        self.api_base = api_base
         self.codex = codex
         super().__init__(
             benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file

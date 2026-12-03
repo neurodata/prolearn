@@ -265,7 +265,7 @@ def test_astra_goes_in_the_main_figure(script: ModuleType) -> None:
 
 
 def test_astra_records_its_settings(script: ModuleType) -> None:
-    """The run records the worker, the text format, the prices and codex."""
+    """The run records the worker, the text format, the prices and backend."""
     model = script.AstraClassifier(prices=script.ASTRA_PRICES)
     params = script.language_model_params(model)
     assert params["worker"] == "astra"
@@ -273,8 +273,11 @@ def test_astra_records_its_settings(script: ModuleType) -> None:
     assert params["reasoning_effort"] == "low"
     assert params["prices"] == script.ASTRA_PRICES
     built = script.AstraClassifier(max_concurrency=script.ASTRA_CONCURRENCY)
-    assert built.max_concurrency == 2
-    assert "codex_version" in params
+    assert built.max_concurrency == 4
+    assert params["backend"] == "api"
+    assert "codex_version" not in params
+    on_codex = script.language_model_params(script.AstraClassifier(backend="codex"))
+    assert "codex_version" in on_codex
     assert "log_file" not in params
 
 

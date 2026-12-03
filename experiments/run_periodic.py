@@ -367,16 +367,15 @@ TRAINED_FORECASTERS = {"DeepAR"}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # The language models: each reads the history as text at each checkpoint, and
-# labels each future in context. Astra runs through `codex exec` and bills by
-# the token, so it runs only when --arms names it.
+# labels each future in context. Astra calls OpenAI's Responses API and bills
+# by the token, so it runs only when --arms names it.
 LANGUAGE_MODELS: dict[str, type[AstraClassifier]] = {"Astra": AstraClassifier}
 NAMED_ONLY = {"batch-astra"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
 # requests under 272K input tokens, read from its model page on 2026-12-02.
 ASTRA_PRICES = {"input": 8.0, "cached_input": 0.4, "cache_write": 10.0, "output": 40.0}
-# Calls at once. At 8, a ChatGPT login's rate limit answered 429 within
-# minutes. At 2, a smoke run of 1,165 calls on gpt-6-luna had none.
-ASTRA_CONCURRENCY = 2
+# Calls at once. A call that hits the API's rate limit waits and tries again.
+ASTRA_CONCURRENCY = 4
 # Each setting's colors by algorithm, which replace the family colors in its
 # figures. The drift settings give each MLP arm with time its own color, since
 # most of their MLP arms differ only in time features. Mostly Okabe and Ito's
@@ -670,15 +669,20 @@ def codex_version() -> str | None:
 def language_model_params(model: WorkerClassifier) -> dict[str, Any]:
     """The language model's settings, as its run records them.
 
-    The run records the worker, how the history reaches the model, and the
-    version of `codex` that called it.
+    The run records the worker, how the history reaches the model, and,
+    when `codex` calls it, the version of `codex`.
     """
+    params = model.get_params()
     return {
         "worker": model.worker_name,
         "context": "rows of t, x and y as text, then one future's rows of t and x",
         "number_format": "4 significant figures",
-        "codex_version": codex_version(),
-        **{k: v for k, v in model.get_params().items() if k not in LAUNCH_PARAMS},
+        **(
+            {"codex_version": codex_version()}
+            if params.get("backend") == "codex"
+            else {}
+        ),
+        **{k: v for k, v in params.items() if k not in LAUNCH_PARAMS},
     }
 
 

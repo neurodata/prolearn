@@ -6,8 +6,8 @@ The model reads the history as rows of a step, an input and a label, then
 one future's rows of a step and an input, each numbered by ``i``, and
 answers with an ``i,y`` line for each of them. Nothing is trained, and no
 weights change. Each future is its own call, so one future's rows never see
-another's. The calls run through ``codex exec`` on the caller's Codex login,
-at most ``max_concurrency`` at a time.
+another's. The calls go to OpenAI's Responses API, or through ``codex exec``
+on the caller's Codex login, at most ``max_concurrency`` at a time.
 
 Each label is matched to its row by ``i``. A row the reply skips, or labels
 twice with different labels, stays unlabeled. A reply is bad when it has no
@@ -23,11 +23,14 @@ from __future__ import annotations
 
 import concurrent.futures
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -199,6 +202,41 @@ def read_events(stdout: str) -> Reply:
     return Reply(text, used_tools, usage, failed)
 
 
+def read_response(response: dict[str, Any]) -> Reply:
+    """Read a Responses API response: its text, any tool use and its usage.
+
+    The answer is the text of the output's messages. An output item other
+    than a message or reasoning marks the reply as having used tools, which
+    a request without tools should never have. A response that is not
+    completed, such as one cut off at its output limit, fails the call.
+    """
+    texts = []
+    used_tools = False
+    for item in response.get("output") or []:
+        kind = item.get("type")
+        if kind == "message":
+            texts.extend(
+                part.get("text", "")
+                for part in item.get("content") or []
+                if part.get("type") == "output_text"
+            )
+        elif kind != "reasoning":
+            used_tools = True
+    usage = response.get("usage") or {}
+    counts = dict.fromkeys(USAGE_FIELDS, 0)
+    counts["input_tokens"] = int(usage.get("input_tokens") or 0)
+    counts["cached_input_tokens"] = int(
+        (usage.get("input_tokens_details") or {}).get("cached_tokens") or 0
+    )
+    counts["output_tokens"] = int(usage.get("output_tokens") or 0)
+    counts["reasoning_output_tokens"] = int(
+        (usage.get("output_tokens_details") or {}).get("reasoning_tokens") or 0
+    )
+    status = response.get("status")
+    failed = None if status == "completed" else f"status {status!r}"
+    return Reply("\n".join(texts) if texts else None, used_tools, counts, failed)
+
+
 @dataclass
 class Usage:
     """Tokens, calls and dollars, summed over the worker's life."""
@@ -249,8 +287,15 @@ class AstraModel:
         for ``gpt-6.2-astra`` on 2026-12-02, for requests under 272K input
         tokens. Reasoning tokens are billed as output, and are counted in
         ``output_tokens``.
+    backend : {"api", "codex"}, default="api"
+        How calls reach the model. ``"api"`` posts to OpenAI's Responses API
+        at ``api_base`` with the key in ``$OPENAI_API_KEY``, with no tools.
+        ``"codex"`` runs ``codex exec`` on the caller's Codex login, which
+        adds Codex's own instructions, about 23k tokens, to every call.
+    api_base : str, default="https://api.openai.com/v1"
+        The API's address, for the ``"api"`` backend.
     codex : str, default="codex"
-        The ``codex`` command.
+        The ``codex`` command, for the ``"codex"`` backend.
     """
 
     def __init__(
@@ -263,8 +308,12 @@ class AstraModel:
         call_timeout: float = 1800.0,
         max_concurrency: int = 8,
         prices: dict[str, float] | None = None,
+        backend: str = "api",
+        api_base: str = "https://api.openai.com/v1",
         codex: str = "codex",
     ) -> None:
+        if backend not in ("api", "codex"):
+            raise ValueError(f"backend must be 'api' or 'codex', not {backend!r}")
         self.model = model
         self.reasoning_effort = reasoning_effort
         self.n_retries = n_retries
@@ -278,6 +327,8 @@ class AstraModel:
             "cache_write": 10.0,
             "output": 40.0,
         }
+        self.backend = backend
+        self.api_base = api_base.rstrip("/")
         self.codex = codex
         self.classes: np.ndarray = np.arange(2)
         self.history_X = np.zeros((0, 0))
@@ -352,6 +403,56 @@ class AstraModel:
         ]
 
     def _call_once(self, prompt: str) -> Reply:
+        """Make one call through the chosen backend."""
+        if self.backend == "api":
+            return self._call_api(prompt)
+        return self._call_codex(prompt)
+
+    def _call_api(self, prompt: str) -> Reply:
+        """Post the prompt to the Responses API, with no tools and no storage.
+
+        A status of 408, 409, 429 or 5xx, a lost connection, a timeout or a
+        response that is not completed fails the call, so it is tried again.
+        A missing key or another error status, such as a wrong key or model
+        name, raises at once, since trying again cannot help. The key never
+        appears in a message.
+        """
+        empty = dict.fromkeys(USAGE_FIELDS, 0)
+        key = os.environ.get("OPENAI_API_KEY")
+        if not key:
+            raise RuntimeError("OPENAI_API_KEY is not set")
+        body = json.dumps(
+            {
+                "model": self.model,
+                "input": prompt,
+                "reasoning": {"effort": self.reasoning_effort},
+                "store": False,
+            }
+        ).encode()
+        request = urllib.request.Request(
+            f"{self.api_base}/responses",
+            data=body,
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.call_timeout) as answer:
+                response = json.loads(answer.read())
+        except urllib.error.HTTPError as error:
+            detail = error.read()[:300].decode(errors="replace")
+            if error.code in (408, 409, 429) or error.code >= 500:
+                return Reply(None, False, empty, f"HTTP {error.code}: {detail}")
+            raise RuntimeError(
+                f"the API refused the call, HTTP {error.code}: {detail}"
+            ) from None
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            return Reply(None, False, empty, f"no response: {error}")
+        return read_response(response)
+
+    def _call_codex(self, prompt: str) -> Reply:
         """Run one call in an empty folder, with the prompt on its stdin."""
         with tempfile.TemporaryDirectory(prefix="astra-") as folder:
             try:
@@ -407,9 +508,13 @@ class AstraModel:
                 failures += 1
                 if failures >= self.n_failures:
                     raise RuntimeError(
-                        f"codex failed {failures} times in a row: {reply.failed}"
+                        f"{self.backend} call failed {failures} times in a row: "
+                        f"{reply.failed}"
                     )
-                print(f"codex failed, retrying: {reply.failed}", file=sys.stderr)
+                print(
+                    f"{self.backend} call failed, retrying: {reply.failed}",
+                    file=sys.stderr,
+                )
                 time.sleep(self.backoff * 2 ** (failures - 1))
             if labels is not None:
                 return labels, usage
