@@ -1,6 +1,6 @@
 # Experiments
 
-Each page runs learners on one simulated setting and draws its figures from a committed result file, `docs/experiments/results/<setting>.json`. The scripts in `experiments/` write those files and draw the figures.
+Each setting page runs the MLPs and the trees on one simulated setting, and each learner page runs one kind of learner across settings. Every page draws its figures from committed result files, `docs/experiments/results/<setting>.json`. The scripts in `experiments/` write those files and draw the figures.
 
 ## The simplest switching task
 
@@ -22,18 +22,19 @@ The boundary between two classes moves 0.4 per step, the whole gap between them 
 linear-drift-steep
 ```
 
-## Model size
+## Learners
 
-A Transformer with as many weights as the MLP, on the periodic task with one sample per step and on steep drift.
+The context learners, the Transformers and the GRUs, beside the MLPs on all three settings, with a section on their size and context. The forecasters, Chronos-2 and DeepAR, beside the MLPs and the trees on the periodic task with one sample per step.
 
 ```{toctree}
 :maxdepth: 1
 
-small-transformer
+context-learners
+forecasters
 ```
 
 **Learners.** [The Algorithms index](../algorithms/index.md) names and describes every learner the pages run. Each page states its own evaluation settings.
 
 **Prospective risk.** At each checkpoint, the learner stops and predicts the future. Prospective risk is the share of its predictions that are wrong over the next $H$ steps, averaged over $K$ futures that continue the stream from that checkpoint. A learner that guesses scores chance, 0.5, and one that knows the rule at every step scores the Bayes risk, 0 here. [Evaluating a learner](../algorithms/evaluate.md) gives the algorithm, and {func}`prolearn.model_selection.evaluate_over_time` computes it.
 
-**Reading the figures.** Bold curves show the mean over seeds, and thin lines show each seed. Each page draws two figures of risk. The first holds the arms that beat chance over the last quarter of the run. Each seed gives its mean risk over the checkpoints in that quarter. The mean over seeds must be at least 0.05 below chance, and a one-sided $t$-test over seeds must put it below chance at level 0.05. The second holds the rest. The margin keeps out arms at chance whose seeds agree closely, such as at 0.497 and 0.498. Risk above chance is worse than a coin, so the risk axes stop at 0.6, and single seeds above it are cut off at the top. The figures leave out instantaneous risk, which the result files keep.
+**Reading the figures.** Bold curves show the mean over seeds, and thin lines show each seed. Each setting page and the forecasters page draw two figures of risk. The first holds the arms that beat chance over the last quarter of the run. Each seed gives its mean risk over the checkpoints in that quarter. The mean over seeds must be at least 0.05 below chance, and a one-sided $t$-test over seeds must put it below chance at level 0.05. The second holds the rest. The margin keeps out arms at chance whose seeds agree closely, such as at 0.497 and 0.498. The context learners page splits its figures by mode instead, batch and online, and its table gives each arm's mean over that quarter. Risk above chance is worse than a coin, so the risk axes stop at 0.6, and single seeds above it are cut off at the top. The figures leave out instantaneous risk, which the result files keep.

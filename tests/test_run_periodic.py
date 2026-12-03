@@ -1569,3 +1569,42 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
     assert run["checkpoints"][-1] == 80
     risks = [r["prospective_risk"] for r in run["series"]]
     assert all(0 <= risk <= 1 for risk in risks)
+
+
+@pytest.mark.parametrize(
+    "name", ["periodic-poisson", "periodic-single", "linear-drift-steep"]
+)
+def test_context_learners_have_figures_of_their_own(name: str) -> None:
+    """The Transformers and GRUs stay out of the setting's figures, and are
+    drawn by mode beside the MLPs, with one FLOPs figure for both (#199)."""
+    pytest.importorskip("matplotlib")
+    from prolearn.results import read_result
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_periodic
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    path = ROOT / "docs" / "experiments" / "results" / f"{name}.json"
+    result = read_result(path)
+    drawn: dict[str, set[str]] = {}
+    for stem, figure, _ in draw_periodic.figures(name, result):
+        legend = {text.get_text() for text in figure.legends[0].get_texts()}
+        drawn[stem] = legend - {"", "Chance", "Bayes-optimal"}
+        draw_periodic.plt.close(figure)
+    context = {"TF", "OTF", "GRU", "OGRU", "RoPE-TF", "RoPE-OTF"}
+    for stem in (f"{name}-risk", f"{name}-risk-fails"):
+        assert not drawn[stem] & context
+    batch = drawn[f"{name}-context-batch"]
+    online = drawn[f"{name}-context-online"]
+    assert {"TF", "RoPE-TF", "GRU", "MLP"} <= batch
+    assert {"OTF", "RoPE-OTF", "OGRU", "OMLP"} <= online
+    assert not batch & online
+    assert drawn[f"{name}-context-flops"] == batch | online
+    assert not any("small" in arm for arm in batch | online)
+    if name == "linear-drift-steep":
+        assert {"Pro-MLP (monomial)", "Pro-TF (monomial)"} <= batch
+        assert "Pro-MLP (Legendre)" not in batch
+        assert "Pro-OMLP (monomial)" in online
+    else:
+        assert {"Pro-MLP", "Pro-TF"} <= batch
