@@ -54,15 +54,44 @@ def git(clone: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def commit(clone: Path) -> int:
-    """Commit what is new under ``runs/``, and return how many files changed."""
+    """Commit what is new under ``runs/``, and return how many files changed.
+
+    Only ``runs/`` goes into the commit, whatever else is staged.
+    """
     if not (clone / "runs").exists():
         return 0
     git(clone, "add", "-A", "--", "runs")
-    names = git(clone, "diff", "--cached", "--name-only").stdout.split()
+    names = git(clone, "diff", "--cached", "--name-only", "--", "runs").stdout.split()
     if names:
         host = socket.gethostname().split(".")[0]
-        git(clone, "commit", "-q", "-m", f"{PREFIX} {len(names)} files from {host}")
+        message = f"{PREFIX} {len(names)} files from {host}"
+        git(clone, "commit", "-q", "-m", message, "--", "runs")
     return len(names)
+
+
+def check_ahead(clone: Path, remote: str, branch: str) -> None:
+    """Refuse to push a commit that is not a commit of run files.
+
+    Raises
+    ------
+    ValueError
+        If a commit the remote lacks touches anything outside ``runs/``, or
+        does not start its message with `PREFIX`.
+    """
+    for line in git(
+        clone, "log", "--format=%H %s", f"{remote}/{branch}..HEAD"
+    ).stdout.splitlines():
+        sha, _, subject = line.partition(" ")
+        touched = git(
+            clone, "diff-tree", "--no-commit-id", "--name-only", "-r", sha
+        ).stdout.split()
+        outside = [name for name in touched if not name.startswith("runs/")]
+        if outside or not subject.startswith(PREFIX):
+            raise ValueError(
+                f"{clone} holds commit {sha[:7]}, {subject!r}, which is not a "
+                f"commit of run files{': it touches ' + ', '.join(outside) if outside else ''}. "
+                "Move it out of the results clone, then push again"
+            )
 
 
 def ahead(clone: Path, remote: str, branch: str) -> int:
@@ -100,6 +129,9 @@ def push(
     ------
     subprocess.CalledProcessError
         If the last attempt fails.
+    ValueError
+        If the clone holds a commit the remote lacks that is not a commit of
+        run files. Nothing is pushed.
     """
     folder = Path(git(clone, "rev-parse", "--absolute-git-dir").stdout.strip())
     with open(folder / LOCK_NAME, "a") as lock:
@@ -110,7 +142,8 @@ def push(
                 git(clone, "fetch", "-q", remote, branch)
                 if ahead(clone, remote, branch) == 0:
                     return changed
-                git(clone, "rebase", "-q", f"{remote}/{branch}")
+                check_ahead(clone, remote, branch)
+                git(clone, "rebase", "-q", "--autostash", f"{remote}/{branch}")
                 git(clone, "push", "-q", remote, f"HEAD:{branch}")
                 return changed
             except subprocess.CalledProcessError:

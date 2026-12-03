@@ -103,18 +103,47 @@ def test_a_commit_left_by_a_failed_push_is_pushed_later(
 def test_files_outside_runs_and_temporary_files_stay_out(
     remote: Path, tmp_path: Path
 ) -> None:
-    """Only runs/ is committed, and a file still being written is left out."""
+    """Only runs/ is committed, even with other files staged, and a file
+    still being written is left out."""
     mac = clone(remote, tmp_path / "mac")
-    (mac / ".gitignore").write_text("runs/**/.*.tmp\n")
-    git(mac, "add", ".gitignore")
-    git(mac, "commit", "-q", "-m", "ignore")
+    (mac / ".git" / "info" / "exclude").write_text("runs/**/.*.tmp\n")
     (mac / "notes.txt").write_text("private\n")
+    git(mac, "add", "notes.txt")
     write(mac, ".step-00000000.json.abc.tmp")
     write(mac, "run.json")
     assert push(mac) == 1
     files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
     assert "notes.txt" not in files
+    assert "runs/s/arm/seed0/run.json" in files
     assert not any(name.endswith(".tmp") for name in files)
+    assert "notes.txt" in git(mac, "diff", "--cached", "--name-only")
+
+
+def test_a_commit_that_is_not_run_files_is_never_pushed(
+    remote: Path, tmp_path: Path
+) -> None:
+    """A code commit left in the clone stops the push, and nothing reaches
+    the remote, run files included."""
+    mac = clone(remote, tmp_path / "mac")
+    (mac / "README.md").write_text("changed\n")
+    git(mac, "commit", "-qam", "Change the code")
+    write(mac, "run.json")
+    before = git(remote, "rev-parse", "main")
+    with pytest.raises(ValueError, match="not a commit of run files"):
+        push(mac)
+    assert git(remote, "rev-parse", "main") == before
+
+
+def test_a_commit_of_run_files_under_another_message_is_never_pushed(
+    remote: Path, tmp_path: Path
+) -> None:
+    """Only the pusher's own commits go out, named by their message."""
+    mac = clone(remote, tmp_path / "mac")
+    write(mac, "run.json")
+    git(mac, "add", "runs")
+    git(mac, "commit", "-qm", "By hand")
+    with pytest.raises(ValueError, match="not a commit of run files"):
+        push(mac)
 
 
 def test_the_agent_runs_this_script_on_the_clone(tmp_path: Path) -> None:
