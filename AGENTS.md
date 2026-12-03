@@ -18,7 +18,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 ## Workflow
 
-- One experiment gets one GitHub issue, labeled `experiment`. Its body states what the experiment runs, the question it answers, and the figure that shows the answer. Issues opened earlier with the label `question` keep it until they close.
+- One experiment gets one GitHub issue, labeled `experiment`. Its body states what the experiment runs, the question it answers, and the figure that shows the answer.
 - The experiment's issue tracks its work, and nothing else does. Its task list has three steps, and each names what holds it:
   - **Code:** the code pull request.
   - **Runs:** the commit they ran from, the machine, and the pueue or Slurm job IDs.
