@@ -4,7 +4,8 @@ One SSH session, over the login's shared socket, submits three Slurm jobs:
 
 - an array with one task per arm and seed, each running ``run_settings.py
   --export`` into the cluster's results clone, with the packages that the
-  cluster's ``$PROLEARN_WITH`` names, such as a progress tracker,
+  cluster's ``$PROLEARN_WITH`` names, such as a progress tracker, and with
+  ``gpus`` GPUs per task when the sweep asks for them,
 - a 1-CPU pusher that starts with the array and runs ``push_runs.py --every
   60`` on that clone, so each checkpoint reaches ``main`` within about a
   minute,
@@ -12,9 +13,11 @@ One SSH session, over the login's shared socket, submits three Slurm jobs:
   push one last time and stop.
 
 Before that, the session makes a checkout of the commit on the cluster's
-scratch, with its environment, and the results clone if it is missing. It
-pushes what the clone holds and brings it up to date with ``main``, so the
-tasks write into a clone that tracks what ``main`` tracks. The
+scratch, with its environment and the environment of each worker project in
+``sync``, and the results clone if it is missing. It pushes what the clone
+holds and brings it up to date with ``main``, so the tasks write into a clone
+that tracks what ``main`` tracks. Tasks keep Hugging Face downloads in one
+cache on scratch. The
 pusher pushes with the cluster's write deploy key. Every job bills the
 account. Slurm holds the jobs itself, as ``--at``, ``--after`` and ``--hold``
 ask, since the login that submits them expires.
@@ -33,7 +36,13 @@ UV = "$HOME/.local/bin/uv"
 KEY = "$HOME/.ssh/prolearn_deploy"
 FETCH_URL = "https://github.com/neurodata/prolearn.git"
 PUSH_URL = "git@github.com:neurodata/prolearn.git"
-ACCOUNT = ("--account=jvogels3", "--comment=accept_cost", "--partition=low")
+ACCOUNT = ("--account=jvogels3", "--comment=accept_cost")
+# The partition of the pusher and the marker, and of an array without GPUs.
+PARTITION = "low"
+# The GPU partitions the account may use. An array with GPUs goes to all of
+# them, and Slurm starts each task on whichever has room first. b300 refuses
+# the account.
+GPU_PARTITIONS = ("l40s", "rtx6000", "a100", "h100", "h200", "b200")
 # Tasks start this many seconds apart: uv's shared cache on weka failed a task
 # with "Text file busy" when the tasks of a sweep started at once.
 STAGGER = 30
@@ -60,6 +69,9 @@ class Sweep:
     tasks: list[tuple[str, int]]
     cpus: int = 4
     time: str = "12:00:00"
+    gpus: int = 0
+    partition: str = PARTITION
+    sync: Sequence[str] = ()
     begin: str | None = None
     after: Sequence[str] = ()
     hold: bool = False
@@ -84,13 +96,21 @@ def options(sweep: Sweep) -> list[str]:
     return found
 
 
-def _sbatch(variable: str, flags: Sequence[str], body: str, after: str = "") -> str:
+def _sbatch(
+    variable: str,
+    flags: Sequence[str],
+    body: str,
+    after: str = "",
+    partition: str = PARTITION,
+) -> str:
     """Bash that submits ``body`` with ``flags`` and keeps its job id.
 
     ``after`` is a dependency on the array, left unquoted so Bash fills in
     ``$array``.
     """
-    line = shlex.join(["sbatch", "--parsable", *ACCOUNT, *flags])
+    line = shlex.join(
+        ["sbatch", "--parsable", *ACCOUNT, f"--partition={partition}", *flags]
+    )
     if after:
         line += f' "--dependency={after}:$array"'
     head = "#!/bin/bash\nset -euo pipefail\n"
@@ -122,13 +142,14 @@ def script(sweep: Sweep) -> str:
         "export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK "
         "MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK\n"
         f"export UV_CACHE_DIR={SCRATCH}/uv-cache\n"
+        f"export HF_HOME={SCRATCH}/hf-cache\n"
         f"cd {code}\n"
         'echo "$ARM seed $SEED on $(hostname)"\n'
         f"{WITH}"
         f'{UV} run --no-sync ${{WITH[@]+"${{WITH[@]}}"}} '
         f"python experiments/run_settings.py {q(sweep.setting)} "
         f"{SCRATCH}/prolearn-out/{sweep.name} "
-        '--arms "$ARM" --seeds "$SEED" --device cpu '
+        f'--arms "$ARM" --seeds "$SEED" --device {"auto" if sweep.gpus else "cpu"} '
         f"--export {results} --runs {SCRATCH}/prolearn-runs\n"
     )
     pusher = (
@@ -141,6 +162,7 @@ def script(sweep: Sweep) -> str:
         f"--cpus-per-task={sweep.cpus}",
         f"--time={sweep.time}",
         f"--array=0-{len(sweep.tasks) - 1}",
+        *([f"--gres=gpu:{sweep.gpus}"] if sweep.gpus else []),
         *log,
         *options(sweep),
     ]
@@ -153,7 +175,12 @@ def script(sweep: Sweep) -> str:
         f"[ -d {code} ] || git -C {REPO} worktree add -q --detach {code} {sweep.sha}\n"
         f"(cd {code} && {UV} sync -q --locked "
         "--extra torch --extra plot --extra benchmarks)\n"
-        f"if [ ! -d {results}/.git ]; then\n"
+        # A worker's environment is made once here, not by tasks at once.
+        + "".join(
+            f"(cd {code} && {UV} sync -q --locked --project {q(project)})\n"
+            for project in sweep.sync
+        )
+        + f"if [ ! -d {results}/.git ]; then\n"
         f"  git clone -q --filter=blob:none --sparse {PUSH_URL} {results}\n"
         f"  git -C {results} sparse-checkout set runs\n"
         "fi\n"
@@ -164,7 +191,7 @@ def script(sweep: Sweep) -> str:
         f"(cd {code} && {UV} run --no-sync python experiments/push_runs.py "
         f"{results})\n"
         f"rm -f {marker}\n"
-        + _sbatch("array", flags, task)
+        + _sbatch("array", flags, task, partition=sweep.partition)
         + _sbatch(
             "pusher",
             [
