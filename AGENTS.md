@@ -31,7 +31,6 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - `experiments/plan.toml` names the arms each setting should run. Plan an arm by editing it in a pull request. `experiments/board.py` writes the board of where each planned arm stands, from the plan, `runs/` and pueue.
 - Check a finding that looks too good to trust before showing its arm.
 - An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
-- Each Skipjack job bills the account. Ask the maintainer before each `--skipjack` sweep.
 - Checkpoints go to `$PROLEARN_RUNS`, outside every worktree, so a stopped run resumes after its worktree is removed.
 
 ## Workflow
