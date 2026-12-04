@@ -41,7 +41,7 @@ table.generality tr.section th {
   color: #009e73;
 }
 .generality .fails {
-  color: #d55e00;
+  color: #dc3220;
 }
 .generality .none {
   color: var(--pst-color-text-muted);

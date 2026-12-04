@@ -1208,7 +1208,8 @@ def generality(root: Path) -> str:
     titles = list(GENERALITY_COLUMNS)
     key = (
         f"{glyph('works', 'batch')} batch, {glyph('works', 'online')} online. "
-        "Green beats what a learner without time reaches, and red does not. "
+        f"Green {glyph('works', 'batch')} beats what a learner without time "
+        f"reaches, and red {glyph('fails', 'batch')} does not. "
         f"{glyph('not run', 'batch')} not run."
     )
     head = "".join(f"<th>{t}</th>" for t in titles)
