@@ -697,6 +697,30 @@ def test_fitted_window_arm_skips_checkpoint_zero(
         assert np.array_equal(ours[key], theirs[key][keep])
 
 
+def test_forest_monomial_arm_wraps_a_forest_in_a_window_fit_ahead(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pro-Forest (monomial) reads monomials on a window H steps ahead, and
+    skips checkpoint 0 as the other polynomial arms do."""
+    seen: list[Any] = []
+
+    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
+        seen.append(learner)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    setting = script.SETTINGS["linear-drift-steep"]
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    run_ = script.run(setting, "batch-gbt-monomial-ahead", 0, git)
+    (learner,) = seen
+    assert isinstance(learner.estimator, script.HistGradientBoostingClassifier)
+    assert isinstance(learner.time_features, script.AheadTimeFeatures)
+    assert learner.time_features.basis == "monomial"
+    assert learner.time_features.ahead == setting["horizon"]
+    assert run_["algorithm"] == "Pro-Forest (monomial)"
+    assert run_["checkpoints"] == list(range(50, 501, 50))
+
+
 def test_ahead_window_runs_h_steps_past_the_last_step_seen(
     script: ModuleType,
 ) -> None:
@@ -842,6 +866,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "online-mlp-legendre-ahead",
         "batch-gbt-harmonic",
         "batch-gbt",
+        "batch-gbt-monomial-ahead",
         "online-arf-harmonic",
         "online-arf",
         "online-transformer-harmonic",
