@@ -1,6 +1,6 @@
 """Run arms of a setting from a commit, after a review, as pueue jobs.
 
-    uv run python experiments/run.py linear-drift-steep batch-mlp --seeds 0-2
+    uv run python experiments/run.py linear-drift-steep batch-mlp --seeds 0-4
 
 It refuses changes not yet committed, since the jobs run the commit, not the
 working tree. A commit not yet on ``main`` is pushed to its branch, tagged
@@ -441,7 +441,7 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("setting")
     parser.add_argument("arms", nargs="+")
-    parser.add_argument("--seeds", default="0-2", help="such as 0-2 or 0,3")
+    parser.add_argument("--seeds", default="0-4", help="such as 0-4 or 0,3")
     parser.add_argument("--at", help="hold the jobs until this time")
     parser.add_argument(
         "--issue", type=int, help="the experiment's issue, for the jobs' labels"

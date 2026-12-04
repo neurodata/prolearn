@@ -3,8 +3,9 @@
 One SSH session, over the login's shared socket, submits three Slurm jobs:
 
 - an array with one task per arm and seed, each running ``run_settings.py
-  --export`` into the cluster's results clone, with ``gpus`` GPUs per task
-  when the sweep asks for them,
+  --export`` into the cluster's results clone, with the packages that the
+  cluster's ``$PROLEARN_WITH`` names, such as a progress tracker, and with
+  ``gpus`` GPUs per task when the sweep asks for them,
 - a 1-CPU pusher that starts with the array and runs ``push_runs.py --every
   60`` on that clone, so each checkpoint reaches ``main`` within about a
   minute,
@@ -41,6 +42,16 @@ PARTITION = "low"
 STAGGER = 30
 PUSHER_TIME = "3-00:00:00"
 JOBS = "jobs:"
+# Bash that turns $PROLEARN_WITH, as the job's environment holds it, into
+# ``--with`` options for ``uv run``, as run.py does on the Mac. The packages
+# are paths on the cluster, so the cluster's own ~/.profile names them.
+WITH = (
+    "WITH=()\n"
+    'IFS=: read -ra PACKAGES <<< "${PROLEARN_WITH:-}"\n'
+    'for package in ${PACKAGES[@]+"${PACKAGES[@]}"}; do\n'
+    '  if [ -n "$package" ]; then WITH+=(--with "$package"); fi\n'
+    "done\n"
+)
 
 
 @dataclass(frozen=True)
@@ -128,7 +139,9 @@ def script(sweep: Sweep) -> str:
         f"export HF_HOME={SCRATCH}/hf-cache\n"
         f"cd {code}\n"
         'echo "$ARM seed $SEED on $(hostname)"\n'
-        f"{UV} run --no-sync python experiments/run_settings.py {q(sweep.setting)} "
+        f"{WITH}"
+        f'{UV} run --no-sync ${{WITH[@]+"${{WITH[@]}}"}} '
+        f"python experiments/run_settings.py {q(sweep.setting)} "
         f"{SCRATCH}/prolearn-out/{sweep.name} "
         '--arms "$ARM" --seeds "$SEED" --device cpu '
         f"--export {results} --runs {SCRATCH}/prolearn-runs\n"

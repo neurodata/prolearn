@@ -44,7 +44,7 @@ class FakeShell(launcher.Shell):
         if cmd[:2] == ["git", "fetch"]:
             return ""
         if cmd[0] == "uv":
-            return "noise\n" + json.dumps({"arms": KINDS, "seeds": [0, 3]})
+            return "noise\n" + json.dumps({"arms": KINDS, "seeds": [0, 5]})
         return str(len(self.log))
 
     def ok(self, cmd: Sequence[str], cwd: Path | None = None) -> bool:
@@ -101,7 +101,7 @@ def test_seeds_read_ranges_and_lists() -> None:
 def test_seeds_outside_the_scripts_refuse(capsys: pytest.CaptureFixture[str]) -> None:
     """A seed the run script does not run stops the launch."""
     shell = FakeShell()
-    assert launcher.main(["linear", "batch-mlp", "--seeds", "3"], shell) == 1
+    assert launcher.main(["linear", "batch-mlp", "--seeds", "5"], shell) == 1
     assert not jobs(shell)
     assert "outside" in capsys.readouterr().err
 
