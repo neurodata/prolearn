@@ -1178,8 +1178,11 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "OTF",
         "RoPE-OTF",
     }
+    # Each run is drawn once, however many seeds have finished.
     drawn = [r for p in parts.values() for r in p["runs"]]
-    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
+    legendre = [r for r in result["runs"] if r["algorithm"] == "Pro-MLP (Legendre)"]
+    assert legendre
+    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == len(legendre)
 
 
 def no_figure(*_: Any, **__: Any) -> tuple[None, str]:
