@@ -171,18 +171,6 @@ SIZE_ARMS = {
         "online-gru",
         "batch-deepar",
     ),
-    "periodic-poisson": (
-        "batch-mlp-harmonic",
-        "online-mlp-harmonic",
-        "batch-mlp",
-        "batch-gbt-harmonic",
-        "online-arf-harmonic",
-        "batch-transformer-harmonic",
-        "online-transformer-harmonic",
-        "batch-transformer-rotary",
-        "batch-gru",
-        "online-gru",
-    ),
     "linear-drift-steep": (
         "batch-mlp-monomial-ahead",
         "online-mlp-monomial-ahead",
@@ -450,7 +438,7 @@ PAGES: tuple[Page, ...] = (
                 SIZE_PANELS,
                 caption=(
                     "Learners that reach low risk spread across many orders of "
-                    "magnitude of training FLOPs, and on the switching tasks "
+                    "magnitude of training FLOPs, and on the switching task "
                     "the MLPs and the trees sit at the cheap end."
                 ),
                 alt="Late prospective risk against total training FLOPs, per seed",
@@ -636,15 +624,17 @@ def size_of(run: Mapping[str, Any]) -> tuple[float | None, bool]:
 
     A network's size is its weight count, from :func:`weight_count`. A
     forest's is the count its runs record at their last checkpoint, which
-    counts the trees' nodes and leaf values, not weights.
+    counts the trees' nodes and leaf values, not weights. A forecaster's is
+    the weight count its worker records, when its runs record one.
     """
     count = weight_count(run)
     if count is not None:
         return float(count), False
+    value = (run["series"][-1].get("parameters") or {}).get("value")
     if run["family"].split(maxsplit=1)[1] in ("GBT", "ARF"):
-        value = (run["series"][-1].get("parameters") or {}).get("value")
         return (float(value) if value else None), True
-    return None, False
+    # A forecaster's worker records the weights it predicts with.
+    return (float(value) if value else None), False
 
 
 def total_flops(run: Mapping[str, Any]) -> float | None:
