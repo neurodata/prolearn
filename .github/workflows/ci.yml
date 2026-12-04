@@ -141,3 +141,20 @@ jobs:
       - run: uv build
       - name: Import the built wheel in a clean environment
         run: uv run --isolated --no-project --with dist/*.whl python -c "import prolearn; print(prolearn.__version__)"
+
+  # The one check the ruleset requires. A skipped matrix job reports one check
+  # named "test" rather than one per Python, so the ruleset cannot require the
+  # matrix checks by name. This job passes when every job above passed or was
+  # skipped, and fails otherwise.
+  ci-ok:
+    needs: [changes, lint, quick, test, docs, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done

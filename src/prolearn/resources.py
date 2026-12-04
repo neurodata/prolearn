@@ -44,7 +44,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-__all__ = ["ResourceMeter"]
+__all__ = ["ResourceMeter", "hardware"]
 
 Status = Literal["measured", "estimated", "absent"]
 Reading = dict[str, Any]
@@ -855,6 +855,25 @@ def _chip() -> str | None:
                 chip = line.split(":", 1)[1].strip()
                 break
     return chip or platform.processor() or None
+
+
+def hardware(device: str = "cpu") -> dict[str, Any]:
+    """Describe this machine and the device a run uses, as its record does.
+
+    Parameters
+    ----------
+    device : {"cpu", "cuda", "mps"}, default="cpu"
+        The device the run uses. With ``"cuda"``, torch is imported to name
+        the GPU.
+
+    Returns
+    -------
+    dict
+        ``chip``, ``gpu``, ``memory_bytes`` and ``os``, the ``hardware`` block
+        of a run's ``resources``. A field that cannot be read is null.
+    """
+    torch = importlib.import_module("torch") if device == "cuda" else None
+    return _hardware(device, torch)
 
 
 def _hardware(device: str = "cpu", torch: Any = None) -> dict[str, Any]:

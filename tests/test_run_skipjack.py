@@ -28,6 +28,8 @@ def test_the_array_runs_each_task_on_its_arm_and_seed() -> None:
     assert "--account=jvogels3 --comment=accept_cost --partition=low" in text
     assert f"--export {'/weka/scratch/jhu/jvogels3'}/prolearn-results" in text
     assert "--device cpu" in text
+    assert "torch-cuda" not in text
+    assert "UV_PROJECT_ENVIRONMENT" not in text
 
 
 def test_the_pusher_starts_with_the_array_and_stops_after_it() -> None:
@@ -110,6 +112,8 @@ def test_a_cpu_sweep_asks_for_no_gpu_and_syncs_no_worker() -> None:
     assert "--gres" not in text
     assert "--project" not in text
     assert "--device cpu" in text
+    assert "torch-cuda" not in text
+    assert "UV_PROJECT_ENVIRONMENT" not in text
     assert "export HF_HOME=/weka/scratch/jhu/jvogels3/hf-cache" in text
 
 
@@ -120,3 +124,19 @@ def test_a_gpu_sweep_is_valid_bash() -> None:
     assert "--gres=gpu:1" in text
     assert "--device auto" in text
     subprocess.run(["bash", "-n"], input=text, text=True, check=True)
+
+
+def test_a_gpu_sweep_runs_in_its_cuda_environment() -> None:
+    """On Linux the torch extra is torch's CPU build, so a GPU sweep syncs the
+    torch-cuda extra into an environment of its own, its tasks run in it, and
+    each task stops before training if torch sees no GPU."""
+    text = script(sweep(gpus=1, partition="l40s"))
+    cuda = f"/weka/scratch/jhu/jvogels3/prolearn-code/{SHA}/.venv-cuda"
+    sync = f"UV_PROJECT_ENVIRONMENT={cuda} $HOME/.local/bin/uv sync -q --locked"
+    assert f"{sync} --extra torch-cuda --extra plot --extra benchmarks" in text
+    # The checkout's own environment, which the pusher uses, stays as it was.
+    assert "sync -q --locked --extra torch --extra plot" in text
+    task = text[text.index("ARMS=(") :]
+    check = task.index("torch.cuda.is_available()")
+    assert task.index(f"export UV_PROJECT_ENVIRONMENT={cuda}") < check
+    assert check < task.index("run_settings.py")

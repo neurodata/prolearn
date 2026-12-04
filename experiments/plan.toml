@@ -24,7 +24,7 @@
 [[stage]]
 id = "1c"
 name = "The rest of Stages 1 and 1b, on tabular data"
-seeds = 3  # each arm's seeds, until the settings are final
+seeds = 5  # each arm's seeds
 
 [[stage.experiment]]
 id = "T4"
@@ -130,6 +130,8 @@ arms = [
     "batch-transformer-small-harmonic",
     "batch-transformer-small-rotary",
     "online-mlp-legendre-ahead",
+    "batch-transformer-small-monomial-ahead",
+    "online-transformer-monomial-ahead",
 ]
 
 [stage.experiment.setting.issues]
@@ -137,3 +139,16 @@ arms = [
 "batch-transformer-small-harmonic" = 180
 "batch-transformer-small-rotary" = 180
 "online-mlp-legendre-ahead" = 203
+
+[[stage.experiment.setting]]
+name = "linear-drift-steep-single"
+label = "steep, single"
+arms = [
+    "batch-mlp-monomial-ahead",
+    "batch-mlp-harmonic",
+    "batch-mlp",
+    "online-mlp-monomial-ahead",
+    "online-mlp",
+    "batch-chronos2",
+    "batch-deepar",
+]

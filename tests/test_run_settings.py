@@ -105,11 +105,13 @@ def run_main(
     tmp_path: Path,
     fail_at: int | None = None,
     flag: bool = True,
+    metas: dict[str, dict[str, Any]] | None = None,
 ) -> list[tuple[str, str]]:
     """Run main with every arm faked, and return the writers' events.
 
     With ``flag``, the writer is named by ``--progress``. Without, it comes
-    from the environment, which the caller sets.
+    from the environment, which the caller sets. ``metas``, if given, gets
+    each writer's fields by run name.
     """
     log: list[tuple[str, str]] = []
     calls = {"n": 0}
@@ -130,6 +132,8 @@ def run_main(
 
     def load_writer(spec: str) -> Any:
         def make(name: str, **meta: Any) -> Writer:
+            if metas is not None:
+                metas[name] = meta
             return Writer(log, name, **meta)
 
         return make
@@ -170,6 +174,29 @@ def test_writers_are_made_first_and_each_wraps_its_run(
     assert made[0] == "periodic-poisson-batch-mlp-harmonic-seed0"
     for name in made:
         assert [e for e, n in log[n_runs:] if n == name] == ["entered", "update", "ok"]
+
+
+def test_each_writer_names_the_hardware_its_arm_runs_on(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A Transformer arm's writer names the device the script picks for it,
+    and every other arm's names the CPU."""
+
+    def transformer_device(choice: str) -> str:
+        return "mps"
+
+    def hardware(device: str) -> dict[str, str]:
+        return {"device": device}
+
+    monkeypatch.setattr(script, "transformer_device", transformer_device)
+    monkeypatch.setattr(script, "hardware", hardware)
+    metas: dict[str, dict[str, Any]] = {}
+    run_main(script, monkeypatch, tmp_path, metas=metas)
+    assert metas
+    for meta in metas.values():
+        kind = script.ARMS[meta["arm"]][1]
+        expected = "mps" if kind == "Transformer" else "cpu"
+        assert meta["hardware"] == {"device": expected}
 
 
 def test_a_failed_run_leaves_later_runs_interrupted(
@@ -765,7 +792,8 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     It runs the same arms as the slope-0.1 setting, plus the online arms with
     the window fit H ahead in both bases, three more Transformers (TF, Pro-TF
     and Pro-TF with that window), the trees, online Transformers and GRUs of the
-    periodic settings, and the three small Transformers.
+    periodic settings, the online Transformer with the window fit H ahead, and
+    the four small Transformers.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
@@ -785,6 +813,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "online-transformer",
         "batch-gru",
         "online-gru",
+        "online-transformer-monomial-ahead",
         *script.SMALL_TRANSFORMER_ARMS,
     }
 
@@ -882,6 +911,8 @@ STEEP_NEW_ARMS = (
     "batch-gru",
     "online-gru",
     "online-mlp-legendre-ahead",
+    "batch-transformer-small-monomial-ahead",
+    "online-transformer-monomial-ahead",
 )
 
 
@@ -898,8 +929,11 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
         pytest.importorskip("torch")
     steep = script.SETTINGS["linear-drift-steep"]
     # An online arm on a window fit H ahead has no window before its first
-    # update, so it skips step 0 and its first checkpoint must follow step 1.
-    ahead = script.ARMS[slug][2:] == ("online", "polynomial")
+    # update, and a batch Transformer on that window none at step 0, so each
+    # skips step 0 and its first checkpoint must follow step 1.
+    ahead = script.ARMS[slug][2:] == ("online", "polynomial") or script.ARMS[slug][
+        1:
+    ] == ("Transformer", "batch", "polynomial")
     n_steps = 20 if ahead else 10
     setting = {**steep, "n_steps": n_steps, "horizon": 5}
     git: dict[str, Any] = {"sha": None, "dirty": None}
@@ -992,6 +1026,35 @@ def test_a_trained_forecaster_records_no_weights_license(
     assert params["random_state"] == 2
     assert params["input_size"] == 100
     assert "batch-deepar" in script.SETTINGS["periodic-single"]["arms"]
+
+
+def test_monomial_transformers_on_steep_drift(script: ModuleType) -> None:
+    """The small batch and the online Transformer read monomials on the
+    window that reaches H steps ahead, and run on steep drift. The small one
+    keeps the small sizes."""
+    steep = script.SETTINGS["linear-drift-steep"]
+    small = "batch-transformer-small-monomial-ahead"
+    online = "online-transformer-monomial-ahead"
+    for slug, mode in ((small, "batch"), (online, "online")):
+        assert slug in steep["arms"]
+        assert script.ARMS[slug][1:] == ("Transformer", mode, "polynomial")
+        assert script.POLYNOMIAL[slug] == "monomial"
+        features = script.time_features(slug, steep)
+        assert features.ahead == steep["horizon"]
+    assert script.SMALL_TRANSFORMER_SETTINGS[small] == script.SMALL_TRANSFORMER
+    assert online not in script.SMALL_TRANSFORMER_SETTINGS
+
+
+def test_one_sample_drift_runs_the_forecasters(script: ModuleType) -> None:
+    """Steep drift with one sample per step keeps the steep setting's task and
+    evaluation, and runs the forecasters beside the MLPs."""
+    single = script.SETTINGS["linear-drift-steep-single"]
+    steep = script.SETTINGS["linear-drift-steep"]
+    assert single["samples_per_step"] == 1
+    for key in ("generator", "params", "n_steps", "horizon"):
+        assert single[key] == steep[key]
+    assert {"batch-deepar", "batch-chronos2"} <= set(single["arms"])
+    assert script.PALETTES["linear-drift-steep-single"] is script.DRIFT_COLORS
 
 
 def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
@@ -1132,10 +1195,47 @@ def test_tracker_styles_match_the_committed_figures(
     assert drawn == len(slugs)
 
 
-def test_drift_figures_split_by_last_quarter() -> None:
-    """The drift arms split by whether they end significantly below chance,
-    the arms take their drift labels, and the fixed-window Legendre arm is
-    left out."""
+def drift_run(algorithm: str, late: float, seed: int) -> dict[str, Any]:
+    """A run of ``algorithm`` whose risk sits at ``late`` from the middle on."""
+    series = [
+        {"t": t, "prospective_risk": 0.5 if t < 50 else late} for t in range(0, 101, 10)
+    ]
+    return {
+        "algorithm": algorithm,
+        "family": "MLP",
+        "mode": "batch",
+        "time_features": "harmonic",
+        "seed": seed,
+        "series": series,
+    }
+
+
+def test_drift_parts_split_by_last_quarter() -> None:
+    """An arm well below chance over the last quarter goes in the main figure,
+    an arm at chance goes in ``-fails``, and the arms take their drift labels."""
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_settings
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    runs = [drift_run("Pro-MLP", 0.1 + 0.01 * s, s) for s in range(3)]
+    runs += [drift_run("MLP", 0.5, s) for s in range(3)]
+    parts = draw_settings.drift_parts(
+        {"reference": {"chance": {"value": 0.5}}, "runs": runs}
+    )
+    assert {r["algorithm"] for r in parts[""]["runs"]} == {"Pro-MLP (Fourier)"}
+    assert {r["algorithm"] for r in parts["-fails"]["runs"]} == {"MLP"}
+    assert len(parts[""]["runs"]) == len(parts["-fails"]["runs"]) == 3
+
+
+def test_drift_figures_split_the_committed_runs() -> None:
+    """The committed drift runs split into the main figure and ``-fails``:
+    each run lands in one part, once, under its drift label, in the part
+    :func:`beats_chance` gives its arm.
+
+    The checks hold for any committed runs, so a new arm or seed cannot break
+    them.
+    """
     pytest.importorskip("matplotlib")
 
     sys.path.insert(0, str(ROOT / "experiments"))
@@ -1148,41 +1248,24 @@ def test_drift_figures_split_by_last_quarter() -> None:
         draw_settings.SMALL_TF,
         drop=True,
     )
+    assert result["runs"]
     parts = draw_settings.drift_parts(result)
-
-    def names(part: str) -> set[str]:
-        return {r["algorithm"] for r in parts[part]["runs"]}
-
-    assert names("") == {
-        "Pro-MLP (monomial)",
-        "Pro-OMLP (monomial)",
-        "Pro-MLP (Legendre)",
-        "Pro-OMLP (Legendre)",
-        "Pro-TF (monomial)",
-        "Pro-OMLP (Fourier)",
-        "OMLP",
-        "RoPE-TF",
-        "TF",
-        "Pro-OTF",
-        "GRU",
-    }
-    assert names("-fails") == {
-        "MLP",
-        "Pro-MLP (Fourier)",
-        "Pro-TF (Fourier)",
-        "Forest",
-        "Pro-Forest",
-        "OForest",
-        "Pro-OForest",
-        "OGRU",
-        "OTF",
-        "RoPE-OTF",
-    }
-    # Each run is drawn once, however many seeds have finished.
+    assert set(parts) == {"", "-fails"}
     drawn = [r for p in parts.values() for r in p["runs"]]
-    legendre = [r for r in result["runs"] if r["algorithm"] == "Pro-MLP (Legendre)"]
-    assert legendre
-    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == len(legendre)
+    assert len(drawn) == len(result["runs"])
+    labels = {
+        draw_settings.DRIFT_LABELS.get(r["algorithm"], r["algorithm"])
+        for r in result["runs"]
+    }
+    assert {r["algorithm"] for r in drawn} == labels
+    chance = result["reference"]["chance"]["value"]
+    keys = ("algorithm", "family", "mode", "time_features")
+    for suffix, part in parts.items():
+        arms: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+        for run in part["runs"]:
+            arms.setdefault(tuple(run.get(k) for k in keys), []).append(run)
+        for arm_runs in arms.values():
+            assert draw_settings.beats_chance(arm_runs, chance) == (suffix == "")
 
 
 def no_figure(*_: Any, **__: Any) -> tuple[None, str]:
@@ -1625,6 +1708,49 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
     assert all(0 <= risk <= 1 for risk in risks)
 
 
+@pytest.mark.slow
+def test_drift_forecasters_sit_beside_the_online_and_monomial_mlps() -> None:
+    """On drift, the forecaster figure draws every MLP arm the steep single
+    setting runs, under the drift labels, each arm told apart by its color
+    and line style."""
+    pytest.importorskip("matplotlib")
+    from matplotlib.lines import Line2D
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_settings
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    steep = trimmed(draw_settings.shown_runs(ROOT, "linear-drift-steep"))
+    mlp = next(r for r in steep["runs"] if r["algorithm"] == "MLP")
+    # Stand-ins for the forecasters, which do not run on linear-drift-steep.
+    stand_ins = [
+        {**mlp, "algorithm": arm, "family": f"batch {arm}"}
+        for arm in draw_settings.FORECASTERS
+    ]
+    result = {**steep, "runs": steep["runs"] + stand_ins}
+    name = "linear-drift-steep-single"
+    stems = []
+    for stem, figure, _ in draw_settings.forecasters(name, result):
+        stems.append(stem)
+        handles = [
+            h
+            for h in figure.legends[0].legend_handles
+            if isinstance(h, Line2D)
+            and h.get_label() not in ("Chance", "Bayes-optimal")
+        ]
+        names = {h.get_label() for h in handles}
+        if stem.endswith("-risk"):
+            assert names == {
+                draw_settings.DRIFT_LABELS.get(a, a)
+                for a in draw_settings.DRIFT_FORECASTER_ARMS
+            }
+        looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+        assert len(looks) == len(handles)
+        draw_settings.plt.close(figure)
+    assert f"{name}-forecasters-risk" in stems
+
+
 @pytest.mark.parametrize(
     ("name", "forecasters"),
     [
@@ -1675,7 +1801,7 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
                 mode = stem.split("-context-")[1].split("-")[0]
                 arms = draw_settings.CONTEXT_ARMS[mode]
             else:
-                arms = draw_settings.FORECASTER_ARMS
+                arms = draw_settings.forecaster_arms(name)
             # Every arm the setting ran is drawn, and no other. A FLOPs
             # figure leaves out an arm that trains on nothing.
             ran = {
@@ -1692,7 +1818,10 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
                 expected = ran
             assert names == expected
             assert {arms[0], draw_settings.DRIFT_LABELS.get(arms[0])} & names
-            assert len({h.get_color() for h in handles}) == len(handles)
+            # A batch arm and its online arm share a color, and the line
+            # style tells them apart.
+            looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+            assert len(looks) == len(handles)
         draw_settings.plt.close(figure)
     drawn = name in draw_settings.CONTEXT_SETTINGS
     for mode in ("batch", "online"):

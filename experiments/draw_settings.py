@@ -313,7 +313,7 @@ def parameters_figure(
     return figure, caption
 
 
-DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
+DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep", "linear-drift-steep-single")
 # On the drift pages several kinds of time features compete, so the arms
 # with harmonic features name theirs. The result files keep the bare names,
 # which the periodic settings share.
@@ -416,8 +416,17 @@ SMALL_TF = (
     "Pro-TF (small)",
     "RoPE-TF (small)",
     "RoPE-TF (small, context 64)",
+    "Pro-TF (small, monomial)",
 )
-SMALL_TF_PEERS = ("MLP", "Pro-MLP", "TF", "Pro-TF", "RoPE-TF", *SMALL_TF)
+SMALL_TF_PEERS = (
+    "MLP",
+    "Pro-MLP",
+    "TF",
+    "Pro-TF",
+    "RoPE-TF",
+    "Pro-TF (monomial)",
+    *SMALL_TF,
+)
 # The legend sets each small Transformer beside its default one.
 SMALL_TF_ORDER = (
     "MLP",
@@ -429,6 +438,8 @@ SMALL_TF_ORDER = (
     "RoPE-TF",
     "RoPE-TF (small)",
     "RoPE-TF (small, context 64)",
+    "Pro-TF (monomial)",
+    "Pro-TF (small, monomial)",
 )
 # Each arm of the small Transformers' figures has a color of its own, since
 # six of them are Transformers. The MLPs keep the drift pages' blue and
@@ -446,6 +457,8 @@ SMALL_TF_COLORS = {
     "RoPE-TF": "#882255",
     "RoPE-TF (small)": "#CC79A7",
     "RoPE-TF (small, context 64)": "#332288",
+    "Pro-TF (monomial)": "#44AA99",
+    "Pro-TF (small, monomial)": "#88CCEE",
 }
 SMALL_TF_COLORS |= {
     DRIFT_LABELS[arm]: color
@@ -507,6 +520,7 @@ CONTEXT_ARMS = {
         "Pro-OMLP (monomial)",
         "OTF",
         "Pro-OTF",
+        "Pro-OTF (monomial)",
         "RoPE-OTF",
         "OGRU",
     ),
@@ -522,6 +536,7 @@ CONTEXT_COLORS = {
     "Pro-TF": "#CC3311",
     "Pro-OTF": "#CC3311",
     "Pro-TF (monomial)": "#44AA99",
+    "Pro-OTF (monomial)": "#44AA99",
     "RoPE-TF": "#882255",
     "RoPE-OTF": "#882255",
     "GRU": "#E69F00",
@@ -533,14 +548,38 @@ CONTEXT_COLORS |= {
     if arm in DRIFT_LABELS
 }
 # The forecasters beside the MLPs. Chronos-2 leaves its family's yellow to
-# Pro-MLP and takes orange.
+# Pro-MLP and takes orange. On drift they also sit beside the online MLP and
+# the MLPs with monomial features, in the drift palette's colors.
 FORECASTER_ARMS = ("MLP", "Pro-MLP", "DeepAR", "Chronos-2")
+DRIFT_FORECASTER_ARMS = (
+    "MLP",
+    "OMLP",
+    "Pro-MLP",
+    "Pro-MLP (monomial)",
+    "Pro-OMLP (monomial)",
+    "DeepAR",
+    "Chronos-2",
+)
 FORECASTER_COLORS = {
     "MLP": "#56B4E9",
+    "OMLP": "#56B4E9",
     "Pro-MLP": "#F0E442",
+    "Pro-MLP (monomial)": "#DDDDDD",
+    "Pro-OMLP (monomial)": "#DDDDDD",
     "DeepAR": "#6A3D9A",
     "Chronos-2": "#EE7733",
 }
+FORECASTER_COLORS |= {
+    DRIFT_LABELS[arm]: color
+    for arm, color in FORECASTER_COLORS.items()
+    if arm in DRIFT_LABELS
+}
+
+
+def forecaster_arms(name: str) -> tuple[str, ...]:
+    """The arms of a setting's forecaster figure: the forecasters and the
+    MLPs beside them."""
+    return DRIFT_FORECASTER_ARMS if name in DRIFT_SETTINGS else FORECASTER_ARMS
 
 
 def in_setting_figures(run: dict[str, Any]) -> bool:
@@ -608,10 +647,16 @@ def context(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
 
 
 def forecasters(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
-    """The forecasters beside the MLPs, when the setting ran any."""
+    """The forecasters beside the MLPs, when the setting ran any, under the
+    drift labels on a drift setting."""
     if any(r["algorithm"] in FORECASTERS for r in result["runs"]):
-        part = keep(result, FORECASTER_ARMS, drop=False)
-        yield from pair(f"{name}-forecasters", part, FORECASTER_COLORS, FORECASTER_ARMS)
+        arms = forecaster_arms(name)
+        yield from pair(
+            f"{name}-forecasters",
+            labelled(name, keep(result, arms, drop=False)),
+            FORECASTER_COLORS,
+            ordered(name, arms),
+        )
 
 
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
