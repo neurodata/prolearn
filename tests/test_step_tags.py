@@ -30,6 +30,7 @@ def code_steps() -> set[str]:
         ROOT / "benchmarks" / "worker",
         ROOT / "benchmarks" / "astra",
         ROOT / "benchmarks" / "qwen",
+        ROOT / "benchmarks" / "gemma",
     )
     files = [path for root in roots for path in root.rglob("*.py")]
     return {tag for path in files for tag in CODE_TAG.findall(path.read_text())}

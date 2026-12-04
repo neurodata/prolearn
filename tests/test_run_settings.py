@@ -300,6 +300,7 @@ def test_seeds_run_every_arm_on_the_named_seeds(
     ]
     assert "batch-astra" not in arms
     assert "batch-qwen" not in arms
+    assert "batch-gemma" not in arms
     assert written["plan"] == [(slug, seed) for slug in arms for seed in (2, 0)]
     assert written["restart"] is False
     assert written["drop"] is None
@@ -344,6 +345,26 @@ def test_qwen_answers_without_thinking(script: ModuleType) -> None:
     params = script.language_model_params(model)
     assert params["thinking_budget"] == 0
     assert (params["temperature"], params["top_p"]) == (0.7, 0.8)
+
+
+def test_gemma_arm(script: ModuleType) -> None:
+    """Gemma is a batch language model on both periodic settings, with
+    thinking off, 20 rows per call and its license recorded."""
+    assert script.arm_fields("batch-gemma") == {
+        "algorithm": "Gemma",
+        "family": "batch LLM",
+        "mode": "batch",
+        "time_features": "steps",
+    }
+    for name in ("periodic-single", "periodic-poisson"):
+        assert "batch-gemma" in script.SETTINGS[name]["arms"]
+    assert "batch-gemma" in script.NAMED_ONLY
+    assert script.LANGUAGE_MODEL_LICENSES["Gemma"] == "Apache-2.0"
+    model = script.GemmaClassifier(
+        max_rows_per_call=script.QWEN_ROWS_PER_CALL, **script.GEMMA_NO_THINKING
+    )
+    params = script.language_model_params(model)
+    assert (params["thinking_budget"], params["max_rows_per_call"]) == (0, 20)
 
 
 def test_qwen_asks_for_20_rows_per_call(script: ModuleType) -> None:
@@ -395,7 +416,7 @@ def test_the_job_names_the_gpu_its_arms_train_on(
     for slug, (algorithm, kind, _, _) in script.ARMS.items():
         expected = (
             "NVIDIA L40S"
-            if algorithm == "Qwen"
+            if algorithm in ("Qwen", "Gemma")
             else "GPU on cuda"
             if kind == "Transformer"
             else None
