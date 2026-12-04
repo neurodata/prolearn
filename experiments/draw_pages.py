@@ -349,8 +349,8 @@ PAGES: tuple[Page, ...] = (
                     "On drift, the GRU reaches the Bayes risk within two "
                     "checkpoints and stays there. Pro-TF (monomial) reaches it "
                     "too, with a rise between. RoPE-TF swings between the Bayes "
-                    "risk and chance, and TF settles near a boundary fitted "
-                    "midway."
+                    "risk and chance, and TF ends a little below a boundary "
+                    "fitted midway."
                 ),
                 alt=(
                     "Prospective risk over time on steep drift, for four batch "
