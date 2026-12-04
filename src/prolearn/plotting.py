@@ -3,8 +3,8 @@
 Every figure is drawn from one setting's result file, as
 :func:`prolearn.results.read_result` returns it, never from a live run, so
 restyling a figure needs no rerun. Each function returns the figure and a
-caption note. The note gives the seed count, says what the band or thin lines
-show, and explains a missing reference level.
+caption note. The note gives the seed count, says that the band is the
+interquartile range, and explains a missing reference level.
 
 The rules each figure follows:
 
@@ -17,9 +17,8 @@ The rules each figure follows:
   :data:`MODE_STYLES`. Markers carry no meaning of their own. They only tell
   apart arms that share a color and line style, in the order of
   :data:`MARKERS`.
-- Each curve is the mean over seeds. From 10 seeds a band shows the mean's
-  95% interval, 1.96 standard errors either side. Below 10, each seed is a
-  thin line.
+- Each curve is the median over seeds, and a band shows the interquartile
+  range, by numpy's default interpolation. Neither is smoothed.
 - The chance level is a thin gray dotted line, and the Bayes-optimal level a
   thin dashed line in the ink color. A figure whose file lacks a chance level
   is refused. A missing Bayes level is named in the caption note.
@@ -272,8 +271,8 @@ def plot_risk(
     figure : Figure
         The figure drawn on.
     caption : str
-        A note for the caption: the seed count, what the band or thin lines
-        show, and why the Bayes level is missing, if it is.
+        A note for the caption: the seed count, that the band is the
+        interquartile range, and why the Bayes level is missing, if it is.
 
     Raises
     ------
@@ -299,7 +298,7 @@ def plot_paired_differences(
 ) -> tuple[Figure, str]:
     """Draw per-seed differences in prospective risk between pairs of arms.
 
-    Each panel shows one pair: at each checkpoint, the mean over seeds of
+    Each panel shows one pair: at each checkpoint, the median over seeds of
     the first arm's prospective risk minus the second's, with seeds paired by
     each run's ``seed``, and a line at zero.
 
@@ -320,8 +319,8 @@ def plot_paired_differences(
     figure : Figure
         The figure drawn on.
     caption : str
-        A note for the caption: the seed count and what the band or thin
-        lines show.
+        A note for the caption: the seed count, and that the band is the
+        interquartile range.
 
     Raises
     ------

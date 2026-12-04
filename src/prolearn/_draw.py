@@ -79,8 +79,7 @@ SEED_WIDTH = 0.8
 MARKER_SIZE = 5.0
 REFERENCE_WIDTH = 1.0
 BAND_ALPHA = 0.2
-BAND_FROM = 10
-INTERVAL_Z = 1.96
+BAND_QUANTILES = (25.0, 50.0, 75.0)
 ZERO_DECADES = 0.75
 BREAK_DECADES = 0.4
 BREAK_MARK = "//"
@@ -333,17 +332,16 @@ def values(arm: Arm, key: str) -> Array:
 
 
 def summarize(data: Array) -> tuple[Array, Array, Array]:
-    """The mean over seeds and its 95% interval, ignoring NaN.
+    """The median over seeds and its interquartile range, ignoring NaN.
 
-    The interval is the mean plus or minus ``INTERVAL_Z`` standard errors.
+    Returns the median, the first quartile and the third, by numpy's default
+    linear interpolation, so with 5 seeds the quartiles are the second and
+    fourth seeds in order.
     """
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        mean = np.nanmean(data, axis=0)
-        count = np.sum(~np.isnan(data), axis=0)
-        spread = np.nanstd(data, axis=0, ddof=1) if len(data) > 1 else 0 * mean
-        half = INTERVAL_Z * np.nan_to_num(spread) / np.sqrt(np.maximum(count, 1))
-    return mean, mean - half, mean + half
+        low, median, high = np.nanpercentile(data, BAND_QUANTILES, axis=0)
+    return median, low, high
 
 
 def draw_curve(
@@ -358,26 +356,13 @@ def draw_curve(
 ) -> list[float]:
     """Draw a center curve and its spread. Returns the y values drawn.
 
-    The curve is the mean over seeds, with ``marker`` at each checkpoint.
-    From ``BAND_FROM`` seeds a band shows its 95% interval. Below, each seed
-    is a thin line without markers.
+    The curve is the median over seeds, with ``marker`` at each checkpoint,
+    and a band shows the interquartile range. Neither is smoothed.
     """
     x_center = summarize(x)[0]
     center, low, high = summarize(y)
-    drawn = [center]
-    if len(y) >= BAND_FROM:
-        ax.fill_between(x_center, low, high, color=color, alpha=BAND_ALPHA, linewidth=0)
-        drawn += [low, high]
-    else:
-        for x_seed, y_seed in zip(x, y, strict=True):
-            ax.plot(
-                x_seed,
-                y_seed,
-                color=color,
-                linestyle=linestyle,
-                linewidth=SEED_WIDTH,
-            )
-        drawn.append(y)
+    ax.fill_between(x_center, low, high, color=color, alpha=BAND_ALPHA, linewidth=0)
+    drawn = [center, low, high]
     ax.plot(
         x_center,
         center,
@@ -682,15 +667,13 @@ def x_label(against: str, *, log: bool) -> str:
 
 
 def seeds_note(counts: Sequence[int], what: str, unit: str) -> str:
-    """Say how many seeds each curve averages and what the spread shows."""
+    """Say how many seeds each curve summarizes and what the band shows."""
     low, high = min(counts), max(counts)
     seeds = f"{low} seeds" if low == high else f"{low} to {high} seeds"
-    sentences = [f"{what} the mean over {seeds} per {unit}."]
-    if high >= BAND_FROM:
-        sentences.append("Bands show the mean's 95% interval.")
-    if low < BAND_FROM:
-        sentences.append("Thin lines show each seed.")
-    return " ".join(sentences)
+    return (
+        f"{what} the median over {seeds} per {unit}. "
+        "Bands show the interquartile range."
+    )
 
 
 def new_axes(n: int, *, sharey: bool) -> list[Axes]:
