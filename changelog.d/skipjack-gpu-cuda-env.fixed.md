@@ -1,0 +1,1 @@
+A `run.py --skipjack --gpu` sweep now trains on its GPUs. Each task ran in the checkout's environment, which holds torch's CPU build on Linux, so Transformers trained on the CPU beside an idle GPU. A GPU sweep now syncs the `torch-cuda` extra into an environment of its own, `.venv-cuda`, and each task stops before training if torch sees no GPU.
