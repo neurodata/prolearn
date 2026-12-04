@@ -1,0 +1,1 @@
+`GemmaClassifier` labels each future in context with Gemma 4 E2B, an open-weight model under Apache-2.0, as the arm `batch-gemma` on `periodic-single` and `periodic-poisson`. It runs as Qwen does, on a vLLM server on a GPU, with thinking off and at most 20 query rows per call. (#190)

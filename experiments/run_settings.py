@@ -76,6 +76,7 @@ import argparse
 import contextlib
 import hashlib
 import importlib
+import json
 import os
 import shutil
 import signal
@@ -94,6 +95,7 @@ from prolearn.benchmarks import (
     AstraClassifier,
     Chronos2Classifier,
     DeepARClassifier,
+    GemmaClassifier,
     QwenClassifier,
     WorkerClassifier,
 )
@@ -164,6 +166,12 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-legendre-ahead",
             "batch-gbt-monomial-ahead",
             "batch-transformer-monomial-ahead",
+            "online-mlp-monomial-ahead",
+            "online-transformer-monomial-ahead",
+            "online-arf-monomial-ahead",
+            "batch-qwen",
+            "batch-gemma",
+            "batch-mlp-fourier-monomial-ahead",
         ],
     },
     "linear-drift": {
@@ -217,6 +225,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small",
             "batch-transformer-small-monomial-ahead",
             "online-transformer-monomial-ahead",
+            "online-arf-monomial-ahead",
+            "batch-mlp-fourier-monomial-ahead",
         ],
     },
     "linear-drift-steep-single": {
@@ -233,6 +243,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp",
             "batch-chronos2",
             "batch-deepar",
+            "batch-deepar-small",
         ],
     },
     "periodic-single": {
@@ -267,6 +278,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small-rotary-context64",
             "batch-astra",
             "batch-qwen",
+            "batch-gemma",
         ],
     },
 }
@@ -314,6 +326,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-deepar-small": ("DeepAR (small)", "DeepAR", "batch", None),
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
     "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma": ("Gemma", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
@@ -347,6 +360,19 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "polynomial",
     ),
     "batch-gbt-monomial-ahead": ("Pro-Forest (monomial)", "GBT", "batch", "polynomial"),
+    "online-arf-monomial-ahead": (
+        "Pro-OForest (monomial)",
+        "ARF",
+        "online",
+        "polynomial",
+    ),
+    # Both bases at once, each scaled by one over the root of its width (#234).
+    "batch-mlp-fourier-monomial-ahead": (
+        "Pro-MLP (Fourier + monomial)",
+        "MLP",
+        "batch",
+        "harmonic-polynomial",
+    ),
 }
 # The small Transformer arms' sizes, in place of the defaults (#180). With 16
 # dimensions, one block and a feedforward of 32, the network has 2,946 weights
@@ -392,6 +418,10 @@ POLYNOMIAL: dict[str, str] = {
     "batch-transformer-small-monomial-ahead": "monomial",
     "online-transformer-monomial-ahead": "monomial",
     "batch-gbt-monomial-ahead": "monomial",
+    # A Hoeffding tree learns each sample once, so each sample keeps the
+    # features of the window at its arrival.
+    "online-arf-monomial-ahead": "monomial",
+    "batch-mlp-fourier-monomial-ahead": "monomial",
 }
 
 
@@ -438,6 +468,58 @@ class AheadTimeFeatures(PolynomialTimeFeatures):
         return self
 
 
+class HarmonicAheadFeatures:
+    """Harmonic and polynomial features side by side, each scaled (#234).
+
+    The steps are those of the pseudocode the maintainer confirmed in #234,
+    https://github.com/neurodata/prolearn/issues/234#issuecomment-7419299767.
+
+    Step 1 is the harmonic features, step 2 the polynomial features on the
+    window `AheadTimeFeatures` fits, and step 3 divides each set by the
+    square root of its number of columns, so neither set outweighs the other
+    by its width.
+
+    Parameters
+    ----------
+    basis : {"monomial", "legendre"}, default="monomial"
+        As in `PolynomialTimeFeatures`.
+    degree : int, default=4
+        As in `PolynomialTimeFeatures`.
+    ahead : int, default=0
+        As in `AheadTimeFeatures`.
+    """
+
+    def __init__(self, basis: str = "monomial", degree: int = 4, ahead: int = 0):
+        self.basis = basis
+        self.degree = degree
+        self.ahead = ahead
+
+    def fit(self, t: Any = None) -> HarmonicAheadFeatures:
+        """Fit both sets. The polynomial window comes from ``t``."""
+        self.harmonic_ = SinusoidalTimeFeatures().fit()  # #234 step 1
+        self.polynomial_ = AheadTimeFeatures(self.basis, self.degree, self.ahead)
+        self.polynomial_.fit(t)  # #234 step 2
+        return self
+
+    def transform(self, t: Any) -> np.ndarray:
+        """The scaled harmonic columns, then the scaled polynomial columns."""
+        if not hasattr(self, "harmonic_"):
+            raise RuntimeError("the window comes from the steps, so call fit first")
+        harmonic = self.harmonic_.transform(t)
+        polynomial = self.polynomial_.transform(t)
+        # #234 step 3: each set divided by the root of its width.
+        return np.hstack(
+            [
+                harmonic / np.sqrt(harmonic.shape[1]),
+                polynomial / np.sqrt(polynomial.shape[1]),
+            ]
+        )
+
+    def fit_transform(self, t: Any) -> np.ndarray:
+        """Fit, then transform."""
+        return self.fit(t).transform(t)
+
+
 # The forecasters: each runs in its own environment through a worker and
 # reads the whole history at each checkpoint. Chronos-2 is pretrained and
 # trains on nothing. DeepAR trains on the history from new initial weights,
@@ -460,13 +542,20 @@ WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # labels each future in context. Astra calls OpenAI's Responses API and bills
 # by the token. Qwen serves Qwen3.5-0.8B with vLLM, which needs a Linux GPU,
 # and takes the run's seed. Each runs only when --arms names it.
-NAMED_ONLY = {"batch-astra", "batch-qwen"}
+NAMED_ONLY = {"batch-astra", "batch-qwen", "batch-gemma"}
 # The license of each open-weight language model's weights, as its run
 # records it.
 # Qwen answers without thinking, with the model card's sampling for that mode.
 # With thinking on and capped at 2048 tokens it wrote no labels (issue 190).
 QWEN_NO_THINKING = {"thinking_budget": 0, "temperature": 0.7, "top_p": 0.8}
-LANGUAGE_MODEL_LICENSES = {"Qwen": "Apache-2.0"}
+# Qwen asks for at most this many query rows per call. Asked for all 200 rows
+# of a future at once, it left most of them unlabeled (#190).
+QWEN_ROWS_PER_CALL = 20
+# Gemma answers without thinking, with the model card's sampling (issue 190).
+GEMMA_NO_THINKING = {"thinking_budget": 0}
+# The language models whose vLLM server runs on the job's GPU.
+GPU_LANGUAGE_MODELS = {"Qwen", "Gemma"}
+LANGUAGE_MODEL_LICENSES = {"Qwen": "Apache-2.0", "Gemma": "Apache-2.0"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
 # requests under 272K input tokens, read from its model page on 2026-12-02.
 ASTRA_PRICES = {"input": 8.0, "cached_input": 0.4, "cache_write": 10.0, "output": 40.0}
@@ -493,6 +582,8 @@ DRIFT_COLORS = {
     # them online.
     "Pro-OMLP (monomial)": "#DDDDDD",
     "Pro-OMLP (Legendre)": "#8C8C8C",
+    # Pro-MLP with both bases keeps Pro-MLP's yellow, for the pilot of #234.
+    "Pro-MLP (Fourier + monomial)": "#F0E442",
 }
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
@@ -513,6 +604,7 @@ EARLY_STOPPING = {
     "Pro-OMLP (monomial)": "prospective",
     "Pro-OMLP (Legendre)": "prospective",
     "Pro-Forest (monomial)": "prospective",
+    "Pro-MLP (Fourier + monomial)": "prospective",
 }
 
 
@@ -539,6 +631,9 @@ def time_features(slug: str, setting: dict[str, Any]) -> Any:
         return SinusoidalTimeFeatures()
     if kind == "polynomial":
         return AheadTimeFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
+    if kind == "harmonic-polynomial":
+        # #234 step 4 wraps the MLP in these features, as Pro-MLP.
+        return HarmonicAheadFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
     return None
 
 
@@ -547,11 +642,11 @@ def job_gpu(slugs: list[str], device: str) -> str | None:
 
     The job's ``resources`` come from a meter on the CPU, so they name no GPU
     unless this does. A Transformer trains on the device `transformer_device`
-    picks from ``device``. A Qwen arm's vLLM server, not this process, runs on
+    picks from ``device``. A Qwen or Gemma arm's vLLM server, not this process, runs on
     the GPU, so the driver names it. A job of several arms records one GPU,
     as it records one machine.
     """
-    if any(ARMS[slug][0] == "Qwen" for slug in slugs):
+    if any(ARMS[slug][0] in GPU_LANGUAGE_MODELS for slug in slugs):
         return nvidia_gpu()
     if any(ARMS[slug][1] == "Transformer" for slug in slugs):
         chosen = transformer_device(device)
@@ -822,6 +917,7 @@ def run(
     folder: Path | None = None,
     fresh: bool = False,
     files: RunFiles | None = None,
+    last_only: bool = False,
 ) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file.
 
@@ -841,6 +937,9 @@ def run(
     ``files``, if given, writes the run as files for a results clone: its
     entry when it starts, each checkpoint's record, its entry again when it
     ends, and ``failed.json`` if it raises an `Exception`.
+
+    ``last_only`` scores the arm at the last checkpoint, t = T, alone, as a
+    pilot does. Its risks there pair by seed with the full runs'.
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
@@ -853,6 +952,10 @@ def run(
         keep = futures["checkpoint"] != 0
         futures = {key: value[keep] for key, value in futures.items()}
         grid = [c for c in grid if c != 0]
+    if last_only:
+        keep = futures["checkpoint"] == grid[-1]
+        futures = {key: value[keep] for key, value in futures.items()}
+        grid = grid[-1:]
     model: Any
     torch_device: Literal["cpu", "cuda", "mps"] = "cpu"
     if kind == "GBT":
@@ -900,9 +1003,19 @@ def run(
     elif kind == "LLM":
         model = (
             QwenClassifier(
-                seed=seed, max_concurrency=ASTRA_CONCURRENCY, **QWEN_NO_THINKING
+                seed=seed,
+                max_concurrency=ASTRA_CONCURRENCY,
+                max_rows_per_call=QWEN_ROWS_PER_CALL,
+                **QWEN_NO_THINKING,
             )
             if algorithm == "Qwen"
+            else GemmaClassifier(
+                seed=seed,
+                max_concurrency=ASTRA_CONCURRENCY,
+                max_rows_per_call=QWEN_ROWS_PER_CALL,
+                **GEMMA_NO_THINKING,
+            )
+            if algorithm == "Gemma"
             else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
         )
         params = language_model_params(model)
@@ -933,6 +1046,15 @@ def run(
         }
         if isinstance(features, AheadTimeFeatures):
             params["time_feature_params"]["ahead"] = features.ahead
+    if isinstance(features, HarmonicAheadFeatures):
+        params["time_feature_params"] = {
+            "harmonic_features": SinusoidalTimeFeatures().n_features,
+            "basis": features.basis,
+            "degree": features.degree,
+            "window": None,
+            "ahead": features.ahead,
+            "scale": "1/sqrt(columns), per set",
+        }
     reads_steps = kind in ("Transformer", "GRU", "LLM") or kind in FORECASTERS
     learner: Any = model if reads_steps else ProspectiveClassifier(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
@@ -1026,6 +1148,22 @@ def run(
     if files is not None:
         files.finish(run_)
     return {**run_, "series": series}
+
+
+def full_exports(clone: Path, name: str, plan: list[tuple[str, int]]) -> list[str]:
+    """The runs in a results clone with more than one checkpoint.
+
+    A run's export clears its folder, so a run scored at t = T alone would
+    replace them. Each is named as ``<arm>/seed<N>``.
+    """
+    found = []
+    for slug, seed in plan:
+        stored = clone / "runs" / name / slug / f"seed{seed}" / "run.json"
+        if stored.exists():
+            checkpoints = json.loads(stored.read_text())["run"]["checkpoints"]
+            if len(checkpoints) > 1:
+                found.append(f"{slug}/seed{seed}")
+    return found
 
 
 def run_folder(root: Path, name: str, result: Path, slug: str, seed: int) -> Path:
@@ -1229,9 +1367,19 @@ def main() -> None:
         "checkpoint, under runs/<setting>/<arm>/seed<N>/",
     )
     parser.add_argument(
+        "--push",
+        action="store_true",
+        help="with --export, start a push of the results clone after each write",
+    )
+    parser.add_argument(
         "--fresh",
         action="store_true",
         help="start every run over, removing the checkpoints it saved before",
+    )
+    parser.add_argument(
+        "--last-only",
+        action="store_true",
+        help="score each run at the last checkpoint alone, t = T, as a pilot",
     )
     args = parser.parse_args()
     check_progress(parser, args.progress)
@@ -1261,7 +1409,16 @@ def main() -> None:
     adding = bool(args.arms or args.seeds)
     if args.replace and not adding:
         parser.error("--replace needs --arms or --seeds")
+    if args.push and args.export is None:
+        parser.error("--push needs --export")
     plan = [(slug, seed) for slug in slugs for seed in seeds]
+    if args.last_only and args.export is not None:
+        full = full_exports(args.export, name, plan)
+        if full:
+            parser.error(
+                "--last-only would replace these full runs in the results "
+                f"clone: {', '.join(full)}"
+            )
     folders = {
         (slug, seed): run_folder(args.runs, name, path, slug, seed)
         for slug, seed in plan
@@ -1360,6 +1517,7 @@ def main() -> None:
                     device=args.device,
                     folder=folders[slug, seed],
                     fresh=args.fresh,
+                    last_only=args.last_only,
                     files=None
                     if args.export is None
                     else RunFiles(
@@ -1368,6 +1526,7 @@ def main() -> None:
                         slug,
                         seed,
                         extra={"environment": environment},
+                        push=args.push,
                     ),
                 )
                 # Each run records its environment, as it does its commit,

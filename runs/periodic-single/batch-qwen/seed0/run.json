@@ -23,12 +23,12 @@
         "value": null,
         "status": "absent"
       },
-      "other_load": false
+      "other_load": true
     },
     "hardware": {
-      "chip": "AMD EPYC 9534 64-Core Processor",
-      "gpu": "NVIDIA L40S",
-      "memory_bytes": 811295531008,
+      "chip": "AMD EPYC 7443 24-Core Processor",
+      "gpu": "NVIDIA A100-SXM4-80GB",
+      "memory_bytes": 1082038558720,
       "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
     },
     "versions": {
@@ -36,12 +36,12 @@
       "prolearn": "0.1.0.dev0",
       "numpy": "2.5.5",
       "scikit-learn": "1.9.1",
-      "torch": "2.15.0+cpu",
+      "torch": "2.15.0+cu132",
       "jsonschema": "4.26.0",
       "zeus": null
     },
     "git": {
-      "sha": "dccfc91f8d77810240871f074207404f9f0aa6e4",
+      "sha": "e6ea98369f76370710bc09503f81213f5d482ac2",
       "dirty": false
     }
   },
@@ -77,6 +77,7 @@
     "dtype": "bfloat16",
     "max_concurrency": 4,
     "max_model_len": null,
+    "max_rows_per_call": 20,
     "model": "Qwen/Qwen3.5-0.8B",
     "n_failures": 5,
     "n_retries": 2,
@@ -88,7 +89,7 @@
     "top_p": 0.8,
     "weights_license": "Apache-2.0",
     "git": {
-      "sha": "dccfc91f8d77810240871f074207404f9f0aa6e4",
+      "sha": "e6ea98369f76370710bc09503f81213f5d482ac2",
       "dirty": false
     },
     "environment": {

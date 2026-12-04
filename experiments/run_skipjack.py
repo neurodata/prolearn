@@ -3,13 +3,15 @@
 One SSH session, over the login's shared socket, submits three Slurm jobs:
 
 - an array with one task per arm and seed, each running ``run_settings.py
-  --export`` into the cluster's results clone, with the packages that the
+  --export --push`` into the cluster's results clone, which pushes each
+  checkpoint as it is written, with the packages that the
   cluster's ``$PROLEARN_WITH`` names, such as a progress tracker, and with
   ``gpus`` GPUs per task when the sweep asks for them. A GPU task runs in
   a second environment with torch's CUDA build, and fails at once if torch
   finds no GPU, rather than train on the CPU,
 - a 1-CPU pusher that starts with the array and runs ``push_runs.py --every
-  10`` on that clone, so each checkpoint reaches ``main`` within seconds,
+  10`` on that clone. It pushes what a push on write missed, such as the
+  last write of a task, whose push Slurm stops when the task ends,
 - a marker job, once the array ends however it ends, that tells the pusher to
   push one last time and stop.
 
@@ -18,7 +20,8 @@ scratch, with its environment and the environment of each worker project in
 ``sync``, and the results clone if it is missing. It pushes what the clone
 holds and brings it up to date with ``main``, so the tasks write into a clone
 that tracks what ``main`` tracks. Tasks keep Hugging Face downloads in one
-cache on scratch. The pusher pushes with the cluster's write deploy key. Every
+cache on scratch. The tasks and the pusher push with the cluster's write
+deploy key. Every
 job bills the account. Slurm holds the jobs itself, as ``--at``, ``--after``
 and ``--hold`` ask, since the login that submits them expires.
 """
@@ -88,6 +91,7 @@ class Sweep:
     after: Sequence[str] = ()
     hold: bool = False
     issue: int | None = None
+    last_only: bool = False
 
     @property
     def name(self) -> str:
@@ -154,6 +158,7 @@ def script(sweep: Sweep) -> str:
         "export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK "
         "MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK\n"
         f"export UV_CACHE_DIR={SCRATCH}/uv-cache\n"
+        f'export GIT_SSH_COMMAND="ssh -i {KEY} -o IdentitiesOnly=yes"\n'
         f"export HF_HOME={SCRATCH}/hf-cache\n"
         f"cd {code}\n"
         'echo "$ARM seed $SEED on $(hostname)"\n'
@@ -168,7 +173,8 @@ def script(sweep: Sweep) -> str:
         f"python experiments/run_settings.py {q(sweep.setting)} "
         f"{SCRATCH}/prolearn-out/{sweep.name} "
         f'--arms "$ARM" --seeds "$SEED" --device {"auto" if sweep.gpus else "cpu"} '
-        f"--export {results} --runs {SCRATCH}/prolearn-runs\n"
+        f"--export {results} --push --runs {SCRATCH}/prolearn-runs"
+        f"{' --last-only' if sweep.last_only else ''}\n"
     )
     pusher = (
         f"{env}cd {code}\n"

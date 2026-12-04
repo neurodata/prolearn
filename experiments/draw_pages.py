@@ -624,14 +624,18 @@ def time_width(run: Mapping[str, Any]) -> int:
     kind = run["time_features"]
     if kind == "harmonic":
         return SinusoidalTimeFeatures().n_features
+    params = run.get("time_feature_params", {})
+    polynomial = PolynomialTimeFeatures(degree=params.get("degree", 4)).n_features
     if kind == "polynomial":
-        params = run.get("time_feature_params", {})
-        return PolynomialTimeFeatures(degree=params.get("degree", 4)).n_features
+        return polynomial
+    # Fourier and monomial features side by side.
+    if kind == "harmonic-polynomial":
+        return SinusoidalTimeFeatures().n_features + polynomial
     return 0
 
 
 def weight_count(run: Mapping[str, Any]) -> int | None:
-    """The trained weights of the run's network, from its architecture.
+    """The trained parameters of the run's network, from its architecture.
 
     The MLP counts each layer's weights and biases. The Transformer counts
     its input and label embeddings, its blocks, its head and its two scales

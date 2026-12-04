@@ -1,13 +1,13 @@
 {
   "t": 300,
-  "prospective_risk": 0.6409,
+  "prospective_risk": 0.4977,
   "instantaneous_risk": 0.0,
   "train_flops": {
     "value": 0,
     "status": "estimated"
   },
   "train_seconds": {
-    "value": 1.136,
+    "value": 1.547,
     "status": "measured"
   },
   "train_joules": {
@@ -19,11 +19,11 @@
     "status": "absent"
   },
   "inference_flops": {
-    "value": 118000000000.0,
+    "value": 294100000000.0,
     "status": "estimated"
   },
   "inference_seconds": {
-    "value": 0.01316,
+    "value": 0.005376,
     "status": "measured"
   },
   "inference_joules": {
@@ -31,11 +31,11 @@
     "status": "absent"
   },
   "peak_memory_bytes": {
-    "value": 347439104,
+    "value": 676925440,
     "status": "measured"
   },
   "device_peak_memory_bytes": {
-    "value": 45891977216,
+    "value": 83256934400,
     "status": "measured"
   },
   "python_peak_memory_bytes": {
@@ -43,7 +43,7 @@
     "status": "absent"
   },
   "worker_peak_memory_bytes": {
-    "value": 6109945856,
+    "value": 6367744000,
     "status": "measured"
   },
   "state_bytes": {
@@ -59,7 +59,7 @@
     "status": "measured"
   },
   "input_tokens": {
-    "value": 1286125,
+    "value": 3818308,
     "status": "measured"
   },
   "cached_input_tokens": {
@@ -71,7 +71,7 @@
     "status": "measured"
   },
   "output_tokens": {
-    "value": 282762,
+    "value": 91188,
     "status": "measured"
   },
   "reasoning_output_tokens": {
@@ -79,11 +79,11 @@
     "status": "measured"
   },
   "api_calls": {
-    "value": 207,
+    "value": 1003,
     "status": "measured"
   },
   "bad_replies": {
-    "value": 135,
+    "value": 2,
     "status": "measured"
   },
   "failed_calls": {
@@ -91,11 +91,11 @@
     "status": "measured"
   },
   "unlabeled_samples": {
-    "value": 6013,
+    "value": 14,
     "status": "measured"
   },
   "gpu_seconds": {
-    "value": 262.9,
+    "value": 88.74,
     "status": "measured"
   },
   "epochs": null
