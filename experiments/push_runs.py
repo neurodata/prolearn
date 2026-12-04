@@ -13,7 +13,7 @@ lock in its git folder.
 
 ``--every`` repeats it, as a job beside a Slurm array does, until a file
 named by ``--until`` exists. On the Mac, ``--agent`` prints a launchd agent
-that runs it once a minute instead:
+that runs it every 10 seconds instead:
 
     uv run python experiments/push_runs.py ~/github/prolearn-results --agent \\
         > ~/Library/LaunchAgents/local.prolearn-push-runs.plist
@@ -253,7 +253,7 @@ def push(
     return changed  # pragma: no cover, the loop returns or raises
 
 
-def agent(clone: Path, interval: int = 60) -> str:
+def agent(clone: Path, interval: int = 10) -> str:
     """A launchd agent that runs this script on ``clone`` every ``interval`` s."""
     arguments = [sys.executable, str(Path(__file__).resolve()), str(clone.resolve())]
     strings = "\n".join(f"    <string>{escape(a)}</string>" for a in arguments)

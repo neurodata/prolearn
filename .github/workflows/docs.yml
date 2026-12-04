@@ -1,8 +1,10 @@
 name: Docs
 
+# The site rebuilds only when the maintainer asks, with
+# `gh workflow run docs.yml`. Pushes to main, such as the pushers' run files
+# every few seconds during a sweep, start no build.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,8 +26,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       # The gallery examples train torch learners, the CPU build on Linux (#236).
       - run: uv sync --locked --extra torch
-      # The figures draw from runs/, so a push of runs, such as one that marks
-      # an arm shown, rebuilds the site with them.
+      # The figures draw the shown arms' finished runs in runs/.
       - run: uv run python experiments/draw_pages.py
       - run: uv run sphinx-build -W --keep-going docs docs/_build/html
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

@@ -1,0 +1,1 @@
+The pushers push new run files every 10 seconds instead of every minute, so a checkpoint reaches `main` within seconds. The docs site now builds only when the maintainer runs `gh workflow run docs.yml`, so the pushers' commits no longer start a build each. When an arm's seeds finish, an agent draws its figure from the results clone and shows it to the maintainer.
