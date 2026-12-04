@@ -54,6 +54,11 @@ sphinx_gallery_conf: dict[str, object] = {
 html_theme = "pydata_sphinx_theme"
 html_title = "prolearn"
 html_static_path = ["_static"]
+# experiments/draw_pages.py lists each page's figures, arms and seeds in
+# pages.json. The site serves it at its root, so a dashboard can tell what is
+# published. A build that drew no figures has none to serve.
+_pages = Path(__file__).parent / "experiments" / "figures" / "pages.json"
+html_extra_path = [str(_pages)] if _pages.exists() else []
 html_css_files = ["theme.css", "notation.css"]
 html_theme_options = {
     "github_url": "https://github.com/neurodata/prolearn",

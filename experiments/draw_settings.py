@@ -40,7 +40,7 @@ import json
 import os
 import sys
 import uuid
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -719,9 +719,11 @@ def shown_runs(root: Path, name: str) -> dict[str, Any]:
     return in_order(name, result)
 
 
-def so_far(root: Path, name: str) -> dict[str, Any]:
+def so_far(
+    root: Path, name: str, only: Collection[str] | None = None
+) -> dict[str, Any]:
     """Every run so far of a setting's arms not marked dropped, as one figure
-    shows them.
+    shows them. ``only`` keeps just the named arms.
 
     Runs that raised are left out. An unfinished run keeps the checkpoints it
     reached. It then joins its arm by `run_settings.with_running`, longest
@@ -739,6 +741,8 @@ def so_far(root: Path, name: str) -> dict[str, Any]:
         arm for arm, v in status.items() if v.partition(":")[0].strip() == "dropped"
     }
     arms = {p.name for p in base.iterdir() if p.is_dir()} - dropped
+    if only is not None:
+        arms &= set(only)
     result = read_runs(root, name, only_finished=False, with_failed=False, arms=arms)
     done: list[dict[str, Any]] = []
     going: list[dict[str, Any]] = []

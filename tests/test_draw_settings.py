@@ -130,6 +130,20 @@ def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(
     assert all(len(r["series"]) == len(r["checkpoints"]) for r in drawn)
 
 
+def test_so_far_keeps_only_the_named_arms(
+    draw_settings: ModuleType, tmp_path: Path
+) -> None:
+    """``only`` keeps the named arms, and still leaves out dropped ones."""
+    for arm, algorithm in (("batch-mlp", "MLP"), ("batch-gbt", "Forest")):
+        result = {**HEADER, "runs": [entry(algorithm, "batch", None, 0)]}
+        export_result(result, tmp_path, lambda run, a=arm: a)
+    write_status(tmp_path, "periodic-poisson", {"batch-gbt": "dropped: no"})
+    runs = draw_settings.so_far(tmp_path, "periodic-poisson", only={"batch-mlp"})
+    assert [r["algorithm"] for r in runs["runs"]] == ["MLP"]
+    with pytest.raises(ValueError, match="no run with a checkpoint"):
+        draw_settings.so_far(tmp_path, "periodic-poisson", only={"batch-gbt"})
+
+
 def test_draw_lists_its_figures_and_removes_old_ones(
     draw_settings: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
