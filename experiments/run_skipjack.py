@@ -5,7 +5,9 @@ One SSH session, over the login's shared socket, submits three Slurm jobs:
 - an array with one task per arm and seed, each running ``run_settings.py
   --export`` into the cluster's results clone, with the packages that the
   cluster's ``$PROLEARN_WITH`` names, such as a progress tracker, and with
-  ``gpus`` GPUs per task when the sweep asks for them,
+  ``gpus`` GPUs per task when the sweep asks for them. A GPU task runs in
+  a second environment with torch's CUDA build, and fails at once if torch
+  finds no GPU, rather than train on the CPU,
 - a 1-CPU pusher that starts with the array and runs ``push_runs.py --every
   60`` on that clone, so each checkpoint reaches ``main`` within about a
   minute,
@@ -17,10 +19,9 @@ scratch, with its environment and the environment of each worker project in
 ``sync``, and the results clone if it is missing. It pushes what the clone
 holds and brings it up to date with ``main``, so the tasks write into a clone
 that tracks what ``main`` tracks. Tasks keep Hugging Face downloads in one
-cache on scratch. The
-pusher pushes with the cluster's write deploy key. Every job bills the
-account. Slurm holds the jobs itself, as ``--at``, ``--after`` and ``--hold``
-ask, since the login that submits them expires.
+cache on scratch. The pusher pushes with the cluster's write deploy key. Every
+job bills the account. Slurm holds the jobs itself, as ``--at``, ``--after``
+and ``--hold`` ask, since the login that submits them expires.
 """
 
 from __future__ import annotations
@@ -48,6 +49,18 @@ GPU_PARTITIONS = ("l40s", "rtx6000", "a100", "h100", "h200", "b200")
 STAGGER = 30
 PUSHER_TIME = "3-00:00:00"
 JOBS = "jobs:"
+# On Linux the torch extra installs torch's CPU build and torch-cuda its CUDA
+# build. The two conflict, so a GPU sweep keeps its own environment beside the
+# checkout's .venv, which the pusher uses.
+CUDA_ENV = ".venv-cuda"
+CUDA_EXTRAS = "--extra torch-cuda --extra plot --extra benchmarks"
+# Fails a GPU task whose torch sees no GPU, which --device auto would
+# otherwise run on the CPU while the GPU sits idle.
+CUDA_CHECK = (
+    'import sys, torch; sys.exit(None if torch.cuda.is_available() else "torch '
+    'sees no GPU")'
+)
+
 # Bash that turns $PROLEARN_WITH, as the job's environment holds it, into
 # ``--with`` options for ``uv run``, as run.py does on the Mac. The packages
 # are paths on the cluster, so the cluster's own ~/.profile names them.
@@ -145,7 +158,13 @@ def script(sweep: Sweep) -> str:
         f"export HF_HOME={SCRATCH}/hf-cache\n"
         f"cd {code}\n"
         'echo "$ARM seed $SEED on $(hostname)"\n'
-        f"{WITH}"
+        + (
+            f"export UV_PROJECT_ENVIRONMENT={code}/{CUDA_ENV}\n"
+            f"{UV} run --no-sync python -c {q(CUDA_CHECK)}\n"
+            if sweep.gpus
+            else ""
+        )
+        + f"{WITH}"
         f'{UV} run --no-sync ${{WITH[@]+"${{WITH[@]}}"}} '
         f"python experiments/run_settings.py {q(sweep.setting)} "
         f"{SCRATCH}/prolearn-out/{sweep.name} "
@@ -175,6 +194,12 @@ def script(sweep: Sweep) -> str:
         f"[ -d {code} ] || git -C {REPO} worktree add -q --detach {code} {sweep.sha}\n"
         f"(cd {code} && {UV} sync -q --locked "
         "--extra torch --extra plot --extra benchmarks)\n"
+        + (
+            f"(cd {code} && UV_PROJECT_ENVIRONMENT={code}/{CUDA_ENV} "
+            f"{UV} sync -q --locked {CUDA_EXTRAS})\n"
+            if sweep.gpus
+            else ""
+        )
         # A worker's environment is made once here, not by tasks at once.
         + "".join(
             f"(cd {code} && {UV} sync -q --locked --project {q(project)})\n"
