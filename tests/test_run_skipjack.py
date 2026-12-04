@@ -38,7 +38,7 @@ def test_the_pusher_starts_with_the_array_and_stops_after_it() -> None:
     text = script(sweep())
     assert '"--dependency=after:$array"' in text
     assert '"--dependency=afterany:$array"' in text
-    assert "push_runs.py /weka/scratch/jhu/jvogels3/prolearn-results --every 60" in text
+    assert "push_runs.py /weka/scratch/jhu/jvogels3/prolearn-results --every 10" in text
     assert text.rstrip().endswith('echo "jobs: $array $pusher $marker"')
 
 
