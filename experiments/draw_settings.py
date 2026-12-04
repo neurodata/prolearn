@@ -533,14 +533,38 @@ CONTEXT_COLORS |= {
     if arm in DRIFT_LABELS
 }
 # The forecasters beside the MLPs. Chronos-2 leaves its family's yellow to
-# Pro-MLP and takes orange.
+# Pro-MLP and takes orange. On drift they also sit beside the online MLP and
+# the MLPs with monomial features, in the drift palette's colors.
 FORECASTER_ARMS = ("MLP", "Pro-MLP", "DeepAR", "Chronos-2")
+DRIFT_FORECASTER_ARMS = (
+    "MLP",
+    "OMLP",
+    "Pro-MLP",
+    "Pro-MLP (monomial)",
+    "Pro-OMLP (monomial)",
+    "DeepAR",
+    "Chronos-2",
+)
 FORECASTER_COLORS = {
     "MLP": "#56B4E9",
+    "OMLP": "#56B4E9",
     "Pro-MLP": "#F0E442",
+    "Pro-MLP (monomial)": "#DDDDDD",
+    "Pro-OMLP (monomial)": "#DDDDDD",
     "DeepAR": "#6A3D9A",
     "Chronos-2": "#EE7733",
 }
+FORECASTER_COLORS |= {
+    DRIFT_LABELS[arm]: color
+    for arm, color in FORECASTER_COLORS.items()
+    if arm in DRIFT_LABELS
+}
+
+
+def forecaster_arms(name: str) -> tuple[str, ...]:
+    """The arms of a setting's forecaster figure: the forecasters and the
+    MLPs beside them."""
+    return DRIFT_FORECASTER_ARMS if name in DRIFT_SETTINGS else FORECASTER_ARMS
 
 
 def in_setting_figures(run: dict[str, Any]) -> bool:
@@ -608,10 +632,16 @@ def context(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, st
 
 
 def forecasters(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
-    """The forecasters beside the MLPs, when the setting ran any."""
+    """The forecasters beside the MLPs, when the setting ran any, under the
+    drift labels on a drift setting."""
     if any(r["algorithm"] in FORECASTERS for r in result["runs"]):
-        part = keep(result, FORECASTER_ARMS, drop=False)
-        yield from pair(f"{name}-forecasters", part, FORECASTER_COLORS, FORECASTER_ARMS)
+        arms = forecaster_arms(name)
+        yield from pair(
+            f"{name}-forecasters",
+            labelled(name, keep(result, arms, drop=False)),
+            FORECASTER_COLORS,
+            ordered(name, arms),
+        )
 
 
 def figures(name: str, result: dict[str, Any]) -> Iterator[tuple[str, Figure, str]]:
