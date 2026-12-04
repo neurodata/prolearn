@@ -7,7 +7,7 @@
     "status": "measured"
   },
   "train_seconds": {
-    "value": 251.1,
+    "value": 264.7,
     "status": "measured"
   },
   "train_joules": {
@@ -23,7 +23,7 @@
     "status": "measured"
   },
   "inference_seconds": {
-    "value": 1.512e-06,
+    "value": 1.517e-06,
     "status": "measured"
   },
   "inference_joules": {
@@ -31,7 +31,7 @@
     "status": "absent"
   },
   "peak_memory_bytes": {
-    "value": 736264192,
+    "value": 769052672,
     "status": "measured"
   },
   "device_peak_memory_bytes": {
