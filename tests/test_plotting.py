@@ -35,7 +35,7 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 from numpy.typing import NDArray
 
-from prolearn import plotting
+from prolearn import _draw, plotting
 from prolearn.plotting import (
     FAMILY_COLORS,
     MARKERS,
@@ -1602,7 +1602,7 @@ def test_one_panel_median_and_quartiles(one_panel: tuple[Any, ...]) -> None:
         at_t = vertices[np.isclose(vertices[:, 0], t), 1]
         assert np.isclose(at_t.min(), lo)
         assert np.isclose(at_t.max(), hi)
-    assert band.get_alpha() == pytest.approx(0.2)
+    assert band.get_alpha() == pytest.approx(_draw.BAND_ALPHA)
     assert not [ln for ln in unlabeled(ax) if ln.get_color() == line.get_color()]
     assert "median over 10 seeds per arm" in caption
     assert "interquartile range" in caption
