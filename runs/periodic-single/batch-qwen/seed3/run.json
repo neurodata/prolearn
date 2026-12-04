@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "setting": {
+    "name": "periodic-single",
+    "params": {
+      "n_steps": 500,
+      "period": 10,
+      "samples_per_step": 1
+    }
+  },
+  "reference": {
+    "bayes": {
+      "value": 0.0
+    },
+    "chance": {
+      "value": 0.5
+    }
+  },
+  "resources": {
+    "energy": {
+      "source": null,
+      "idle_watts": {
+        "value": null,
+        "status": "absent"
+      },
+      "other_load": false
+    },
+    "hardware": {
+      "chip": "AMD EPYC 9534 64-Core Processor",
+      "gpu": "NVIDIA L40S",
+      "memory_bytes": 811295555584,
+      "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
+    },
+    "versions": {
+      "python": "3.12.16",
+      "prolearn": "0.1.0.dev0",
+      "numpy": "2.5.5",
+      "scikit-learn": "1.9.1",
+      "torch": "2.15.0+cu132",
+      "jsonschema": "4.26.0",
+      "zeus": null
+    },
+    "git": {
+      "sha": "daee6e1eab91e0467fc00b1c94387619317f25b9",
+      "dirty": false
+    }
+  },
+  "run": {
+    "algorithm": "Qwen",
+    "family": "batch LLM",
+    "time_features": "steps",
+    "mode": "batch",
+    "seed": 3,
+    "checkpoints": [
+      0,
+      50,
+      100,
+      150,
+      200,
+      250,
+      300,
+      350,
+      400,
+      450,
+      500
+    ],
+    "checkpoint_spacing": "linear",
+    "weights": "uniform",
+    "horizon": 200,
+    "n_futures": 100,
+    "worker": "qwen",
+    "context": "rows of t, x and y as text, then one future's rows of t and x",
+    "number_format": "4 significant figures",
+    "api_base": null,
+    "backoff": 30.0,
+    "call_timeout": 1800.0,
+    "dtype": "bfloat16",
+    "max_concurrency": 4,
+    "max_model_len": null,
+    "max_rows_per_call": 20,
+    "model": "Qwen/Qwen3.5-0.8B",
+    "n_failures": 5,
+    "n_retries": 2,
+    "presence_penalty": 1.5,
+    "start_timeout": 1800.0,
+    "temperature": 0.7,
+    "thinking_budget": 0,
+    "top_k": 20,
+    "top_p": 0.8,
+    "weights_license": "Apache-2.0",
+    "git": {
+      "sha": "daee6e1eab91e0467fc00b1c94387619317f25b9",
+      "dirty": false
+    },
+    "environment": {
+      "torch_threads": 4,
+      "uv_lock_sha256": "a3b5f7badc79e5f419fd85edcb920646bf8c8e972648dc12f76c968af966c843"
+    }
+  }
+}
