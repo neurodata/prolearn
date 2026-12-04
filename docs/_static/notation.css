@@ -4,3 +4,48 @@
   white-space: nowrap;
   width: 1%;
 }
+
+/* The generality table: a rule above each family, its marks centered, batch
+   filled and online outlined, green where an arm beats the bar and red where
+   it does not. */
+table.generality {
+  border-collapse: collapse;
+  margin: 0.5em 0 1.5em;
+}
+table.generality th,
+table.generality td {
+  padding: 0.25em 1em;
+  text-align: center;
+}
+table.generality td:first-child {
+  text-align: left;
+}
+table.generality tr.section th {
+  border-top: 1px solid var(--pst-color-border);
+  padding-top: 0.6em;
+  text-align: left;
+}
+.generality .dot {
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+  box-sizing: border-box;
+  display: inline-block;
+  height: 0.8em;
+  vertical-align: -0.05em;
+  width: 0.8em;
+}
+.generality .dot.batch {
+  background: currentcolor;
+}
+.generality .works {
+  color: #009e73;
+}
+.generality .fails {
+  color: #d55e00;
+}
+.generality .none {
+  color: var(--pst-color-text-muted);
+  display: inline-block;
+  text-align: center;
+  width: 0.8em;
+}

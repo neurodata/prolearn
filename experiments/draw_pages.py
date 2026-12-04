@@ -1180,11 +1180,6 @@ MARKS = {
     "cannot run": "\u2013",
     "not run": "\u2013",
 }
-MARK_KEYS = {
-    "works": "beats what a learner without time reaches",
-    "fails": "does not",
-    "not run": "not run",
-}
 
 
 def mark(cell: str) -> str:
@@ -1196,30 +1191,55 @@ def mark(cell: str) -> str:
     raise ValueError(f"no mark for {cell!r}")
 
 
+def glyph(cell: str, mode: str) -> str:
+    """A verdict as an HTML span: a dot in the verdict's color, filled for the
+    batch arm and outlined for the online arm, or a dash for an arm that did
+    not run. The page's stylesheet draws the dots."""
+    kind = cell.split(" (")[0]
+    if kind in ("not run", "cannot run"):
+        return '<span class="none">\u2013</span>'
+    return f'<span class="dot {kind} {mode}"></span>'
+
+
 def generality(root: Path) -> str:
-    """The generality table, as Markdown: a section per family, a row per time
-    encoding, and in each cell the batch arm's mark, then the online arm's."""
+    """The generality table, as an HTML block for the page: its key above it,
+    a section per family with a rule above each, a row per time encoding, and
+    in each cell the batch arm's mark, then the online arm's."""
     titles = list(GENERALITY_COLUMNS)
-    # The learners align left, and the marks center under their settings.
-    lines = [
-        "| | " + " | ".join(titles) + " |",
-        "| --- |" + " :-: |" * len(titles),
-    ]
+    key = (
+        f"{glyph('works', 'batch')} batch, {glyph('works', 'online')} online. "
+        "Green beats what a learner without time reaches, and red does not. "
+        f"{glyph('not run', 'batch')} not run."
+    )
+    head = "".join(f"<th>{t}</th>" for t in titles)
+    body: list[str] = []
     for section, rows in GENERALITY_SECTIONS:
-        lines.append(f"| **{section}** |" + " |" * len(titles))
+        body.append(
+            f'<tr class="section"><th colspan="{len(titles) + 1}">{section}</th></tr>'
+        )
         for label, batch, online in rows:
             cells = []
             for setting in GENERALITY_COLUMNS.values():
                 if batch in FORECASTERS and setting == GENERALITY_COLUMNS["Switching"]:
                     setting = FORECASTER_SWITCHING
                 marks = [
-                    mark(verdict(root, setting, (arm,))) if arm else MARKS["not run"]
-                    for arm in (batch, online)
+                    glyph(verdict(root, setting, (arm,)), mode)
+                    if arm
+                    else glyph("not run", mode)
+                    for arm, mode in ((batch, "batch"), (online, "online"))
                 ]
-                cells.append(" / ".join(marks))
-            lines.append(f"| {label} | " + " | ".join(cells) + " |")
-    key = ". ".join(f"{MARKS[v]} {k}" for v, k in MARK_KEYS.items())
-    return "\n".join(lines) + f"\n\nEach cell reads batch / online. {key}.\n"
+                cells.append(f"<td>{' '.join(marks)}</td>")
+            body.append(f"<tr><td>{label}</td>{''.join(cells)}</tr>")
+    table = (
+        '<table class="generality">'
+        f"<thead><tr><th></th>{head}</tr></thead>"
+        f"<tbody>{''.join(body)}</tbody></table>"
+    )
+    return (
+        "```{raw} html\n"
+        f'<p class="generality generality-key">{key}</p>\n{table}\n'
+        "```\n"
+    )
 
 
 def pages_and_arms() -> Iterator[tuple[str, str, str]]:
