@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -313,6 +314,24 @@ def test_qwen_answers_without_thinking(script: ModuleType) -> None:
     params = script.language_model_params(model)
     assert params["thinking_budget"] == 0
     assert (params["temperature"], params["top_p"]) == (0.7, 0.8)
+
+
+def test_nvidia_gpu_names_the_first_gpu(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The driver's first GPU names the run's GPU, and None without a driver."""
+
+    def answer(*args: Any, **kwargs: Any) -> Any:
+        return subprocess.CompletedProcess(args, 0, "NVIDIA L40S\nNVIDIA L40S\n", "")
+
+    monkeypatch.setattr(script.subprocess, "run", answer)
+    assert script.nvidia_gpu() == "NVIDIA L40S"
+
+    def missing(*args: Any, **kwargs: Any) -> Any:
+        raise FileNotFoundError("nvidia-smi")
+
+    monkeypatch.setattr(script.subprocess, "run", missing)
+    assert script.nvidia_gpu() is None
 
 
 def test_astra_records_its_settings(script: ModuleType) -> None:

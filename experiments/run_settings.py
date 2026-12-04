@@ -493,6 +493,26 @@ def time_features(slug: str, setting: dict[str, Any]) -> Any:
     return None
 
 
+def nvidia_gpu() -> str | None:
+    """Name the job's first NVIDIA GPU from the driver, or None if none answers.
+
+    ``nvidia-smi`` opens no CUDA context, so it takes none of the memory a
+    vLLM server on the same GPU needs.
+    """
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    names = out.strip().splitlines()
+    return names[0].strip() if names else None
+
+
 def split_stream(
     setting: dict[str, Any], seed: int
 ) -> tuple[Any, Any, Any, dict[str, Any]]:
@@ -1203,6 +1223,9 @@ def main() -> None:
         )
     with ResourceMeter() as meter:
         resources = meter.resources()
+    if any(ARMS[slug][0] == "Qwen" for slug in slugs):
+        # vLLM, not this process, runs on the GPU, so the meter names none.
+        resources["hardware"]["gpu"] = nvidia_gpu()
     new: dict[str, Any] = {
         "schema_version": 2,
         "setting": {
