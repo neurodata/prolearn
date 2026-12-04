@@ -101,6 +101,23 @@ def ahead(clone: Path, remote: str, branch: str) -> int:
     return int(counted.stdout)
 
 
+def rebase(clone: Path, onto: str) -> None:
+    """Rebase the clone onto ``onto``, and abort the rebase if it fails.
+
+    The rebase runs even when the clone has nothing to push, so the clone
+    keeps up with the remote. A rebase that stops, such as on a run file
+    that both sides changed, would otherwise stay in progress and fail every
+    later push. An aborted rebase leaves the clone as it was.
+    """
+    try:
+        git(clone, "rebase", "-q", "--autostash", onto)
+    except subprocess.CalledProcessError:
+        subprocess.run(
+            ["git", "-C", str(clone), "rebase", "--abort"], capture_output=True
+        )
+        raise
+
+
 def push(
     clone: Path,
     remote: str = "origin",
@@ -108,7 +125,7 @@ def push(
     attempts: int = 5,
     wait: float = 2.0,
 ) -> int:
-    """Commit the new run files and push them, rebasing when the push is behind.
+    """Commit the new run files, rebase onto the remote, and push them.
 
     Parameters
     ----------
@@ -141,11 +158,12 @@ def push(
         for attempt in range(attempts):
             try:
                 git(clone, "fetch", "-q", remote, branch)
-                if ahead(clone, remote, branch) == 0:
-                    return changed
-                check_ahead(clone, remote, branch)
-                git(clone, "rebase", "-q", "--autostash", f"{remote}/{branch}")
-                git(clone, "push", "-q", remote, f"HEAD:{branch}")
+                mine = ahead(clone, remote, branch)
+                if mine:
+                    check_ahead(clone, remote, branch)
+                rebase(clone, f"{remote}/{branch}")
+                if mine:
+                    git(clone, "push", "-q", remote, f"HEAD:{branch}")
                 return changed
             except subprocess.CalledProcessError:
                 if attempt == attempts - 1:

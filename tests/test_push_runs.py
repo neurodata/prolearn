@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from push_runs import LABEL, PREFIX, agent, main, push
+from push_runs import LABEL, PREFIX, agent, main, push, rebase
 
 
 @pytest.fixture(autouse=True)
@@ -102,6 +102,38 @@ def test_a_commit_left_by_a_failed_push_is_pushed_later(
     assert push(mac) == 0
     files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
     assert "runs/s/arm/seed0/run.json" in files
+
+
+@pytest.mark.slow
+def test_a_clone_with_nothing_new_catches_up(remote: Path, tmp_path: Path) -> None:
+    """With nothing to push, the clone still moves to the remote's main."""
+    mac, cluster = clone(remote, tmp_path / "mac"), clone(remote, tmp_path / "hpc")
+    write(mac, "step-00000010.json")
+    push(mac)
+    assert push(cluster) == 0
+    assert git(cluster, "rev-parse", "HEAD") == git(remote, "rev-parse", "main")
+    assert (cluster / "runs" / "s" / "arm" / "seed0" / "step-00000010.json").exists()
+
+
+@pytest.mark.slow
+def test_a_failed_rebase_is_aborted(remote: Path, tmp_path: Path) -> None:
+    """A rebase that stops on a clash is aborted, so none is left in progress
+    and the clone keeps its commit."""
+    mac, cluster = clone(remote, tmp_path / "mac"), clone(remote, tmp_path / "hpc")
+    write(mac, "run.json")
+    push(mac)
+    write(cluster, "run.json")
+    (cluster / "runs" / "s" / "arm" / "seed0" / "run.json").write_text("[]\n")
+    git(cluster, "add", "-A")
+    git(cluster, "commit", "-q", "-m", f"{PREFIX} 1 files from hpc")
+    head = git(cluster, "rev-parse", "HEAD")
+    git(cluster, "fetch", "-q", "origin", "main")
+    with pytest.raises(subprocess.CalledProcessError):
+        rebase(cluster, "origin/main")
+    state = Path(git(cluster, "rev-parse", "--absolute-git-dir").strip())
+    assert not (state / "rebase-merge").exists()
+    assert not (state / "rebase-apply").exists()
+    assert git(cluster, "rev-parse", "HEAD") == head
 
 
 @pytest.mark.slow
