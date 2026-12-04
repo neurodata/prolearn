@@ -450,6 +450,44 @@ def test_skipjack_gpu_gives_each_task_a_gpu() -> None:
     assert sync < shell.stdin.index("array=$(sbatch")
 
 
+def test_skipjack_gpu_goes_to_every_gpu_partition_by_default() -> None:
+    """Without --partition, a GPU array may start on any GPU partition, and
+    its Transformers train on the GPU. The pusher stays on the CPU."""
+    shell = FakeShell()
+    argv = ["linear", "batch-transformer", "batch-qwen", "--skipjack", "--gpu"]
+    assert launcher.main(argv, shell) == 0
+    assert shell.stdin is not None
+    partitions = ",".join(launcher.GPU_PARTITIONS)
+    assert f"--partition={partitions} --job-name=linear-aaaaaaa " in shell.stdin
+    assert "--partition=low --job-name=linear-aaaaaaa-push" in shell.stdin
+    assert "--device auto" in shell.stdin
+    assert "--device cpu" not in shell.stdin
+
+
+def test_skipjack_gpu_refuses_an_arm_that_cannot_use_it(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An MLP would leave a billed GPU idle, so --gpu submits nothing."""
+    shell = FakeShell()
+    argv = ["linear", "batch-transformer", "batch-mlp", "--skipjack", "--gpu"]
+    assert launcher.main(argv, shell) == 1
+    assert "batch-mlp cannot use a GPU" in capsys.readouterr().err
+    assert shell.stdin is None
+
+
+def test_skipjack_gpu_refuses_the_cpu_partition(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The low partition has no GPUs, so Slurm would refuse the array."""
+    argv = ["linear", "batch-transformer", "--skipjack", "--gpu"]
+    for partition in ("low", "l40s,low"):
+        shell = FakeShell()
+        with pytest.raises(SystemExit):
+            launcher.main([*argv, "--partition", partition], shell)
+        assert "low has no GPUs" in capsys.readouterr().err
+        assert shell.log == []
+
+
 def test_a_gpu_arm_needs_skipjack_gpu(capsys: pytest.CaptureFixture[str]) -> None:
     """batch-qwen refuses to queue on the Mac or on Skipjack's CPUs."""
     choices: list[list[str]] = [[], ["--skipjack"]]

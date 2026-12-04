@@ -109,6 +109,7 @@ def test_a_cpu_sweep_asks_for_no_gpu_and_syncs_no_worker() -> None:
     text = script(sweep())
     assert "--gres" not in text
     assert "--project" not in text
+    assert "--device cpu" in text
     assert "export HF_HOME=/weka/scratch/jhu/jvogels3/hf-cache" in text
 
 
@@ -117,4 +118,5 @@ def test_a_gpu_sweep_is_valid_bash() -> None:
     """With GPUs and a worker to sync, Bash still parses the script."""
     text = script(sweep(gpus=1, partition="a100", sync=["benchmarks/qwen"]))
     assert "--gres=gpu:1" in text
+    assert "--device auto" in text
     subprocess.run(["bash", "-n"], input=text, text=True, check=True)

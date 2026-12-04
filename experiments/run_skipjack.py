@@ -37,8 +37,12 @@ KEY = "$HOME/.ssh/prolearn_deploy"
 FETCH_URL = "https://github.com/neurodata/prolearn.git"
 PUSH_URL = "git@github.com:neurodata/prolearn.git"
 ACCOUNT = ("--account=jvogels3", "--comment=accept_cost")
-# The partition of the pusher and the marker, and of an array by default.
+# The partition of the pusher and the marker, and of an array without GPUs.
 PARTITION = "low"
+# The GPU partitions the account may use. An array with GPUs goes to all of
+# them, and Slurm starts each task on whichever has room first. b300 refuses
+# the account.
+GPU_PARTITIONS = ("l40s", "rtx6000", "a100", "h100", "h200", "b200")
 # Tasks start this many seconds apart: uv's shared cache on weka failed a task
 # with "Text file busy" when the tasks of a sweep started at once.
 STAGGER = 30
@@ -145,7 +149,7 @@ def script(sweep: Sweep) -> str:
         f'{UV} run --no-sync ${{WITH[@]+"${{WITH[@]}}"}} '
         f"python experiments/run_settings.py {q(sweep.setting)} "
         f"{SCRATCH}/prolearn-out/{sweep.name} "
-        '--arms "$ARM" --seeds "$SEED" --device cpu '
+        f'--arms "$ARM" --seeds "$SEED" --device {"auto" if sweep.gpus else "cpu"} '
         f"--export {results} --runs {SCRATCH}/prolearn-runs\n"
     )
     pusher = (
