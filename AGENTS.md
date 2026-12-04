@@ -73,6 +73,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - `pytest --testmon` runs only the tests that the changed Python code reaches. It does not see changes to other files, such as `result.schema.json`. After changing one, run `pytest --runslow`.
 - pre-commit runs whitespace and YAML checks, `ruff`, `pyrefly` and `codespell`.
 - CI runs on Ubuntu.
+- Drawing and docs never block a pull request or a run. The required check, `ci-ok`, waits on neither the `plotting` job, which runs every test that draws, nor the `docs` job. Both still report.
 
 A light pull request runs `uv run pre-commit run --from-ref origin/main --to-ref HEAD`, and the Sphinx build if it changes `docs/`. Run the full checks before opening any other pull request:
 
