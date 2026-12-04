@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -949,6 +950,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "batch-gbt-harmonic",
         "batch-gbt",
         "batch-gbt-monomial-ahead",
+        "batch-mlp-fourier-monomial-ahead",
         "online-arf-harmonic",
         "online-arf",
         "online-transformer-harmonic",
@@ -1997,3 +1999,130 @@ def test_the_small_deepar_arm_sets_its_lstm_sizes(script: ModuleType) -> None:
     default = script.forecaster_params(script.DeepARClassifier(), "DeepAR")
     assert default["lstm_n_layers"] == 2
     assert default["lstm_hidden_size"] == 128
+
+
+def test_fourier_monomial_steps_1_and_2_are_the_two_bases(
+    script: ModuleType,
+) -> None:
+    """Steps 1 and 2: the harmonic features of t, and monomials on the window
+    from the first step seen to H past the last, as the one-basis arms."""
+    t = np.arange(1, 101)
+    features = script.HarmonicAheadFeatures(ahead=50).fit(t)
+    assert features.polynomial_.window_ == (1.0, 150.0)
+    grid = np.arange(1, 151)
+    out = features.transform(grid)
+    assert out.shape == (150, 54)
+    harmonic = script.SinusoidalTimeFeatures().fit().transform(grid)
+    monomial = script.AheadTimeFeatures(ahead=50).fit(t).transform(grid)
+    assert np.allclose(out[:, :50] * np.sqrt(50), harmonic)
+    assert np.allclose(out[:, 50:] * np.sqrt(4), monomial)
+
+
+def test_fourier_monomial_step_3_balances_the_two_sets(script: ModuleType) -> None:
+    """Step 3: each set's squared row norm is its mean square per column, so
+    neither set outweighs the other by its width."""
+    t = np.arange(1, 501)
+    out = script.HarmonicAheadFeatures(ahead=50).fit(t).transform(t)
+    harmonic, monomial = out[:, :50], out[:, 50:]
+    # sin² + cos² = 1 for each of 25 frequencies: 25 / 50 per row.
+    assert np.allclose((harmonic**2).sum(axis=1), 0.5)
+    # Every monomial lies in [-1, 1], so its scaled row norm is at most 1.
+    assert ((monomial**2).sum(axis=1) <= 1.0 + 1e-12).all()
+    with pytest.raises(RuntimeError, match="call fit"):
+        script.HarmonicAheadFeatures().transform(t)
+
+
+def test_fourier_monomial_step_4_fits_pro_mlp_on_both(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Step 4: the arm wraps the MLP in the combined features on both
+    settings, skips checkpoint 0 as the polynomial arms do, and records its
+    feature settings."""
+    seen: list[Any] = []
+
+    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
+        seen.append(learner)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    slug = "batch-mlp-fourier-monomial-ahead"
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    for name in ("periodic-poisson", "linear-drift-steep"):
+        setting = script.SETTINGS[name]
+        assert slug in setting["arms"]
+        run_ = script.run(setting, slug, 0, git)
+        assert isinstance(seen[-1].time_features, script.HarmonicAheadFeatures)
+        assert seen[-1].time_features.ahead == setting["horizon"]
+        assert run_["algorithm"] == "Pro-MLP (Fourier + monomial)"
+        assert run_["time_features"] == "harmonic-polynomial"
+        assert run_["time_feature_params"]["ahead"] == setting["horizon"]
+        assert run_["checkpoints"] == script.checkpoints(setting)[1:]
+
+
+def test_last_only_scores_the_last_checkpoint_alone(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--last-only keeps t = T and its futures, the same as a full run's."""
+    seen: list[Any] = []
+
+    def evaluate(
+        learner: Any, X: Any, y: Any, t: Any, futures: Any, *a: Any, **k: Any
+    ) -> Any:
+        seen.append(futures)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    setting = script.SETTINGS["linear-drift-steep"]
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    slug = "batch-mlp-fourier-monomial-ahead"
+    full = script.run(setting, slug, 0, git)
+    last = script.run(setting, slug, 0, git, last_only=True)
+    assert last["checkpoints"] == [setting["n_steps"]] == full["checkpoints"][-1:]
+    ours, theirs = seen[1], seen[0]
+    keep = theirs["checkpoint"] == setting["n_steps"]
+    assert keep.any()
+    for key in ours:
+        assert np.array_equal(ours[key], theirs[key][keep])
+
+
+def test_last_only_refuses_to_replace_a_full_run(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    """A pilot's export would clear a full run's folder, so it is refused,
+    while a pilot or a missing run is not."""
+    base = tmp_path / "runs" / "linear-drift-steep" / "batch-mlp"
+    for seed, checkpoints in ((0, [0, 250, 500]), (1, [500])):
+        folder = base / f"seed{seed}"
+        folder.mkdir(parents=True)
+        run_json = {"run": {"checkpoints": checkpoints}}
+        (folder / "run.json").write_text(json.dumps(run_json))
+    plan = [("batch-mlp", 0), ("batch-mlp", 1), ("batch-mlp", 2)]
+    found = script.full_exports(tmp_path, "linear-drift-steep", plan)
+    assert found == ["batch-mlp/seed0"]
+
+
+@pytest.mark.slow
+def test_fourier_monomial_step_4_fits_on_54_time_columns(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unmocked fit: the arm's MLP trains on x and 54 time-feature columns,
+    50 harmonic and 4 monomial."""
+    seen: list[Any] = []
+
+    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
+        seen.append(learner)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    setting = script.SETTINGS["linear-drift-steep"]
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    script.run(setting, "batch-mlp-fourier-monomial-ahead", 0, git)
+    (learner,) = seen
+    rng = np.random.default_rng(0)
+    t = np.repeat(np.arange(1, 21), 3)
+    X = rng.normal(size=(t.size, 1))
+    y = (X[:, 0] > 0).astype(int)
+    learner.fit(X, y, t=t)
+    assert learner.estimator_.n_time_features_ == 54
+    assert learner.time_features_.polynomial_.window_ == (1.0, 70.0)
+    assert learner.predict(X[:3], t=np.full(3, 70)).shape == (3,)

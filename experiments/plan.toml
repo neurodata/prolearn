@@ -103,6 +103,7 @@ arms = [
     "online-arf-monomial-ahead",
     "batch-qwen",
     "batch-gemma",
+    "batch-mlp-fourier-monomial-ahead",
 ]
 
 [stage.experiment.setting.issues]
@@ -111,6 +112,7 @@ arms = [
 "online-arf-monomial-ahead" = 261
 "batch-qwen" = 190
 "batch-gemma" = 190
+"batch-mlp-fourier-monomial-ahead" = 234
 
 [[stage.experiment]]
 id = "T7"
@@ -151,6 +153,7 @@ arms = [
     "batch-transformer-small-monomial-ahead",
     "online-transformer-monomial-ahead",
     "online-arf-monomial-ahead",
+    "batch-mlp-fourier-monomial-ahead",
 ]
 
 [stage.experiment.setting.issues]
@@ -159,6 +162,7 @@ arms = [
 "batch-transformer-small-rotary" = 180
 "online-mlp-legendre-ahead" = 203
 "online-arf-monomial-ahead" = 261
+"batch-mlp-fourier-monomial-ahead" = 234
 
 [[stage.experiment.setting]]
 name = "linear-drift-steep-single"

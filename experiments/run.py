@@ -335,6 +335,7 @@ def submit_skipjack(
         begin=args.at,
         after=[*filter(None, args.after.split(","))],
         hold=args.hold,
+        last_only=args.last_only,
         issue=args.issue,
     )
     cmd = ["ssh", "-o", "BatchMode=yes", HOST, "bash", "-l", "-s"]
@@ -364,6 +365,7 @@ def job(
         "python", "experiments/run_settings.py", args.setting, str(out),
         "--arms", arm, "--seeds", str(seed), "--device", device,
         "--export", str(results), "--push", "--runs", str(checkpoints),
+        *(["--last-only"] if args.last_only else []),
     ])  # fmt: skip
     cmd = ["pueue", "add", "-p", "-g", group, "-w", str(folder)]
     label = f"{args.setting} · {arm} · seed{seed}"
@@ -405,7 +407,12 @@ def why_not_shown(
         if not finished(folder):
             problems.append(f"seed {seed} has no finished run in {folder}")
             continue
-        commit = json.loads((folder / "run.json").read_text())["run"]["git"]
+        run_ = json.loads((folder / "run.json").read_text())["run"]
+        # A pilot run with --last-only is scored at t = T alone, not a curve.
+        if len(run_["checkpoints"]) < 2:
+            problems.append(f"seed {seed} is a pilot, scored at one checkpoint")
+            continue
+        commit = run_["git"]
         if commit["dirty"]:
             problems.append(f"seed {seed} ran on code not committed")
         elif not reviewed(shell, results, commit["sha"]):
@@ -494,6 +501,11 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
             "with --skipjack, the array's partitions, comma-separated, by "
             f"default {PARTITION}, or with --gpu {','.join(GPU_PARTITIONS)}"
         ),
+    )
+    parser.add_argument(
+        "--last-only",
+        action="store_true",
+        help="score each run at the last checkpoint alone, as a pilot",
     )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)

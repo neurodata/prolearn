@@ -142,6 +142,12 @@ def test_a_gpu_sweep_runs_in_its_cuda_environment() -> None:
     assert check < task.index("run_settings.py")
 
 
+def test_last_only_reaches_each_task() -> None:
+    """A pilot sweep scores each task at the last checkpoint alone."""
+    assert "--last-only" in script(sweep(last_only=True))
+    assert "--last-only" not in script(sweep())
+
+
 def test_each_task_pushes_with_the_deploy_key() -> None:
     """A task's push on write uses the deploy key, as the pusher's does."""
     text = script(sweep())

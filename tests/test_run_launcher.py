@@ -280,13 +280,21 @@ def test_a_dry_run_changes_nothing(
     assert "would run: pueue add -- x" in capsys.readouterr().out
 
 
-def finished_run(results: Path, arm: str, seed: int, sha: str, dirty: bool) -> None:
+def finished_run(
+    results: Path,
+    arm: str,
+    seed: int,
+    sha: str,
+    dirty: bool,
+    checkpoints: Sequence[int] = (0, 50),
+) -> None:
     """Write a finished run of ``arm`` into the results clone."""
     folder = results / "runs" / "linear" / arm / f"seed{seed}"
     folder.mkdir(parents=True)
-    run_ = {"checkpoints": [0], "git": {"sha": sha, "dirty": dirty}}
+    run_ = {"checkpoints": list(checkpoints), "git": {"sha": sha, "dirty": dirty}}
     (folder / "run.json").write_text(json.dumps({"run": run_}))
-    (folder / "step-00000000.json").write_text("{}")
+    for t in checkpoints:
+        (folder / f"step-{t:08d}.json").write_text("{}")
 
 
 @pytest.fixture
@@ -506,3 +514,25 @@ def test_gpu_needs_skipjack(capsys: pytest.CaptureFixture[str]) -> None:
         with pytest.raises(SystemExit):
             launcher.main(["linear", "batch-mlp", *extra], FakeShell())
         assert "need --skipjack" in capsys.readouterr().err
+
+
+def test_last_only_reaches_every_job() -> None:
+    """--last-only passes to run_settings.py in each job."""
+    shell = FakeShell()
+    launcher.main(["linear", "batch-mlp", "--seeds", "0,1", "--last-only"], shell)
+    assert all("--last-only" in job for job in jobs(shell))
+    shell = FakeShell()
+    launcher.main(["linear", "batch-mlp", "--seeds", "0"], shell)
+    assert not any("--last-only" in job for job in jobs(shell))
+
+
+def test_show_refuses_a_pilot_scored_at_one_checkpoint(
+    places: Path, pushed: list[Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A --last-only run is scored at t = T alone, so it is not shown."""
+    results = places / "results"
+    finished_run(results, "batch-mlp", 0, SHA, dirty=False, checkpoints=(500,))
+    argv = ["linear", "batch-mlp", "--seeds", "0", "--show"]
+    assert launcher.main(argv, FakeShell()) == 1
+    assert "pilot" in capsys.readouterr().err
+    assert not pushed

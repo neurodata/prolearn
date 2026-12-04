@@ -76,6 +76,7 @@ import argparse
 import contextlib
 import hashlib
 import importlib
+import json
 import os
 import shutil
 import signal
@@ -170,6 +171,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-arf-monomial-ahead",
             "batch-qwen",
             "batch-gemma",
+            "batch-mlp-fourier-monomial-ahead",
         ],
     },
     "linear-drift": {
@@ -224,6 +226,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small-monomial-ahead",
             "online-transformer-monomial-ahead",
             "online-arf-monomial-ahead",
+            "batch-mlp-fourier-monomial-ahead",
         ],
     },
     "linear-drift-steep-single": {
@@ -363,6 +366,13 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "online",
         "polynomial",
     ),
+    # Both bases at once, each scaled by one over the root of its width (#234).
+    "batch-mlp-fourier-monomial-ahead": (
+        "Pro-MLP (Fourier + monomial)",
+        "MLP",
+        "batch",
+        "harmonic-polynomial",
+    ),
 }
 # The small Transformer arms' sizes, in place of the defaults (#180). With 16
 # dimensions, one block and a feedforward of 32, the network has 2,946 weights
@@ -411,6 +421,7 @@ POLYNOMIAL: dict[str, str] = {
     # A Hoeffding tree learns each sample once, so each sample keeps the
     # features of the window at its arrival.
     "online-arf-monomial-ahead": "monomial",
+    "batch-mlp-fourier-monomial-ahead": "monomial",
 }
 
 
@@ -455,6 +466,58 @@ class AheadTimeFeatures(PolynomialTimeFeatures):
             raise ValueError(f"the window ({a}, {b}) has width 0")
         self.window_ = (a, b)
         return self
+
+
+class HarmonicAheadFeatures:
+    """Harmonic and polynomial features side by side, each scaled (#234).
+
+    The steps are those of the pseudocode the maintainer confirmed in #234,
+    https://github.com/neurodata/prolearn/issues/234#issuecomment-7419299767.
+
+    Step 1 is the harmonic features, step 2 the polynomial features on the
+    window `AheadTimeFeatures` fits, and step 3 divides each set by the
+    square root of its number of columns, so neither set outweighs the other
+    by its width.
+
+    Parameters
+    ----------
+    basis : {"monomial", "legendre"}, default="monomial"
+        As in `PolynomialTimeFeatures`.
+    degree : int, default=4
+        As in `PolynomialTimeFeatures`.
+    ahead : int, default=0
+        As in `AheadTimeFeatures`.
+    """
+
+    def __init__(self, basis: str = "monomial", degree: int = 4, ahead: int = 0):
+        self.basis = basis
+        self.degree = degree
+        self.ahead = ahead
+
+    def fit(self, t: Any = None) -> HarmonicAheadFeatures:
+        """Fit both sets. The polynomial window comes from ``t``."""
+        self.harmonic_ = SinusoidalTimeFeatures().fit()  # #234 step 1
+        self.polynomial_ = AheadTimeFeatures(self.basis, self.degree, self.ahead)
+        self.polynomial_.fit(t)  # #234 step 2
+        return self
+
+    def transform(self, t: Any) -> np.ndarray:
+        """The scaled harmonic columns, then the scaled polynomial columns."""
+        if not hasattr(self, "harmonic_"):
+            raise RuntimeError("the window comes from the steps, so call fit first")
+        harmonic = self.harmonic_.transform(t)
+        polynomial = self.polynomial_.transform(t)
+        # #234 step 3: each set divided by the root of its width.
+        return np.hstack(
+            [
+                harmonic / np.sqrt(harmonic.shape[1]),
+                polynomial / np.sqrt(polynomial.shape[1]),
+            ]
+        )
+
+    def fit_transform(self, t: Any) -> np.ndarray:
+        """Fit, then transform."""
+        return self.fit(t).transform(t)
 
 
 # The forecasters: each runs in its own environment through a worker and
@@ -519,6 +582,8 @@ DRIFT_COLORS = {
     # them online.
     "Pro-OMLP (monomial)": "#DDDDDD",
     "Pro-OMLP (Legendre)": "#8C8C8C",
+    # Pro-MLP with both bases keeps Pro-MLP's yellow, for the pilot of #234.
+    "Pro-MLP (Fourier + monomial)": "#F0E442",
 }
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
@@ -539,6 +604,7 @@ EARLY_STOPPING = {
     "Pro-OMLP (monomial)": "prospective",
     "Pro-OMLP (Legendre)": "prospective",
     "Pro-Forest (monomial)": "prospective",
+    "Pro-MLP (Fourier + monomial)": "prospective",
 }
 
 
@@ -565,6 +631,9 @@ def time_features(slug: str, setting: dict[str, Any]) -> Any:
         return SinusoidalTimeFeatures()
     if kind == "polynomial":
         return AheadTimeFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
+    if kind == "harmonic-polynomial":
+        # #234 step 4 wraps the MLP in these features, as Pro-MLP.
+        return HarmonicAheadFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
     return None
 
 
@@ -848,6 +917,7 @@ def run(
     folder: Path | None = None,
     fresh: bool = False,
     files: RunFiles | None = None,
+    last_only: bool = False,
 ) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file.
 
@@ -867,6 +937,9 @@ def run(
     ``files``, if given, writes the run as files for a results clone: its
     entry when it starts, each checkpoint's record, its entry again when it
     ends, and ``failed.json`` if it raises an `Exception`.
+
+    ``last_only`` scores the arm at the last checkpoint, t = T, alone, as a
+    pilot does. Its risks there pair by seed with the full runs'.
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
@@ -879,6 +952,10 @@ def run(
         keep = futures["checkpoint"] != 0
         futures = {key: value[keep] for key, value in futures.items()}
         grid = [c for c in grid if c != 0]
+    if last_only:
+        keep = futures["checkpoint"] == grid[-1]
+        futures = {key: value[keep] for key, value in futures.items()}
+        grid = grid[-1:]
     model: Any
     torch_device: Literal["cpu", "cuda", "mps"] = "cpu"
     if kind == "GBT":
@@ -969,6 +1046,15 @@ def run(
         }
         if isinstance(features, AheadTimeFeatures):
             params["time_feature_params"]["ahead"] = features.ahead
+    if isinstance(features, HarmonicAheadFeatures):
+        params["time_feature_params"] = {
+            "harmonic_features": SinusoidalTimeFeatures().n_features,
+            "basis": features.basis,
+            "degree": features.degree,
+            "window": None,
+            "ahead": features.ahead,
+            "scale": "1/sqrt(columns), per set",
+        }
     reads_steps = kind in ("Transformer", "GRU", "LLM") or kind in FORECASTERS
     learner: Any = model if reads_steps else ProspectiveClassifier(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
@@ -1062,6 +1148,22 @@ def run(
     if files is not None:
         files.finish(run_)
     return {**run_, "series": series}
+
+
+def full_exports(clone: Path, name: str, plan: list[tuple[str, int]]) -> list[str]:
+    """The runs in a results clone with more than one checkpoint.
+
+    A run's export clears its folder, so a run scored at t = T alone would
+    replace them. Each is named as ``<arm>/seed<N>``.
+    """
+    found = []
+    for slug, seed in plan:
+        stored = clone / "runs" / name / slug / f"seed{seed}" / "run.json"
+        if stored.exists():
+            checkpoints = json.loads(stored.read_text())["run"]["checkpoints"]
+            if len(checkpoints) > 1:
+                found.append(f"{slug}/seed{seed}")
+    return found
 
 
 def run_folder(root: Path, name: str, result: Path, slug: str, seed: int) -> Path:
@@ -1274,6 +1376,11 @@ def main() -> None:
         action="store_true",
         help="start every run over, removing the checkpoints it saved before",
     )
+    parser.add_argument(
+        "--last-only",
+        action="store_true",
+        help="score each run at the last checkpoint alone, t = T, as a pilot",
+    )
     args = parser.parse_args()
     check_progress(parser, args.progress)
     name, setting = args.setting, SETTINGS[args.setting]
@@ -1305,6 +1412,13 @@ def main() -> None:
     if args.push and args.export is None:
         parser.error("--push needs --export")
     plan = [(slug, seed) for slug in slugs for seed in seeds]
+    if args.last_only and args.export is not None:
+        full = full_exports(args.export, name, plan)
+        if full:
+            parser.error(
+                "--last-only would replace these full runs in the results "
+                f"clone: {', '.join(full)}"
+            )
     folders = {
         (slug, seed): run_folder(args.runs, name, path, slug, seed)
         for slug, seed in plan
@@ -1403,6 +1517,7 @@ def main() -> None:
                     device=args.device,
                     folder=folders[slug, seed],
                     fresh=args.fresh,
+                    last_only=args.last_only,
                     files=None
                     if args.export is None
                     else RunFiles(

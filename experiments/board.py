@@ -77,7 +77,7 @@ MODEL_GROUPS = [
     ("Forecasters", {"Chronos-2", "DeepAR"}),
     ("LLMs", {"LLM"}),
 ]
-TIME_ORDER = ["harmonic", None, "rotary", "polynomial"]
+TIME_ORDER = ["harmonic", None, "rotary", "polynomial", "harmonic-polynomial"]
 PUEUE_RUNNING = {"running"}
 PUEUE_WAITING = {"queued", "stashed", "paused", "locked"}
 

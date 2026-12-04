@@ -1,0 +1,1 @@
+Pro-MLP (Fourier + monomial), `batch-mlp-fourier-monomial-ahead`, reads harmonic features and monomials on the window that reaches H steps ahead, each set divided by the root of its number of columns. It is planned on periodic-poisson and linear-drift-steep. `run.py --last-only` scores each run at t = T alone, for a pilot. (#234)

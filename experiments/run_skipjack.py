@@ -91,6 +91,7 @@ class Sweep:
     after: Sequence[str] = ()
     hold: bool = False
     issue: int | None = None
+    last_only: bool = False
 
     @property
     def name(self) -> str:
@@ -172,7 +173,8 @@ def script(sweep: Sweep) -> str:
         f"python experiments/run_settings.py {q(sweep.setting)} "
         f"{SCRATCH}/prolearn-out/{sweep.name} "
         f'--arms "$ARM" --seeds "$SEED" --device {"auto" if sweep.gpus else "cpu"} '
-        f"--export {results} --push --runs {SCRATCH}/prolearn-runs\n"
+        f"--export {results} --push --runs {SCRATCH}/prolearn-runs"
+        f"{' --last-only' if sweep.last_only else ''}\n"
     )
     pusher = (
         f"{env}cd {code}\n"
