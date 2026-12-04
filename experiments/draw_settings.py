@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -814,6 +815,9 @@ def draw(name: str, result: dict[str, Any], out: Path) -> None:
 def main() -> None:
     """Draw the named setting's risk and FLOPs figures.
 
+    With ``--all``, a setting that raises is reported and skipped, the rest
+    are drawn, and the script then exits with an error naming it.
+
     The arms that beat chance and the rest get figures of their own, as
     ``{name}-risk.svg`` and ``{name}-risk-fails.svg``, and the same for
     FLOPs. Each file is written whole and then moved into place, so a reader
@@ -838,10 +842,20 @@ def main() -> None:
     if args.unfinished and (args.all or args.result):
         parser.error("--unfinished draws one setting from --runs")
     if args.all:
+        # Each setting is drawn on its own, so the runs of one cannot stop
+        # the others' figures, or the docs that show them.
+        failed = []
         for status in sorted((args.runs / "runs").glob("*/status.toml")):
             name = status.parent.name
-            if shown(args.runs, name):
+            if not shown(args.runs, name):
+                continue
+            try:
                 draw(name, shown_runs(args.runs, name), args.out)
+            except Exception as error:
+                print(f"{name}: not drawn: {error!r}", file=sys.stderr)
+                failed.append(name)
+        if failed:
+            raise SystemExit(f"not drawn: {', '.join(failed)}")
         return
     name = args.setting
     if args.result:
