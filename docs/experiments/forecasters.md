@@ -2,6 +2,8 @@
 
 A forecaster reads a window of past values and predicts the next ones. DeepAR (Salinas et al. 2020) is a recurrent forecaster trained on the stream, and Chronos-2 a pretrained one. On the switching task, DeepAR learns the switches late and unevenly, and Chronos-2 stays at chance. On steep drift, Chronos-2 is near the Bayes risk from its first checkpoint, and DeepAR gets there slowly. Each reads one value per step, so they run only on the settings with one sample per step. [Settings](settings.md) defines them.
 
+## Forecasters come near the Bayes risk on drift
+
 ```{include} figures/r4-risk.inc
 ```
 

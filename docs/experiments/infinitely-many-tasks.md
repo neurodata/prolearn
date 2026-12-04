@@ -2,6 +2,8 @@
 
 On steep drift, the rule changes at every step and never repeats, so every step is a new task. A learner forecasts the drift only when its time features can extrapolate. Monomials of the step do, and Fourier features do not. On the switching task the roles reverse. [Settings](settings.md) defines both tasks.
 
+## Prospective learning works with infinitely many tasks
+
 ```{include} figures/r2-encoding.inc
 ```
 

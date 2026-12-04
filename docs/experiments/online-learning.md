@@ -2,6 +2,8 @@
 
 An online learner updates on each step's new samples and never refits on the whole past. Online, each family does what it does in batch, except the GRU on drift. Each row draws one family, batch solid and online dashed, with Fourier features on switching and monomials on drift. [Settings](settings.md) defines both tasks.
 
+## Online MLPs and Transformers come near the Bayes risk on both tasks
+
 ```{include} figures/r5-online.inc
 ```
 

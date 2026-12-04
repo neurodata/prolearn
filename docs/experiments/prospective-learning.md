@@ -2,6 +2,8 @@
 
 A learner that reads time leaves chance on a task whose rule changes with time, and the same learner without time stays at chance. The figure shows it for the MLP on both tasks. [Generality](generality.md) shows it for the other families. [Settings](settings.md) defines both tasks.
 
+## An MLP that reads time comes near the Bayes risk
+
 ```{include} figures/r1-risk.inc
 ```
 

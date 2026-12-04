@@ -4,15 +4,21 @@ A [context learner](../algorithms/transformer.md) keeps the latest samples as a 
 
 The default Transformer has about a hundred thousand parameters. The small Transformer has one block of width 16 and a context of 8 samples. With Fourier features it has about as many parameters as Pro-MLP (#180). A GRU that reads time is planned (#274).
 
+## Transformers that read time reach the Bayes risk
+
 ```{include} figures/r3-switching.inc
 ```
 
 RoPE-TF leaves chance first and falls steadily to the Bayes risk. Pro-TF stays at chance for most of the run, then drops to the Bayes risk within one checkpoint. TF and the GRU, which read no time, stay at chance.
 
+## Even small Transformers can prospectively learn
+
 ```{include} figures/r3-small.inc
 ```
 
 With Fourier features, the small Transformer drops to the Bayes risk a little earlier than the full-size one. With rotary steps, the small one stays near chance while the full-size one falls. With one sample per step, the small one's context of 8 spans fewer steps than the 10 between switches.
+
+## Context learners that read time reach the Bayes risk on drift
 
 ```{include} figures/r3-drift.inc
 ```
