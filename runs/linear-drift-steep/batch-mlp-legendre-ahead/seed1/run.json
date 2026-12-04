@@ -38,11 +38,11 @@
       "scikit-learn": "1.9.1",
       "torch": "2.15.0",
       "jsonschema": "4.26.0",
-      "zeus": "0.17.0"
+      "zeus": null
     },
     "git": {
-      "sha": "4a8ab42162d514a13d0aaf565177c16f750a4233",
-      "dirty": true
+      "sha": "e185a4bf4294ecde8a1e35a1f2058949ca70a7bd",
+      "dirty": false
     }
   },
   "run": {
@@ -52,25 +52,15 @@
     "mode": "batch",
     "seed": 1,
     "checkpoints": [
-      25,
       50,
-      75,
       100,
-      125,
       150,
-      175,
       200,
-      225,
       250,
-      275,
       300,
-      325,
       350,
-      375,
       400,
-      425,
       450,
-      475,
       500
     ],
     "checkpoint_spacing": "linear",
@@ -97,12 +87,12 @@
       "ahead": 50
     },
     "git": {
-      "sha": "a8d6d14608c573661151c36f1e0ef8fc15518e45",
+      "sha": "e185a4bf4294ecde8a1e35a1f2058949ca70a7bd",
       "dirty": false
     },
     "environment": {
       "torch_threads": 4,
-      "uv_lock_sha256": "635f656a6e8078e3f99883f4c25f91871db6959c6dac14a7697b4ea578fc6af6"
+      "uv_lock_sha256": "d8aa2f4f8ed2cb990dbab68d51f4adcf3fa48eb4aa1462cd20cc000aff57749a"
     }
   }
 }
