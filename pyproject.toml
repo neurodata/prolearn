@@ -144,7 +144,10 @@ addopts = [
 ]
 xfail_strict = true
 # Plain pytest leaves these out. CI runs them with --runslow.
-markers = ["slow: takes 0.2 s or more, or trains a model to check what it learns"]
+markers = [
+    "slow: takes 0.2 s or more, or trains a model to check what it learns",
+    "runs_data: checks the committed runs; the Runs data workflow runs it",
+]
 
 [tool.coverage.run]
 source = ["prolearn"]

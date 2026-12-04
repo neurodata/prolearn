@@ -39,8 +39,9 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - An issue waits on the maintainer while a question comment in it has no last line starting with **Answer:**. A later comment that starts with an **Answer** line also answers it. An agent writes an **Answer** line only to record the maintainer's decision.
 - An issue is blocked by issue N when its body or a comment says "Blocked by #N". No labels mark either state.
 - Keep each pull request to one purpose. Add its user-facing changes as files in `changelog.d/`, named as `changelog.d/README.md` says, and leave `CHANGELOG.md` alone.
-- Before asking to merge, update the branch from `main` and rerun the checks.
+- Before asking to merge, rerun the checks. The pushers move `main` every few minutes, so a branch need not be up to date with it to merge.
 - A pull request merges after CI passes and a model from a different lab reviews it. The maintainer merges.
+- A light pull request changes only paths that `.github/light-paths` lists, such as `docs/`, `changelog.d/` and `experiments/plan.toml`. It needs no second-lab review. Its author turns on auto-merge with `gh pr merge --auto --merge`, and it merges once CI passes. Planning an arm is a light pull request.
 - Keep runtime state (caches, databases) inside your worktree. Run any server on a free port.
 - Remove your worktree after its pull request merges or closes.
 
@@ -63,12 +64,12 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - numpydoc docstrings on every public module, class and function.
 - `pytest` with `hypothesis`. CI fails a pull request that lowers coverage by more than 1% from `main`.
 - Unit tests check code logic on tiny fixtures, such as a few checkpoints or a few training rounds, not how well a model learns.
-- Mark a test `slow` if it takes 0.2 s or more, or if it trains a model to check what it learns. Plain `pytest` leaves slow tests out. CI runs every test with `--runslow`.
+- Mark a test `slow` if it takes 0.2 s or more, or if it trains a model to check what it learns. Plain `pytest` leaves slow tests out. CI runs every test with `--runslow`, except on a light pull request, which runs only the tests that read prose or the plan.
 - `pytest --testmon` runs only the tests that the changed Python code reaches. It does not see changes to other files, such as `result.schema.json`. After changing one, run `pytest --runslow`.
 - pre-commit runs whitespace and YAML checks, `ruff`, `pyrefly` and `codespell`.
 - CI runs on Ubuntu.
 
-Run the checks before opening a pull request:
+A light pull request runs `uv run pre-commit run --from-ref origin/main --to-ref HEAD`, and the Sphinx build if it changes `docs/`. Run the full checks before opening any other pull request:
 
 ```bash
 uv sync --compile-bytecode
