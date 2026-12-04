@@ -24,7 +24,7 @@
 [[stage]]
 id = "1c"
 name = "The rest of Stages 1 and 1b, on tabular data"
-seeds = 3  # each arm's seeds, until the settings are final
+seeds = 5  # each arm's seeds
 
 [[stage.experiment]]
 id = "T4"
