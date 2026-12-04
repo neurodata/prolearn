@@ -546,12 +546,12 @@ GENERALITY_SECTIONS: tuple[tuple[str, tuple[tuple[str, str, str | None], ...]], 
         (
             ("DeepAR", "batch-deepar", None),
             ("DeepAR (small)", "batch-deepar-small", None),
+            ("Chronos-2", "batch-chronos2", None),
         ),
     ),
     (
-        "Pretrained",
+        "Language models",
         (
-            ("Chronos-2", "batch-chronos2", None),
             ("Qwen", "batch-qwen", None),
             ("Gemma", "batch-gemma", None),
             ("Astra", "batch-astra", None),

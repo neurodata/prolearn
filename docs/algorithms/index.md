@@ -39,17 +39,17 @@ A Pro- arm that stops early holds out its latest data instead of a random draw: 
 | TF | A Transformer, {class}`prolearn.nn.TorchTransformerClassifier`. Each token holds one sample's $x$ and label, and a query token hides its label. In batch, at each checkpoint it trains on contexts of 64 samples, each paired with later samples up to $H$ steps ahead, and early stopping holds out its latest 20% of steps. It predicts from its latest 64 samples. Its attention sees only the order of the tokens. Online, each update takes one gradient step on its latest 64 samples as queries, each with a context that ends at an offset drawn from the evaluation's weights |
 | GRU | A gated recurrent network of 64 units, {class}`prolearn.nn.TorchGRUClassifier`, trained as the TF. It reads the order of its context and each query's offset from its latest sample, but no step |
 
-**Forecasters.** Each reads the labels as a series, one value per step, so it runs only with one sample per step.
+**Forecasters.** Each reads the labels as a series with $x$ as a covariate, one value per step, so it runs only with one sample per step.
 
 | Class | Learner |
 | --- | --- |
 | DeepAR | An autoregressive recurrent forecaster (Salinas et al. 2020), {class}`prolearn.benchmarks.DeepARClassifier`, from `neuralforecast`. At each checkpoint it trains from new parameters on the whole history, with $x$ as a known input, and forecasts each step's median |
+| Chronos-2 | A forecaster pretrained on time series, {class}`prolearn.benchmarks.Chronos2Classifier`. At each checkpoint it reads the whole history in context, and each future's inputs as known covariates. It trains on nothing |
 
-**Pretrained models.** Each trains on nothing and reads the whole history at each checkpoint.
+**Language models.** Each is pretrained, trains on nothing, and reads the whole history at each checkpoint.
 
 | Class | Learner |
 | --- | --- |
-| Chronos-2 | A forecaster pretrained on time series, {class}`prolearn.benchmarks.Chronos2Classifier`. It reads the labels as a series with $x$ as a covariate, and each future's inputs as known covariates. Like DeepAR, it needs one sample per step |
 | LLM | A language model that reads the history as text, rows of $t$, $x$ and $y$, and labels each future's rows, following [the in-context pseudocode](in-context.md). Astra is OpenAI's GPT-6.2 Astra at low reasoning effort, {class}`prolearn.benchmarks.AstraClassifier`, whose FLOPs are unknown. Qwen, {class}`prolearn.benchmarks.QwenClassifier`, and Gemma, {class}`prolearn.benchmarks.GemmaClassifier`, are open-weight models on a GPU |
 
 **Training FLOPs.** The MLPs', Transformers' and GRUs' training FLOPs are measured by torch's FLOP counter. The trees' are estimated: the Forest's from its node counts, and the OForest's from River's source and each tree's node snapshot. DeepAR's are estimated by torch's FLOP counter, with oneDNN off so the counter sees the recurrent layer's matrix products.
