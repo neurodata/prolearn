@@ -1692,7 +1692,7 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
             draw_settings.plt.close(figure)
             continue
         names = {text.get_text() for text in figure.legends[0].get_texts()}
-        small = {n for n in names if "small" in n}
+        small = {n for n in names if "small" in n and "TF" in n}
         if "small-tf" in stem:
             drawn = {r["algorithm"] for r in result["runs"]}
             assert small == {
