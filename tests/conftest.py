@@ -50,30 +50,47 @@ PLOTTING_NAMES = (
 """Names whose use in a test's own body marks it a figure test."""
 
 
+COMMITTED_NAMES = ("committed(", "shown_runs(ROOT", "read_runs(ROOT")
+"""Calls whose use in a test's own body marks it as reading the committed
+runs, which the pushers change on ``main`` with no pull request."""
+
+
+def _source(item: pytest.Item) -> str:
+    """The source of a test's own function, or nothing when it has none."""
+    function = getattr(item, "function", None)
+    if function is None:
+        return ""
+    try:
+        return inspect.getsource(function)
+    except (OSError, TypeError):
+        return ""
+
+
 def _draws(item: pytest.Item) -> bool:
     """Whether a test checks figures: it sits in a figure module, or its body
     imports the plotting code."""
     if item.path.name in PLOTTING_MODULES:
         return True
-    function = getattr(item, "function", None)
-    if function is None:
-        return False
-    try:
-        source = inspect.getsource(function)
-    except (OSError, TypeError):
-        return False
-    return any(name in source for name in PLOTTING_NAMES)
+    return any(name in _source(item) for name in PLOTTING_NAMES)
+
+
+def _reads_runs(item: pytest.Item) -> bool:
+    """Whether a test's body reads the committed runs."""
+    return any(name in _source(item) for name in COMMITTED_NAMES)
 
 
 def pytest_collection_modifyitems(
     config: pytest.Config, items: list[pytest.Item]
 ) -> None:
-    """Mark the figure tests ``plotting``, so CI runs them apart from the
-    required check. Leave out the tests marked slow, unless ``--runslow`` is
-    given."""
+    """Mark the figure tests ``plotting``, and the tests that read the
+    committed runs ``runs_data``, so CI runs them apart from the required
+    check, and a pull request's own checks never read the runs. Leave out the
+    tests marked slow, unless ``--runslow`` is given."""
     for item in items:
         if _draws(item):
             item.add_marker(pytest.mark.plotting)
+        if _reads_runs(item):
+            item.add_marker(pytest.mark.runs_data)
     if config.getoption("--runslow"):
         return
     slow = [item for item in items if item.get_closest_marker("slow")]

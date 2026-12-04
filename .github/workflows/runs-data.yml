@@ -6,7 +6,7 @@ name: Runs data
 # figures draw. The pushers change runs/ on main
 # without a pull request, so a bad run shows here, on main, and blocks no
 # pull request. A pull request runs it only when it changes the code that
-# reads or checks the runs. It is not a required check.
+# reads, checks or draws the runs. It is not a required check.
 
 on:
   push:
@@ -21,6 +21,10 @@ on:
       - "tests/test_board.py"
       - "experiments/board.py"
       - "experiments/plan.toml"
+      - "experiments/draw_settings.py"
+      - "src/prolearn/plotting.py"
+      - "src/prolearn/_draw.py"
+      - "tests/conftest.py"
       - ".github/workflows/runs-data.yml"
       - ".github/scripts/report-issue.sh"
 
