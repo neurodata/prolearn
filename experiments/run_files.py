@@ -23,7 +23,9 @@ file. A run that starts clears its folder first, then writes the records of
 the checkpoints it resumes from, so a rerun replaces the run before it and a
 resumed run keeps its earlier checkpoints. Files are written under a
 temporary name that starts with a dot and ends with ``.tmp``, then moved
-into place, so a push never takes half a file. Numbers are rounded as
+into place, so a push never takes half a file. With ``push``, each write
+also starts a push of the clone, which ``push_runs.spawn`` batches. Numbers
+are rounded as
 :func:`prolearn.results.write_result` rounds them.
 """
 
@@ -40,6 +42,7 @@ from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any
 
+from push_runs import spawn
 from run_folder import _write
 
 from prolearn.results import _rounded, _validator
@@ -83,6 +86,9 @@ class RunFiles:
         The run's seed.
     extra : dict, optional
         Fields added to the run's entry, such as its ``environment``.
+    push : bool, default=False
+        Start a push of ``root`` after each write, which does not wait for
+        it.
     """
 
     def __init__(
@@ -92,9 +98,12 @@ class RunFiles:
         arm: str,
         seed: int,
         extra: dict[str, Any] | None = None,
+        push: bool = False,
     ) -> None:
+        self.root = Path(root)
         self.header = header
         self.extra = extra or {}
+        self.push = push
         self.path = (
             Path(root) / "runs" / header["setting"]["name"] / arm / f"seed{seed}"
         )
@@ -112,19 +121,32 @@ class RunFiles:
         if self.path.exists():
             shutil.rmtree(self.path)
         self.path.mkdir(parents=True)
-        self.finish(run)
+        self._finish(run)
         for record in records:
-            self.checkpoint(record)
+            self._checkpoint(record)
+        self._push()
 
     def checkpoint(self, record: dict[str, Any]) -> None:
         """Write the record of one checkpoint."""
-        _write(self.path / step_name(int(record["t"])), _rounded(record))
+        self._checkpoint(record)
+        self._push()
 
     def finish(self, run: dict[str, Any]) -> None:
         """Write ``run.json``, with the run's entry as it stands."""
+        self._finish(run)
+        self._push()
+
+    def _checkpoint(self, record: dict[str, Any]) -> None:
+        _write(self.path / step_name(int(record["t"])), _rounded(record))
+
+    def _finish(self, run: dict[str, Any]) -> None:
         entry = {k: v for k, v in {**run, **self.extra}.items() if k != "series"}
         item = {"schema_version": SCHEMA_VERSION, **self.header, "run": entry}
         _write(self.path / RUN_NAME, _rounded(item))
+
+    def _push(self) -> None:
+        if self.push:
+            spawn(self.root)
 
     def fail(self, error: BaseException) -> None:
         """Write ``failed.json``, naming the error and the host."""
@@ -136,6 +158,7 @@ class RunFiles:
                 "host": socket.gethostname(),
             },
         )
+        self._push()
 
 
 def _records(folder: Path) -> list[dict[str, Any]]:

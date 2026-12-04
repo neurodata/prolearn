@@ -10,6 +10,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+import run_files
 from run_files import (
     RunFiles,
     export_result,
@@ -264,3 +265,18 @@ def test_a_run_that_failed_after_its_last_checkpoint_is_not_finished(
     (folder / "failed.json").write_text("{}")
     assert not finished(folder)
     assert read_runs(tmp_path, "tiny")["runs"] == []
+
+
+@pytest.mark.parametrize("push", [False, True])
+def test_each_write_starts_a_push_only_with_push(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, push: bool
+) -> None:
+    """Start, each checkpoint, finish and a failure each start one push."""
+    pushed: list[Path] = []
+    monkeypatch.setattr(run_files, "spawn", pushed.append)
+    files = RunFiles(tmp_path, HEADER, "arm", 1, push=push)
+    files.start({"checkpoints": [0, 10], "seed": 1}, [{"t": 0}])
+    files.checkpoint({"t": 10})
+    files.finish({"checkpoints": [0, 10], "seed": 1})
+    files.fail(RuntimeError("stop"))
+    assert pushed == ([tmp_path] * 4 if push else [])

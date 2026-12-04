@@ -17,7 +17,8 @@ seed is one pueue job. An arm on a Transformer runs in the group ``metal``,
 on the GPU if there is one, unless ``--cpu``. Every other arm runs in the
 group ``experiments``. Each job runs ``run_settings.py --export`` into the
 results clone, ``$PROLEARN_RESULTS``, by default ``~/github/prolearn-results``,
-which ``push_runs.py`` pushes. A missing clone is made, with ``runs/`` alone.
+which ``push_runs.py`` pushes after each write, and its launchd agent every
+10 seconds. A missing clone is made, with ``runs/`` alone.
 
 ``--at`` holds the jobs until a time, as ``pueue add --delay`` reads it.
 ``--after`` holds them until pueue jobs end well. ``--hold`` leaves them
@@ -361,7 +362,7 @@ def job(
     run = uv([
         "python", "experiments/run_settings.py", args.setting, str(out),
         "--arms", arm, "--seeds", str(seed), "--device", device,
-        "--export", str(results), "--runs", str(checkpoints),
+        "--export", str(results), "--push", "--runs", str(checkpoints),
     ])  # fmt: skip
     cmd = ["pueue", "add", "-p", "-g", group, "-w", str(folder)]
     label = f"{args.setting} · {arm} · seed{seed}"

@@ -1,0 +1,1 @@
+On the Mac, a run starts a push of the results clone each time it writes a checkpoint, so the checkpoint reaches `main` in about the time the push takes. The push waits about a second, so files that jobs write together share one commit. The 10 s pusher stays as a fallback, and Skipjack keeps its pusher job. (#258)

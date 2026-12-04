@@ -136,6 +136,7 @@ def test_a_commit_on_main_runs_at_once(places: Path) -> None:
     assert option(first, "--device") == "cpu"
     assert option(queued[2], "--device") == "auto"
     assert option(first, "--export") == str(places / "results")
+    assert "--push" in first
     assert option(first, "--runs") == str(places / "code" / "checkpoints")
     assert "--after" not in first
     out = Path(first[first.index("experiments/run_settings.py") + 2])
