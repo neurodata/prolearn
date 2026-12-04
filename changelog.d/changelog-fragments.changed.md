@@ -1,0 +1,1 @@
+Each pull request adds its changelog entries as files in `changelog.d/`, one per kind of change, in place of editing `CHANGELOG.md`, so two pull requests no longer conflict there. `towncrier build` folds them into `CHANGELOG.md` at a release. `changelog.d/README.md` says how to name them.

@@ -1,15 +1,11 @@
-"""Every committed run reads and validates, and every shown arm is finished.
-
-Runs land on ``main`` as they go, so an arm not yet shown or dropped may hold
-an unfinished or failed run, such as a pilot's.
-"""
+"""Every shown arm's runs are finished, and every finished run is valid."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
-from run_files import SHOWN, finished, read_runs, read_status
+from run_files import finished, read_runs, shown
 
 from prolearn.results import _validate
 
@@ -21,11 +17,18 @@ SETTINGS = sorted(p.name for p in (ROOT / "runs").iterdir() if p.is_dir()
 @pytest.mark.parametrize("setting", SETTINGS)
 @pytest.mark.slow
 def test_committed_runs(setting: str) -> None:
-    """Each run of a shown arm is finished, and the setting is valid."""
+    """Each seed of a shown arm is finished, and the finished runs are valid.
+
+    The pushers commit runs as they go, so a run may be unfinished, and its
+    arm undecided, while it runs.
+    """
     base = ROOT / "runs" / setting
-    folders = sorted(base.glob("*/seed*"))
-    assert folders
-    status = read_status(ROOT, setting)
-    shown = [folder for folder in folders if status.get(folder.parent.name) == SHOWN]
-    assert all(finished(folder) for folder in shown)
-    _validate(read_runs(ROOT, setting))
+    assert sorted(base.glob("*/seed*"))
+    for arm in shown(ROOT, setting):
+        seeds = sorted((base / arm).glob("seed*"))
+        assert seeds, arm
+        assert all(finished(folder) for folder in seeds), arm
+    # A new setting may have no finished run yet, and the schema needs one.
+    result = read_runs(ROOT, setting)
+    if result["runs"]:
+        _validate(result)

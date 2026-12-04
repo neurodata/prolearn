@@ -20,7 +20,7 @@ uv run pre-commit install
 - Branch from the latest `main`. Keep each pull request to one purpose.
 - Write numpydoc docstrings on every public module, class and function.
 - Add tests. CI fails a pull request that lowers coverage by more than 1% from `main`.
-- Add your user-facing changes to `CHANGELOG.md` under "Unreleased".
+- Add your user-facing changes as files in `changelog.d/`, as `changelog.d/README.md` says.
 
 Run the checks before opening a pull request:
 

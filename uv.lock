@@ -404,6 +404,15 @@ wheels = [
 ]
 
 [[package]]
+name = "click"
+version = "8.5.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/45/37/edbf1b0707709013c0cf2e8317e03d97ed29bf4cac709fe328904ae92a38/click-8.5.1.tar.gz", hash = "sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4", size = 399151, upload-time = "2026-11-06T17:37:01.021Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl", hash = "sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37", size = 126163, upload-time = "2026-11-06T17:36:59.287Z" },
+]
+
+[[package]]
 name = "cloudpickle"
 version = "3.1.3"
 source = { registry = "https://pypi.org/simple" }
@@ -2442,6 +2451,7 @@ dev = [
     { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
     { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
     { name = "sphinx-gallery", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
+    { name = "towncrier", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
     { name = "types-jsonschema", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
 ]
 docs = [
@@ -2459,6 +2469,7 @@ lint = [
     { name = "pre-commit", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
     { name = "pyrefly", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
     { name = "ruff", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
+    { name = "towncrier", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
     { name = "types-jsonschema", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
 ]
 test = [
@@ -2502,6 +2513,7 @@ dev = [
     { name = "ruff", specifier = ">=0.11" },
     { name = "sphinx", specifier = ">=8" },
     { name = "sphinx-gallery", specifier = ">=0.19" },
+    { name = "towncrier", specifier = ">=24.8" },
     { name = "types-jsonschema" },
 ]
 docs = [
@@ -2517,6 +2529,7 @@ lint = [
     { name = "pre-commit", specifier = ">=4" },
     { name = "pyrefly", specifier = ">=1.5" },
     { name = "ruff", specifier = ">=0.11" },
+    { name = "towncrier", specifier = ">=24.8" },
     { name = "types-jsonschema" },
 ]
 test = [
@@ -3892,6 +3905,19 @@ wheels = [
     { url = "https://download-r2.pytorch.org/whl/cu132/torch-2.15.0%2Bcu132-cp315-cp315t-manylinux_2_28_aarch64.whl", hash = "sha256:dd560a547eba68c18dc0339974a5cb0bb283ded223fc1b20490aee707888f5d8", upload-time = "2026-10-28T13:34:12Z" },
     { url = "https://download-r2.pytorch.org/whl/cu132/torch-2.15.0%2Bcu132-cp315-cp315t-manylinux_2_28_x86_64.whl", hash = "sha256:10fcb607d314c1f8ffaacc435e9d181413727dd55cd29c0f7b5d443ae64781a6", upload-time = "2026-10-28T13:34:35Z" },
     { url = "https://download-r2.pytorch.org/whl/cu132/torch-2.15.0%2Bcu132-cp315-cp315t-win_amd64.whl", hash = "sha256:8fe01d27cc3e2a26563efde5b99210b835b9c00d34e24e423dd1d90096976f7e", upload-time = "2026-10-28T13:35:28Z" },
+]
+
+[[package]]
+name = "towncrier"
+version = "26.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "click", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
+    { name = "jinja2", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/92/d4/e85ce614bf45b1a7fe13b82cc687819c2eaac5a1dd94b84834322095fd98/towncrier-26.9.0.tar.gz", hash = "sha256:ace9031631c718cc0709107b8755e6e31350eb8acdc877af43df3177addb9a55", size = 79338, upload-time = "2026-09-04T12:57:25.341Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/82/88/f9340b545dafa64de053798e760515a2736fbb60092cf9aa6b146ccf3ede/towncrier-26.9.0-py3-none-any.whl", hash = "sha256:ae4d223e6aadaff98d29b7f09e58d9c9ccf4cd3b455a2d2e0486d432cd8bf660", size = 67030, upload-time = "2026-09-04T12:57:23.986Z" },
 ]
 
 [[package]]

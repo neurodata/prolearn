@@ -1,12 +1,16 @@
 # Changelog
 
-Each pull request adds its user-facing changes under "Unreleased".
+Each pull request adds its user-facing changes as files in `changelog.d/`, which
+`towncrier build` adds here at a release. The entries under "Unreleased" came
+before that. `towncrier build` writes the next release above them, so move them
+into that release by hand before it is published.
+
+<!-- towncrier release notes start -->
 
 ## Unreleased
 
 ### Added
 
-- `QwenClassifier` labels each future in context with Qwen3.5-0.8B, an open-weight model under Apache-2.0, as the arm `batch-qwen` on `periodic-single`. It shares Astra's prompt, reply format and retry rule. Its worker, `benchmarks/qwen/`, serves the model with vLLM 0.34.0 on a Linux GPU, with thinking on and capped at 2048 tokens per call. It records tokens, calls, bad replies, unlabeled rows and GPU-seconds, and estimates FLOPs as 2 per parameter per token. A worker model's `peak_memory()` reports the memory of a server it started: its RSS adds to `worker_peak_memory_bytes`, and its GPU memory to `device_peak_memory_bytes`. Figures and trackers accept the time features `steps`, which the language models record, and draw them in the lighter shade. `experiments/run.py --skipjack --gpu` gives each task one GPU, `--partition` picks the array's partition, and `batch-qwen` runs only that way (#190).
 - `experiments/plan.toml` names the arms planned on each setting, and the issue that proposed each new one. `experiments/board.py --out FILE` writes a JSON board, schema `dashboard.board/1`, of where each planned arm stands on each setting: planned, coded, queued, running, failed, some or all seeds, shown or dropped. It reads the plan, `ARMS`, `runs/` and pueue, and reports plan entries the code lacks (#216).
 - `experiments/draw_periodic.py SETTING --unfinished --runs <clone>` draws every run so far of each arm not marked dropped, finished or not, as a dashboard that watches the results clone does at each new checkpoint. An arm with an unfinished seed is cut to the checkpoints all its seeds reached. Runs that raised are left out. `read_runs` takes `with_failed` (#196).
 - Each `draw_periodic.py` draw writes `<setting>-figures.json` beside its figures: when it drew, from how many runs, and each figure's file and caption in page order. It removes the figures the last draw listed and this one did not make (#196).
