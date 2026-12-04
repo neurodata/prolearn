@@ -540,6 +540,14 @@ GENERALITY_SECTIONS: tuple[tuple[str, tuple[tuple[str, str, str | None], ...]], 
             ("rotary", "batch-transformer-rotary", "online-transformer-rotary"),
         ),
     ),
+    (
+        "Transformers (small)",
+        (
+            ("Fourier", "batch-transformer-small-harmonic", None),
+            ("monomial", "batch-transformer-small-monomial-ahead", None),
+            ("rotary", "batch-transformer-small-rotary", None),
+        ),
+    ),
     ("GRUs", (("query offsets", "batch-gru", "online-gru"),)),
     (
         "Forecasters",
