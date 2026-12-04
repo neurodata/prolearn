@@ -431,7 +431,10 @@ def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     server.requests = requests
     server.modes = ["good"]
     server.base = f"http://127.0.0.1:{server.server_address[1]}/v1"
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    # A short poll lets shutdown return at once, not after the default 0.5 s.
+    thread = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+    )
     thread.start()
     yield server
     server.shutdown()

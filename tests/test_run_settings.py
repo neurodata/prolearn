@@ -805,13 +805,31 @@ def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> N
     assert not set(palette.values()) & others
 
 
-def few_rounds(cls: Any) -> Any:
-    """A maker of ``cls`` that trains for at most three rounds."""
+def few_rounds(cls: Any, **limits: Any) -> Any:
+    """A maker of ``cls`` that trains for at most three rounds, with any
+    other ``limits`` it is given."""
 
     def make(**kwargs: Any) -> Any:
-        return cls(**kwargs, max_iter=3)
+        return cls(**kwargs, max_iter=3, **limits)
 
     return make
+
+
+def train_briefly(script: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the script's learners train for a few rounds, and an online MLP
+    search two epochs at each update. Smoke tests check that arms run, not
+    how well they learn."""
+    for name in (
+        "HistGradientBoostingClassifier",
+        "TorchGRUClassifier",
+        "TorchTransformerClassifier",
+    ):
+        monkeypatch.setattr(script, name, few_rounds(getattr(script, name)))
+    monkeypatch.setattr(
+        script,
+        "TorchMLPClassifier",
+        few_rounds(script.TorchMLPClassifier, max_partial_fit_steps=2),
+    )
 
 
 STEEP_NEW_ARMS = (
@@ -834,10 +852,7 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
     script: ModuleType, slug: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Each arm added to steep drift completes on 20 samples per step."""
-    # A few training rounds keep the test fast. It checks that each arm
-    # runs, not how well it learns.
-    for name in ("HistGradientBoostingClassifier", "TorchGRUClassifier"):
-        monkeypatch.setattr(script, name, few_rounds(getattr(script, name)))
+    train_briefly(script, monkeypatch)
     if script.ARMS[slug][1] == "ARF":
         pytest.importorskip("river")
     else:
@@ -1092,9 +1107,7 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "OMLP",
         "RoPE-TF",
         "TF",
-        "OTF",
         "Pro-OTF",
-        "RoPE-OTF",
         "GRU",
     }
     assert names("-fails") == {
@@ -1106,6 +1119,8 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "OForest",
         "Pro-OForest",
         "OGRU",
+        "OTF",
+        "RoPE-OTF",
     }
     drawn = [r for p in parts.values() for r in p["runs"]]
     assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
@@ -1325,13 +1340,14 @@ def close_sizes(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
 )
 @pytest.mark.slow
 def test_a_stopped_online_run_resumes_from_its_folder(
-    script: ModuleType, tmp_path: Path, slug: str
+    script: ModuleType, tmp_path: Path, slug: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An online run stopped after its fourth checkpoint saves its learner
     there, loads it when run again, and records what an unstopped run
     records. The window fit H steps ahead is fit again on load."""
     if "arf" in slug:
         pytest.importorskip("river")
+    train_briefly(script, monkeypatch)
     setting = {**TINY, "generator": script.make_periodic}
     git = {"sha": "a", "dirty": False}
     whole = script.run(setting, slug, 0, git, device="cpu")
@@ -1467,6 +1483,10 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
     stems = []
     for stem, figure, _ in draw_settings.figures(name, result):
         stems.append(stem)
+        if stem.endswith("-parameters"):
+            # The parameters figure labels its bars on the axis, with no legend.
+            draw_settings.plt.close(figure)
+            continue
         names = {text.get_text() for text in figure.legends[0].get_texts()}
         small = {n for n in names if "small" in n}
         if "small-tf" in stem:
@@ -1579,6 +1599,10 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
     stems = []
     for stem, figure, _ in draw_settings.figures(name, result):
         stems.append(stem)
+        if stem.endswith("-parameters"):
+            # The parameters figure labels its bars on the axis, with no legend.
+            draw_settings.plt.close(figure)
+            continue
         handles = [
             h
             for h in figure.legends[0].legend_handles
