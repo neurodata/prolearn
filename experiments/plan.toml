@@ -98,6 +98,7 @@ arms = [
     "batch-gbt-monomial-ahead",
     "online-mlp-monomial-ahead",
     "online-transformer-monomial-ahead",
+    "online-arf-monomial-ahead",
 ]
 
 [[stage.experiment]]
@@ -138,6 +139,7 @@ arms = [
     "online-mlp-legendre-ahead",
     "batch-transformer-small-monomial-ahead",
     "online-transformer-monomial-ahead",
+    "online-arf-monomial-ahead",
 ]
 
 [stage.experiment.setting.issues]
