@@ -23,12 +23,12 @@
         "value": null,
         "status": "absent"
       },
-      "other_load": false
+      "other_load": true
     },
     "hardware": {
-      "chip": "AMD EPYC 9534 64-Core Processor",
+      "chip": "Intel(R) Xeon(R) 6767P",
       "gpu": null,
-      "memory_bytes": 1623042994176,
+      "memory_bytes": 1081827241984,
       "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
     },
     "versions": {
@@ -36,12 +36,12 @@
       "prolearn": "0.1.0.dev0",
       "numpy": "2.5.5",
       "scikit-learn": "1.9.1",
-      "torch": "2.15.0+cpu",
+      "torch": "2.15.0+cu132",
       "jsonschema": "4.26.0",
       "zeus": null
     },
     "git": {
-      "sha": "8471f28530606cc66b0fd5553ae21ad53a280e86",
+      "sha": "4be8807540fef3a2a1ef08dc2c1272dea5071a9e",
       "dirty": false
     }
   },
@@ -68,7 +68,7 @@
     "weights": "uniform",
     "horizon": 200,
     "n_futures": 100,
-    "device": "cpu",
+    "device": "cuda",
     "d_model": 64,
     "nhead": 4,
     "num_layers": 2,
@@ -86,7 +86,7 @@
     "early_stopping": "prospective",
     "validation_fraction": 0.2,
     "git": {
-      "sha": "8471f28530606cc66b0fd5553ae21ad53a280e86",
+      "sha": "4be8807540fef3a2a1ef08dc2c1272dea5071a9e",
       "dirty": false
     },
     "environment": {
