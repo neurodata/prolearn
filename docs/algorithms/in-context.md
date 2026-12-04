@@ -2,7 +2,7 @@
 
 ## Algorithm: labeling futures in context
 
-Gives a language model the history as text, and asks it for the labels of one future's rows. The model's weights never change, and it trains on nothing. Each future is its own call, or each chunk of its rows, so the rows of one future never see another's. Astra, {class}`prolearn.benchmarks.AstraClassifier`, runs it with OpenAI's GPT-6.2 Astra. Qwen, {class}`prolearn.benchmarks.QwenClassifier`, and Gemma, {class}`prolearn.benchmarks.GemmaClassifier`, run it with Qwen3.5-0.8B and Gemma 4 E2B, open-weight models, on a GPU.
+Gives a language model the history as text, and asks it for the labels of one future's rows. The model's parameters never change, and it trains on nothing. Each future is its own call, or each chunk of its rows, so the rows of one future never see another's. Astra, {class}`prolearn.benchmarks.AstraClassifier`, runs it with OpenAI's GPT-6.2 Astra. Qwen, {class}`prolearn.benchmarks.QwenClassifier`, and Gemma, {class}`prolearn.benchmarks.GemmaClassifier`, run it with Qwen3.5-0.8B and Gemma 4 E2B, open-weight models, on a GPU.
 
 A sample keeps its raw step here, as for the context learners: the history $\mathcal D_{1:t}$ holds $\left(s, x_{s}, y_{s}\right)$ for $s = 1, \ldots, t$.
 
@@ -24,7 +24,7 @@ A sample keeps its raw step here, as for the context learners: the history $\mat
 <!-- step: in_context.ask -->
 <!-- step: in_context.predict -->
 
-1. **learn:** keep $\mathcal D_{1:t}$. Nothing is trained `# SL: fitting sets weights. Here it only stores rows`
+1. **learn:** keep $\mathcal D_{1:t}$. Nothing is trained `# SL: fitting sets parameters. Here it only stores rows`
 2. **for** $k = 1, \ldots, K$ **do**
     1. **chunk:** split the $H$ query rows of future $k$, in step order, into consecutive chunks of at most $Q$ rows
     2. **for** each chunk **do**
@@ -43,6 +43,6 @@ A sample keeps its raw step here, as for the context learners: the history $\mat
 
 **Code.** The worker in `benchmarks/astra/` posts each call to OpenAI's Responses API, with no tools and nothing stored, at most 4 at a time in the runs. The key comes from `$OPENAI_API_KEY`. The worker can also run each call through `codex exec` on a Codex login, which adds Codex's own instructions, about 23k tokens, to every call. A call that fails outright, such as on a rate limit, is not a reply: it is tried again after a wait, and raises after 5 failures in a row, so the run stops and can resume. The model's FLOPs are unknown. Each checkpoint records the tokens, calls, bad replies, unlabeled rows and the dollars they cost at OpenAI's published prices. The comments `# step: in_context.learn`, `# step: in_context.chunk`, `# step: in_context.prompt`, `# step: in_context.ask` and `# step: in_context.predict` mark the steps.
 
-**Qwen.** The worker in `benchmarks/qwen/` starts a vLLM server on the job's GPU and posts each call to its chat endpoint, at most 4 at a time. The weights are `Qwen/Qwen3.5-0.8B` in bf16, under Apache-2.0. Thinking is off, with the model card's sampling for that mode. Each call asks for at most $Q = 20$ query rows. Asked for all $H = 200$ rows of a future at once, a pilot left most rows unlabeled. With thinking on and capped at 2048 tokens, a pilot run wrote no labels: past the cap the model kept reasoning. The retry rule, the prompt and the failure rule are Astra's. Each checkpoint records the tokens, calls, bad replies, unlabeled rows and GPU-seconds. Its FLOPs are an estimate, 2 FLOPs per parameter per token.
+**Qwen.** The worker in `benchmarks/qwen/` starts a vLLM server on the job's GPU and posts each call to its chat endpoint, at most 4 at a time. The model is `Qwen/Qwen3.5-0.8B` in bf16, under Apache-2.0. Thinking is off, with the model card's sampling for that mode. Each call asks for at most $Q = 20$ query rows. Asked for all $H = 200$ rows of a future at once, a pilot left most rows unlabeled. With thinking on and capped at 2048 tokens, a pilot run wrote no labels: past the cap the model kept reasoning. The retry rule, the prompt and the failure rule are Astra's. Each checkpoint records the tokens, calls, bad replies, unlabeled rows and GPU-seconds. Its FLOPs are an estimate, 2 FLOPs per parameter per token.
 
 **Gemma.** The worker in `benchmarks/gemma/` is Qwen's with the model swapped: `google/gemma-4-E2B-it` in bf16, under Apache-2.0, with Gemma 4's reasoning parser. Thinking is off, with the model card's sampling, and each call asks for at most $Q = 20$ query rows. It records what Qwen records. Its FLOPs estimate counts the language model's 2.3B parameters and leaves out its per-layer embedding tables, which are only looked up.

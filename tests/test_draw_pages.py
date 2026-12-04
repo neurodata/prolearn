@@ -1,0 +1,249 @@
+"""Tests for the script that draws the result pages from one map of arms."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def pages() -> ModuleType:
+    """The page script, imported by the tests that use it, since it loads
+    matplotlib and scipy."""
+    import draw_pages
+
+    return draw_pages
+
+
+def run(**fields: Any) -> dict[str, Any]:
+    """A run's entry with the fields a test sets."""
+    return {"time_features": None, **fields}
+
+
+def looking_up(found: dict[str, Any]) -> Any:
+    """An ``arm_result`` that returns each arm's result from ``found``."""
+
+    def arm_result(root: Path, setting: str, arm: str) -> Any:
+        return found.get(arm)
+
+    return arm_result
+
+
+def test_midway_boundary_risk_on_steep_drift(pages: ModuleType) -> None:
+    """A boundary fixed at the checkpoint misplaces the lower class from 26
+    steps ahead: 0.4 and 0.8 of it at 26 and 27, all of it from 28 to 50."""
+    assert pages.midway_risk(0.4, 50) == pytest.approx(0.5 * (0.4 + 0.8 + 23) / 50)
+    assert pages.midway_risk(0.1, 50) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("fields", "count"),
+    [
+        ({"family": "batch MLP", "hidden_layer_sizes": [32, 32]}, 1186),
+        (
+            {
+                "family": "batch MLP",
+                "hidden_layer_sizes": [32, 32],
+                "time_features": "harmonic",
+            },
+            2786,
+        ),
+        (
+            {
+                "family": "online MLP",
+                "hidden_layer_sizes": [32, 32],
+                "time_features": "polynomial",
+                "time_feature_params": {"degree": 4},
+            },
+            1314,
+        ),
+        (
+            {
+                "family": "batch Transformer",
+                "d_model": 64,
+                "num_layers": 2,
+                "dim_feedforward": 256,
+            },
+            98692,
+        ),
+        (
+            {
+                "family": "batch Transformer",
+                "d_model": 64,
+                "num_layers": 2,
+                "dim_feedforward": 256,
+                "time_features": "harmonic",
+            },
+            101892,
+        ),
+        (
+            {
+                "family": "batch Transformer",
+                "d_model": 16,
+                "num_layers": 1,
+                "dim_feedforward": 32,
+                "time_features": "harmonic",
+            },
+            2946,
+        ),
+        (
+            {
+                "family": "online GRU",
+                "hidden_size": 64,
+                "num_layers": 2,
+                "horizon": 50,
+            },
+            49858,
+        ),
+    ],
+)
+def test_weight_counts_from_the_architecture(
+    pages: ModuleType, fields: dict[str, Any], count: int
+) -> None:
+    """Each count matches what the meter recorded for runs of that shape."""
+    assert pages.weight_count(run(**fields)) == count
+
+
+def test_trees_and_forecasters_have_no_weight_count(pages: ModuleType) -> None:
+    """Only the networks are counted from their architecture."""
+    assert pages.weight_count(run(family="batch GBT")) is None
+    assert pages.weight_count(run(family="batch DeepAR")) is None
+    tree = run(family="online ARF", series=[{"parameters": {"value": 7}}])
+    assert pages.size_of(tree) == (7.0, True)
+
+
+@pytest.mark.slow
+def test_weight_counts_match_every_recorded_count(pages: ModuleType) -> None:
+    """Wherever a committed network run recorded its weights, the count from
+    its architecture agrees."""
+    checked = 0
+    for stored in sorted((ROOT / "runs").glob("*/*/seed*/run.json")):
+        steps = sorted(stored.parent.glob("step-*.json"))
+        if not steps:
+            continue
+        recorded = (json.loads(steps[-1].read_text()).get("parameters") or {}).get(
+            "value"
+        )
+        entry = json.loads(stored.read_text())["run"]
+        count = pages.weight_count(entry)
+        if recorded is None or count is None:
+            continue
+        assert count == recorded, stored
+        checked += 1
+    assert checked
+
+
+def test_a_page_lists_only_the_arms_it_draws(
+    pages: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An arm the map names but no shown run backs is neither drawn nor in
+    the reproduce commands."""
+    found = {"batch-mlp": {"runs": [run(algorithm="MLP")]}}
+    monkeypatch.setattr(pages, "arm_result", looking_up(found))
+    panel = pages.Panel("periodic-single", ("batch-mlp", "batch-mlp-harmonic"))
+    result, drawn = pages.panel_result(Path("."), panel)
+    assert drawn == ["batch-mlp"]
+    assert [r["algorithm"] for r in result["runs"]] == ["MLP"]
+    commands = pages.reproduce({"periodic-single": drawn, "periodic-poisson": []})
+    assert "experiments/run.py periodic-single batch-mlp --seeds 0-4" in commands
+    assert "batch-mlp-harmonic" not in commands
+    assert "periodic-poisson" not in commands
+
+
+def test_harmonic_arms_are_named_fourier_beside_polynomial_ones(
+    pages: ModuleType,
+) -> None:
+    """A figure with a polynomial arm names its harmonic arms by their basis."""
+    both = pages.RiskFigure(
+        "s",
+        (pages.Panel("x", ("batch-mlp-harmonic", "batch-mlp-monomial-ahead")),),
+        "",
+        "",
+    )
+    alone = pages.RiskFigure("s", (pages.Panel("x", ("batch-mlp-harmonic",)),), "", "")
+    assert pages.figure_names(both)["Pro-MLP"] == "Pro-MLP (Fourier)"
+    assert pages.figure_names(alone) == {}
+
+
+def test_generality_cells(pages: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A cell says cannot run, not run, fails, or works with the encodings
+    that work."""
+    late = {"works": 0.0, "fails": 0.5}
+
+    def result(kind: str) -> dict[str, Any]:
+        runs = [
+            {"series": [{"t": 10, "prospective_risk": late[kind] + 0.01 * s}]}
+            for s in range(3)
+        ]
+        return {"runs": runs, "reference": {"chance": {"value": 0.5}}}
+
+    found = {
+        "batch-mlp-harmonic": result("fails"),
+        "batch-mlp-monomial-ahead": result("works"),
+        "batch-gbt-harmonic": result("fails"),
+    }
+    monkeypatch.setattr(pages, "arm_result", looking_up(found))
+    rows = {
+        f"{section} {label}": (batch,)
+        for section, table in pages.GENERALITY_SECTIONS
+        for label, batch, _ in table
+    }
+    rows["DeepAR"] = rows["Forecasters DeepAR"]
+    rows["Pro-Forest (Fourier)"] = rows["Trees Fourier"]
+    rows["Pro-MLP (Fourier)"] = rows["MLPs Fourier"]
+    rows["Pro-MLP (monomial)"] = rows["MLPs monomial"]
+    here = Path(".")
+    assert pages.verdict(here, "periodic-poisson", rows["DeepAR"]) == "cannot run"
+    assert pages.verdict(here, "periodic-single", rows["DeepAR"]) == "not run"
+    assert pages.verdict(here, "periodic-single", rows["Pro-Forest (Fourier)"]) == (
+        "fails"
+    )
+    assert pages.verdict(here, "periodic-single", rows["Pro-MLP (monomial)"]) == (
+        "works"
+    )
+    # A learner of several arms names the encodings that work.
+    both = rows["Pro-MLP (Fourier)"] + rows["Pro-MLP (monomial)"]
+    assert pages.verdict(here, "periodic-single", both) == "works (monomial)"
+
+
+def test_the_map_names_known_arms_and_settings(pages: ModuleType) -> None:
+    """Every arm of the map is one run.py knows, on a setting with a title,
+    and the one-sample settings agree with the run script's."""
+    from run_settings import ARMS, SETTINGS
+
+    for _, setting, arm in pages.pages_and_arms():
+        assert arm in ARMS
+        assert setting in pages.SETTING_TITLES
+    for name, one in pages.ONE_SAMPLE.items():
+        if name in SETTINGS:
+            assert (SETTINGS[name]["samples_per_step"] == 1) == one
+
+
+def test_generality_marks(pages: ModuleType) -> None:
+    """Each verdict becomes its colored mark, keeping the encodings named."""
+    assert pages.mark("works (monomial, Legendre)") == "🟢 monomial, Legendre"
+    assert pages.mark("works") == "🟢"
+    assert pages.mark("fails") == "🔴"
+    assert pages.mark("cannot run") == "\u2013"
+    assert pages.mark("not run") == "\u2013"
+
+
+def test_the_bar_is_chance_on_switching_and_the_midway_boundary_on_drift(
+    pages: ModuleType,
+) -> None:
+    """On drift, a learner without time tracks the classes, so the bar is the
+    risk of a boundary fitted midway, not chance."""
+    switching = {"reference": {"chance": {"value": 0.5}}}
+    drift = {
+        "reference": {"chance": {"value": 0.5}},
+        "setting": {"params": {"slope": 0.4}},
+        "runs": [{"horizon": 50}],
+    }
+    assert pages.bar("periodic-poisson", switching) == 0.5
+    assert pages.bar("linear-drift-steep", drift) == pytest.approx(0.242)

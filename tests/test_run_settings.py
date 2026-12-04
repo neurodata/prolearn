@@ -1215,7 +1215,7 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     styles = script.tracker_styles("linear-drift", result, slugs)
     palette = script.PALETTES["linear-drift"]
     assert styles["batch-mlp-harmonic"] == {
-        "color": palette["Pro-MLP"], "dash": "--", "marker": "", "label": "Pro-MLP"
+        "color": palette["Pro-MLP"], "dash": "-", "marker": "", "label": "Pro-MLP"
     }  # fmt: skip
     expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
     assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}
@@ -1270,14 +1270,14 @@ def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
 
 
 def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> None:
-    """A setting with one family is red to a tracker, and arms that share its
-    color and line style take markers in turn."""
-    from prolearn.plotting import SINGLE_FAMILY_COLOR
+    """A setting with one family keeps its color in a tracker, and arms that
+    share its color and line style take markers in turn."""
+    from prolearn.plotting import FAMILY_COLORS
 
     styles = script.tracker_styles(
         "periodic-poisson", {"runs": []}, ["batch-mlp-harmonic", "batch-mlp"]
     )
-    assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
+    assert {s["color"] for s in styles.values()} == {FAMILY_COLORS["batch MLP"].lower()}
     assert styles["batch-mlp-harmonic"]["marker"] == ""
     assert styles["batch-mlp"]["marker"] == "x"
 

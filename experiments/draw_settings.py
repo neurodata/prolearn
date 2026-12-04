@@ -225,9 +225,9 @@ def sized(result: dict[str, Any]) -> dict[str, Any]:
     return {**result, "runs": runs}
 
 
-# A batch arm's bar is a lighter fill with a dashed edge, as its curves are
-# dashed, and an online arm's is solid.
-BAR_FILL = {"batch": 0.3, "online": 0.85}
+# An online arm's bar is a lighter fill with a dashed edge, as its curves are
+# dashed, and a batch arm's is solid.
+BAR_FILL = {"batch": 0.85, "online": 0.3}
 BAR_HEIGHT = 0.6
 
 

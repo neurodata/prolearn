@@ -35,12 +35,11 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 from numpy.typing import NDArray
 
-from prolearn import plotting
+from prolearn import _draw, plotting
 from prolearn.plotting import (
     FAMILY_COLORS,
     MARKERS,
     MODE_STYLES,
-    SINGLE_FAMILY_COLOR,
     VARIANT_TINT,
     save_svg,
 )
@@ -331,10 +330,10 @@ def test_palette_replaces_family_colors_by_algorithm(
     )
     lines = curves(figure.axes[0])
     assert to_hex(lines["a"].get_color()) == "#123456"
-    assert to_hex(lines["b"].get_color()) == SINGLE_FAMILY_COLOR.lower()
-    assert lines["a"].get_linestyle() == "--"
+    assert to_hex(lines["b"].get_color()) == FAMILY_COLORS["batch MLP"].lower()
+    assert lines["a"].get_linestyle() == "-"
     assert lines["a"].get_marker() in ("None", None, "")
-    assert lines["b"].get_linestyle() == "-"
+    assert lines["b"].get_linestyle() == "--"
 
 
 def test_batch_and_online_share_a_color() -> None:
@@ -1177,16 +1176,17 @@ def test_arm_styles_match_the_figures() -> None:
     ]  # fmt: skip
     styles = plotting.arm_styles(arms)
     mlp = FAMILY_COLORS["batch MLP"]
-    assert styles[0] == {"color": mlp.lower(), "dash": "--", "marker": ""}
-    assert styles[1] == {"color": mlp.lower(), "dash": "-", "marker": ""}
+    assert styles[0] == {"color": mlp.lower(), "dash": "-", "marker": ""}
+    assert styles[1] == {"color": mlp.lower(), "dash": "--", "marker": ""}
     # Two polynomial arms share color and line style: markers in turn.
     lighter = plotting._tint(mlp, VARIANT_TINT)
-    assert styles[2] == {"color": lighter, "dash": "--", "marker": ""}
-    assert styles[3] == {"color": lighter, "dash": "--", "marker": "x"}
+    assert styles[2] == {"color": lighter, "dash": "-", "marker": ""}
+    assert styles[3] == {"color": lighter, "dash": "-", "marker": "x"}
     assert styles[4]["marker"] == ""
-    # One family alone is drawn red, and a palette overrides by algorithm.
+    # One family alone keeps its own color, and a palette overrides by
+    # algorithm.
     alone = plotting.arm_styles(arms[:2])
-    assert alone[0]["color"] == SINGLE_FAMILY_COLOR.lower()
+    assert alone[0]["color"] == mlp.lower()
     swapped = plotting.arm_styles(arms, {"OMLP": "#009E73"})
     assert swapped[1] == {**styles[1], "color": "#009E73"}
     assert swapped[0] == styles[0]
@@ -1197,7 +1197,7 @@ def test_arm_styles_match_the_figures() -> None:
     with pytest.raises(ValueError, match="no fixed shade"):
         plotting.arm_styles([{**arms[0], "time_features": "wavelet"}])
     # A palette color that matches another arm's shares its markers.
-    clash = plotting.arm_styles(arms[:1] + arms[2:3], {"mono": SINGLE_FAMILY_COLOR})
+    clash = plotting.arm_styles(arms[:1] + arms[2:3], {"mono": mlp})
     assert [style["marker"] for style in clash] == ["", "x"]
     with pytest.raises(ValueError, match="share color"):
         plotting.arm_styles([arms[0]] * (len(MARKERS) + 1))
@@ -1426,9 +1426,9 @@ def test_models_keep_their_colors_and_modes_their_styles(
     over_time: tuple[Any, ...],
 ) -> None:
     """Each model takes its family's color, batch and online alike. Batch arms
-    are dashed and online arms solid, and each band takes its curve's color.
+    are solid and online arms dashed, and each band takes its curve's color.
     Rotary and
-    polynomial arms take their model's color half way toward white."""
+    polynomial arms take their model's color VARIANT_TINT toward white."""
     figure, _, _, _ = over_time
     ax = figure.axes[0]
     lines = curves(ax)
@@ -1436,14 +1436,15 @@ def test_models_keep_their_colors_and_modes_their_styles(
         color = FAMILY_COLORS[family]
         if features in ("rotary", "polynomial"):
             r, g, b = to_rgb(color)
-            color = to_hex((r + (1 - r) / 2, g + (1 - g) / 2, b + (1 - b) / 2))
+            t = VARIANT_TINT
+            color = to_hex((r + (1 - r) * t, g + (1 - g) * t, b + (1 - b) * t))
         assert to_hex(lines[name].get_color()) == color.lower()
         assert lines[name].get_linestyle() == MODE_STYLES[mode]
     band_colors = {
         to_hex(np.asarray(b.get_facecolor(), dtype=float)[0]) for b in bands(ax)
     }
     assert band_colors == {to_hex(lines[name].get_color()) for name, *_ in SHARED_ARMS}
-    assert VARIANT_TINT == 0.5
+    assert VARIANT_TINT == 0.7
 
 
 def test_markers_mark_only_shared_styles(over_time: tuple[Any, ...]) -> None:
@@ -1583,7 +1584,7 @@ def test_without_bayes(against_flops: tuple[Figure, str]) -> None:
 def test_one_panel_median_and_quartiles(one_panel: tuple[Any, ...]) -> None:
     """With instantaneous=False, one panel draws prospective risk over time.
     Each curve is the median with its interquartile range as a band.
-    Every step is on a linear axis ticked at its ends. One model is red."""
+    Every step is on a linear axis ticked at its ends. The MLP keeps its blue."""
     figure, caption, risks = one_panel
     (ax,) = figure.axes
     assert ax.get_ylabel() == "Prospective risk"
@@ -1591,7 +1592,7 @@ def test_one_panel_median_and_quartiles(one_panel: tuple[Any, ...]) -> None:
     assert ax.get_xlabel() == "Time step"
     assert tick_values(ax, "x") == [1.0, 5.0]
     line = curves(ax)["with time"]
-    assert to_hex(line.get_color()) == SINGLE_FAMILY_COLOR.lower()
+    assert to_hex(line.get_color()) == FAMILY_COLORS["batch MLP"].lower()
     np.testing.assert_allclose(data(line, "y"), np.median(risks, axis=0))
     np.testing.assert_allclose(data(line, "x"), STEP_CHECKPOINTS)
     assert line.get_linewidth() > mpl.rcParamsDefault["lines.linewidth"]
@@ -1602,7 +1603,7 @@ def test_one_panel_median_and_quartiles(one_panel: tuple[Any, ...]) -> None:
         at_t = vertices[np.isclose(vertices[:, 0], t), 1]
         assert np.isclose(at_t.min(), lo)
         assert np.isclose(at_t.max(), hi)
-    assert band.get_alpha() == pytest.approx(0.2)
+    assert band.get_alpha() == pytest.approx(_draw.BAND_ALPHA)
     assert not [ln for ln in unlabeled(ax) if ln.get_color() == line.get_color()]
     assert "median over 10 seeds per arm" in caption
     assert "interquartile range" in caption

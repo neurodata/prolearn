@@ -1,25 +1,22 @@
 # Forecasters
 
-A forecaster reads a window of past values and predicts the next ones. DeepAR (Salinas et al. 2020) is a recurrent forecaster trained on the stream, and Chronos-2 a pretrained one. Neither reads time features, so neither is a [prospective learner](../algorithms/learner.md). Each reads one value per step, so they run only on [the switching task](periodic-sampling.md) with one sample per step, with 3 seeds.
+A forecaster reads a window of past values and predicts the next ones. DeepAR (Salinas et al. 2020) is a recurrent forecaster trained on the stream, and Chronos-2 a pretrained one. On the switching task, DeepAR learns the switches late, unevenly and at far higher cost than Pro-MLP, and Chronos-2 stays at chance. Each reads one value per step, so they run only on the settings with one sample per step. [Settings](settings.md) defines them.
 
-![Prospective risk over time on the switching task with one sample per step, for the forecasters and the batch MLPs](figures/periodic-single-forecasters-risk.svg)
+```{include} figures/r4-risk.inc
+```
 
-_**Figure 1.** DeepAR learns the switches, but more slowly than Pro-MLP. Chronos-2 does not._
+```{include} figures/r4-flops.inc
+```
 
-![Prospective risk against cumulative training FLOPs on the switching task with one sample per step, for DeepAR and the batch MLPs](figures/periodic-single-forecasters-flops.svg)
+DeepAR stays at chance through the first third of the run, then falls unevenly and ends above Pro-MLP. Against training FLOPs, its curve sits far to the right of Pro-MLP's, past the right end of every other learner's. Chronos-2 trains on nothing and stays on the chance line. DeepAR (small) has about as many parameters as Pro-MLP (#250), and stays at chance through the whole run, though its training FLOPs pass Pro-MLP's.
 
-_**Figure 2.** DeepAR's curve sits about six orders of magnitude right of Pro-MLP's._
+Each forecaster reads the labels as a series, with the input $x$ as a covariate. The label flips with $x$, so the series alone looks like noise. A forecaster has to read the label through $x$ and the phase of the task together. These runs do not show why DeepAR learns that slowly and Chronos-2 not at all.
 
-DeepAR leaves chance later than Pro-MLP, falls unevenly and ends above it. Chronos-2 trains on nothing, so it is absent from Figure 2. By estimate, a prediction costs DeepAR about two orders of magnitude more than Pro-MLP, and Chronos-2 about four.
+The drift half of this page waits on the runs of `linear-drift-steep-single` (#233), which give the forecasters a drifting stream with one sample per step.
 
-Each forecaster reads the labels as a series, with $x$ as a covariate. The label flips with $x$, so the series alone looks like noise. A forecaster has to read the label through $x$ and the phase of the task together. These runs do not show why DeepAR learns that slowly and Chronos-2 not at all.
+## Reproduce
 
-## The MLPs and the trees
+DeepAR and Chronos-2 run in worker environments of their own, which `experiments/run.py` sets up.
 
-With one sample per step, the MLPs and the trees run as on [the switching task](periodic-sampling.md).
-
-![Left: the label each task gives each input interval. Right: the active task at each step, above prospective risk over time, for the MLPs and trees that end significantly below chance](figures/periodic-single-risk.svg)
-
-_**Figure 3.** As with Poisson samples, the learners that read time leave chance. The rest stay there ([risk](figures/periodic-single-risk-fails.svg), [FLOPs](figures/periodic-single-flops-fails.svg)). Their risk against training FLOPs is [here](figures/periodic-single-flops.svg)._
-
-Pro-MLP drops near the Bayes risk in one checkpoint and stays there, apart from a late spike on one seed. Pro-OMLP falls gradually to meet it. Pro-Forest falls early but rebounds on one seed. Pro-OForest falls slowly and ends well above the MLPs.
+```{include} figures/forecasters-reproduce.inc
+```
