@@ -1,0 +1,1 @@
+Each experiment figure draws only the arms its point needs. Color marks the family with no shades, line style marks the figure's one contrast, and line width marks size. A new page shows that trees need time features that repeat. The forecasters page adds steep drift, and Size and cost reads the switching task alone (#236)

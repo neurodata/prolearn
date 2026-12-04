@@ -20,7 +20,7 @@ Each run lasts $T = 500$ steps and is scored every 50 steps from step 0. Prospec
 Two classes sit on either side of a boundary that moves up at a constant rate, so the rule that maps an input to its label changes at every step and never repeats. Each class fills a unit interval 10 above or below the boundary, and the boundary moves 0.4 per step. {func}`prolearn.datasets.make_linear_drift` draws the stream and defines it exactly.
 
 - **`linear-drift-steep`** holds 20 samples per step.
-- **`linear-drift-steep-single`** holds one sample per step. Its runs are in progress (#233), and the pages add it when they land.
+- **`linear-drift-steep-single`** holds one sample per step.
 
 Each run lasts $T = 500$ steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of $H = 50$ steps, over which the boundary moves the whole gap between the classes. A boundary fitted midway between the classes at a checkpoint misplaces the lower class in the second half of the horizon. Its risk is a reference line on the drift figures. Tracking the drift without reading time does not beat it. Polynomial time features fit a window to the steps seen, so those arms skip the checkpoint at step 0.
 
@@ -43,11 +43,13 @@ At each checkpoint, the learner stops and predicts the future. Prospective risk 
   - Green: Transformers
   - Orange: GRUs
   - Purple: DeepAR
-- Line style marks the mode:
-  - Solid: batch
-  - Dashed: online
-- Shade marks the time features:
-  - Full: Fourier or none
-  - Lighter: other time features, such as monomials
-- Markers only tell apart arms that share a color and line style.
+  - Yellow: Chronos-2
+- Each figure draws only the arms its point needs. [Generality](generality.md) holds the rest.
+- Line style marks the one contrast a figure draws, and its legend names the arms:
+  - Solid: the first, such as the arm with time, Fourier features or batch
+  - Dashed: the second, such as the arm without time, monomials or online
+- Line width marks size, where a figure contrasts it:
+  - Thick: full size
+  - Thin: small
+- Markers only tell apart arms that share a color, line style and width.
 - The risk axes stop a little above chance, and bands above that are cut off.

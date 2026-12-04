@@ -247,3 +247,43 @@ def test_the_bar_is_chance_on_switching_and_the_midway_boundary_on_drift(
     }
     assert pages.bar("periodic-poisson", switching) == 0.5
     assert pages.bar("linear-drift-steep", drift) == pytest.approx(0.242)
+
+
+def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> None:
+    """Color is the family's, unshaded. The figure's dashed arms are dashed,
+    its thin arms thin and the rest thick, and only arms that share all three
+    take a marker."""
+    from prolearn import _draw
+
+    def arm(name: str, family: str, features: str | None, mode: str) -> Any:
+        return _draw.Arm(name, family, features, mode, (0,), ())
+
+    arms = [
+        arm("Pro-TF", "batch Transformer", "harmonic", "batch"),
+        arm("RoPE-TF", "batch Transformer", "rotary", "batch"),
+        arm("TF", "batch Transformer", None, "batch"),
+        arm("Pro-TF (small)", "batch Transformer", "harmonic", "batch"),
+    ]
+    spec = pages.RiskFigure(
+        "x",
+        (),
+        "",
+        "",
+        dashed=("batch-transformer",),
+        thin=("batch-transformer-small-harmonic",),
+    )
+    styles, _, widths = pages.contrast_styles(arms, spec, {})
+    look = {
+        a.algorithm: (*styles[pages.arm_key(a)], widths[pages.arm_key(a)]) for a in arms
+    }
+    green = _draw.FAMILY_COLORS["batch Transformer"]
+    assert {color for color, *_ in look.values()} == {green}
+    assert look["TF"][1] == "--"
+    assert {look[n][1] for n in ("Pro-TF", "RoPE-TF", "Pro-TF (small)")} == {"-"}
+    assert look["Pro-TF (small)"][3] == pages.THIN
+    assert look["Pro-TF"][3] == look["TF"][3] == pages.THICK
+    # Pro-TF and RoPE-TF share color, style and width, so one takes a marker.
+    assert look["Pro-TF"][2] == ""
+    assert look["RoPE-TF"][2] != ""
+    assert look["TF"][2] == ""
+    assert look["Pro-TF (small)"][2] == ""

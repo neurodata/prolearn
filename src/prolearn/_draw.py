@@ -353,11 +353,13 @@ def draw_curve(
     linestyle: str,
     label: str | None,
     marker: str = "",
+    linewidth: float = MEDIAN_WIDTH,
 ) -> list[float]:
     """Draw a center curve and its spread. Returns the y values drawn.
 
     The curve is the median over seeds, with ``marker`` at each checkpoint,
     and a band shows the interquartile range. Neither is smoothed.
+    ``linewidth`` sets the curve's width.
     """
     x_center = summarize(x)[0]
     center, low, high = summarize(y)
@@ -368,7 +370,7 @@ def draw_curve(
         center,
         color=color,
         linestyle=linestyle,
-        linewidth=MEDIAN_WIDTH,
+        linewidth=linewidth,
         marker=marker or None,
         markersize=MARKER_SIZE,
         label=label,
