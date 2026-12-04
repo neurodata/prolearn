@@ -1,0 +1,1 @@
+`prolearn.resources.hardware` describes the machine and device a run uses. The experiment scripts pass it to each progress writer as `hardware`, so a progress tracker can show each run's GPU or chip beside its machine.
