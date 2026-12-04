@@ -518,13 +518,16 @@ PAGES: tuple[Page, ...] = (
 # The generality table: each learner, by the arms that make it, one per time
 # encoding, and the columns, one per setting.
 # The generality table's columns, by title, and the setting each reads. The
-# forecasters run only with one sample per step, so their switching cell
-# reads that setting instead.
+# forecasters run only with one sample per step, so their cells read the
+# same task with one sample per step instead.
 GENERALITY_COLUMNS = {
     "Switching": "periodic-poisson",
     "Steep drift": "linear-drift-steep",
 }
-FORECASTER_SWITCHING = "periodic-single"
+FORECASTER_SETTINGS = {
+    "periodic-poisson": "periodic-single",
+    "linear-drift-steep": "linear-drift-steep-single",
+}
 # The generality table: a section per family, a row per time encoding, and
 # each row's batch arm and online arm, None where the family has none.
 GENERALITY_SECTIONS: tuple[tuple[str, tuple[tuple[str, str, str | None], ...]], ...] = (
@@ -1207,10 +1210,16 @@ def generality(root: Path) -> str:
     in each cell the batch arm's mark, then the online arm's."""
     titles = list(GENERALITY_COLUMNS)
     key = (
-        f"{glyph('works', 'batch')} batch, {glyph('works', 'online')} online. "
-        f"Green {glyph('works', 'batch')} beats what a learner without time "
-        f"reaches, and red {glyph('fails', 'batch')} does not. "
-        f"{glyph('not run', 'batch')} not run."
+        "<ul>"
+        "<li>Color marks the verdict:<ul>"
+        f"<li>Green {glyph('works', 'batch')}: beats what a learner without "
+        "time reaches</li>"
+        f"<li>Red {glyph('fails', 'batch')}: does not</li></ul></li>"
+        "<li>Fill marks the mode:<ul>"
+        f"<li>Filled {glyph('works', 'batch')}: batch</li>"
+        f"<li>Outline {glyph('works', 'online')}: online</li></ul></li>"
+        f"<li>{glyph('not run', 'batch')}: not run</li>"
+        "</ul>"
     )
     head = "".join(f"<th>{t}</th>" for t in titles)
     body: list[str] = []
@@ -1221,8 +1230,8 @@ def generality(root: Path) -> str:
         for label, batch, online in rows:
             cells = []
             for setting in GENERALITY_COLUMNS.values():
-                if batch in FORECASTERS and setting == GENERALITY_COLUMNS["Switching"]:
-                    setting = FORECASTER_SWITCHING
+                if batch in FORECASTERS:
+                    setting = FORECASTER_SETTINGS[setting]
                 marks = [
                     glyph(verdict(root, setting, (arm,)), mode)
                     if arm
@@ -1238,7 +1247,7 @@ def generality(root: Path) -> str:
     )
     return (
         "```{raw} html\n"
-        f'<p class="generality generality-key">{key}</p>\n{table}\n'
+        f'<div class="generality generality-key">{key}</div>\n{table}\n'
         "```\n"
     )
 
