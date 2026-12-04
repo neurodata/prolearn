@@ -171,6 +171,10 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-arf-monomial-ahead",
             "batch-qwen",
             "batch-gemma",
+            "batch-astra",
+            "batch-transformer-small-harmonic",
+            "batch-transformer-small-monomial-ahead",
+            "batch-transformer-small-rotary",
             "batch-mlp-fourier-monomial-ahead",
         ],
     },
@@ -227,6 +231,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-transformer-monomial-ahead",
             "online-arf-monomial-ahead",
             "batch-mlp-fourier-monomial-ahead",
+            "batch-qwen",
         ],
     },
     "linear-drift-steep-single": {
