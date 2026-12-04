@@ -41,7 +41,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Keep each pull request to one purpose. Add its user-facing changes as files in `changelog.d/`, named as `changelog.d/README.md` says, and leave `CHANGELOG.md` alone.
 - Before asking to merge, rerun the checks. The pushers move `main` every few minutes, so a branch need not be up to date with it to merge.
 - A pull request merges after CI passes and a model from a different lab reviews it. The maintainer merges.
-- A light pull request changes only `docs/`, `changelog.d/`, `experiments/plan.toml`, top-level `*.md` files or `LICENSE`. It needs no second-lab review. Its author turns on auto-merge with `gh pr merge --auto --merge`, and it merges once CI passes. Planning an arm is a light pull request.
+- A light pull request changes only paths that `.github/light-paths` lists, such as `docs/`, `changelog.d/` and `experiments/plan.toml`. It needs no second-lab review. Its author turns on auto-merge with `gh pr merge --auto --merge`, and it merges once CI passes. Planning an arm is a light pull request.
 - Keep runtime state (caches, databases) inside your worktree. Run any server on a free port.
 - Remove your worktree after its pull request merges or closes.
 

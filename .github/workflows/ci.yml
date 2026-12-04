@@ -41,12 +41,14 @@ jobs:
           fi
           files=$(git diff --name-only "$(git merge-base "$BASE" HEAD)" HEAD)
           echo "$files"
-          # Prose and the plan. Only the quick tests read them, and the wheel
-          # holds none of them.
-          light='^(docs/|changelog\.d/|experiments/plan\.toml$|[^/]*\.md$|LICENSE$)'
+          # Prose and the plan, as the base branch's .github/light-paths lists
+          # them. Only the quick tests read them, and the wheel holds none.
+          # With no list, every path counts as code.
+          light=$(git show "$BASE:.github/light-paths" 2>/dev/null | grep -vE '^(#|$)' || true)
+          [ -n "$light" ] || light='^$'
           # Files the docs build reads none of.
           no_docs='^(changelog\.d/|experiments/plan\.toml$|AGENTS\.md$|CLAUDE\.md$|CHANGELOG\.md$)'
-          if echo "$files" | grep -qvE "$light"; then code=true; else code=false; fi
+          if echo "$files" | grep -qvE -e "$light"; then code=true; else code=false; fi
           if echo "$files" | grep -qvE "$no_docs"; then docs=true; else docs=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
