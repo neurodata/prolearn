@@ -1092,9 +1092,7 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "OMLP",
         "RoPE-TF",
         "TF",
-        "OTF",
         "Pro-OTF",
-        "RoPE-OTF",
         "GRU",
     }
     assert names("-fails") == {
@@ -1106,6 +1104,8 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "OForest",
         "Pro-OForest",
         "OGRU",
+        "OTF",
+        "RoPE-OTF",
     }
     drawn = [r for p in parts.values() for r in p["runs"]]
     assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
@@ -1467,6 +1467,10 @@ def test_small_transformers_have_figures_of_their_own(name: str) -> None:
     stems = []
     for stem, figure, _ in draw_settings.figures(name, result):
         stems.append(stem)
+        if stem.endswith("-parameters"):
+            # The parameters figure labels its bars on the axis, with no legend.
+            draw_settings.plt.close(figure)
+            continue
         names = {text.get_text() for text in figure.legends[0].get_texts()}
         small = {n for n in names if "small" in n}
         if "small-tf" in stem:
@@ -1579,6 +1583,10 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
     stems = []
     for stem, figure, _ in draw_settings.figures(name, result):
         stems.append(stem)
+        if stem.endswith("-parameters"):
+            # The parameters figure labels its bars on the axis, with no legend.
+            draw_settings.plt.close(figure)
+            continue
         handles = [
             h
             for h in figure.legends[0].legend_handles
