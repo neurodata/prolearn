@@ -61,6 +61,8 @@ LANGUAGE_PARAMETERS = 752_393_024
 # for the end of the thinking and the reply's opening.
 TOKENS_PER_ROW = 8
 ANSWER_MARGIN = 64
+# The bytes of one weight in each type vLLM may load.
+DTYPE_BYTES = {"bfloat16": 2, "float16": 2, "half": 2, "float32": 4, "float": 4}
 
 
 def count_rows(prompt: str) -> int:
@@ -447,6 +449,15 @@ class QwenModel(AstraModel):
         totals.pop("api_dollars", None)
         totals["gpu_seconds"] = self._gpu_seconds
         return totals
+
+    def model_size(self) -> tuple[int, int] | None:
+        """Return the language model's weights and their bytes in ``dtype``.
+
+        None for a ``dtype`` whose size is not known here, such as "auto".
+        """
+        if self.dtype not in DTYPE_BYTES:
+            return None
+        return self.parameters, self.parameters * DTYPE_BYTES[self.dtype]
 
     def count_flops(self, call: str, **arrays: Any) -> float:
         """Estimate a call's FLOPs: 2 per parameter per token since the last.

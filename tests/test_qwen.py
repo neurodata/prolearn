@@ -468,6 +468,28 @@ def test_the_protocol_adds_a_servers_memory() -> None:
     assert reading == {"value": 3 * 10**9, "status": "measured"}
 
 
+def test_a_fit_reports_the_models_size() -> None:
+    """A training call reports the language model's weights and their bytes
+    in bf16, and an unknown weight type reports none."""
+    inbox = io.BytesIO()
+    write_message(
+        inbox, "fit", {"X": np.zeros((2, 1)), "y": np.arange(2), "t": np.ones(2)}
+    )
+    write_message(inbox, "close", {})
+    inbox.seek(0)
+    outbox = io.BytesIO()
+    serve(QwenModel(), inbox, outbox)
+    outbox.seek(0)
+    header, _ = read_message(outbox)
+    assert header["parameters"] == qwen_model.LANGUAGE_PARAMETERS
+    assert header["model_bytes"] == 2 * qwen_model.LANGUAGE_PARAMETERS
+    assert QwenModel(dtype="float32").model_size() == (
+        qwen_model.LANGUAGE_PARAMETERS,
+        4 * qwen_model.LANGUAGE_PARAMETERS,
+    )
+    assert QwenModel(dtype="auto").model_size() is None
+
+
 # Property tests, one per step this module implements or passes through.
 
 rows = st.integers(min_value=0, max_value=12)
