@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 import pytest
-from run_skipjack import Sweep, job_ids, options, script
+from run_skipjack import WITH, Sweep, job_ids, options, script
 
 SHA = "b" * 40
 
@@ -58,6 +58,35 @@ def test_the_script_is_valid_bash() -> None:
     """Bash parses the whole script, heredocs included."""
     text = script(sweep(begin="now", after=["1"], hold=True, issue=3))
     subprocess.run(["bash", "-n"], input=text, text=True, check=True)
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, ""),
+        ("", ""),
+        ("/a/tracker", "--with|/a/tracker|"),
+        ("/a/tracker::rich", "--with|/a/tracker|--with|rich|"),
+    ],
+)
+def test_each_task_adds_the_packages_of_its_prolearn_with(
+    value: str | None, expected: str
+) -> None:
+    """Each package in the job's $PROLEARN_WITH becomes a --with, under set -u."""
+    env = {"PATH": "/usr/bin:/bin"}
+    if value is not None:
+        env["PROLEARN_WITH"] = value
+    shown = 'for word in ${WITH[@]+"${WITH[@]}"}; do printf "%s|" "$word"; done\n'
+    done = subprocess.run(
+        ["bash", "-c", f"set -euo pipefail\n{WITH}{shown}"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout == expected
+    assert '--no-sync ${WITH[@]+"${WITH[@]}"} python' in script(sweep())
 
 
 def test_job_ids_come_from_the_last_jobs_line() -> None:
