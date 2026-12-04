@@ -935,8 +935,8 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     It runs the same arms as the slope-0.1 setting, plus the online arms with
     the window fit H ahead in both bases, three more Transformers (TF, Pro-TF
     and Pro-TF with that window), the trees, online Transformers and GRUs of the
-    periodic settings, the online Transformer with the window fit H ahead, and
-    the four small Transformers.
+    periodic settings, the online Transformer with the window fit H ahead, the
+    four small Transformers, and Qwen.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
@@ -960,6 +960,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "online-gru",
         "online-transformer-monomial-ahead",
         "online-arf-monomial-ahead",
+        "batch-qwen",
         *script.SMALL_TRANSFORMER_ARMS,
     }
 
@@ -999,7 +1000,7 @@ def test_small_transformer_has_about_the_mlps_weights(
 
 def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> None:
     """MLP and OMLP take the MLPs' blue, and no drift color is that of
-    another model on steep drift: the trees, Transformers and GRUs."""
+    another model on steep drift: the trees, Transformers, GRUs and Qwen."""
     from prolearn.plotting import FAMILY_COLORS
 
     palette = script.PALETTES["linear-drift-steep"]
@@ -1013,7 +1014,7 @@ def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> N
     }
     assert families == {
         "batch GBT", "online ARF", "batch Transformer", "online Transformer",
-        "batch GRU", "online GRU",
+        "batch GRU", "online GRU", "batch LLM",
     }  # fmt: skip
     others = {FAMILY_COLORS[family] for family in families}
     assert not set(palette.values()) & others
