@@ -29,7 +29,7 @@ def run(**fields: Any) -> dict[str, Any]:
 def looking_up(found: dict[str, Any]) -> Any:
     """An ``arm_result`` that returns each arm's result from ``found``."""
 
-    def arm_result(root: Path, setting: str, arm: str) -> Any:
+    def arm_result(root: Path, setting: str, arm: str, candidate: bool = False) -> Any:
         return found.get(arm)
 
     return arm_result
@@ -303,3 +303,176 @@ def test_contrast_styles_refuse_more_arms_than_markers(pages: ModuleType) -> Non
     spec = pages.RiskFigure("x", (), "", "")
     with pytest.raises(ValueError, match="share color"):
         pages.contrast_styles(arms, spec, {})
+
+
+def planned(algorithm: str, seed: int, reached: int) -> dict[str, Any]:
+    """A run's entry planned to four checkpoints, that reached ``reached``."""
+    return {
+        "algorithm": algorithm,
+        "family": algorithm,
+        "mode": "batch",
+        "time_features": None,
+        "seed": seed,
+        "checkpoints": [0, 1, 2, 3],
+        "series": [{"t": t} for t in range(reached)],
+    }
+
+
+def test_a_candidate_draws_arms_not_dropped_with_seeds_so_far(
+    pages: ModuleType, tmp_path: Path
+) -> None:
+    """The published draw takes shown arms' finished seeds. The candidate
+    takes every arm not dropped, unfinished seeds too, cut to the checkpoints
+    all its seeds reached, and lists which seeds finished."""
+    from run_files import export_result, write_status
+
+    nothing: dict[str, Any] = {}
+    header = {
+        "setting": {"name": "periodic-poisson", "params": nothing},
+        "reference": nothing,
+        "resources": nothing,
+    }
+    arms = {
+        "batch-mlp": [planned("MLP", 0, 4), planned("MLP", 1, 2)],
+        "batch-gbt": [planned("Forest", 0, 4)],
+        "batch-mlp-harmonic": [planned("Pro-MLP", 0, 4)],
+    }
+    for arm, runs in arms.items():
+        export_result({**header, "runs": runs}, tmp_path, lambda run, a=arm: a)
+    write_status(
+        tmp_path,
+        "periodic-poisson",
+        {"batch-mlp": "shown", "batch-gbt": "dropped: no"},
+    )
+    setting = "periodic-poisson"
+    published = pages.arm_seeds(tmp_path, setting, "batch-mlp")
+    assert published == {"seeds": [0], "finished": [0], "reached": 3}
+    assert pages.arm_seeds(tmp_path, setting, "batch-mlp-harmonic") is None
+    candidate = pages.arm_seeds(tmp_path, setting, "batch-mlp", candidate=True)
+    assert candidate == {"seeds": [0, 1], "finished": [0], "reached": 1}
+    assert pages.arm_seeds(tmp_path, setting, "batch-gbt", candidate=True) is None
+    assert pages.arm_seeds(tmp_path, setting, "batch-mlp-harmonic", candidate=True)
+    assert pages.arm_seeds(tmp_path, "linear-drift-steep", "batch-mlp", True) is None
+    # The map names batch-mlp and batch-mlp-harmonic on periodic-poisson, so
+    # only an arm it does not name is unplaced.
+    export_result(
+        {**header, "runs": [planned("Mystery", 0, 4)]}, tmp_path, lambda run: "zz"
+    )
+    assert pages.unplaced(tmp_path) == {
+        setting: {"zz": {"seeds": [0], "finished": [0], "reached": 3}}
+    }
+    pages.arm_result.cache_clear()
+
+
+def test_a_figure_the_site_draws_the_same_is_not_drawn_again(
+    pages: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A candidate figure whose arms and seeds match the published one keeps
+    the published file, and a stale candidate of it is removed. One that
+    differs is drawn, and pages.json lists both, in page order."""
+    import matplotlib.pyplot as plt
+
+    seeds = {"seeds": [0], "finished": [0], "reached": 3}
+    panels = {
+        "same": [{"setting": "s", "arms": {"batch-mlp": seeds}}],
+        "new": [{"setting": "s", "arms": {"batch-mlp": seeds, "batch-gbt": seeds}}],
+    }
+    drawn: list[str] = []
+
+    def figure_panels(root: Path, spec: Any, candidate: bool = False) -> Any:
+        return panels[spec.stem]
+
+    def draw_risk(root: Path, spec: Any, candidate: bool = False) -> Any:
+        drawn.append(spec.stem)
+        return plt.figure(), "Curves show 1 seed.", {"s": ["batch-mlp"]}
+
+    monkeypatch.setattr(pages, "figure_panels", figure_panels)
+    monkeypatch.setattr(pages, "draw_risk", draw_risk)
+    panel = pages.Panel("s", ("batch-mlp",))
+    page = pages.Page(
+        "p",
+        (
+            pages.RiskFigure("same", (panel,), "Same.", ""),
+            pages.RiskFigure("new", (panel,), "New.", ""),
+        ),
+    )
+    site = tmp_path / "site.json"
+    site.write_text(
+        json.dumps(
+            {
+                "pages": [
+                    {
+                        "slug": "p",
+                        "figures": [
+                            {
+                                "stem": "same",
+                                "file": "same.svg",
+                                "caption": "Same. Curves show 1 seed.",
+                                "panels": panels["same"],
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    (tmp_path / "same.svg").write_text("<svg/>")
+    published = pages.published_figures(site)
+    _, entries = pages.draw_page(tmp_path, page, tmp_path, True, published)
+    assert drawn == ["new"]
+    assert not (tmp_path / "same.svg").exists()
+    assert (tmp_path / "new.svg").exists()
+    assert entries == [
+        {
+            "stem": "same",
+            "panels": panels["same"],
+            "file": "same.svg",
+            "caption": "Same. Curves show 1 seed.",
+            "same": True,
+        },
+        {
+            "stem": "new",
+            "panels": panels["new"],
+            "file": "new.svg",
+            "caption": "New. Curves show 1 seed.",
+            "same": False,
+        },
+    ]
+
+
+def test_pages_json_lists_every_page_in_order(
+    pages: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every page of the map is listed, in map order, with what it drew."""
+
+    def draw_page(*args: Any) -> Any:
+        page = args[1]
+        return None, [{"stem": spec.stem} for spec in page.figures]
+
+    def generality(root: Path, candidate: bool = False) -> str:
+        return ""
+
+    monkeypatch.setattr(pages, "draw_page", draw_page)
+    monkeypatch.setattr(pages, "generality", generality)
+    pages.draw_all(tmp_path, tmp_path, candidate=True)
+    listed = json.loads((tmp_path / "pages.json").read_text())
+    assert listed["candidate"] is True
+    assert [p["slug"] for p in listed["pages"]] == [p.slug for p in pages.PAGES]
+    assert listed["pages"][0]["figures"][0]["stem"] == pages.PAGES[0].figures[0].stem
+
+
+def test_a_candidate_never_draws_into_the_docs_figures(
+    pages: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--candidate without its own --out stops before drawing, since it
+    removes the figures it matches."""
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["draw_pages.py", "--candidate"])
+
+    def draw_all(*args: Any) -> None:
+        pytest.fail("drew")
+
+    monkeypatch.setattr(pages, "draw_all", draw_all)
+    with pytest.raises(SystemExit):
+        pages.main()

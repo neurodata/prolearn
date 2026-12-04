@@ -17,30 +17,46 @@ The script writes, into ``docs/experiments/figures/``:
 - ``generality.inc``, the table of where each learner works.
 
 A figure with nothing to draw writes an ``.inc`` that says so, so a page
-builds before its runs land. Run from the repo root, as the docs build does:
+builds before its runs land. ``pages.json`` lists each page's figures, in
+page order: each figure's file, caption, and the arms and seeds each panel
+draws. A candidate draw also lists the arms that no page names. The docs
+site serves it beside the pages, so a dashboard can tell what is published.
+Run from the repo root, as the docs build does:
 
     uv run python experiments/draw_pages.py
+
+``--candidate`` draws every arm of the map that ``status.toml`` does not mark
+dropped, with the seeds that have not finished, cut to the checkpoints all
+its seeds reached. That is what each page would show if every arm so far were
+shown, as a dashboard draws it at each checkpoint. ``--published`` names the
+site's ``pages.json``. A candidate figure that draws the same arms and seeds
+as the published one is then not drawn again, and its entry says so:
+
+    uv run python experiments/draw_pages.py --candidate --runs RESULTS \
+        --out FIGURES --published pages.json
 """
 
 from __future__ import annotations
 
 import argparse
 import itertools
+import json
 import math
 import os
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from draw_settings import RISK_TOP, beats_chance, late_risk
+from draw_settings import RISK_TOP, beats_chance, late_risk, so_far
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
-from run_files import read_runs, shown
+from run_files import finished, read_runs, shown
 from run_settings import ARMS
 
 from prolearn import _draw
@@ -550,11 +566,20 @@ ENCODING = {"harmonic": "Fourier", "rotary": "rotary"}
 
 
 @cache
-def arm_result(root: Path, setting: str, arm: str) -> dict[str, Any] | None:
+def arm_result(
+    root: Path, setting: str, arm: str, candidate: bool = False
+) -> dict[str, Any] | None:
     """The finished runs of one shown arm, as a result file holds them.
 
-    ``None`` when the arm is not shown or has no finished run.
+    ``None`` when the arm is not shown or has no finished run. With
+    ``candidate``, the runs so far of an arm not marked dropped, as
+    :func:`draw_settings.so_far` gives them, and ``None`` when it has none.
     """
+    if candidate:
+        try:
+            return so_far(root, setting, only={arm})
+        except (OSError, ValueError):
+            return None
     if arm not in shown(root, setting):
         return None
     result = read_runs(root, setting, arms={arm})
@@ -562,7 +587,10 @@ def arm_result(root: Path, setting: str, arm: str) -> dict[str, Any] | None:
 
 
 def panel_result(
-    root: Path, panel: Panel, names: Mapping[str, str] | None = None
+    root: Path,
+    panel: Panel,
+    names: Mapping[str, str] | None = None,
+    candidate: bool = False,
 ) -> tuple[dict[str, Any] | None, list[str]]:
     """The panel's runs as one result, and the arms they come from.
 
@@ -572,7 +600,7 @@ def panel_result(
     drawn: list[str] = []
     base: dict[str, Any] | None = None
     for arm in panel.arms:
-        result = arm_result(root, panel.setting, arm)
+        result = arm_result(root, panel.setting, arm, candidate)
         if result is None:
             continue
         base = base or result
@@ -878,12 +906,12 @@ def fitted_legend(
 
 
 def draw_risk(
-    root: Path, spec: RiskFigure
+    root: Path, spec: RiskFigure, candidate: bool = False
 ) -> tuple[Figure | None, str, dict[str, list[str]]]:
     """Draw a risk figure. Returns it, its seeds note, and the arms drawn
     per setting. The figure is ``None`` when no panel has a run."""
     names = figure_names(spec)
-    parts = [panel_result(root, p, names) for p in spec.panels]
+    parts = [panel_result(root, p, names, candidate) for p in spec.panels]
     drawn: dict[str, list[str]] = {}
     for panel, (_, arms) in zip(spec.panels, parts, strict=True):
         drawn.setdefault(panel.setting, [])
@@ -1014,13 +1042,13 @@ def size_points(run: Mapping[str, Any], kind: str) -> tuple[float, float] | None
 
 
 def draw_size(
-    root: Path, spec: SizeFigure
+    root: Path, spec: SizeFigure, candidate: bool = False
 ) -> tuple[Figure | None, str, dict[str, list[str]]]:
     """Draw a size figure: one dot per seed, the family's color, filled for
     batch arms and hollow for online, as their curves are solid and dashed,
     trees as stars."""
     names = figure_names(spec)
-    parts = [panel_result(root, p, names) for p in spec.panels]
+    parts = [panel_result(root, p, names, candidate) for p in spec.panels]
     drawn = {p.setting: arms for p, (_, arms) in zip(spec.panels, parts, strict=True)}
     if not any(result for result, _ in parts):
         return None, "", drawn
@@ -1134,14 +1162,72 @@ def reproduce(drawn: Mapping[str, Sequence[str]]) -> str:
     return "```bash\n" + "\n".join(lines) + "\n```\n"
 
 
-def draw_page(root: Path, page: Page, out: Path) -> dict[str, list[str]]:
-    """Draw a page's figures and write its includes. Returns the arms drawn."""
+def arm_seeds(
+    root: Path, setting: str, arm: str, candidate: bool = False
+) -> dict[str, Any] | None:
+    """The seeds an arm's figures draw, those of them that finished, and the
+    last checkpoint all of them reached. ``None`` when it draws none."""
+    result = arm_result(root, setting, arm, candidate)
+    if result is None:
+        return None
+    seeds = sorted({run["seed"] for run in result["runs"]})
+    folder = Path(root) / "runs" / setting / arm
+    return {
+        "seeds": seeds,
+        "finished": [s for s in seeds if finished(folder / f"seed{s}")],
+        "reached": min(run["checkpoints"][-1] for run in result["runs"]),
+    }
+
+
+def figure_panels(
+    root: Path, spec: RiskFigure | SizeFigure, candidate: bool = False
+) -> list[dict[str, Any]]:
+    """Each panel's setting, and the seeds of each arm it draws."""
+    panels = []
+    for panel in spec.panels:
+        arms = {}
+        for arm in panel.arms:
+            seeds = arm_seeds(root, panel.setting, arm, candidate)
+            if seeds is not None:
+                arms[arm] = seeds
+        panels.append({"setting": panel.setting, "arms": arms})
+    return panels
+
+
+def draw_page(
+    root: Path,
+    page: Page,
+    out: Path,
+    candidate: bool = False,
+    published: Mapping[str, Any] | None = None,
+) -> tuple[dict[str, list[str]], list[dict[str, Any]]]:
+    """Draw a page's figures and write its includes.
+
+    Returns the arms drawn, and each figure's entry in ``pages.json``. A
+    figure whose panels are those ``published`` lists for its stem is not
+    drawn, and its entry says it is the same.
+    """
     drawn: dict[str, list[str]] = {}
+    entries: list[dict[str, Any]] = []
     for number, spec in enumerate(page.figures, start=1):
+        panels = figure_panels(root, spec, candidate)
+        entry: dict[str, Any] = {"stem": spec.stem, "panels": panels}
+        entries.append(entry)
+        before = (published or {}).get(spec.stem)
+        if before is not None and before["panels"] == panels:
+            entry |= {"file": before["file"], "caption": before["caption"]}
+            entry["same"] = True
+            # A candidate drawn before it matched would now be stale.
+            (out / f"{spec.stem}.svg").unlink(missing_ok=True)
+            continue
         if isinstance(spec, RiskFigure):
-            figure, note, arms = draw_risk(root, spec)
+            figure, note, arms = draw_risk(root, spec, candidate)
         else:
-            figure, note, arms = draw_size(root, spec)
+            figure, note, arms = draw_size(root, spec, candidate)
+        entry["file"] = f"{spec.stem}.svg" if figure is not None else None
+        entry["caption"] = " ".join(filter(None, [spec.caption, note]))
+        if published is not None:
+            entry["same"] = False
         for setting, names in arms.items():
             drawn.setdefault(setting, [])
             drawn[setting] += [a for a in names if a not in drawn[setting]]
@@ -1157,7 +1243,7 @@ def draw_page(root: Path, page: Page, out: Path) -> dict[str, list[str]]:
             figure_block(spec, number, note, figure is not None),
         )
     write_whole(out / f"{page.slug}-reproduce.inc", reproduce(drawn))
-    return drawn
+    return drawn, entries
 
 
 def bar(setting: str, result: Mapping[str, Any]) -> float:
@@ -1175,7 +1261,9 @@ def bar(setting: str, result: Mapping[str, Any]) -> float:
     return result["reference"]["chance"]["value"]
 
 
-def verdict(root: Path, setting: str, arms: Sequence[str]) -> str:
+def verdict(
+    root: Path, setting: str, arms: Sequence[str], candidate: bool = False
+) -> str:
     """A generality cell: whether a learner beats the setting's bar, and with
     which time encoding.
 
@@ -1190,7 +1278,7 @@ def verdict(root: Path, setting: str, arms: Sequence[str]) -> str:
     working: list[str] = []
     ran = False
     for arm in arms:
-        result = arm_result(root, setting, arm)
+        result = arm_result(root, setting, arm, candidate)
         if result is None:
             continue
         ran = True
@@ -1241,7 +1329,7 @@ def glyph(cell: str, mode: str) -> str:
     return f'<span class="dot {kind} {mode}"></span>'
 
 
-def generality(root: Path) -> str:
+def generality(root: Path, candidate: bool = False) -> str:
     """The generality table, as an HTML block for the page: its key above it,
     a section per family with a rule above each, a row per time encoding, and
     in each cell the batch arm's mark, then the online arm's."""
@@ -1270,7 +1358,7 @@ def generality(root: Path) -> str:
                 if batch in FORECASTERS:
                     setting = FORECASTER_SETTINGS[setting]
                 marks = [
-                    glyph(verdict(root, setting, (arm,)), mode)
+                    glyph(verdict(root, setting, (arm,), candidate), mode)
                     if arm
                     else glyph("not run", mode)
                     for arm, mode in ((batch, "batch"), (online, "online"))
@@ -1298,13 +1386,62 @@ def pages_and_arms() -> Iterator[tuple[str, str, str]]:
                     yield page.slug, panel.setting, arm
 
 
-def draw_all(root: Path, out: Path) -> None:
-    """Draw every page and the generality table into ``out``."""
+PAGES_NAME = "pages.json"
+
+
+def unplaced(root: Path) -> dict[str, dict[str, Any]]:
+    """The seeds so far of each arm not marked dropped that no page names, in
+    the pages' settings, by setting."""
+    named = {(setting, arm) for _, setting, arm in pages_and_arms()}
+    found: dict[str, dict[str, Any]] = {}
+    for setting in SETTING_TITLES:
+        base = Path(root) / "runs" / setting
+        if not base.is_dir():
+            continue
+        for folder in sorted(p for p in base.iterdir() if p.is_dir()):
+            if (setting, folder.name) in named:
+                continue
+            seeds = arm_seeds(root, setting, folder.name, candidate=True)
+            if seeds is not None:
+                found.setdefault(setting, {})[folder.name] = seeds
+    return found
+
+
+def published_figures(path: Path) -> dict[str, Any]:
+    """Each figure's entry in a ``pages.json``, by stem."""
+    listed = json.loads(Path(path).read_text())
+    return {
+        figure["stem"]: figure for page in listed["pages"] for figure in page["figures"]
+    }
+
+
+def draw_all(
+    root: Path, out: Path, candidate: bool = False, published: Path | None = None
+) -> None:
+    """Draw every page and the generality table into ``out``, and list them
+    in ``pages.json``.
+
+    With ``candidate``, draw every arm not marked dropped, with its seeds so
+    far, and list in ``unplaced`` the arms no page names. ``published`` is a
+    ``pages.json`` whose figures are not drawn again where the candidate draws
+    the same arms and seeds.
+    """
     out.mkdir(parents=True, exist_ok=True)
+    before = published_figures(published) if published else None
+    listed = []
     for page in PAGES:
-        draw_page(root, page, out)
-    write_whole(out / "generality.inc", generality(root))
+        _, entries = draw_page(root, page, out, candidate, before)
+        listed.append({"slug": page.slug, "figures": entries})
+    write_whole(out / "generality.inc", generality(root, candidate))
+    drawn: dict[str, Any] = {
+        "drawn": datetime.now(UTC).isoformat(timespec="seconds"),
+        "candidate": candidate,
+        "pages": listed,
+    }
+    if candidate:
+        drawn["unplaced"] = unplaced(root)
     arm_result.cache_clear()
+    write_whole(out / PAGES_NAME, json.dumps(drawn, indent=1) + "\n")
 
 
 def main() -> None:
@@ -1314,8 +1451,24 @@ def main() -> None:
         "--runs", type=Path, default=ROOT, help="the clone whose runs/ to draw"
     )
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument(
+        "--candidate",
+        action="store_true",
+        help="draw every arm not marked dropped, with its seeds so far",
+    )
+    parser.add_argument(
+        "--published",
+        type=Path,
+        help="the site's pages.json: figures it lists the same are not drawn",
+    )
     args = parser.parse_args()
-    draw_all(args.runs, args.out)
+    if args.published and not args.candidate:
+        parser.error("--published goes with --candidate")
+    # A candidate draw removes the figures it matches, so it never writes
+    # into the published figures.
+    if args.candidate and args.out.resolve() == OUT.resolve():
+        parser.error("--candidate needs an --out apart from the docs figures")
+    draw_all(args.runs, args.out, args.candidate, args.published)
 
 
 if __name__ == "__main__":
