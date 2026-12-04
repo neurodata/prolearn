@@ -3,8 +3,8 @@
 Every figure is drawn from one setting's result file, as
 :func:`prolearn.results.read_result` returns it, never from a live run, so
 restyling a figure needs no rerun. Each function returns the figure and a
-caption note. The note gives the seed count, says what the band or thin lines
-show, and explains a missing reference level.
+caption note. The note gives the seed count, says that the band is the
+interquartile range, and explains a missing reference level.
 
 The rules each figure follows:
 
@@ -271,8 +271,8 @@ def plot_risk(
     figure : Figure
         The figure drawn on.
     caption : str
-        A note for the caption: the seed count, what the band or thin lines
-        show, and why the Bayes level is missing, if it is.
+        A note for the caption: the seed count, that the band is the
+        interquartile range, and why the Bayes level is missing, if it is.
 
     Raises
     ------
@@ -319,8 +319,8 @@ def plot_paired_differences(
     figure : Figure
         The figure drawn on.
     caption : str
-        A note for the caption: the seed count and what the band or thin
-        lines show.
+        A note for the caption: the seed count, and that the band is the
+        interquartile range.
 
     Raises
     ------
