@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "setting": {
+    "name": "periodic-single",
+    "params": {
+      "n_steps": 500,
+      "period": 10,
+      "samples_per_step": 1
+    }
+  },
+  "reference": {
+    "bayes": {
+      "value": 0.0
+    },
+    "chance": {
+      "value": 0.5
+    }
+  },
+  "resources": {
+    "energy": {
+      "source": null,
+      "idle_watts": {
+        "value": null,
+        "status": "absent"
+      },
+      "other_load": true
+    },
+    "hardware": {
+      "chip": "Apple M4",
+      "gpu": null,
+      "memory_bytes": 25769803776,
+      "os": "macOS-15.7.3-arm64-arm-64bit-Mach-O"
+    },
+    "versions": {
+      "python": "3.14.3",
+      "prolearn": "0.1.0.dev0",
+      "numpy": "2.5.5",
+      "scikit-learn": "1.9.1",
+      "torch": "2.15.0",
+      "jsonschema": "4.26.0",
+      "zeus": null
+    },
+    "git": {
+      "sha": "6f18e2a00388659b0651e2165b6a5afc8c921e90",
+      "dirty": false
+    }
+  },
+  "run": {
+    "algorithm": "MLP",
+    "family": "batch MLP",
+    "time_features": null,
+    "mode": "batch",
+    "seed": 4,
+    "checkpoints": [
+      0,
+      50,
+      100,
+      150,
+      200,
+      250,
+      300,
+      350,
+      400,
+      450,
+      500
+    ],
+    "checkpoint_spacing": "linear",
+    "weights": "uniform",
+    "horizon": 200,
+    "n_futures": 100,
+    "max_iter": 100,
+    "tol": 0.0001,
+    "n_iter_no_change": 10,
+    "early_stopping": "classical",
+    "validation_fraction": 0.2,
+    "solver": "sgd",
+    "learning_rate": "constant",
+    "learning_rate_init": 0.3,
+    "weight_decay": 1e-05,
+    "hidden_layer_sizes": [
+      32,
+      32
+    ],
+    "git": {
+      "sha": "6f18e2a00388659b0651e2165b6a5afc8c921e90",
+      "dirty": false
+    },
+    "environment": {
+      "torch_threads": 4,
+      "uv_lock_sha256": "a3b5f7badc79e5f419fd85edcb920646bf8c8e972648dc12f76c968af966c843"
+    }
+  }
+}
