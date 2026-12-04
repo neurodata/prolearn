@@ -14,6 +14,7 @@ Benchmarks
    AstraClassifier
    Chronos2Classifier
    DeepARClassifier
+   GemmaClassifier
    QwenClassifier
    WorkerClassifier
    WorkerError
