@@ -47,6 +47,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 ## Results and figures
 
 - Every run's `run.json` has a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
+- Each experiment page makes one claim. `PAGES` in `experiments/draw_pages.py` maps each page to its figures and each figure to its settings and arms. The page's figures, its captions' seed counts and its `run.py` commands all come from that map, so a page never lists an arm it does not draw.
 - Draw figures from the finished runs in `runs/`, never from a live run. The docs draw only the arms `runs/<setting>/status.toml` marks shown.
 - Experiment pages describe the shape of the curves: when an arm leaves chance, how it falls, where it levels off, and how far apart curves sit on a log axis. They quote no result numbers, such as risks, means over seeds or FLOPs ratios, and hold no tables of them. `runs/` keeps the numbers. Numbers that define a setting or a learner stay.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
@@ -74,6 +75,6 @@ Run the checks before opening a pull request:
 uv sync --compile-bytecode
 uv run pre-commit run --all-files
 uv run pytest --testmon
-uv run python experiments/draw_settings.py --all
+uv run python experiments/draw_pages.py
 uv run sphinx-build -W --keep-going docs docs/_build/html
 ```

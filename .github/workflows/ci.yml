@@ -57,8 +57,9 @@ jobs:
         with:
           lfs: true
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
-      - run: uv run python experiments/draw_settings.py --all
+      # The gallery examples train torch learners, the CPU build on Linux (#236).
+      - run: uv sync --locked --extra torch
+      - run: uv run python experiments/draw_pages.py
       - run: uv run sphinx-build -W --keep-going docs docs/_build/html
 
   build:
