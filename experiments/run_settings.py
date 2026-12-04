@@ -1243,6 +1243,11 @@ def main() -> None:
         "checkpoint, under runs/<setting>/<arm>/seed<N>/",
     )
     parser.add_argument(
+        "--push",
+        action="store_true",
+        help="with --export, start a push of the results clone after each write",
+    )
+    parser.add_argument(
         "--fresh",
         action="store_true",
         help="start every run over, removing the checkpoints it saved before",
@@ -1275,6 +1280,8 @@ def main() -> None:
     adding = bool(args.arms or args.seeds)
     if args.replace and not adding:
         parser.error("--replace needs --arms or --seeds")
+    if args.push and args.export is None:
+        parser.error("--push needs --export")
     plan = [(slug, seed) for slug in slugs for seed in seeds]
     folders = {
         (slug, seed): run_folder(args.runs, name, path, slug, seed)
@@ -1382,6 +1389,7 @@ def main() -> None:
                         slug,
                         seed,
                         extra={"environment": environment},
+                        push=args.push,
                     ),
                 )
                 # Each run records its environment, as it does its commit,

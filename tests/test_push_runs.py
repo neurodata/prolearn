@@ -4,10 +4,22 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import threading
 from pathlib import Path
+from types import SimpleNamespace
 
+import push_runs
 import pytest
-from push_runs import LABEL, PREFIX, agent, main, push, rebase
+from push_runs import (
+    LABEL,
+    PREFIX,
+    agent,
+    main,
+    push,
+    push_batched,
+    rebase,
+    spawn,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -298,3 +310,74 @@ def test_every_stops_after_the_push_that_follows_the_marker(
     main()
     files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
     assert "runs/s/arm/seed0/run.json" in files
+
+
+@pytest.mark.slow
+def test_a_batched_push_pushes_what_was_written_while_it_waited(
+    remote: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file written while a push waits goes out in that push's one commit,
+    and a push started meanwhile leaves its files to the waiting one."""
+    mac = clone(remote, tmp_path / "mac")
+    write(mac, "run.json")
+    waits, go = threading.Event(), threading.Event()
+
+    def wait(seconds: float) -> None:
+        waits.set()
+        assert go.wait(timeout=60)
+
+    monkeypatch.setattr(push_runs, "time", SimpleNamespace(sleep=wait))
+    done: list[int] = []
+    first = threading.Thread(target=lambda: done.append(push_batched(mac, 1.0)))
+    first.start()
+    assert waits.wait(timeout=60)
+    write(mac, "step-00000000.json")
+    assert push_batched(mac, 1.0) == 0
+    go.set()
+    first.join(timeout=60)
+    assert done == [2]
+    log = git(remote, "log", "-2", "--format=%s", "main").splitlines()
+    assert log[0].startswith(f"{PREFIX} 2 files from ")
+    assert not log[1].startswith(PREFIX)
+
+
+def test_batch_and_every_do_not_go_together(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """--batch with --every is refused."""
+    argv = ["push_runs.py", str(tmp_path), "--batch", "1", "--every", "10"]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit):
+        main()
+
+
+@pytest.mark.slow
+def test_a_spawned_push_runs_on_its_own_and_pushes(
+    remote: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The spawned push runs in its own session and reaches main."""
+    monkeypatch.setattr(push_runs, "LOGS", tmp_path / "logs")
+    mac = clone(remote, tmp_path / "mac")
+    write(mac, "run.json")
+    process = spawn(mac, batch=0)
+    assert process.wait(timeout=60) == 0
+    files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
+    assert "runs/s/arm/seed0/run.json" in files
+
+
+def test_a_spawned_push_outlives_the_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The push starts in a session of its own, with no input, batched."""
+    monkeypatch.setattr(push_runs, "LOGS", tmp_path / "logs")
+    started: list[tuple[list[str], dict[str, object]]] = []
+
+    def popen(argv: list[str], **kwargs: object) -> None:
+        started.append((argv, kwargs))
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    spawn(tmp_path / "clone", batch=1.5)
+    ((argv, kwargs),) = started
+    assert argv[-3:] == [str(tmp_path / "clone"), "--batch", "1.5"]
+    assert kwargs["start_new_session"] is True
+    assert kwargs["stdin"] is subprocess.DEVNULL
