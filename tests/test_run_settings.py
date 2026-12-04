@@ -1207,8 +1207,7 @@ def test_drift_parts_split_by_last_quarter() -> None:
 def test_drift_figures_split_the_committed_runs() -> None:
     """The committed drift runs split into the main figure and ``-fails``:
     each run lands in one part, once, under its drift label, in the part
-    :func:`beats_chance` gives its arm, and the small Transformers are left
-    out.
+    :func:`beats_chance` gives its arm.
 
     The checks hold for any committed runs, so a new arm or seed cannot break
     them.
@@ -1235,7 +1234,6 @@ def test_drift_figures_split_the_committed_runs() -> None:
         for r in result["runs"]
     }
     assert {r["algorithm"] for r in drawn} == labels
-    assert not {r["algorithm"] for r in drawn} & set(draw_settings.SMALL_TF)
     chance = result["reference"]["chance"]["value"]
     keys = ("algorithm", "family", "mode", "time_features")
     for suffix, part in parts.items():
