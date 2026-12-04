@@ -30,10 +30,13 @@ from __future__ import annotations
 import atexit
 import importlib
 import json
+import os
+import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -284,6 +287,11 @@ class QwenModel(AstraModel):
             if self.base is not None:
                 return self.base
             port = free_port()
+            # vLLM locks each download with a file in the temporary folder,
+            # named for the model alone. On a shared node another account's
+            # lock there stops the server, so it gets a folder of its own.
+            scratch = tempfile.mkdtemp(prefix="qwen-vllm-")
+            atexit.register(shutil.rmtree, scratch, True)
             # In the worker's process group, so the parent's kill of the
             # worker's group, which skips atexit, frees the GPU too. Its output
             # goes to this worker's standard error, the run's log.
@@ -292,6 +300,7 @@ class QwenModel(AstraModel):
                 stdin=subprocess.DEVNULL,
                 stdout=sys.stderr,
                 stderr=sys.stderr,
+                env={**os.environ, "TMPDIR": scratch},
             )
             self.server = server
             atexit.register(stop, server)

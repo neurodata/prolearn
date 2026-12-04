@@ -246,7 +246,7 @@ sys.path[:0] = {paths!r}
 from test_qwen import FakeVLLM
 args = sys.argv[1:]
 with open(os.environ["FAKE_VLLM_ARGS"], "w") as out:
-    json.dump(args, out)
+    json.dump({{"args": args, "tmpdir": os.environ.get("TMPDIR")}}, out)
 if os.environ.get("FAKE_VLLM_MODE") == "die":
     sys.exit(3)
 server = http.server.HTTPServer(
@@ -289,7 +289,12 @@ def test_the_model_starts_and_stops_its_server(fake_vllm: Path) -> None:
     qwen.fit(X, y, t)
     Xf, tf = futures()
     np.testing.assert_array_equal(qwen.predict(Xf, tf), (Xf[:, 0] > 0).astype(int))
-    args = json.loads(Path(os.environ["FAKE_VLLM_ARGS"]).read_text())
+    seen = json.loads(Path(os.environ["FAKE_VLLM_ARGS"]).read_text())
+    args = seen["args"]
+    # Its own temporary folder, so another account's download lock in the
+    # shared one cannot stop it.
+    assert Path(seen["tmpdir"]).name.startswith("qwen-vllm-")
+    assert Path(seen["tmpdir"]).is_dir()
     assert args[:2] == ["serve", "Qwen/Qwen3.5-0.8B"]
     assert args[args.index("--reasoning-parser") + 1] == "qwen3"
     assert args[args.index("--seed") + 1] == "7"
