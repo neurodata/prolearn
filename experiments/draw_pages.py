@@ -1388,6 +1388,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.published and not args.candidate:
         parser.error("--published goes with --candidate")
+    # A candidate draw removes the figures it matches, so it never writes
+    # into the published figures.
+    if args.candidate and args.out.resolve() == OUT.resolve():
+        parser.error("--candidate needs an --out apart from the docs figures")
     draw_all(args.runs, args.out, args.candidate, args.published)
 
 

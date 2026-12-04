@@ -403,3 +403,20 @@ def test_pages_json_lists_every_page_in_order(
     assert listed["candidate"] is True
     assert [p["slug"] for p in listed["pages"]] == [p.slug for p in pages.PAGES]
     assert listed["pages"][0]["figures"][0]["stem"] == pages.PAGES[0].figures[0].stem
+
+
+def test_a_candidate_never_draws_into_the_docs_figures(
+    pages: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--candidate without its own --out stops before drawing, since it
+    removes the figures it matches."""
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["draw_pages.py", "--candidate"])
+
+    def draw_all(*args: Any) -> None:
+        pytest.fail("drew")
+
+    monkeypatch.setattr(pages, "draw_all", draw_all)
+    with pytest.raises(SystemExit):
+        pages.main()
