@@ -17,7 +17,8 @@ seed is one pueue job. An arm on a Transformer runs in the group ``metal``,
 on the GPU if there is one, unless ``--cpu``. Every other arm runs in the
 group ``experiments``. Each job runs ``run_settings.py --export`` into the
 results clone, ``$PROLEARN_RESULTS``, by default ``~/github/prolearn-results``,
-which ``push_runs.py`` pushes. A missing clone is made, with ``runs/`` alone.
+which ``push_runs.py`` pushes after each write, and its launchd agent every
+10 seconds. A missing clone is made, with ``runs/`` alone.
 
 ``--at`` holds the jobs until a time, as ``pueue add --delay`` reads it.
 ``--after`` holds them until pueue jobs end well. ``--hold`` leaves them
@@ -27,8 +28,9 @@ stashed until ``pueue enqueue``. ``--dry-run`` prints what it would do.
 login's shared SSH socket, so ``ssh skipjack`` must be logged in. A commit
 that needs a review is reviewed first, on this machine, and nothing is
 submitted unless it passes. Then one Slurm array runs a task per arm and
-seed, each with ``--cpus`` CPUs and ``--time``, on the CPU, beside a job that
-pushes the runs to ``main`` each minute. ``--gpu`` adds one whole GPU to each
+seed, each with ``--cpus`` CPUs and ``--time``, on the CPU. Each task pushes
+each checkpoint as it is written, and a job beside the array pushes what
+those pushes missed, every 10 seconds. ``--gpu`` adds one whole GPU to each
 task, and a Transformer trains on it. It refuses an arm that cannot use a GPU.
 Its array goes to every GPU partition the account may use, and Slurm starts
 each task on the first with room, unless ``--partition`` names others,
@@ -361,7 +363,7 @@ def job(
     run = uv([
         "python", "experiments/run_settings.py", args.setting, str(out),
         "--arms", arm, "--seeds", str(seed), "--device", device,
-        "--export", str(results), "--runs", str(checkpoints),
+        "--export", str(results), "--push", "--runs", str(checkpoints),
     ])  # fmt: skip
     cmd = ["pueue", "add", "-p", "-g", group, "-w", str(folder)]
     label = f"{args.setting} · {arm} · seed{seed}"

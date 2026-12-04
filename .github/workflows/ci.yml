@@ -85,6 +85,7 @@ jobs:
       - run: uv sync --locked
       - run: >-
           uv run pytest --runslow --numprocesses=0
+          -m "not runs_data and not plotting"
           tests/test_board.py tests/test_step_tags.py tests/test_api_pages.py
 
   test:
@@ -107,14 +108,47 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --extra plot --extra torch --extra energy --extra benchmarks
       # The Runs data workflow checks the committed runs, which the pushers
-      # change without a pull request.
-      - run: uv run pytest --runslow -m "not runs_data" --cov --cov-report=xml
+      # change without a pull request. The plotting job checks the figures.
+      - run: >-
+          uv run pytest --runslow -m "not runs_data and not plotting"
+          --cov --cov-report=xml
       - if: matrix.python == '3.13'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: coverage.xml
           use_oidc: true
 
+  # The figure tests. ci-ok does not wait on this job, so a figure that
+  # breaks blocks no pull request. It reports, and adds its coverage. Neither
+  # it nor the docs job may join ci-ok's needs: nothing waits on drawing.
+  plotting:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.13"
+      - run: uv sync --locked --extra plot --extra torch --extra energy --extra benchmarks
+      - run: >-
+          uv run pytest --runslow -m "plotting and not runs_data"
+          --cov --cov-report=xml
+      # Upload even when a figure test fails, so a figure bug from the runs
+      # does not read as a drop in coverage.
+      - if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: coverage.xml
+          use_oidc: true
+
+  # The figures and the docs build. ci-ok does not wait on this job, so a
+  # drawing or a page that breaks blocks no pull request. It reports.
   docs:
     needs: changes
     if: needs.changes.outputs.docs == 'true'
@@ -143,10 +177,10 @@ jobs:
 
   # The one check the ruleset requires. A skipped matrix job reports one check
   # named "test" rather than one per Python, so the ruleset cannot require the
-  # matrix checks by name. This job passes when every job above passed or was
-  # skipped, and fails otherwise.
+  # matrix checks by name. This job passes when every job it needs passed or
+  # was skipped, and fails otherwise. It needs neither plotting nor docs.
   ci-ok:
-    needs: [changes, lint, quick, test, docs, build]
+    needs: [changes, lint, quick, test, build]
     if: always()
     runs-on: ubuntu-latest
     steps:
