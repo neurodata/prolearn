@@ -40,6 +40,14 @@ def test_the_pusher_starts_with_the_array_and_stops_after_it() -> None:
     assert text.rstrip().endswith('echo "jobs: $array $pusher $marker"')
 
 
+def test_the_clone_is_brought_up_to_date_before_the_array() -> None:
+    """The setup pushes and syncs the results clone before it submits."""
+    text = script(sweep())
+    sync = "push_runs.py /weka/scratch/jhu/jvogels3/prolearn-results)\n"
+    assert sync in text
+    assert text.index(sync) < text.index("array=$(sbatch")
+
+
 def test_scheduling_maps_to_slurm() -> None:
     """--at, --after and --hold become --begin, afterok and --hold."""
     found = options(sweep(begin="now+1hour", after=["7", "8"], hold=True))
