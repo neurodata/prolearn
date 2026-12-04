@@ -994,6 +994,18 @@ def test_a_trained_forecaster_records_no_weights_license(
     assert "batch-deepar" in script.SETTINGS["periodic-single"]["arms"]
 
 
+def test_one_sample_drift_runs_the_forecasters(script: ModuleType) -> None:
+    """Steep drift with one sample per step keeps the steep setting's task and
+    evaluation, and runs the forecasters beside the MLPs."""
+    single = script.SETTINGS["linear-drift-steep-single"]
+    steep = script.SETTINGS["linear-drift-steep"]
+    assert single["samples_per_step"] == 1
+    for key in ("generator", "params", "n_steps", "horizon"):
+        assert single[key] == steep[key]
+    assert {"batch-deepar", "batch-chronos2"} <= set(single["arms"])
+    assert script.PALETTES["linear-drift-steep-single"] is script.DRIFT_COLORS
+
+
 def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     """Each planned arm gets its figure style, the palette and its label."""
     from prolearn.plotting import arm_styles
@@ -1625,6 +1637,49 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
     assert all(0 <= risk <= 1 for risk in risks)
 
 
+@pytest.mark.slow
+def test_drift_forecasters_sit_beside_the_online_and_monomial_mlps() -> None:
+    """On drift, the forecaster figure draws every MLP arm the steep single
+    setting runs, under the drift labels, each arm told apart by its color
+    and line style."""
+    pytest.importorskip("matplotlib")
+    from matplotlib.lines import Line2D
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_settings
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    steep = trimmed(draw_settings.shown_runs(ROOT, "linear-drift-steep"))
+    mlp = next(r for r in steep["runs"] if r["algorithm"] == "MLP")
+    # Stand-ins for the forecasters, which do not run on linear-drift-steep.
+    stand_ins = [
+        {**mlp, "algorithm": arm, "family": f"batch {arm}"}
+        for arm in draw_settings.FORECASTERS
+    ]
+    result = {**steep, "runs": steep["runs"] + stand_ins}
+    name = "linear-drift-steep-single"
+    stems = []
+    for stem, figure, _ in draw_settings.forecasters(name, result):
+        stems.append(stem)
+        handles = [
+            h
+            for h in figure.legends[0].legend_handles
+            if isinstance(h, Line2D)
+            and h.get_label() not in ("Chance", "Bayes-optimal")
+        ]
+        names = {h.get_label() for h in handles}
+        if stem.endswith("-risk"):
+            assert names == {
+                draw_settings.DRIFT_LABELS.get(a, a)
+                for a in draw_settings.DRIFT_FORECASTER_ARMS
+            }
+        looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+        assert len(looks) == len(handles)
+        draw_settings.plt.close(figure)
+    assert f"{name}-forecasters-risk" in stems
+
+
 @pytest.mark.parametrize(
     ("name", "forecasters"),
     [
@@ -1675,7 +1730,7 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
                 mode = stem.split("-context-")[1].split("-")[0]
                 arms = draw_settings.CONTEXT_ARMS[mode]
             else:
-                arms = draw_settings.FORECASTER_ARMS
+                arms = draw_settings.forecaster_arms(name)
             # Every arm the setting ran is drawn, and no other. A FLOPs
             # figure leaves out an arm that trains on nothing.
             ran = {
@@ -1692,7 +1747,10 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
                 expected = ran
             assert names == expected
             assert {arms[0], draw_settings.DRIFT_LABELS.get(arms[0])} & names
-            assert len({h.get_color() for h in handles}) == len(handles)
+            # A batch arm and its online arm share a color, and the line
+            # style tells them apart.
+            looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+            assert len(looks) == len(handles)
         draw_settings.plt.close(figure)
     drawn = name in draw_settings.CONTEXT_SETTINGS
     for mode in ("batch", "online"):
