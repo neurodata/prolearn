@@ -7,7 +7,7 @@ Each dot is one seed. Its late risk is the mean over the last quarter of its che
 ```{include} figures/r6-flops.inc
 ```
 
-On the switching tasks, Pro-MLP and Pro-OMLP reach low risk at the cheap end of the axis, and Pro-Forest joins them with Poisson samples. The Transformers that reach it sit about three orders of magnitude to their right, and DeepAR about six on the task it runs. On steep drift, Pro-OMLP (monomial) reaches the Bayes risk with the fewest training FLOPs of any arm.
+On the switching tasks, Pro-MLP and Pro-OMLP reach low risk at the cheap end of the axis, and Pro-Forest joins them with Poisson samples. The Transformers that reach it sit far to their right, and DeepAR further still on the task it runs. On steep drift, Pro-OMLP (monomial) reaches the Bayes risk with the fewest training FLOPs of any arm.
 
 ```{include} figures/r6-weights.inc
 ```
