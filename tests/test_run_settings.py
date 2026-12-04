@@ -1044,6 +1044,23 @@ def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> No
     assert styles["batch-mlp"]["marker"] == "x"
 
 
+def test_tracker_styles_shade_the_language_models(script: ModuleType) -> None:
+    """The language models read raw steps, so a tracker draws them in their
+    family's lighter shade, and the two tell apart by marker."""
+    from prolearn.plotting import FAMILY_COLORS, VARIANT_TINT, _tint
+
+    styles = script.tracker_styles(
+        "periodic-single", {"runs": []}, ["batch-mlp", "batch-astra", "batch-qwen"]
+    )
+    light = _tint(FAMILY_COLORS["batch LLM"], VARIANT_TINT).lower()
+    assert styles["batch-astra"]["color"].lower() == light
+    assert styles["batch-qwen"]["color"].lower() == light
+    assert {styles["batch-astra"]["marker"], styles["batch-qwen"]["marker"]} == {
+        "",
+        "x",
+    }
+
+
 @pytest.mark.parametrize(
     "name",
     ["periodic-poisson", "periodic-single", "linear-drift", "linear-drift-steep"],
