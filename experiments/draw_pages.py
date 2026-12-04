@@ -302,26 +302,46 @@ PAGES: tuple[Page, ...] = (
                         "periodic-single",
                         (
                             "batch-transformer-harmonic",
-                            "batch-transformer-small-harmonic",
-                            "batch-transformer",
                             "batch-transformer-rotary",
-                            "batch-transformer-small-rotary",
-                            "batch-transformer-small-rotary-context64",
+                            "batch-transformer",
                             "batch-gru",
                             "batch-mlp-harmonic",
                         ),
                     ),
                 ),
                 caption=(
-                    "Transformers with Fourier features reach the Bayes risk at "
-                    "both sizes. With rotary steps, the default size reaches it "
-                    "first, the small one stays at chance, and the small one "
-                    "with a longer context swings. TF, without time, stays at "
-                    "chance, and so does the GRU."
+                    "With time, the Transformer leaves chance. RoPE-TF leaves "
+                    "first, and Pro-TF reaches the Bayes risk too. TF, without "
+                    "time, stays at chance, and so does the GRU."
                 ),
                 alt=(
                     "Prospective risk over time on the switching task with one "
-                    "sample per step, for seven batch Transformers, the GRU and Pro-MLP"
+                    "sample per step, for three batch Transformers, the GRU and "
+                    "Pro-MLP"
+                ),
+                columns=1,
+            ),
+            RiskFigure(
+                "r3-small",
+                (
+                    Panel(
+                        "periodic-single",
+                        (
+                            "batch-transformer-small-harmonic",
+                            "batch-transformer-small-rotary",
+                            "batch-transformer-small-rotary-context64",
+                            "batch-mlp-harmonic",
+                        ),
+                    ),
+                ),
+                caption=(
+                    "At about Pro-MLP's size, Fourier features still reach the "
+                    "Bayes risk, rotary steps stay at chance, and rotary steps "
+                    "with a longer context swing."
+                ),
+                alt=(
+                    "Prospective risk over time on the switching task with one "
+                    "sample per step, for three small Transformers and Pro-MLP"
                 ),
                 columns=1,
             ),
@@ -709,29 +729,44 @@ def legend(
     size figures' markers do. The reference lines take a last column.
     """
     unique = list({arm_key(arm): arm for arm in arms}.values())
-    columns = _draw.legend_columns(unique, _draw.labels(unique))
+    labels = _draw.labels(unique)
+    columns = _draw.legend_columns(unique, labels)
     entries: dict[str, Any] = dict(handles or {})
     for ax in axes:
         for handle, name in zip(*ax.get_legend_handles_labels(), strict=True):
             entries.setdefault(name, handle)
     placed = {name for column in columns for name in column}
     rest: list[str | None] = [name for name in entries if name not in placed]
-    groups = [
-        [name if name in entries else None for name in column]
-        for column in [*columns, rest]
+    # Each column's model, by its color, so a model's columns fold together.
+    model = {labels[arm]: _draw.FAMILY_COLORS.get(arm.family) for arm in unique}
+    kept = [
+        ([name if name in entries else None for name in column], key)
+        for column, key in [
+            *((c, next((model[n] for n in c if n in model), None)) for c in columns),
+            (rest, None),
+        ]
     ]
-    fitted_legend(figure, entries, [g for g in groups if any(g)])
+    kept = [(g, key) for g, key in kept if any(g)]
+    fitted_legend(figure, entries, [g for g, _ in kept], [k for _, k in kept])
 
 
 def fitted_legend(
-    figure: Figure, entries: Mapping[str, Any], groups: list[list[str | None]]
+    figure: Figure,
+    entries: Mapping[str, Any],
+    groups: list[list[str | None]],
+    models: Sequence[str | None] | None = None,
 ) -> None:
-    """Draw the legend's columns, stacking neighbors until it fits the width.
+    """Draw the legend's columns, stacking columns until it fits the width.
 
-    While the legend is wider than the figure, the two neighboring columns
+    ``models`` names each column's model. While the legend is wider than the
+    figure, each model's columns first fold into one, every model at once,
+    its other time features below its Fourier arms and the arms without
+    time, so the models stay laid out alike. Next, the reference lines move
+    below the last model's column. Past that, the two neighboring columns
     whose stack is shortest become one column, the first above the second.
     """
     groups = [[n for n in g if n is not None] for g in groups]
+    keys = list(models) if models is not None else [None] * len(groups)
     while True:
         with _draw.style():
             drawn = _draw.draw_legend(figure, entries, groups)
@@ -739,11 +774,29 @@ def fitted_legend(
         if drawn.get_window_extent().width <= figure.bbox.width or len(groups) < 2:
             return
         drawn.remove()
+        folded: list[list[str | None]] = []
+        folded_keys: list[str | None] = []
+        for group, key in zip(groups, keys, strict=True):
+            if key is not None and folded_keys and folded_keys[-1] == key:
+                folded[-1] = folded[-1] + group
+            else:
+                folded.append(group)
+                folded_keys.append(key)
+        if len(folded) < len(groups):
+            groups, keys = folded, folded_keys
+            continue
+        # The reference lines, the last column, move below the last model
+        # column, before any two models share one.
+        if len(groups) > 2 and keys[-1] is None and keys[-2] is not None:
+            groups[-2:] = [groups[-2] + groups[-1]]
+            keys[-2:] = [None]
+            continue
         pair = min(
             range(len(groups) - 1),
             key=lambda i: len(groups[i]) + len(groups[i + 1]),
         )
         groups[pair : pair + 2] = [groups[pair] + groups[pair + 1]]
+        keys[pair : pair + 2] = [None]
 
 
 def draw_risk(

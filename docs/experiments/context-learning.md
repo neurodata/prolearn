@@ -7,7 +7,12 @@ The default Transformer has about a hundred thousand weights. The small Transfor
 ```{include} figures/r3-switching.inc
 ```
 
-RoPE-TF leaves chance first and falls steadily to the Bayes risk. Pro-TF stays at chance for most of the run, then drops to the Bayes risk within one checkpoint, and Pro-TF (small) does the same earlier. RoPE-TF (small) stays near chance. With one sample per step, its context of 8 spans fewer steps than the 10 between switches. With a context of 64 it leaves chance but swings between checkpoints, so the context accounts for part of the gap to RoPE-TF, and the size for the rest. The GRUs stay at chance on the switching task ([Online learning](online-learning.md), [Generality](generality.md)).
+RoPE-TF leaves chance first and falls steadily to the Bayes risk. Pro-TF stays at chance for most of the run, then drops to the Bayes risk within one checkpoint. The GRU stays at chance on the switching task ([Online learning](online-learning.md), [Generality](generality.md)).
+
+```{include} figures/r3-small.inc
+```
+
+Pro-TF (small) drops to the Bayes risk earlier than Pro-TF. RoPE-TF (small) stays near chance. With one sample per step, its context of 8 spans fewer steps than the 10 between switches. With a context of 64 it leaves chance but swings between checkpoints, so the context accounts for part of the gap to RoPE-TF, and the size for the rest.
 
 ```{include} figures/r3-drift.inc
 ```
