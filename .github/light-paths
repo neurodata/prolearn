@@ -1,0 +1,10 @@
+# Light paths: a pull request that changes only files matching these needs no
+# second-lab review (pr-review reads this file), and CI skips the test matrix
+# and the build for it (ci.yml reads it). Both read it from the base branch,
+# so a pull request's own change to it takes effect only after it merges.
+# One extended regular expression per line, matched against each path.
+^docs/
+^changelog\.d/
+^experiments/plan\.toml$
+^[^/]*\.md$
+^LICENSE$

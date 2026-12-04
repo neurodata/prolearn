@@ -17,6 +17,7 @@ SETTINGS = sorted(p.name for p in (ROOT / "runs").iterdir() if p.is_dir()
 
 @pytest.mark.parametrize("setting", SETTINGS)
 @pytest.mark.slow
+@pytest.mark.runs_data
 def test_committed_runs(setting: str) -> None:
     """Each shown arm has a finished seed and no failed one, and the finished
     runs are valid.
