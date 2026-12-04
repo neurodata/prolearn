@@ -101,6 +101,53 @@ def ahead(clone: Path, remote: str, branch: str) -> int:
     return int(counted.stdout)
 
 
+def rebase(clone: Path, onto: str) -> None:
+    """Rebase the clone onto ``onto``, and leave no conflict behind.
+
+    The rebase runs even when the clone has nothing to push, so the clone
+    keeps up with the remote. A rebase that stops, such as on a run file
+    that both sides changed, would otherwise stay in progress and fail every
+    later push. It is aborted, which leaves the clone as it was.
+
+    A run can rewrite a file between the commit and the rebase. The rebase
+    stashes that write and applies it again at the end. When ``onto``
+    changed the same file, that apply clashes after the rebase is done, so
+    there is nothing to abort. The run's write is newer, so it is kept, and
+    the stash that git keeps for it is dropped.
+    """
+    try:
+        git(clone, "rebase", "-q", "--autostash", onto)
+    except subprocess.CalledProcessError:
+        if not _keep_local_writes(clone):
+            subprocess.run(
+                ["git", "-C", str(clone), "rebase", "--abort"], capture_output=True
+            )
+            raise
+    else:
+        _keep_local_writes(clone)
+
+
+def _keep_local_writes(clone: Path) -> bool:
+    """Settle files an autostash left unmerged in favor of the local write.
+
+    Returns whether there were any. A rebase still in progress is left to
+    the caller to abort, since its unmerged files are commits, not the
+    autostash.
+    """
+    state = Path(git(clone, "rev-parse", "--absolute-git-dir").stdout.strip())
+    if (state / "rebase-merge").exists() or (state / "rebase-apply").exists():
+        return False
+    unmerged = git(clone, "diff", "--name-only", "--diff-filter=U").stdout.split()
+    if not unmerged:
+        return False
+    # In the autostash's apply, "theirs" is the stashed local write.
+    git(clone, "checkout", "--theirs", "--", *unmerged)
+    git(clone, "reset", "-q", "--", *unmerged)
+    if git(clone, "stash", "list").stdout.strip():
+        git(clone, "stash", "drop", "-q")
+    return True
+
+
 def push(
     clone: Path,
     remote: str = "origin",
@@ -108,7 +155,7 @@ def push(
     attempts: int = 5,
     wait: float = 2.0,
 ) -> int:
-    """Commit the new run files and push them, rebasing when the push is behind.
+    """Commit the new run files, rebase onto the remote, and push them.
 
     Parameters
     ----------
@@ -141,11 +188,12 @@ def push(
         for attempt in range(attempts):
             try:
                 git(clone, "fetch", "-q", remote, branch)
-                if ahead(clone, remote, branch) == 0:
-                    return changed
-                check_ahead(clone, remote, branch)
-                git(clone, "rebase", "-q", "--autostash", f"{remote}/{branch}")
-                git(clone, "push", "-q", remote, f"HEAD:{branch}")
+                mine = ahead(clone, remote, branch)
+                if mine:
+                    check_ahead(clone, remote, branch)
+                rebase(clone, f"{remote}/{branch}")
+                if mine:
+                    git(clone, "push", "-q", remote, f"HEAD:{branch}")
                 return changed
             except subprocess.CalledProcessError:
                 if attempt == attempts - 1:
