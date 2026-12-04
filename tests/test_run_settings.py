@@ -1122,8 +1122,9 @@ def no_figures(*_: Any) -> Iterator[Any]:
 
 
 def test_parameters_figure_waits_for_counts(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The parameters figure is left out of a result without parameter
-    counts, and drawn once runs carry them, with every arm.
+    """The size figure is left out of a result without parameter counts and
+    model bytes, and drawn once runs carry both, with every arm, in a
+    parameters panel and a model bytes panel on log axes.
 
     Four runs are enough, and the other figures are stubbed, since only the
     parameters figure is checked.
@@ -1150,16 +1151,25 @@ def test_parameters_figure_waits_for_counts(monkeypatch: pytest.MonkeyPatch) -> 
     # meter counted parameters.
     for i, run in enumerate(result["runs"]):
         run["series"][-1]["parameters"] = {"value": 1000 + 10 * i, "status": "measured"}
+        run["series"][-1]["model_bytes"] = {
+            "value": 8000 + 80 * i,
+            "status": "measured",
+        }
     result["runs"][0]["series"][-1]["parameters"] = {"value": None, "status": "absent"}
     result["runs"][1]["series"][-1]["parameters"] = {"value": 0, "status": "measured"}
-    assert len(draw_settings.sized(result)["runs"]) == len(result["runs"]) - 2
+    result["runs"][2]["series"][-1]["model_bytes"] = {"value": None, "status": "absent"}
+    assert len(draw_settings.sized(result)["runs"]) == len(result["runs"]) - 3
     drawn = {stem: (f, c) for stem, f, c in draw_settings.figures("x", result)}
     assert list(drawn)[-1] == "x-parameters"
     figure, caption = drawn["x-parameters"]
     arms = {(r["algorithm"], r["mode"]) for r in draw_settings.sized(result)["runs"]}
-    assert len(figure.axes[0].get_yticklabels()) == len(arms)
-    assert figure.axes[0].get_xscale() == "log"
-    assert caption.startswith("Parameters, the learned numbers prediction reads")
+    parameters, size = figure.axes
+    assert len(parameters.get_yticklabels()) == len(arms)
+    assert parameters.get_xscale() == size.get_xscale() == "log"
+    assert parameters.get_xlabel() == "Parameters at the last checkpoint"
+    assert size.get_xlabel() == "Model bytes at the last checkpoint"
+    assert caption.startswith("Left: parameters, the learned numbers")
+    assert "Right: model bytes" in caption
     plt.close("all")
 
 

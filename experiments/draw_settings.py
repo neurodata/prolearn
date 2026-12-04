@@ -207,8 +207,8 @@ def split(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def sized(result: dict[str, Any]) -> dict[str, Any]:
-    """The result without the runs whose last checkpoint has no positive
-    parameter count.
+    """The result without the runs whose last checkpoint lacks a positive
+    parameter count or model bytes.
 
     Runs recorded before the meter counted parameters have no ``parameters``
     reading, and a learner that reports no size has an absent one. A model
@@ -219,7 +219,9 @@ def sized(result: dict[str, Any]) -> dict[str, Any]:
         run
         for run in result["runs"]
         if run["series"]
-        and ((run["series"][-1].get("parameters") or {}).get("value") or 0) > 0
+        and all(
+            ((run["series"][-1].get(key) or {}).get("value") or 0) > 0 for key in SIZES
+        )
     ]
     return {**result, "runs": runs}
 
@@ -230,81 +232,115 @@ BAR_FILL = {"batch": 0.3, "online": 0.85}
 BAR_HEIGHT = 0.6
 
 
+# The two sizes each run records at a checkpoint, and their axis labels.
+SIZES = {
+    "parameters": "Parameters at the last checkpoint",
+    "model_bytes": "Model bytes at the last checkpoint",
+}
+
+
+def size_bars(
+    ax: Axes,
+    order: list[Any],
+    sizes: dict[Any, np.ndarray],
+    styles: dict[Any, tuple[str, str, str]],
+    label: str,
+) -> None:
+    """Draw one size as a bar per arm, in ``order`` from the bottom, on a log
+    axis.
+
+    Each bar reaches the median over the arm's seeds, with the time features'
+    marker at its end. A line spans the seeds when they differ.
+    """
+    for row, arm in enumerate(order):
+        color, dash, marker = styles[arm]
+        values = sizes[arm]
+        median = float(np.median(values))
+        ax.barh(
+            row,
+            median,
+            height=BAR_HEIGHT,
+            color=color,
+            alpha=BAR_FILL[arm.mode],
+            lw=0,
+        )
+        ax.barh(
+            row,
+            median,
+            height=BAR_HEIGHT,
+            fill=False,
+            edgecolor=color,
+            linestyle=dash,
+            lw=_draw.SEED_WIDTH,
+        )
+        if values.min() < values.max():
+            ax.hlines(row, values.min(), values.max(), color=_draw.INK, lw=0.8)
+        ax.plot(
+            median,
+            row,
+            marker=marker,
+            color=color,
+            markersize=_draw.MARKER_SIZE,
+            mfc="none" if marker == "o" else color,
+            linestyle="none",
+        )
+    every = np.concatenate([sizes[arm] for arm in order])
+    low, high = float(every.min()), float(every.max())
+    ax.set_xscale("log")
+    # The axis starts at a decade at least a factor of 2 below the smallest
+    # bar, so every bar has visible length.
+    ax.set_xlim(10.0 ** np.floor(np.log10(low / 2.0)), high * 2.0)
+    _draw.log_ticks(ax.xaxis, *ax.get_xlim())
+    ax.set_xlabel(label)
+
+
 def parameters_figure(
     result: dict[str, Any], palette: dict[str, str] | None = None
 ) -> tuple[Figure, str]:
-    """Each arm's parameters at its last checkpoint, as bars on a log axis.
+    """Each arm's parameters and model bytes at its last checkpoint, as bars
+    on log axes, in two panels that share the arms' rows.
 
-    Each bar reaches the median over the arm's seeds, with the time features'
-    marker at its end. A line spans the seeds when they differ, as a
-    forest's do. The arms take their colors from
-    :func:`prolearn.plotting.arm_styles`, largest at the top.
+    The arms take their colors from :func:`prolearn.plotting.arm_styles`, and
+    sort by parameters, largest at the top. :func:`size_bars` draws each
+    panel.
     """
     arms = _draw.group(_draw.expand(result))
     styles = _draw.colors(arms, palette)
     names = _draw.labels(arms)
     # Only the last checkpoint is read, since a run resumed after the meter
-    # counted parameters has earlier checkpoints without the count.
+    # counted sizes has earlier checkpoints without them.
     last = {
-        arm: np.array(
-            [run["series"][-1]["parameters"]["value"] for run in arm.results],
-            dtype=float,
-        )
-        for arm in arms
+        key: {
+            arm: np.array(
+                [run["series"][-1][key]["value"] for run in arm.results],
+                dtype=float,
+            )
+            for arm in arms
+        }
+        for key in SIZES
     }
-    order = sorted(arms, key=lambda arm: float(np.median(last[arm])))
+    order = sorted(arms, key=lambda arm: float(np.median(last["parameters"][arm])))
     with _draw.style():
-        figure, ax = plt.subplots(
-            figsize=(WIDTH, 0.8 + 0.3 * len(order)), layout="constrained"
+        figure, axes = plt.subplots(
+            1,
+            2,
+            sharey=True,
+            figsize=(WIDTH, 0.8 + 0.3 * len(order)),
+            layout="constrained",
         )
-        for row, arm in enumerate(order):
-            color, dash, marker = styles[arm]
-            counts = last[arm]
-            median = float(np.median(counts))
-            ax.barh(
-                row,
-                median,
-                height=BAR_HEIGHT,
-                color=color,
-                alpha=BAR_FILL[arm.mode],
-                lw=0,
-            )
-            ax.barh(
-                row,
-                median,
-                height=BAR_HEIGHT,
-                fill=False,
-                edgecolor=color,
-                linestyle=dash,
-                lw=_draw.SEED_WIDTH,
-            )
-            if counts.min() < counts.max():
-                ax.hlines(row, counts.min(), counts.max(), color=_draw.INK, lw=0.8)
-            ax.plot(
-                median,
-                row,
-                marker=marker,
-                color=color,
-                markersize=_draw.MARKER_SIZE,
-                mfc="none" if marker == "o" else color,
-                linestyle="none",
-            )
-        values = np.concatenate([last[arm] for arm in order])
-        low, high = float(values.min()), float(values.max())
-        ax.set_xscale("log")
-        # The axis starts at the decade below the smallest bar, so every bar
-        # has length.
-        ax.set_xlim(10.0 ** np.floor(np.log10(0.99 * low)), high * 2.0)
-        _draw.log_ticks(ax.xaxis, *ax.get_xlim())
-        ax.set_yticks(range(len(order)), [names[arm] for arm in order])
-        ax.tick_params(axis="y", length=0)
-        ax.set_ylim(-0.6, len(order) - 0.4)
-        ax.set_xlabel("Parameters at the last checkpoint")
+        for ax, (key, label) in zip(axes, SIZES.items(), strict=True):
+            size_bars(ax, order, last[key], styles, label)
+        axes[0].set_yticks(range(len(order)), [names[arm] for arm in order])
+        for ax in axes:
+            ax.tick_params(axis="y", length=0)
+        axes[0].set_ylim(-0.6, len(order) - 0.4)
     checkpoints = sorted({arm.checkpoints[-1] for arm in arms})
     counts = sorted({len(arm.results) for arm in arms})
     seeds = " to ".join(str(n) for n in (counts[0], counts[-1])[: len(counts)])
     caption = (
-        "Parameters, the learned numbers prediction reads, at "
+        "Left: parameters, the learned numbers prediction reads. Right: model "
+        "bytes, the stored size of what prediction reads, at each value's "
+        "stored precision, with a tree's child indices and leaf flags. Both at "
         + ", ".join(f"t = {c}" for c in checkpoints)
         + f". Bars reach the median over {seeds} seeds per arm, and a line "
         "spans the seeds when they differ."
