@@ -110,8 +110,8 @@ arms with harmonic features in the same mode."""
 SINGLE_FAMILY_COLOR = "#CC3311"
 """The red of a figure with one model, from Paul Tol's vibrant scheme."""
 
-MODE_STYLES: Mapping[str, str] = MappingProxyType({"batch": "--", "online": "-"})
-"""The line style for each value of ``run.mode``: batch dashed, online solid.
+MODE_STYLES: Mapping[str, str] = MappingProxyType({"batch": "-", "online": "--"})
+"""The line style for each value of ``run.mode``: batch solid, online dashed.
 
 Dotted is left to the chance line.
 """

@@ -30,7 +30,7 @@ At each checkpoint, the learner stops and predicts the future. Prospective risk 
 
 ## Reading the figures
 
-Bold curves show the median over seeds, and shaded bands show the interquartile range. Neither is smoothed. Each arm runs 5 seeds, and each caption gives how many have landed. Color marks the model: blue the MLPs, red the trees, green the Transformers, orange the GRUs and purple DeepAR. A figure of one model draws it in red. Line style marks the mode, batch dashed and online solid. Time features other than Fourier or none take a lighter shade. Markers only tell apart arms that share a color and line style. Risk above chance is worse than a coin, so the risk axes stop a little above it, and bands above that are cut off.
+Bold curves show the median over seeds, and shaded bands show the interquartile range. Neither is smoothed. Each arm runs 5 seeds, and each caption gives how many have landed. Color marks the model: blue the MLPs, red the trees, green the Transformers, orange the GRUs and purple DeepAR. A figure of one model draws it in red. Line style marks the mode, batch solid and online dashed. Time features other than Fourier or none take a lighter shade. Markers only tell apart arms that share a color and line style. Risk above chance is worse than a coin, so the risk axes stop a little above it, and bands above that are cut off.
 
 An arm **leaves chance** by the pages' rule when its prospective risk over the last quarter of the run is below chance. Each seed gives its mean over the checkpoints in that quarter. The mean over seeds must be at least 0.05 below chance, and a one-sided $t$-test over seeds must put it below chance at level 0.05. The margin keeps out arms at chance whose seeds agree closely.
 

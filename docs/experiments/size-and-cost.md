@@ -2,7 +2,7 @@
 
 Reaching low prospective risk does not take a large model or much computation. On each setting, learners with a few thousand learned numbers reach risk as low as learners with a hundred thousand, and the small ones spend far fewer training FLOPs to get there. [Settings](settings.md) defines the settings.
 
-Each dot is one seed. Its late risk is the mean over the last quarter of its checkpoints, as in the pages' rule for leaving chance. Hollow dots are batch arms and filled dots online arms. The networks count their weights, computed from each run's architecture. The forests count the numbers their prediction reads, their split features, thresholds and leaf values, as their runs record them, and take star markers. That count is not a weight count, so a star sits on the same axis as a dot but measures something else. Some forest runs, every one on `periodic-single` among them, recorded no count, so they are missing from Figures 2 and 3. DeepAR records no weight count either.
+Each dot is one seed. Its late risk is the mean over the last quarter of its checkpoints, as in the pages' rule for leaving chance. Filled dots are batch arms and hollow dots online arms, as batch curves are solid and online curves dashed. The networks count their weights, computed from each run's architecture. The forests count the numbers their prediction reads, their split features, thresholds and leaf values, as their runs record them, and take star markers. That count is not a weight count, so a star sits on the same axis as a dot but measures something else. Some forest runs, every one on `periodic-single` among them, recorded no count, so they are missing from Figures 2 and 3. DeepAR records no weight count either.
 
 ```{include} figures/r6-flops.inc
 ```

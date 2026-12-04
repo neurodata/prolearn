@@ -225,3 +225,12 @@ def test_the_map_names_known_arms_and_settings(pages: ModuleType) -> None:
     for name, one in pages.ONE_SAMPLE.items():
         if name in SETTINGS:
             assert (SETTINGS[name]["samples_per_step"] == 1) == one
+
+
+def test_generality_marks(pages: ModuleType) -> None:
+    """Each verdict becomes its colored mark, keeping the encodings named."""
+    assert pages.mark("works (monomial, Legendre)") == "🟢 monomial, Legendre"
+    assert pages.mark("works") == "🟢"
+    assert pages.mark("stays at chance") == "🔴"
+    assert pages.mark("cannot run") == "⚫"
+    assert pages.mark("not run") == "⚪"

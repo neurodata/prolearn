@@ -965,7 +965,7 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     styles = script.tracker_styles("linear-drift", result, slugs)
     palette = script.PALETTES["linear-drift"]
     assert styles["batch-mlp-harmonic"] == {
-        "color": palette["Pro-MLP"], "dash": "--", "marker": "", "label": "Pro-MLP"
+        "color": palette["Pro-MLP"], "dash": "-", "marker": "", "label": "Pro-MLP"
     }  # fmt: skip
     expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
     assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}

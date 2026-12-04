@@ -332,9 +332,9 @@ def test_palette_replaces_family_colors_by_algorithm(
     lines = curves(figure.axes[0])
     assert to_hex(lines["a"].get_color()) == "#123456"
     assert to_hex(lines["b"].get_color()) == SINGLE_FAMILY_COLOR.lower()
-    assert lines["a"].get_linestyle() == "--"
+    assert lines["a"].get_linestyle() == "-"
     assert lines["a"].get_marker() in ("None", None, "")
-    assert lines["b"].get_linestyle() == "-"
+    assert lines["b"].get_linestyle() == "--"
 
 
 def test_batch_and_online_share_a_color() -> None:
@@ -1177,12 +1177,12 @@ def test_arm_styles_match_the_figures() -> None:
     ]  # fmt: skip
     styles = plotting.arm_styles(arms)
     mlp = FAMILY_COLORS["batch MLP"]
-    assert styles[0] == {"color": mlp.lower(), "dash": "--", "marker": ""}
-    assert styles[1] == {"color": mlp.lower(), "dash": "-", "marker": ""}
+    assert styles[0] == {"color": mlp.lower(), "dash": "-", "marker": ""}
+    assert styles[1] == {"color": mlp.lower(), "dash": "--", "marker": ""}
     # Two polynomial arms share color and line style: markers in turn.
     lighter = plotting._tint(mlp, VARIANT_TINT)
-    assert styles[2] == {"color": lighter, "dash": "--", "marker": ""}
-    assert styles[3] == {"color": lighter, "dash": "--", "marker": "x"}
+    assert styles[2] == {"color": lighter, "dash": "-", "marker": ""}
+    assert styles[3] == {"color": lighter, "dash": "-", "marker": "x"}
     assert styles[4]["marker"] == ""
     # One family alone is drawn red, and a palette overrides by algorithm.
     alone = plotting.arm_styles(arms[:2])
@@ -1426,7 +1426,7 @@ def test_models_keep_their_colors_and_modes_their_styles(
     over_time: tuple[Any, ...],
 ) -> None:
     """Each model takes its family's color, batch and online alike. Batch arms
-    are dashed and online arms solid, and each band takes its curve's color.
+    are solid and online arms dashed, and each band takes its curve's color.
     Rotary and
     polynomial arms take their model's color half way toward white."""
     figure, _, _, _ = over_time

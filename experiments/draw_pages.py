@@ -892,7 +892,8 @@ def draw_size(
     root: Path, spec: SizeFigure
 ) -> tuple[Figure | None, str, dict[str, list[str]]]:
     """Draw a size figure: one dot per seed, the family's color, filled for
-    online arms and hollow for batch, trees as stars."""
+    batch arms and hollow for online, as their curves are solid and dashed,
+    trees as stars."""
     names = figure_names(spec)
     parts = [panel_result(root, p, names) for p in spec.panels]
     drawn = {p.setting: arms for p, (_, arms) in zip(spec.panels, parts, strict=True)}
@@ -918,7 +919,7 @@ def draw_size(
                 color, _, marker = styles[arm_key(arm)]
                 tree = arm.family.split(maxsplit=1)[1] in ("GBT", "ARF")
                 marker = TREE_MARKER if tree else (marker or "o")
-                fill = color if arm.mode == "online" else "none"
+                fill = color if arm.mode == "batch" else "none"
                 seeds.append(len(arm.results))
                 for view in arm.results:
                     point = size_points(
@@ -1076,14 +1077,40 @@ def encoding(arm: str) -> str:
     return ENCODING.get(kind or "", "")
 
 
+# Each verdict's mark in the generality table, with the key the page shows.
+MARKS = {
+    "works": "🟢",
+    "stays at chance": "🔴",
+    "cannot run": "⚫",
+    "not run": "⚪",
+}
+MARK_KEYS = {
+    "works": "leaves chance",
+    "stays at chance": "stays at chance",
+    "cannot run": "cannot run",
+    "not run": "not run yet",
+}
+
+
+def mark(cell: str) -> str:
+    """A verdict as its colored mark, followed by the encodings that work."""
+    for verdict_, symbol in MARKS.items():
+        if cell == verdict_ or cell.startswith(f"{verdict_} ("):
+            named = cell.removeprefix(verdict_).strip(" ()")
+            return f"{symbol} {named}".strip()
+    raise ValueError(f"no mark for {cell!r}")
+
+
 def generality(root: Path) -> str:
-    """The generality table, as Markdown."""
+    """The generality table, as Markdown, with a key to its marks below it."""
     header = "| Learner | " + " | ".join(SETTING_TITLES[s] for s in GENERALITY_COLUMNS)
-    lines = [header + " |", "|" + " --- |" * (len(GENERALITY_COLUMNS) + 1)]
+    # The learners align left, and the marks center under their settings.
+    lines = [header + " |", "| --- |" + " :-: |" * len(GENERALITY_COLUMNS)]
     for learner, arms in GENERALITY_ROWS.items():
-        cells = [verdict(root, s, arms) for s in GENERALITY_COLUMNS]
+        cells = [mark(verdict(root, s, arms)) for s in GENERALITY_COLUMNS]
         lines.append(f"| {learner} | " + " | ".join(cells) + " |")
-    return "\n".join(lines) + "\n"
+    key = ". ".join(f"{MARKS[v]} {k}" for v, k in MARK_KEYS.items())
+    return "\n".join(lines) + f"\n\n{key}.\n"
 
 
 def pages_and_arms() -> Iterator[tuple[str, str, str]]:

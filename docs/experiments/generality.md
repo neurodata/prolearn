@@ -2,7 +2,7 @@
 
 The table says, for each learner, where it leaves chance. It is drawn from the committed runs, by the rule of [Settings](settings.md): mean late risk over seeds at least 0.05 below chance, with a one-sided $t$-test at level 0.05. Leaving chance is not reaching the Bayes risk: a learner that tracks the drift near a boundary fitted midway leaves chance too. The result pages show how far each one falls.
 
-A learner that ran with several time encodings leaves chance in a setting when any of its encodings does, and the cell names those that do. Cannot run marks a forecaster on a setting with more than one sample per step. Not run marks a learner with no shown run in that setting yet.
+🟢 marks a learner that leaves chance, 🔴 one that stays at chance. A learner that ran with several time encodings leaves chance in a setting when any of its encodings does, and the cell names those that do. ⚫ marks a forecaster on a setting with more than one sample per step, where it cannot run. ⚪ marks a learner with no shown run in that setting yet.
 
 ```{include} figures/generality.inc
 ```

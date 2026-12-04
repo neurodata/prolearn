@@ -37,7 +37,7 @@ learners = {
 }
 with _draw.style():
     figure, ax = plt.subplots(figsize=(7.2, 3.0), layout="constrained")
-    # Both are batch learners of one model, so both are red and dashed, and a
+    # Both are batch learners of one model, so both are red and solid, and a
     # marker tells them apart.
     for (name, features), marker in zip(learners.items(), ("", "x"), strict=True):
         learner = ProspectiveClassifier(
@@ -48,7 +48,7 @@ with _draw.style():
         )
         steps = [r["t"] for r in records]
         risks = [r["prospective_risk"] for r in records]
-        ax.plot(steps, risks, color="#CC3311", ls="--", lw=2, marker=marker, label=name)
+        ax.plot(steps, risks, color="#CC3311", ls="-", lw=2, marker=marker, label=name)
         print(name, [round(r, 2) for r in risks])
     ax.axhline(0.5, color=_draw.MUTED, linestyle=":", lw=1, label="Chance")
     ax.axhline(0.0, color=_draw.INK, linestyle="--", lw=1, label="Bayes-optimal")

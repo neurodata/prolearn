@@ -56,7 +56,7 @@ print("training FLOPs", flops)
 with _draw.style():
     figure, ax = plt.subplots(figsize=(7.2, 3.0), layout="constrained")
     # Checkpoint 0 trains on nothing, so it has no place on a log axis.
-    ax.plot(flops[1:], risks[1:], color="#CC3311", ls="--", lw=2, label="Pro-MLP")
+    ax.plot(flops[1:], risks[1:], color="#CC3311", ls="-", lw=2, label="Pro-MLP")
     ax.set_xscale("log")
     ax.axhline(0.5, color=_draw.MUTED, linestyle=":", lw=1, label="Chance")
     ax.axhline(0.0, color=_draw.INK, linestyle="--", lw=1, label="Bayes-optimal")
