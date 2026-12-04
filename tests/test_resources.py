@@ -887,6 +887,24 @@ def test_hardware_names_an_mps_gpu(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resources._hardware("mps")["gpu"] == "Apple M4 GPU (MPS)"
 
 
+def test_public_hardware_names_the_cpu_without_torch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On the CPU, hardware matches the run record's block and imports no
+    torch."""
+    imported: list[str] = []
+    real = resources.importlib.import_module
+
+    def import_module(name: str) -> Any:
+        imported.append(name)
+        return real(name)
+
+    monkeypatch.setattr(resources.importlib, "import_module", import_module)
+    assert resources.hardware("cpu") == resources._hardware("cpu")
+    assert resources.hardware()["gpu"] is None
+    assert "torch" not in imported
+
+
 def test_hardware_without_memory(monkeypatch: pytest.MonkeyPatch) -> None:
     """When the memory size cannot be read, it is null."""
 
