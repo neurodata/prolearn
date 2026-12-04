@@ -97,7 +97,9 @@ class RiskFigure:
     """Prospective risk of each panel's arms, against the step or FLOPs.
 
     ``caption`` opens with the take-home message. ``midway`` draws the risk
-    of a boundary fitted midway on each drift panel.
+    of a boundary fitted midway on each drift panel. ``row_legends`` puts a
+    legend under each row of panels, of that row's arms, for rows that draw
+    different models.
     """
 
     stem: str
@@ -107,6 +109,7 @@ class RiskFigure:
     against: str = "t"
     columns: int = 2
     midway: bool = False
+    row_legends: bool = False
 
 
 @dataclass(frozen=True)
@@ -462,6 +465,7 @@ PAGES: tuple[Page, ...] = (
                     "steep drift"
                 ),
                 midway=True,
+                row_legends=True,
             ),
         ),
     ),
@@ -518,10 +522,10 @@ GENERALITY_SECTIONS: tuple[tuple[str, tuple[tuple[str, str, str | None], ...]], 
         ),
     ),
     (
-        "Trees",
+        "Forests",
         (
             ("Fourier", "batch-gbt-harmonic", "online-arf-harmonic"),
-            ("monomial", "batch-gbt-monomial-ahead", None),
+            ("monomial", "batch-gbt-monomial-ahead", "online-arf-monomial-ahead"),
         ),
     ),
     (
@@ -542,7 +546,15 @@ GENERALITY_SECTIONS: tuple[tuple[str, tuple[tuple[str, str, str | None], ...]], 
         (
             ("DeepAR", "batch-deepar", None),
             ("DeepAR (small)", "batch-deepar-small", None),
+        ),
+    ),
+    (
+        "Pretrained",
+        (
             ("Chronos-2", "batch-chronos2", None),
+            ("Qwen", "batch-qwen", None),
+            ("Gemma", "batch-gemma", None),
+            ("Astra", "batch-astra", None),
         ),
     ),
 )
@@ -713,6 +725,28 @@ def panel_grid(n: int, columns: int, height: float) -> tuple[Figure, list[Any]]:
     return figure, flat[:n]
 
 
+def panel_rows(
+    n: int, columns: int, height: float
+) -> tuple[Figure, list[tuple[Any, list[Any]]]]:
+    """A figure 7.2 inches wide with ``n`` panels in ``columns`` columns, each
+    row a subfigure with room for a legend of its own below it. Returns the
+    figure and each row's subfigure and axes."""
+    n_rows = math.ceil(n / columns)
+    with _draw.style():
+        figure = plt.figure(
+            figsize=(_draw.MAX_WIDTH, (height + 0.9) * n_rows), layout="constrained"
+        )
+        rows: list[tuple[Any, list[Any]]] = []
+        subs = figure.subfigures(n_rows, 1, squeeze=False)
+        for i, sub in enumerate(np.ravel(subs)):
+            axes = list(np.ravel(sub.subplots(1, columns, sharey=True, squeeze=False)))
+            count = min(columns, n - i * columns)
+            for extra in axes[count:]:
+                sub.delaxes(extra)
+            rows.append((sub, axes[:count]))
+    return figure, rows
+
+
 def arm_key(arm: _draw.Arm) -> tuple[Any, ...]:
     """What makes an arm the same arm across panels."""
     return (arm.algorithm, arm.family, arm.time_features, arm.mode)
@@ -840,15 +874,25 @@ def draw_risk(
         groups.append(_draw.group(_draw.expand(result)) if result["runs"] else [])
     every = [arm for group in groups for arm in group]
     styles, labels = styled(every)
-    figure, axes = panel_grid(len(spec.panels), spec.columns, 2.7)
+    if spec.row_legends:
+        figure, rows = panel_rows(len(spec.panels), spec.columns, 2.7)
+    else:
+        figure, axes = panel_grid(len(spec.panels), spec.columns, 2.7)
+        rows = [(figure, axes)]
+    axes = [ax for _, row in rows for ax in row]
     with _draw.style():
         for ax, panel, group, (result, _) in zip(
             axes, spec.panels, groups, parts, strict=True
         ):
             draw_panel(ax, panel, group, result, styles, labels, spec, log)
-        for ax in axes[1:]:
-            ax.set_ylabel("")
-    legend(figure, axes, every)
+        for _, row in rows:
+            for ax in row[1:]:
+                ax.set_ylabel("")
+    start = 0
+    for holder, row in rows:
+        row_arms = [arm for group in groups[start : start + len(row)] for arm in group]
+        legend(holder, row, row_arms)
+        start += len(row)
     counts = [len(arm.results) for arm in every]
     note = _draw.seeds_note(counts, "Curves show", "arm") if counts else ""
     return figure, note, drawn

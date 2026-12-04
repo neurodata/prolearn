@@ -1,0 +1,1 @@
+The Algorithms page defines the mode, time features and size once, as lists, then gives one row per learner class, grouped as feedforward learners, context learners, forecasters and pretrained models. The Generality table follows the same groups and adds the language models. The online learning figure has a legend under each row (#236)

@@ -4,9 +4,9 @@ The table says where each family, with each time encoding, beats what a learner 
 
 A learner beats the bar when its risk over the last quarter of the run sits below it. Each seed gives its mean over those checkpoints. The mean over seeds must be at least 0.05 below the bar, and a one-sided $t$-test over seeds must put it below the bar at level 0.05. Beating the bar is not reaching the Bayes risk. The result pages show how far each learner falls.
 
-The switching column reads the task with Poisson samples, and the drift column the task with 20 samples per step. The forecasters read one value per step, so their cells read each task with one sample per step.
+The switching column reads the task with Poisson samples, and the drift column the task with 20 samples per step. The forecasters and Chronos-2 read one value per step, so their cells read each task with one sample per step. They have no online arms. The language models run only on the switching tasks.
 
 ```{include} figures/generality.inc
 ```
 
-No time encoding beats the bar on both kinds of task. Fourier features carry the switching tasks in every family that reads them. Monomials carry the drift for the MLPs and the Transformers. The trees fail on drift with either encoding, since a tree predicts a constant past the steps it has seen. RoPE-TF fails on drift, since its risk swings between checkpoints ([Prospective context learning](context-learning.md)). The GRU beats the bar only on drift, where its query offsets count the steps ahead, and OGRU does not. DeepAR beats chance on the switching task, late, and DeepAR (small) and Chronos-2 do not.
+No time encoding beats the bar on both kinds of task, in batch or online. Fourier features carry the switching task in every family that reads them, and fail on drift. Monomials carry the drift for the MLPs and the Transformers, and fail on switching. The forests fail on drift with either encoding, since a tree predicts a constant past the steps it has seen. RoPE-TF fails on drift, since its risk swings between checkpoints ([Prospective context learning](context-learning.md)). The GRU beats the bar only on drift, where its query offsets count the steps ahead, and OGRU does not. DeepAR beats the bar on both tasks, late, and DeepAR (small) does not on switching. Chronos-2 beats the bar on drift but not on switching.

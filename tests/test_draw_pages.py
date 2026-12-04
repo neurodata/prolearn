@@ -195,7 +195,7 @@ def test_generality_cells(pages: ModuleType, monkeypatch: pytest.MonkeyPatch) ->
         for label, batch, _ in table
     }
     rows["DeepAR"] = rows["Forecasters DeepAR"]
-    rows["Pro-Forest (Fourier)"] = rows["Trees Fourier"]
+    rows["Pro-Forest (Fourier)"] = rows["Forests Fourier"]
     rows["Pro-MLP (Fourier)"] = rows["MLPs Fourier"]
     rows["Pro-MLP (monomial)"] = rows["MLPs monomial"]
     here = Path(".")
