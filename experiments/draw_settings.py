@@ -236,8 +236,8 @@ def parameters_figure(
     """Each arm's parameters at its last checkpoint, as bars on a log axis.
 
     Each bar reaches the median over the arm's seeds, with the time features'
-    marker at its end. A line spans the seeds when they differ, as a
-    forest's do. The arms take their colors from
+    marker at its end. A line spans the interquartile range over seeds
+    when it is not empty, as a forest's is. The arms take their colors from
     :func:`prolearn.plotting.arm_styles`, largest at the top.
     """
     arms = _draw.group(_draw.expand(result))
@@ -278,8 +278,9 @@ def parameters_figure(
                 linestyle=dash,
                 lw=_draw.SEED_WIDTH,
             )
-            if counts.min() < counts.max():
-                ax.hlines(row, counts.min(), counts.max(), color=_draw.INK, lw=0.8)
+            low_q, high_q = np.percentile(counts, [25, 75])
+            if low_q < high_q:
+                ax.hlines(row, low_q, high_q, color=_draw.INK, lw=0.8)
             ax.plot(
                 median,
                 row,
@@ -307,7 +308,7 @@ def parameters_figure(
         "Parameters, the learned numbers prediction reads, at "
         + ", ".join(f"t = {c}" for c in checkpoints)
         + f". Bars reach the median over {seeds} seeds per arm, and a line "
-        "spans the seeds when they differ."
+        "spans the interquartile range over seeds."
     )
     return figure, caption
 
