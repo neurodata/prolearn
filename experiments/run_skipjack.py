@@ -12,7 +12,9 @@ One SSH session, over the login's shared socket, submits three Slurm jobs:
   push one last time and stop.
 
 Before that, the session makes a checkout of the commit on the cluster's
-scratch, with its environment, and the results clone if it is missing. The
+scratch, with its environment, and the results clone if it is missing. It
+pushes what the clone holds and brings it up to date with ``main``, so the
+tasks write into a clone that tracks what ``main`` tracks. The
 pusher pushes with the cluster's write deploy key. Every job bills the
 account. Slurm holds the jobs itself, as ``--at``, ``--after`` and ``--hold``
 ask, since the login that submits them expires.
@@ -157,6 +159,10 @@ def script(sweep: Sweep) -> str:
         "fi\n"
         f'git -C {results} config user.name "skipjack runs"\n'
         f"git -C {results} config user.email jvogels3@skipjack.invalid\n"
+        # Bring the clone up to date before any task writes to it. A clone
+        # far behind main failed to rebase over files a task was writing.
+        f"(cd {code} && {UV} run --no-sync python experiments/push_runs.py "
+        f"{results})\n"
         f"rm -f {marker}\n"
         + _sbatch("array", flags, task)
         + _sbatch(
