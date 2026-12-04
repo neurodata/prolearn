@@ -12,19 +12,19 @@ lock in its git folder.
     uv run python experiments/push_runs.py ~/github/prolearn-results
 
 ``--every`` repeats it, as a job beside a Slurm array does, until a file
-named by ``--until`` exists. On the Mac, ``--agent`` prints a launchd agent
-that runs it every 10 seconds instead, which pushes what a push on write
-missed:
+named by ``--until`` exists, and pushes what a push on write missed. On the
+Mac, ``--agent`` prints a launchd agent that runs it every 10 seconds
+instead:
 
     uv run python experiments/push_runs.py ~/github/prolearn-results --agent \\
         > ~/Library/LaunchAgents/local.prolearn-push-runs.plist
     launchctl bootstrap gui/$(id -u) \\
         ~/Library/LaunchAgents/local.prolearn-push-runs.plist
 
-On the Mac, a run also starts a push each time it writes a file, with
-`spawn`. That push waits ``--batch`` seconds first, so the files that jobs
-write together go out in one commit. A push started while another waits
-leaves its files to that one.
+A run also starts a push each time it writes a file, with `spawn`. That
+push waits ``--batch`` seconds first, so the files that jobs write together
+go out in one commit. A push started while another waits leaves its files to
+that one.
 
 A results clone needs only ``runs/``:
 

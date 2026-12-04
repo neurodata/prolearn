@@ -28,8 +28,9 @@ stashed until ``pueue enqueue``. ``--dry-run`` prints what it would do.
 login's shared SSH socket, so ``ssh skipjack`` must be logged in. A commit
 that needs a review is reviewed first, on this machine, and nothing is
 submitted unless it passes. Then one Slurm array runs a task per arm and
-seed, each with ``--cpus`` CPUs and ``--time``, on the CPU, beside a job that
-pushes the runs to ``main`` each minute. ``--gpu`` adds one whole GPU to each
+seed, each with ``--cpus`` CPUs and ``--time``, on the CPU. Each task pushes
+each checkpoint as it is written, and a job beside the array pushes what
+those pushes missed, every 10 seconds. ``--gpu`` adds one whole GPU to each
 task, and a Transformer trains on it. It refuses an arm that cannot use a GPU.
 Its array goes to every GPU partition the account may use, and Slurm starts
 each task on the first with room, unless ``--partition`` names others,
