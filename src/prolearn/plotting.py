@@ -125,8 +125,18 @@ An arm alone in its color and line style has no marker. Markers say nothing
 about an arm, such as its time features.
 """
 
-_TIME_FEATURES: tuple[str | None, ...] = ("harmonic", None, "rotary", "polynomial")
-"""The values of ``run.time_features`` the figures know, in legend order."""
+_TIME_FEATURES: tuple[str | None, ...] = (
+    "harmonic",
+    None,
+    "rotary",
+    "polynomial",
+    "steps",
+)
+"""The values of ``run.time_features`` the figures know, in legend order.
+
+``"steps"`` marks a language model that reads each sample's raw step as
+text, such as Astra or Qwen.
+"""
 
 AGAINST = ("t", "train_flops", "train_joules")
 """The x axes :func:`plot_risk` accepts."""

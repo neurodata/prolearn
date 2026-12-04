@@ -1,0 +1,1 @@
+A worker model's `peak_memory()` reports the memory of a server it started: its RSS adds to `worker_peak_memory_bytes`, and its GPU memory to `device_peak_memory_bytes`. Figures and trackers accept the time features `steps`, which the language models record, and draw them in the lighter shade (#190).
