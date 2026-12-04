@@ -76,6 +76,7 @@ import argparse
 import contextlib
 import hashlib
 import importlib
+import json
 import os
 import shutil
 import signal
@@ -451,6 +452,9 @@ class AheadTimeFeatures(PolynomialTimeFeatures):
 class HarmonicAheadFeatures:
     """Harmonic and polynomial features side by side, each scaled (#234).
 
+    The steps are those of the pseudocode the maintainer confirmed in #234,
+    https://github.com/neurodata/prolearn/issues/234#issuecomment-7419299767.
+
     Step 1 is the harmonic features, step 2 the polynomial features on the
     window `AheadTimeFeatures` fits, and step 3 divides each set by the
     square root of its number of columns, so neither set outweighs the other
@@ -552,6 +556,8 @@ DRIFT_COLORS = {
     # them online.
     "Pro-OMLP (monomial)": "#DDDDDD",
     "Pro-OMLP (Legendre)": "#8C8C8C",
+    # Pro-MLP with both bases keeps Pro-MLP's yellow, for the pilot of #234.
+    "Pro-MLP (Fourier + monomial)": "#F0E442",
 }
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
@@ -1107,6 +1113,22 @@ def run(
     return {**run_, "series": series}
 
 
+def full_exports(clone: Path, name: str, plan: list[tuple[str, int]]) -> list[str]:
+    """The runs in a results clone with more than one checkpoint.
+
+    A run's export clears its folder, so a run scored at t = T alone would
+    replace them. Each is named as ``<arm>/seed<N>``.
+    """
+    found = []
+    for slug, seed in plan:
+        stored = clone / "runs" / name / slug / f"seed{seed}" / "run.json"
+        if stored.exists():
+            checkpoints = json.loads(stored.read_text())["run"]["checkpoints"]
+            if len(checkpoints) > 1:
+                found.append(f"{slug}/seed{seed}")
+    return found
+
+
 def run_folder(root: Path, name: str, result: Path, slug: str, seed: int) -> Path:
     """The folder that saves a run's checkpoints.
 
@@ -1346,6 +1368,13 @@ def main() -> None:
     if args.replace and not adding:
         parser.error("--replace needs --arms or --seeds")
     plan = [(slug, seed) for slug in slugs for seed in seeds]
+    if args.last_only and args.export is not None:
+        full = full_exports(args.export, name, plan)
+        if full:
+            parser.error(
+                "--last-only would replace these full runs in the results "
+                f"clone: {', '.join(full)}"
+            )
     folders = {
         (slug, seed): run_folder(args.runs, name, path, slug, seed)
         for slug, seed in plan

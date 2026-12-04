@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -1994,3 +1995,19 @@ def test_last_only_scores_the_last_checkpoint_alone(
     assert keep.any()
     for key in ours:
         assert np.array_equal(ours[key], theirs[key][keep])
+
+
+def test_last_only_refuses_to_replace_a_full_run(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    """A pilot's export would clear a full run's folder, so it is refused,
+    while a pilot or a missing run is not."""
+    base = tmp_path / "runs" / "linear-drift-steep" / "batch-mlp"
+    for seed, checkpoints in ((0, [0, 250, 500]), (1, [500])):
+        folder = base / f"seed{seed}"
+        folder.mkdir(parents=True)
+        run_json = {"run": {"checkpoints": checkpoints}}
+        (folder / "run.json").write_text(json.dumps(run_json))
+    plan = [("batch-mlp", 0), ("batch-mlp", 1), ("batch-mlp", 2)]
+    found = script.full_exports(tmp_path, "linear-drift-steep", plan)
+    assert found == ["batch-mlp/seed0"]
