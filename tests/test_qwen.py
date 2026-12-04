@@ -573,3 +573,12 @@ def test_gpu_seconds_count_calls_in_flight_once(
     with qwen._busy():
         pass
     assert qwen.usage()["gpu_seconds"] == 15.0
+
+
+def test_every_usage_count_fits_the_result_schema() -> None:
+    """Each count Qwen reports is a reading a result file may hold."""
+    from importlib.resources import files
+
+    schema = json.loads(files("prolearn").joinpath("result.schema.json").read_text())
+    allowed = set(schema["$defs"]["readings"]["properties"])
+    assert set(QwenModel().usage()) <= allowed
