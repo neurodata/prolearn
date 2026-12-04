@@ -8,6 +8,7 @@ Each page makes one claim and shows the runs behind it. [Settings](settings.md) 
 settings
 prospective-learning
 infinitely-many-tasks
+trees
 context-learning
 forecasters
 online-learning

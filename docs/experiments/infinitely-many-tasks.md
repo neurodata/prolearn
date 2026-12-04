@@ -2,10 +2,12 @@
 
 On steep drift, the rule changes at every step and never repeats, so every step is a new task. A learner forecasts the drift only when its time features can extrapolate. Monomials of the step do, and Fourier features do not. On the switching task the roles reverse. [Settings](settings.md) defines both tasks.
 
+## Prospective learning works with infinitely many tasks
+
 ```{include} figures/r2-encoding.inc
 ```
 
-MLP and Pro-MLP (Fourier) stay at chance. OMLP, without time, leaves chance by its first checkpoint and levels off near the risk of a boundary fitted midway: it tracks where the classes are, but cannot place them in the future. Pro-MLP (monomial) falls below that line within a few checkpoints and stays near the Bayes risk for most of the run. The trees stay near chance on steep drift with any encoding, Pro-Forest (monomial) included. A tree predicts a constant past the steps it has seen, so it cannot extend a trend.
+On steep drift, Pro-MLP (Fourier) stays at chance. Pro-MLP (monomial) falls below the line of a boundary fitted midway within a few checkpoints, and stays near the Bayes risk for most of the run. On the switching task the two trade places. A tree cannot extend a trend with any encoding, so [the trees](trees.md) get a page of their own.
 
 Fourier features repeat, so they can encode a rule that repeats but not one that keeps moving. Polynomials keep moving, so they can extend a trend past the steps seen but cannot repeat a switch.
 
