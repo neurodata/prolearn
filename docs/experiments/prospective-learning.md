@@ -7,7 +7,7 @@ A learner that reads time leaves chance on a task whose rule changes with time, 
 
 On the switching task, the learners without time sit on the chance line throughout. They see each input labeled both ways in equal measure, so no rule of the input alone beats a coin. Pro-Forest leaves chance first and falls steeply to near the Bayes risk. Pro-MLP stays at chance longer, then falls as steeply and ends beside it.
 
-On steep drift, MLP also stays at chance, while Pro-MLP (monomial) falls to the Bayes risk within a few checkpoints. It stays near it, with brief rises on some seeds. [Infinitely many tasks](infinitely-many-tasks.md) shows why the monomials, and not the Fourier features, carry the drift.
+On steep drift, MLP also stays at chance, while Pro-MLP (monomial) falls to the Bayes risk within a few checkpoints. It stays there for most of the run, and rises again on some seeds at the last checkpoints. [Infinitely many tasks](infinitely-many-tasks.md) shows why the monomials, and not the Fourier features, carry the drift.
 
 ## Use it
 

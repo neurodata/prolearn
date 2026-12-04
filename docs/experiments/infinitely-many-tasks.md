@@ -5,7 +5,7 @@ On steep drift, the rule changes at every step and never repeats, so every step 
 ```{include} figures/r2-drift.inc
 ```
 
-MLP and Pro-MLP (Fourier) stay at chance. OMLP, without time, leaves chance by its first checkpoint and levels off near the risk of a boundary fitted midway: it tracks where the classes are, but cannot place them in the future. Pro-MLP (monomial) falls below that line within a few checkpoints and stays near the Bayes risk.
+MLP and Pro-MLP (Fourier) stay at chance. OMLP, without time, leaves chance by its first checkpoint and levels off near the risk of a boundary fitted midway: it tracks where the classes are, but cannot place them in the future. Pro-MLP (monomial) falls below that line within a few checkpoints and stays near the Bayes risk for most of the run.
 
 ```{include} figures/r2-encoding.inc
 ```
