@@ -91,6 +91,37 @@ def test_a_push_behind_another_rebases_onto_it(remote: Path, tmp_path: Path) -> 
 
 
 @pytest.mark.slow
+def test_a_push_behind_another_never_removes_a_running_seeds_folder(
+    remote: Path, tmp_path: Path
+) -> None:
+    """A task keeps writing into its seed's folder while the pusher catches up
+    with main, so the folder stays at every step of the push. A rebase checked
+    out main first, which removed the folder of a seed whose files only the
+    local commit held, and the task's next write failed."""
+    mac, cluster = clone(remote, tmp_path / "mac"), clone(remote, tmp_path / "hpc")
+    write(mac, "step-00000010.json")
+    push(mac)
+    seed = cluster / "runs" / "s" / "arm" / "seed1"
+    seed.mkdir(parents=True)
+    (seed / "run.json").write_text("{}\n")
+    # Git runs this hook at each change of a ref, such as each move of HEAD.
+    log = tmp_path / "missing.log"
+    hook = cluster / ".git" / "hooks" / "reference-transaction"
+    hook.write_text(
+        "#!/bin/sh\n"
+        f'[ "$1" = committed ] && [ ! -d "{seed}" ] && echo "$1" >> "{log}"\n'
+        "exit 0\n"
+    )
+    hook.chmod(0o755)
+    assert push(cluster) == 1
+    assert not log.exists()
+    files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
+    assert "runs/s/arm/seed0/step-00000010.json" in files
+    assert "runs/s/arm/seed1/run.json" in files
+    assert (cluster / "runs" / "s" / "arm" / "seed0" / "step-00000010.json").exists()
+
+
+@pytest.mark.slow
 def test_a_commit_left_by_a_failed_push_is_pushed_later(
     remote: Path, tmp_path: Path
 ) -> None:
