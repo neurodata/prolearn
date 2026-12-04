@@ -416,6 +416,9 @@ WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 NAMED_ONLY = {"batch-astra", "batch-qwen"}
 # The license of each open-weight language model's weights, as its run
 # records it.
+# Qwen answers without thinking, with the model card's sampling for that mode.
+# With thinking on and capped at 2048 tokens it wrote no labels (issue 190).
+QWEN_NO_THINKING = {"thinking_budget": 0, "temperature": 0.7, "top_p": 0.8}
 LANGUAGE_MODEL_LICENSES = {"Qwen": "Apache-2.0"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
 # requests under 272K input tokens, read from its model page on 2026-12-02.
@@ -809,7 +812,9 @@ def run(
         params = forecaster_params(model, kind)
     elif kind == "LLM":
         model = (
-            QwenClassifier(seed=seed, max_concurrency=ASTRA_CONCURRENCY)
+            QwenClassifier(
+                seed=seed, max_concurrency=ASTRA_CONCURRENCY, **QWEN_NO_THINKING
+            )
             if algorithm == "Qwen"
             else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
         )

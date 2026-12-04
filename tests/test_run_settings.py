@@ -307,6 +307,14 @@ def test_qwen_arm_fields(script: ModuleType) -> None:
     assert "batch-qwen" in script.SETTINGS["periodic-single"]["arms"]
 
 
+def test_qwen_answers_without_thinking(script: ModuleType) -> None:
+    """The arm turns thinking off and records that in its settings."""
+    model = script.QwenClassifier(seed=0, **script.QWEN_NO_THINKING)
+    params = script.language_model_params(model)
+    assert params["thinking_budget"] == 0
+    assert (params["temperature"], params["top_p"]) == (0.7, 0.8)
+
+
 def test_astra_records_its_settings(script: ModuleType) -> None:
     """The run records the worker, the text format, the prices and backend."""
     model = script.AstraClassifier(prices=script.ASTRA_PRICES)
