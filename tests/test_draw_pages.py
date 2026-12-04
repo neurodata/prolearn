@@ -139,19 +139,6 @@ def test_weight_counts_match_every_recorded_count(pages: ModuleType) -> None:
     assert checked
 
 
-def test_reach_is_the_first_checkpoint_at_or_below_the_level(
-    pages: ModuleType,
-) -> None:
-    """The FLOPs of the first checkpoint that reaches the level, or none."""
-    series = [
-        {"prospective_risk": 0.5, "train_flops": {"value": 1.0}},
-        {"prospective_risk": 0.1, "train_flops": {"value": 5.0}},
-        {"prospective_risk": 0.0, "train_flops": {"value": 9.0}},
-    ]
-    assert pages.reach_flops({"series": series}) == 5.0
-    assert pages.reach_flops({"series": series[:1]}) is None
-
-
 def test_a_page_lists_only_the_arms_it_draws(
     pages: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:

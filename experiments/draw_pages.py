@@ -81,9 +81,6 @@ FOURIER = {
     "Pro-OForest": "Pro-OForest (Fourier)",
 }
 MIDWAY_LABEL = "Boundary fitted midway"
-# The risk a run must first reach for the cost figure: well below chance and
-# the risk of a boundary fitted midway on drift.
-REACH = 0.1
 
 
 @dataclass(frozen=True)
@@ -115,9 +112,8 @@ class RiskFigure:
 @dataclass(frozen=True)
 class SizeFigure:
     """One dot per seed of each panel's arms: ``kind`` is ``"flops"`` (late
-    risk against training FLOPs), ``"weights"`` (late risk against weight
-    count) or ``"reach"`` (weight count against the training FLOPs to first
-    reach :data:`REACH`)."""
+    risk against training FLOPs) or ``"weights"`` (late risk against
+    parameter count)."""
 
     stem: str
     panels: tuple[Panel, ...]
@@ -487,29 +483,12 @@ PAGES: tuple[Page, ...] = (
                 "r6-weights",
                 SIZE_PANELS,
                 caption=(
-                    "Low risk comes at a few thousand learned numbers and at a "
-                    "hundred thousand. For the networks these are weights, and "
-                    "for the forests the split features, thresholds and leaf "
-                    "values that prediction reads."
+                    "Low risk comes at a few thousand parameters and at a "
+                    "hundred thousand. For the forests these are the split "
+                    "features, thresholds and leaf values that prediction reads."
                 ),
-                alt="Late prospective risk against weight count, per seed",
+                alt="Late prospective risk against parameter count, per seed",
                 kind="weights",
-            ),
-            SizeFigure(
-                "r6-reach",
-                SIZE_PANELS,
-                caption=(
-                    "Within each setting, the networks with about a hundred "
-                    "thousand weights spend more training FLOPs to first reach "
-                    "risk 0.1 than the ones with a few thousand. Learned numbers "
-                    "count as in Figure 2. Seeds that never reach 0.1 have no "
-                    "dot."
-                ),
-                alt=(
-                    "Weight count against the training FLOPs to first reach "
-                    "prospective risk 0.1, per seed"
-                ),
-                kind="reach",
             ),
         ),
     ),
@@ -707,17 +686,6 @@ def total_flops(run: Mapping[str, Any]) -> float | None:
     """The run's training FLOPs at its last checkpoint, if positive."""
     value = (run["series"][-1].get("train_flops") or {}).get("value")
     return float(value) if value else None
-
-
-def reach_flops(run: Mapping[str, Any], level: float = REACH) -> float | None:
-    """The training FLOPs at the first checkpoint whose risk is at most
-    ``level``, or ``None`` if the run never gets there."""
-    for record in run["series"]:
-        risk = record["prospective_risk"]
-        if risk is not None and risk <= level:
-            value = (record.get("train_flops") or {}).get("value")
-            return float(value) if value is not None else None
-    return None
 
 
 # Drawing.
@@ -948,11 +916,7 @@ def risk_axis(ax: Any, levels: Sequence[float]) -> None:
 
 SIZE_LABELS = {
     "flops": ("Total training FLOPs, log scale", "Late prospective risk"),
-    "weights": ("Learned numbers, log scale", "Late prospective risk"),
-    "reach": (
-        f"Training FLOPs to reach risk {REACH}, log scale",
-        "Learned numbers, log scale",
-    ),
+    "weights": ("Parameters, log scale", "Late prospective risk"),
 }
 TREE_MARKER = "*"
 
@@ -962,10 +926,8 @@ def size_points(run: Mapping[str, Any], kind: str) -> tuple[float, float] | None
     size, _ = size_of(run)
     if kind == "flops":
         x, y = total_flops(run), late_risk(dict(run))
-    elif kind == "weights":
-        x, y = size, late_risk(dict(run))
     else:
-        x, y = reach_flops(run), size
+        x, y = size, late_risk(dict(run))
     if x is None or y is None or x <= 0:
         return None
     return x, y
@@ -997,7 +959,6 @@ def draw_size(
         ):
             _draw.set_title(ax, SETTING_TITLES[panel.setting], loc="left")
             xs: list[float] = []
-            ys: list[float] = []
             for arm in group:
                 color, _, marker = styles[arm_key(arm)]
                 tree = arm.family.split(maxsplit=1)[1] in ("GBT", "ARF")
@@ -1012,7 +973,6 @@ def draw_size(
                         left_out += 1
                         continue
                     xs.append(point[0])
-                    ys.append(point[1])
                     ax.plot(
                         *point,
                         marker=marker,
@@ -1037,10 +997,7 @@ def draw_size(
             x_label = SIZE_LABELS[spec.kind][0]
             if xs:
                 _draw.bound(ax, "x", min(xs) / 2, max(xs) * 2, log=True)
-            if spec.kind == "reach":
-                if ys:
-                    _draw.bound(ax, "y", min(ys) / 2, max(ys) * 2, log=True)
-            elif result is not None:
+            if result is not None:
                 reference = result["reference"]
                 chance = reference["chance"]["value"]
                 bayes = reference["bayes"]["value"]
