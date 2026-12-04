@@ -140,3 +140,9 @@ def test_a_gpu_sweep_runs_in_its_cuda_environment() -> None:
     check = task.index("torch.cuda.is_available()")
     assert task.index(f"export UV_PROJECT_ENVIRONMENT={cuda}") < check
     assert check < task.index("run_settings.py")
+
+
+def test_last_only_reaches_each_task() -> None:
+    """A pilot sweep scores each task at the last checkpoint alone."""
+    assert "--last-only" in script(sweep(last_only=True))
+    assert "--last-only" not in script(sweep())

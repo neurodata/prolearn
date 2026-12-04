@@ -130,12 +130,15 @@ _TIME_FEATURES: tuple[str | None, ...] = (
     None,
     "rotary",
     "polynomial",
+    "harmonic-polynomial",
     "steps",
 )
 """The values of ``run.time_features`` the figures know, in legend order.
 
-``"steps"`` marks a language model that reads each sample's raw step as
-text, such as Astra or Qwen.
+``"harmonic-polynomial"`` marks harmonic and polynomial features side by
+side, as Pro-MLP (Fourier + monomial) reads them. ``"steps"`` marks a
+language model that reads each sample's raw step as text, such as Astra or
+Qwen.
 """
 
 AGAINST = ("t", "train_flops", "train_joules")

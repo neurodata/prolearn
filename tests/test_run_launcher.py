@@ -505,3 +505,13 @@ def test_gpu_needs_skipjack(capsys: pytest.CaptureFixture[str]) -> None:
         with pytest.raises(SystemExit):
             launcher.main(["linear", "batch-mlp", *extra], FakeShell())
         assert "need --skipjack" in capsys.readouterr().err
+
+
+def test_last_only_reaches_every_job() -> None:
+    """--last-only passes to run_settings.py in each job."""
+    shell = FakeShell()
+    launcher.main(["linear", "batch-mlp", "--seeds", "0,1", "--last-only"], shell)
+    assert all("--last-only" in job for job in jobs(shell))
+    shell = FakeShell()
+    launcher.main(["linear", "batch-mlp", "--seeds", "0"], shell)
+    assert not any("--last-only" in job for job in jobs(shell))
