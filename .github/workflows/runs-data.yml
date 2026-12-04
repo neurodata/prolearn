@@ -46,12 +46,22 @@ jobs:
         run: |
           set -o pipefail
           uv run pytest --runslow -rf -m "runs_data or plotting" | tee pytest.log
+      # Draw every shown setting's figures from the committed runs, as the
+      # docs do, into a folder the docs never read.
+      - id: draw
+        continue-on-error: true
+        run: >-
+          uv run python experiments/draw_settings.py --all --out drawn
+          > /dev/null 2> >(tee draw.log >&2)
       # On main, a failure opens or rewrites one issue, and a pass closes it.
       - if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          .github/scripts/report-issue.sh "Runs data checks fail on main"
-          "${{ steps.tests.outcome }}" pytest.log
-      - if: steps.tests.outcome == 'failure'
+          OUTCOME: >-
+            ${{ (steps.tests.outcome == 'failure' || steps.draw.outcome == 'failure')
+            && 'failure' || 'success' }}
+        run: |
+          cat pytest.log draw.log > report.log
+          .github/scripts/report-issue.sh "Runs data checks fail on main" "$OUTCOME" report.log
+      - if: steps.tests.outcome == 'failure' || steps.draw.outcome == 'failure'
         run: exit 1
