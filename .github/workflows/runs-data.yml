@@ -17,14 +17,14 @@ on:
       - "experiments/run_files.py"
       - "src/prolearn/results.py"
       - "src/prolearn/result.schema.json"
-      - "tests/test_result_files.py"
-      - "tests/test_board.py"
+      # conftest marks runs_data in any test module, and the pull request
+      # jobs leave those tests out, so a changed test runs here.
+      - "tests/**"
       - "experiments/board.py"
       - "experiments/plan.toml"
       - "experiments/draw_settings.py"
       - "src/prolearn/plotting.py"
       - "src/prolearn/_draw.py"
-      - "tests/conftest.py"
       - ".github/workflows/runs-data.yml"
       - ".github/scripts/report-issue.sh"
 
