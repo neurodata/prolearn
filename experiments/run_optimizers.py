@@ -50,7 +50,7 @@ from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import TorchMLPClassifier
 from prolearn.preprocessing import SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
-from prolearn.resources import ResourceMeter
+from prolearn.resources import ResourceMeter, hardware
 from prolearn.results import write_result
 from prolearn.weights import UniformWeights
 
@@ -85,6 +85,7 @@ def make_writer(spec: str, slug: str, seed: int, git: dict[str, Any]) -> Any:
         dirty=git["dirty"],
         curve_metric="eval/prospective_risk",
         levels={level: entry["value"] for level, entry in REFERENCE.items()},
+        hardware=hardware("cpu"),
     )
 
 

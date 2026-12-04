@@ -137,3 +137,16 @@ arms = [
 "batch-transformer-small-harmonic" = 180
 "batch-transformer-small-rotary" = 180
 "online-mlp-legendre-ahead" = 203
+
+[[stage.experiment.setting]]
+name = "linear-drift-steep-single"
+label = "steep, single"
+arms = [
+    "batch-mlp-monomial-ahead",
+    "batch-mlp-harmonic",
+    "batch-mlp",
+    "online-mlp-monomial-ahead",
+    "online-mlp",
+    "batch-chronos2",
+    "batch-deepar",
+]

@@ -11,3 +11,4 @@ Resources
    :nosignatures:
 
    ResourceMeter
+   hardware
