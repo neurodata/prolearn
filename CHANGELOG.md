@@ -1,6 +1,10 @@
 # Changelog
 
-Each pull request adds its user-facing changes under "Unreleased".
+Each pull request adds its user-facing changes as files in `changelog.d/`, which
+`towncrier build` adds here at a release. The entries under "Unreleased" came
+before that, and the next release takes them in.
+
+<!-- towncrier release notes start -->
 
 ## Unreleased
 

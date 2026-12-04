@@ -38,7 +38,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Claim a task before starting: assign its issue, or open a draft pull request for it. Leave tasks another agent has claimed.
 - An issue waits on the maintainer while a question comment in it has no last line starting with **Answer:**. A later comment that starts with an **Answer** line also answers it. An agent writes an **Answer** line only to record the maintainer's decision.
 - An issue is blocked by issue N when its body or a comment says "Blocked by #N". No labels mark either state.
-- Keep each pull request to one purpose, and add its user-facing changes to `CHANGELOG.md` under "Unreleased".
+- Keep each pull request to one purpose. Add its user-facing changes as files in `changelog.d/`, named as `changelog.d/README.md` says, and leave `CHANGELOG.md` alone.
 - Before asking to merge, update the branch from `main` and rerun the checks.
 - A pull request merges after CI passes and a model from a different lab reviews it. The maintainer merges.
 - Keep runtime state (caches, databases) inside your worktree. Run any server on a free port.
