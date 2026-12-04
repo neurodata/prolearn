@@ -23,7 +23,7 @@
         "value": null,
         "status": "absent"
       },
-      "other_load": false
+      "other_load": true
     },
     "hardware": {
       "chip": "Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz",
@@ -41,7 +41,7 @@
       "zeus": null
     },
     "git": {
-      "sha": "6f18e2a00388659b0651e2165b6a5afc8c921e90",
+      "sha": "fa09d683803a1b056232d757c4036bca70587196",
       "dirty": false
     }
   },
@@ -76,11 +76,11 @@
     "optimizer": "AdamW, weight decay 0.01",
     "buffer_size": 178,
     "git": {
-      "sha": "6f18e2a00388659b0651e2165b6a5afc8c921e90",
+      "sha": "fa09d683803a1b056232d757c4036bca70587196",
       "dirty": false
     },
     "environment": {
-      "torch_threads": 8,
+      "torch_threads": 4,
       "uv_lock_sha256": "a3b5f7badc79e5f419fd85edcb920646bf8c8e972648dc12f76c968af966c843"
     }
   }
