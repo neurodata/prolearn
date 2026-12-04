@@ -185,8 +185,8 @@ def test_harmonic_arms_are_named_fourier_beside_polynomial_ones(
 
 
 def test_generality_cells(pages: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A cell says cannot run, not run, stays at chance, or works with the
-    encodings that work."""
+    """A cell says cannot run, not run, fails, or works with the encodings
+    that work."""
     late = {"works": 0.0, "fails": 0.5}
 
     def result(kind: str) -> dict[str, Any]:
@@ -206,9 +206,7 @@ def test_generality_cells(pages: ModuleType, monkeypatch: pytest.MonkeyPatch) ->
     here = Path(".")
     assert pages.verdict(here, "periodic-poisson", rows["DeepAR"]) == "cannot run"
     assert pages.verdict(here, "periodic-single", rows["DeepAR"]) == "not run"
-    assert pages.verdict(here, "periodic-single", rows["Pro-Forest"]) == (
-        "stays at chance"
-    )
+    assert pages.verdict(here, "periodic-single", rows["Pro-Forest"]) == "fails"
     assert pages.verdict(here, "periodic-single", rows["Pro-MLP"]) == (
         "works (monomial)"
     )
@@ -231,6 +229,21 @@ def test_generality_marks(pages: ModuleType) -> None:
     """Each verdict becomes its colored mark, keeping the encodings named."""
     assert pages.mark("works (monomial, Legendre)") == "🟢 monomial, Legendre"
     assert pages.mark("works") == "🟢"
-    assert pages.mark("stays at chance") == "🔴"
+    assert pages.mark("fails") == "🔴"
     assert pages.mark("cannot run") == "⚫"
     assert pages.mark("not run") == "⚪"
+
+
+def test_the_bar_is_chance_on_switching_and_the_midway_boundary_on_drift(
+    pages: ModuleType,
+) -> None:
+    """On drift, a learner without time tracks the classes, so the bar is the
+    risk of a boundary fitted midway, not chance."""
+    switching = {"reference": {"chance": {"value": 0.5}}}
+    drift = {
+        "reference": {"chance": {"value": 0.5}},
+        "setting": {"params": {"slope": 0.4}},
+        "runs": [{"horizon": 50}],
+    }
+    assert pages.bar("periodic-poisson", switching) == 0.5
+    assert pages.bar("linear-drift-steep", drift) == pytest.approx(0.242)

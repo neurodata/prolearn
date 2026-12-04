@@ -1040,15 +1040,30 @@ def draw_page(root: Path, page: Page, out: Path) -> dict[str, list[str]]:
     return drawn
 
 
+def bar(setting: str, result: Mapping[str, Any]) -> float:
+    """The risk a learner must beat in a setting: what a learner without time
+    can reach.
+
+    On the switching tasks that is chance, since each input is labeled both
+    ways in equal measure. On drift it is the risk of a boundary fitted
+    midway, by :func:`midway_risk`, since a learner without time can track
+    where the classes are.
+    """
+    if setting in DRIFT:
+        slope = result["setting"]["params"]["slope"]
+        return midway_risk(slope, result["runs"][0]["horizon"])
+    return result["reference"]["chance"]["value"]
+
+
 def verdict(root: Path, setting: str, arms: Sequence[str]) -> str:
-    """A generality cell: where a learner works in a setting, and with which
-    time encoding.
+    """A generality cell: whether a learner beats the setting's bar, and with
+    which time encoding.
 
     "Cannot run" when the learner needs one sample per step and the setting
     has more. "Not run" when none of its arms is shown with a finished run.
-    "Works" when an arm beats chance by the pages' rule, as
-    :func:`draw_settings.beats_chance` decides it, naming the encodings that
-    do. Otherwise "stays at chance".
+    "Works" when an arm beats :func:`bar` by the pages' rule, as
+    :func:`draw_settings.beats_chance` decides it with the bar in place of
+    chance, naming the encodings that do. Otherwise "fails".
     """
     if set(arms) & FORECASTERS and not ONE_SAMPLE[setting]:
         return "cannot run"
@@ -1059,12 +1074,12 @@ def verdict(root: Path, setting: str, arms: Sequence[str]) -> str:
         if result is None:
             continue
         ran = True
-        if beats_chance(result["runs"], result["reference"]["chance"]["value"]):
+        if beats_chance(result["runs"], bar(setting, result)):
             working.append(encoding(arm))
     if not ran:
         return "not run"
     if not working:
-        return "stays at chance"
+        return "fails"
     named = [w for w in working if w]
     return "works" + (f" ({', '.join(named)})" if len(arms) > 1 and named else "")
 
@@ -1080,13 +1095,13 @@ def encoding(arm: str) -> str:
 # Each verdict's mark in the generality table, with the key the page shows.
 MARKS = {
     "works": "🟢",
-    "stays at chance": "🔴",
+    "fails": "🔴",
     "cannot run": "⚫",
     "not run": "⚪",
 }
 MARK_KEYS = {
-    "works": "leaves chance",
-    "stays at chance": "stays at chance",
+    "works": "beats what a learner without time reaches",
+    "fails": "does not",
     "cannot run": "cannot run",
     "not run": "not run yet",
 }
