@@ -165,6 +165,9 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-legendre-ahead",
             "batch-gbt-monomial-ahead",
             "batch-transformer-monomial-ahead",
+            "online-mlp-monomial-ahead",
+            "online-transformer-monomial-ahead",
+            "online-arf-monomial-ahead",
             "batch-mlp-fourier-monomial-ahead",
         ],
     },
@@ -219,6 +222,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small",
             "batch-transformer-small-monomial-ahead",
             "online-transformer-monomial-ahead",
+            "online-arf-monomial-ahead",
             "batch-mlp-fourier-monomial-ahead",
         ],
     },
@@ -236,6 +240,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp",
             "batch-chronos2",
             "batch-deepar",
+            "batch-deepar-small",
         ],
     },
     "periodic-single": {
@@ -350,6 +355,12 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "polynomial",
     ),
     "batch-gbt-monomial-ahead": ("Pro-Forest (monomial)", "GBT", "batch", "polynomial"),
+    "online-arf-monomial-ahead": (
+        "Pro-OForest (monomial)",
+        "ARF",
+        "online",
+        "polynomial",
+    ),
     # Both bases at once, each scaled by one over the root of its width (#234).
     "batch-mlp-fourier-monomial-ahead": (
         "Pro-MLP (Fourier + monomial)",
@@ -402,6 +413,9 @@ POLYNOMIAL: dict[str, str] = {
     "batch-transformer-small-monomial-ahead": "monomial",
     "online-transformer-monomial-ahead": "monomial",
     "batch-gbt-monomial-ahead": "monomial",
+    # A Hoeffding tree learns each sample once, so each sample keeps the
+    # features of the window at its arrival.
+    "online-arf-monomial-ahead": "monomial",
     "batch-mlp-fourier-monomial-ahead": "monomial",
 }
 

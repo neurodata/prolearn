@@ -96,10 +96,16 @@ arms = [
     "batch-mlp-legendre-ahead",
     "batch-transformer-monomial-ahead",
     "batch-gbt-monomial-ahead",
+    "online-mlp-monomial-ahead",
+    "online-transformer-monomial-ahead",
+    "online-arf-monomial-ahead",
     "batch-mlp-fourier-monomial-ahead",
 ]
 
 [stage.experiment.setting.issues]
+"online-mlp-monomial-ahead" = 261
+"online-transformer-monomial-ahead" = 261
+"online-arf-monomial-ahead" = 261
 "batch-mlp-fourier-monomial-ahead" = 234
 
 [[stage.experiment]]
@@ -140,6 +146,7 @@ arms = [
     "online-mlp-legendre-ahead",
     "batch-transformer-small-monomial-ahead",
     "online-transformer-monomial-ahead",
+    "online-arf-monomial-ahead",
     "batch-mlp-fourier-monomial-ahead",
 ]
 
@@ -148,6 +155,7 @@ arms = [
 "batch-transformer-small-harmonic" = 180
 "batch-transformer-small-rotary" = 180
 "online-mlp-legendre-ahead" = 203
+"online-arf-monomial-ahead" = 261
 "batch-mlp-fourier-monomial-ahead" = 234
 
 [[stage.experiment.setting]]
@@ -161,4 +169,8 @@ arms = [
     "online-mlp",
     "batch-chronos2",
     "batch-deepar",
+    "batch-deepar-small",
 ]
+
+[stage.experiment.setting.issues]
+"batch-deepar-small" = 261

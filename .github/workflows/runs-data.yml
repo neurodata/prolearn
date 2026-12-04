@@ -1,7 +1,9 @@
 name: Runs data
 
 # Checks the committed runs: each shown arm has a finished seed and no failed
-# one, and the finished runs are valid. The pushers change runs/ on main
+# one, the finished runs are valid, and the plan lists every arm with runs.
+# It also runs the figure tests, since a newly shown arm changes what the
+# figures draw. The pushers change runs/ on main
 # without a pull request, so a bad run shows here, on main, and blocks no
 # pull request. A pull request runs it only when it changes the code that
 # reads or checks the runs. It is not a required check.
@@ -16,10 +18,15 @@ on:
       - "src/prolearn/results.py"
       - "src/prolearn/result.schema.json"
       - "tests/test_result_files.py"
+      - "tests/test_board.py"
+      - "experiments/board.py"
+      - "experiments/plan.toml"
       - ".github/workflows/runs-data.yml"
+      - ".github/scripts/report-issue.sh"
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: runs-data-${{ github.ref }}
@@ -33,5 +40,28 @@ jobs:
         with:
           lfs: true
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - run: uv sync --locked
-      - run: uv run pytest --runslow -m runs_data
+      - run: uv sync --locked --extra plot
+      - id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          uv run pytest --runslow -rf -m "runs_data or plotting" | tee pytest.log
+      # Draw every shown setting's figures from the committed runs, as the
+      # docs do, into a folder the docs never read.
+      - id: draw
+        continue-on-error: true
+        run: >-
+          uv run python experiments/draw_settings.py --all --out drawn
+          > /dev/null 2> >(tee draw.log >&2)
+      # On main, a failure opens or rewrites one issue, and a pass closes it.
+      - if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: >-
+            ${{ (steps.tests.outcome == 'failure' || steps.draw.outcome == 'failure')
+            && 'failure' || 'success' }}
+        run: |
+          cat pytest.log draw.log > report.log
+          .github/scripts/report-issue.sh "Runs data checks fail on main" "$OUTCOME" report.log
+      - if: steps.tests.outcome == 'failure' || steps.draw.outcome == 'failure'
+        run: exit 1

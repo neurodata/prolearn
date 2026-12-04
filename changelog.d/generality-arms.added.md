@@ -1,0 +1,1 @@
+Pro-OMLP (monomial) and Pro-OTF (monomial) run on the Poisson switching setting, and DeepAR (small) on steep drift with one sample per step, to fill the generality table. Pro-OForest (monomial), the online forest with monomial time features computed once per sample, under the window at its arrival, runs on the switching and steep drift settings (#261)
