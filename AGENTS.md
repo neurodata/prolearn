@@ -58,7 +58,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
 - Color marks the model, such as the MLPs, the trees or the Transformers. Batch and online arms of a model share its color, which is the same in every figure. Arms with time features other than harmonic or none, such as rotary steps, take a lighter shade and a legend column of their own.
 - Line style marks the mode: batch solid, online dashed. Markers do not mark time features. They only tell apart arms that share a color and line style, and carry no other meaning.
-- On a plot with one family, that family is red. Across families, the palette in `prolearn.plotting` fixes each family's color.
+- The palette in `prolearn.plotting` fixes each family's color, the same in every figure, whether it holds one family or several.
 
 ## Tooling
 

@@ -12,8 +12,8 @@ The rules each figure follows:
   ``time_features`` and ``mode`` form one arm, one run per seed, and every
   seed of an arm has the same checkpoints.
 - Color marks the model, from :data:`FAMILY_COLORS`, which gives a batch
-  family and its online counterpart one color. A figure of one model draws
-  it in :data:`SINGLE_FAMILY_COLOR`. Line style marks the mode, from
+  family and its online counterpart one color, in every figure. Line style
+  marks the mode, from
   :data:`MODE_STYLES`. Markers carry no meaning of their own. They only tell
   apart arms that share a color and line style, in the order of
   :data:`MARKERS`.
@@ -62,7 +62,6 @@ __all__ = [
     "FAMILY_COLORS",
     "MARKERS",
     "MODE_STYLES",
-    "SINGLE_FAMILY_COLOR",
     "VARIANT_TINT",
     "arm_styles",
     "plot_paired_differences",
@@ -106,9 +105,6 @@ VARIANT_TINT = 0.5
 neither harmonic nor absent, such as rotary steps: half way. Such arms take a
 legend column of their own, and the lighter shade tells them apart from the
 arms with harmonic features in the same mode."""
-
-SINGLE_FAMILY_COLOR = "#CC3311"
-"""The red of a figure with one model, from Paul Tol's vibrant scheme."""
 
 MODE_STYLES: Mapping[str, str] = MappingProxyType({"batch": "-", "online": "--"})
 """The line style for each value of ``run.mode``: batch solid, online dashed.
@@ -174,8 +170,8 @@ def arm_styles(
 
     Notes
     -----
-    A figure of one family draws it in :data:`SINGLE_FAMILY_COLOR`. Time
-    features other than harmonic or none move the color
+    Each family takes its color from :data:`FAMILY_COLORS`, in every
+    figure. Time features other than harmonic or none move the color
     :data:`VARIANT_TINT` toward white. Arms that share the resulting color,
     after ``palette``, and line style take :data:`MARKERS` in turn, so no two
     arms share color, line style and marker.
@@ -194,13 +190,12 @@ def arm_styles(
                 f"{name}: time features {arm.get('time_features')!r} have no "
                 "fixed shade"
             )
-    single = len({FAMILY_COLORS[arm["family"]] for arm in arms}) == 1
     styles: list[dict[str, str]] = []
     taken: dict[tuple[str, str], int] = {}
     for arm in arms:
         plain = arm["time_features"] in ("harmonic", None)
         color = _tint(
-            SINGLE_FAMILY_COLOR if single else FAMILY_COLORS[arm["family"]],
+            FAMILY_COLORS[arm["family"]],
             0.0 if plain else VARIANT_TINT,
         )
         if palette and arm.get("algorithm") in palette:

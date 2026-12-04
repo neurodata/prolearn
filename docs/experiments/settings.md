@@ -38,10 +38,10 @@ At each checkpoint, the learner stops and predicts the future. Prospective risk 
 
 - Curves show the median over seeds, and bands show the interquartile range. Neither is smoothed.
 - Color marks the model:
-  - Blue: the MLPs
-  - Red: the trees
-  - Green: the Transformers
-  - Orange: the GRUs
+  - Blue: MLPs
+  - Red: trees
+  - Green: Transformers
+  - Orange: GRUs
   - Purple: DeepAR
 - Line style marks the mode:
   - Solid: batch

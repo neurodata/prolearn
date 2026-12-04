@@ -27,7 +27,7 @@ import numpy as np
 from scipy import stats
 
 from prolearn import _draw
-from prolearn.plotting import SINGLE_FAMILY_COLOR, save_svg
+from prolearn.plotting import FAMILY_COLORS, save_svg
 from prolearn.results import read_result
 
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "experiments"
@@ -170,7 +170,7 @@ def figure(result: dict[str, Any]) -> plt.Figure:
                 ax.plot(
                     t,
                     risk.mean(axis=0),
-                    color=SINGLE_FAMILY_COLOR,
+                    color=FAMILY_COLORS["batch MLP"],
                     linestyle=style,
                     label=label,
                 )

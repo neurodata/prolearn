@@ -1,0 +1,1 @@
+Each family keeps its color from `prolearn.plotting.FAMILY_COLORS` in every figure, including a figure of one family, which no longer turns red. `prolearn.plotting.SINGLE_FAMILY_COLOR` is gone. (#236)

@@ -40,7 +40,6 @@ from prolearn.plotting import (
     FAMILY_COLORS,
     MARKERS,
     MODE_STYLES,
-    SINGLE_FAMILY_COLOR,
     VARIANT_TINT,
     save_svg,
 )
@@ -331,7 +330,7 @@ def test_palette_replaces_family_colors_by_algorithm(
     )
     lines = curves(figure.axes[0])
     assert to_hex(lines["a"].get_color()) == "#123456"
-    assert to_hex(lines["b"].get_color()) == SINGLE_FAMILY_COLOR.lower()
+    assert to_hex(lines["b"].get_color()) == FAMILY_COLORS["batch MLP"].lower()
     assert lines["a"].get_linestyle() == "-"
     assert lines["a"].get_marker() in ("None", None, "")
     assert lines["b"].get_linestyle() == "--"
@@ -1184,9 +1183,10 @@ def test_arm_styles_match_the_figures() -> None:
     assert styles[2] == {"color": lighter, "dash": "-", "marker": ""}
     assert styles[3] == {"color": lighter, "dash": "-", "marker": "x"}
     assert styles[4]["marker"] == ""
-    # One family alone is drawn red, and a palette overrides by algorithm.
+    # One family alone keeps its own color, and a palette overrides by
+    # algorithm.
     alone = plotting.arm_styles(arms[:2])
-    assert alone[0]["color"] == SINGLE_FAMILY_COLOR.lower()
+    assert alone[0]["color"] == mlp.lower()
     swapped = plotting.arm_styles(arms, {"OMLP": "#009E73"})
     assert swapped[1] == {**styles[1], "color": "#009E73"}
     assert swapped[0] == styles[0]
@@ -1197,7 +1197,7 @@ def test_arm_styles_match_the_figures() -> None:
     with pytest.raises(ValueError, match="no fixed shade"):
         plotting.arm_styles([{**arms[0], "time_features": "wavelet"}])
     # A palette color that matches another arm's shares its markers.
-    clash = plotting.arm_styles(arms[:1] + arms[2:3], {"mono": SINGLE_FAMILY_COLOR})
+    clash = plotting.arm_styles(arms[:1] + arms[2:3], {"mono": mlp})
     assert [style["marker"] for style in clash] == ["", "x"]
     with pytest.raises(ValueError, match="share color"):
         plotting.arm_styles([arms[0]] * (len(MARKERS) + 1))
@@ -1583,7 +1583,7 @@ def test_without_bayes(against_flops: tuple[Figure, str]) -> None:
 def test_one_panel_median_and_quartiles(one_panel: tuple[Any, ...]) -> None:
     """With instantaneous=False, one panel draws prospective risk over time.
     Each curve is the median with its interquartile range as a band.
-    Every step is on a linear axis ticked at its ends. One model is red."""
+    Every step is on a linear axis ticked at its ends. The MLP keeps its blue."""
     figure, caption, risks = one_panel
     (ax,) = figure.axes
     assert ax.get_ylabel() == "Prospective risk"
@@ -1591,7 +1591,7 @@ def test_one_panel_median_and_quartiles(one_panel: tuple[Any, ...]) -> None:
     assert ax.get_xlabel() == "Time step"
     assert tick_values(ax, "x") == [1.0, 5.0]
     line = curves(ax)["with time"]
-    assert to_hex(line.get_color()) == SINGLE_FAMILY_COLOR.lower()
+    assert to_hex(line.get_color()) == FAMILY_COLORS["batch MLP"].lower()
     np.testing.assert_allclose(data(line, "y"), np.median(risks, axis=0))
     np.testing.assert_allclose(data(line, "x"), STEP_CHECKPOINTS)
     assert line.get_linewidth() > mpl.rcParamsDefault["lines.linewidth"]
