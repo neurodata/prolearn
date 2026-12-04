@@ -157,6 +157,16 @@ def test_the_request_thinks_within_its_budget() -> None:
     assert body["max_tokens"] == 100 + qwen_model.ANSWER_MARGIN + 3 * 8
     assert (body["temperature"], body["top_p"], body["top_k"]) == (0.6, 0.95, 20)
     assert body["presence_penalty"] == 1.5
+
+
+def test_a_zero_budget_turns_thinking_off() -> None:
+    """With no budget the template skips thinking and the reply holds only
+    the rows."""
+    X, y, t = history()
+    body = QwenModel(thinking_budget=0).request(build_prompt(X, y, t, X, t))
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "thinking_token_budget" not in body
+    assert body["max_tokens"] == qwen_model.ANSWER_MARGIN + 3 * 8
     assert "tools" not in body
     assert "seed" not in body
 

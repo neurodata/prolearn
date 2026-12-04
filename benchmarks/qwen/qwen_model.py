@@ -180,7 +180,7 @@ class QwenModel(AstraModel):
         The Hugging Face checkpoint vLLM serves.
     thinking_budget : int, default=2048
         The most thinking tokens per call. At the cap vLLM ends the
-        thinking and the model writes its answer.
+        thinking and the model writes its answer. Zero turns thinking off.
     temperature, top_p, top_k, presence_penalty : float, int
         The sampling settings. By default the model card's for thinking
         mode: 0.6, 0.95, 20 and 1.5.
@@ -362,19 +362,22 @@ class QwenModel(AstraModel):
     # The calls.
 
     def request(self, prompt: str) -> dict[str, Any]:
-        """The chat request for one prompt, with thinking on and capped."""
+        """The chat request for one prompt, with thinking capped or off."""
         rows = count_rows(prompt)
-        return {
+        thinking = self.thinking_budget > 0
+        call = {
             "model": self.model,
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": self.thinking_budget + ANSWER_MARGIN + TOKENS_PER_ROW * rows,
-            "thinking_token_budget": self.thinking_budget,
-            "chat_template_kwargs": {"enable_thinking": True},
+            "chat_template_kwargs": {"enable_thinking": thinking},
             "temperature": self.temperature,
             "top_p": self.top_p,
             "top_k": self.top_k,
             "presence_penalty": self.presence_penalty,
         }
+        if thinking:
+            call["thinking_token_budget"] = self.thinking_budget
+        return call
 
     def _call_once(self, prompt: str) -> Reply:
         """Post the prompt to the server's chat endpoint.
