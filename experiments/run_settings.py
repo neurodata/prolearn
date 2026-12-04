@@ -1,7 +1,7 @@
 """Run the MLPs, the trees, the Transformers and the GRUs, with and without
 time, on a task that changes over time.
 
-Four settings, each from Bai et al. (AGI 2025):
+Five settings, after Bai et al. (AGI 2025):
 
 - ``periodic-poisson``, Fig. 2: the label is the sign of x, flipped in every
   second block of P = 10 steps, with a Poisson(1) number of samples per step.
@@ -10,8 +10,10 @@ Four settings, each from Bai et al. (AGI 2025):
   step and never return, with 20 samples per step. It adds MLP arms with
   polynomial time features, which can extend a trend.
 - ``linear-drift-steep``: the same task with a slope of 0.4. It runs every
-  learner arm of the periodic settings as well. The pretrained forecasters
-  read one value per step, so they run on neither drift setting.
+  learner arm of the periodic settings as well. The forecasters read one
+  value per step, so they do not run on it.
+- ``linear-drift-steep-single``: steep drift with one sample per step, so
+  the forecasters run on drift, beside the batch and online MLPs.
 
 Writes one result file per setting, holding every arm and seed, as
 ``checkpoints/results/<setting>.json``, or under the folder given as the
@@ -92,6 +94,7 @@ from prolearn.benchmarks import (
     AstraClassifier,
     Chronos2Classifier,
     DeepARClassifier,
+    QwenClassifier,
     WorkerClassifier,
 )
 from prolearn.datasets import make_linear_drift, make_periodic
@@ -105,7 +108,7 @@ from prolearn.nn import (
 from prolearn.plotting import arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
-from prolearn.resources import ResourceMeter
+from prolearn.resources import ResourceMeter, hardware
 from prolearn.results import add_runs, read_result
 from prolearn.weights import UniformWeights
 
@@ -214,6 +217,22 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-transformer-monomial-ahead",
         ],
     },
+    "linear-drift-steep-single": {
+        "generator": make_linear_drift,
+        "params": {"slope": 0.4},
+        "n_steps": 500,
+        "samples_per_step": 1,
+        "horizon": 50,
+        "arms": [
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-harmonic",
+            "batch-mlp",
+            "online-mlp-monomial-ahead",
+            "online-mlp",
+            "batch-chronos2",
+            "batch-deepar",
+        ],
+    },
     "periodic-single": {
         "generator": make_periodic,
         "params": {"period": 10},
@@ -244,6 +263,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small",
             "batch-transformer-small-rotary-context64",
             "batch-astra",
+            "batch-qwen",
         ],
     },
 }
@@ -289,6 +309,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
     "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
+    "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
@@ -425,9 +446,15 @@ TRAINED_FORECASTERS = {"DeepAR"}
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # The language models: each reads the history as text at each checkpoint, and
 # labels each future in context. Astra calls OpenAI's Responses API and bills
-# by the token, so it runs only when --arms names it.
-LANGUAGE_MODELS: dict[str, type[AstraClassifier]] = {"Astra": AstraClassifier}
-NAMED_ONLY = {"batch-astra"}
+# by the token. Qwen serves Qwen3.5-0.8B with vLLM, which needs a Linux GPU,
+# and takes the run's seed. Each runs only when --arms names it.
+NAMED_ONLY = {"batch-astra", "batch-qwen"}
+# The license of each open-weight language model's weights, as its run
+# records it.
+# Qwen answers without thinking, with the model card's sampling for that mode.
+# With thinking on and capped at 2048 tokens it wrote no labels (issue 190).
+QWEN_NO_THINKING = {"thinking_budget": 0, "temperature": 0.7, "top_p": 0.8}
+LANGUAGE_MODEL_LICENSES = {"Qwen": "Apache-2.0"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
 # requests under 272K input tokens, read from its model page on 2026-12-02.
 ASTRA_PRICES = {"input": 8.0, "cached_input": 0.4, "cache_write": 10.0, "output": 40.0}
@@ -458,6 +485,7 @@ DRIFT_COLORS = {
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
     "linear-drift-steep": DRIFT_COLORS,
+    "linear-drift-steep-single": DRIFT_COLORS,
 }
 # How each MLP and tree arm stops early: by the latest data with time
 # features, and by data drawn at random without.
@@ -499,6 +527,26 @@ def time_features(slug: str, setting: dict[str, Any]) -> Any:
     if kind == "polynomial":
         return AheadTimeFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
     return None
+
+
+def nvidia_gpu() -> str | None:
+    """Name the job's first NVIDIA GPU from the driver, or None if none answers.
+
+    ``nvidia-smi`` opens no CUDA context, so it takes none of the memory a
+    vLLM server on the same GPU needs.
+    """
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    names = out.strip().splitlines()
+    return names[0].strip() if names else None
 
 
 def split_stream(
@@ -819,10 +867,16 @@ def run(
         )
         params = forecaster_params(model, kind)
     elif kind == "LLM":
-        model = LANGUAGE_MODELS[algorithm](
-            prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY
+        model = (
+            QwenClassifier(
+                seed=seed, max_concurrency=ASTRA_CONCURRENCY, **QWEN_NO_THINKING
+            )
+            if algorithm == "Qwen"
+            else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
         )
         params = language_model_params(model)
+        if algorithm in LANGUAGE_MODEL_LICENSES:
+            params["weights_license"] = LANGUAGE_MODEL_LICENSES[algorithm]
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training
         # time includes the import.
@@ -1205,6 +1259,9 @@ def main() -> None:
         )
     with ResourceMeter() as meter:
         resources = meter.resources()
+    if any(ARMS[slug][0] == "Qwen" for slug in slugs):
+        # vLLM, not this process, runs on the GPU, so the meter names none.
+        resources["hardware"]["gpu"] = nvidia_gpu()
     new: dict[str, Any] = {
         "schema_version": 2,
         "setting": {
@@ -1252,6 +1309,11 @@ def main() -> None:
                         curve_metric="eval/prospective_risk",
                         style=styles[slug],
                         levels=levels,
+                        hardware=hardware(
+                            transformer_device(args.device)
+                            if ARMS[slug][1] == "Transformer"
+                            else "cpu"
+                        ),
                     )
                 )
         for i, (slug, seed) in enumerate(plan):

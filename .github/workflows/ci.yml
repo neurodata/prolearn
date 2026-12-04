@@ -16,17 +16,80 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Sorts a pull request's changed files, so a pull request that changes only
+  # prose or the plan skips the jobs those files cannot affect. A skipped job
+  # counts as passed for the required checks. A push to main runs every job.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.sort.outputs.code }}
+      docs: ${{ steps.sort.outputs.docs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: sort
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only "$(git merge-base "$BASE" HEAD)" HEAD)
+          echo "$files"
+          # Prose and the plan, as the base branch's .github/light-paths lists
+          # them. Only the quick tests read them, and the wheel holds none.
+          # With no list, every path counts as code.
+          light=$(git show "$BASE:.github/light-paths" 2>/dev/null | grep -vE '^(#|$)' || true)
+          [ -n "$light" ] || light='^$'
+          # Files the docs build reads none of.
+          no_docs='^(changelog\.d/|experiments/plan\.toml$|AGENTS\.md$|CLAUDE\.md$|CHANGELOG\.md$)'
+          if echo "$files" | grep -qvE -e "$light"; then code=true; else code=false; fi
+          if echo "$files" | grep -qvE "$no_docs"; then docs=true; else docs=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          lfs: true
+          fetch-depth: 0
+          filter: blob:none
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked --extra benchmarks
-      - run: uv run pre-commit run --all-files --show-diff-on-failure
+      # A pull request checks only the files it changes. pyrefly checks the
+      # whole package whenever a Python file changes.
+      - if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: >-
+          uv run pre-commit run --show-diff-on-failure
+          --from-ref "$(git merge-base "$BASE" HEAD)" --to-ref HEAD
+      - if: github.event_name != 'pull_request'
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
+  # The tests that read prose or the plan, for a pull request that changes
+  # only those.
+  quick:
+    needs: changes
+    if: needs.changes.outputs.code != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: >-
+          uv run pytest --runslow --numprocesses=0
+          tests/test_board.py tests/test_step_tags.py tests/test_api_pages.py
 
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -43,7 +106,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --extra plot --extra torch --extra energy --extra benchmarks
-      - run: uv run pytest --runslow --cov --cov-report=xml
+      # The Runs data workflow checks the committed runs, which the pushers
+      # change without a pull request.
+      - run: uv run pytest --runslow -m "not runs_data" --cov --cov-report=xml
       - if: matrix.python == '3.13'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
@@ -51,6 +116,8 @@ jobs:
           use_oidc: true
 
   docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,6 +129,8 @@ jobs:
       - run: uv run sphinx-build -W --keep-going docs docs/_build/html
 
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,3 +140,20 @@ jobs:
       - run: uv build
       - name: Import the built wheel in a clean environment
         run: uv run --isolated --no-project --with dist/*.whl python -c "import prolearn; print(prolearn.__version__)"
+
+  # The one check the ruleset requires. A skipped matrix job reports one check
+  # named "test" rather than one per Python, so the ruleset cannot require the
+  # matrix checks by name. This job passes when every job above passed or was
+  # skipped, and fails otherwise.
+  ci-ok:
+    needs: [changes, lint, quick, test, docs, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done

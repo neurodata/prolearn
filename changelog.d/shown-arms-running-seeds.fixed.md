@@ -1,0 +1,1 @@
+A shown arm may hold a seed that is still running, such as seed 3 or 4 added after the arm was shown. `tests/test_result_files.py` asks only that each shown arm has a finished seed and no failed one, so CI no longer fails while new seeds run. The docs already draw only finished runs.

@@ -23,11 +23,11 @@
         "value": null,
         "status": "absent"
       },
-      "other_load": true
+      "other_load": false
     },
     "hardware": {
       "chip": "AMD EPYC 9534 64-Core Processor",
-      "gpu": null,
+      "gpu": "NVIDIA L40S",
       "memory_bytes": 811295531008,
       "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
     },
@@ -41,7 +41,7 @@
       "zeus": null
     },
     "git": {
-      "sha": "2fff4b3dbc8a2bc8f776494d414edba14ef080d5",
+      "sha": "dccfc91f8d77810240871f074207404f9f0aa6e4",
       "dirty": false
     }
   },
@@ -82,18 +82,18 @@
     "n_retries": 2,
     "presence_penalty": 1.5,
     "start_timeout": 1800.0,
-    "temperature": 0.6,
-    "thinking_budget": 2048,
+    "temperature": 0.7,
+    "thinking_budget": 0,
     "top_k": 20,
-    "top_p": 0.95,
+    "top_p": 0.8,
     "weights_license": "Apache-2.0",
     "git": {
-      "sha": "2fff4b3dbc8a2bc8f776494d414edba14ef080d5",
+      "sha": "dccfc91f8d77810240871f074207404f9f0aa6e4",
       "dirty": false
     },
     "environment": {
       "torch_threads": 4,
-      "uv_lock_sha256": "d8aa2f4f8ed2cb990dbab68d51f4adcf3fa48eb4aa1462cd20cc000aff57749a"
+      "uv_lock_sha256": "a3b5f7badc79e5f419fd85edcb920646bf8c8e972648dc12f76c968af966c843"
     }
   }
 }

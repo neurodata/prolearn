@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -104,11 +105,13 @@ def run_main(
     tmp_path: Path,
     fail_at: int | None = None,
     flag: bool = True,
+    metas: dict[str, dict[str, Any]] | None = None,
 ) -> list[tuple[str, str]]:
     """Run main with every arm faked, and return the writers' events.
 
     With ``flag``, the writer is named by ``--progress``. Without, it comes
-    from the environment, which the caller sets.
+    from the environment, which the caller sets. ``metas``, if given, gets
+    each writer's fields by run name.
     """
     log: list[tuple[str, str]] = []
     calls = {"n": 0}
@@ -129,6 +132,8 @@ def run_main(
 
     def load_writer(spec: str) -> Any:
         def make(name: str, **meta: Any) -> Writer:
+            if metas is not None:
+                metas[name] = meta
             return Writer(log, name, **meta)
 
         return make
@@ -169,6 +174,29 @@ def test_writers_are_made_first_and_each_wraps_its_run(
     assert made[0] == "periodic-poisson-batch-mlp-harmonic-seed0"
     for name in made:
         assert [e for e, n in log[n_runs:] if n == name] == ["entered", "update", "ok"]
+
+
+def test_each_writer_names_the_hardware_its_arm_runs_on(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A Transformer arm's writer names the device the script picks for it,
+    and every other arm's names the CPU."""
+
+    def transformer_device(choice: str) -> str:
+        return "mps"
+
+    def hardware(device: str) -> dict[str, str]:
+        return {"device": device}
+
+    monkeypatch.setattr(script, "transformer_device", transformer_device)
+    monkeypatch.setattr(script, "hardware", hardware)
+    metas: dict[str, dict[str, Any]] = {}
+    run_main(script, monkeypatch, tmp_path, metas=metas)
+    assert metas
+    for meta in metas.values():
+        kind = script.ARMS[meta["arm"]][1]
+        expected = "mps" if kind == "Transformer" else "cpu"
+        assert meta["hardware"] == {"device": expected}
 
 
 def test_a_failed_run_leaves_later_runs_interrupted(
@@ -269,6 +297,7 @@ def test_seeds_run_every_arm_on_the_named_seeds(
         if slug not in script.NAMED_ONLY
     ]
     assert "batch-astra" not in arms
+    assert "batch-qwen" not in arms
     assert written["plan"] == [(slug, seed) for slug in arms for seed in (2, 0)]
     assert written["restart"] is False
     assert written["drop"] is None
@@ -293,6 +322,43 @@ def test_astra_arm_fields(script: ModuleType) -> None:
         "mode": "batch",
         "time_features": "steps",
     }
+
+
+def test_qwen_arm_fields(script: ModuleType) -> None:
+    """Qwen is a batch language model that reads the raw steps."""
+    assert script.arm_fields("batch-qwen") == {
+        "algorithm": "Qwen",
+        "family": "batch LLM",
+        "mode": "batch",
+        "time_features": "steps",
+    }
+    assert "batch-qwen" in script.SETTINGS["periodic-single"]["arms"]
+
+
+def test_qwen_answers_without_thinking(script: ModuleType) -> None:
+    """The arm turns thinking off and records that in its settings."""
+    model = script.QwenClassifier(seed=0, **script.QWEN_NO_THINKING)
+    params = script.language_model_params(model)
+    assert params["thinking_budget"] == 0
+    assert (params["temperature"], params["top_p"]) == (0.7, 0.8)
+
+
+def test_nvidia_gpu_names_the_first_gpu(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The driver's first GPU names the run's GPU, and None without a driver."""
+
+    def answer(*args: Any, **kwargs: Any) -> Any:
+        return subprocess.CompletedProcess(args, 0, "NVIDIA L40S\nNVIDIA L40S\n", "")
+
+    monkeypatch.setattr(script.subprocess, "run", answer)
+    assert script.nvidia_gpu() == "NVIDIA L40S"
+
+    def missing(*args: Any, **kwargs: Any) -> Any:
+        raise FileNotFoundError("nvidia-smi")
+
+    monkeypatch.setattr(script.subprocess, "run", missing)
+    assert script.nvidia_gpu() is None
 
 
 def test_astra_records_its_settings(script: ModuleType) -> None:
@@ -845,6 +911,8 @@ STEEP_NEW_ARMS = (
     "batch-gru",
     "online-gru",
     "online-mlp-legendre-ahead",
+    "batch-transformer-small-monomial-ahead",
+    "online-transformer-monomial-ahead",
 )
 
 
@@ -861,8 +929,11 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
         pytest.importorskip("torch")
     steep = script.SETTINGS["linear-drift-steep"]
     # An online arm on a window fit H ahead has no window before its first
-    # update, so it skips step 0 and its first checkpoint must follow step 1.
-    ahead = script.ARMS[slug][2:] == ("online", "polynomial")
+    # update, and a batch Transformer on that window none at step 0, so each
+    # skips step 0 and its first checkpoint must follow step 1.
+    ahead = script.ARMS[slug][2:] == ("online", "polynomial") or script.ARMS[slug][
+        1:
+    ] == ("Transformer", "batch", "polynomial")
     n_steps = 20 if ahead else 10
     setting = {**steep, "n_steps": n_steps, "horizon": 5}
     git: dict[str, Any] = {"sha": None, "dirty": None}
@@ -974,6 +1045,18 @@ def test_monomial_transformers_on_steep_drift(script: ModuleType) -> None:
     assert online not in script.SMALL_TRANSFORMER_SETTINGS
 
 
+def test_one_sample_drift_runs_the_forecasters(script: ModuleType) -> None:
+    """Steep drift with one sample per step keeps the steep setting's task and
+    evaluation, and runs the forecasters beside the MLPs."""
+    single = script.SETTINGS["linear-drift-steep-single"]
+    steep = script.SETTINGS["linear-drift-steep"]
+    assert single["samples_per_step"] == 1
+    for key in ("generator", "params", "n_steps", "horizon"):
+        assert single[key] == steep[key]
+    assert {"batch-deepar", "batch-chronos2"} <= set(single["arms"])
+    assert script.PALETTES["linear-drift-steep-single"] is script.DRIFT_COLORS
+
+
 def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     """Each planned arm gets its figure style, the palette and its label."""
     from prolearn.plotting import arm_styles
@@ -1049,6 +1132,23 @@ def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> No
     assert {s["color"] for s in styles.values()} == {SINGLE_FAMILY_COLOR.lower()}
     assert styles["batch-mlp-harmonic"]["marker"] == ""
     assert styles["batch-mlp"]["marker"] == "x"
+
+
+def test_tracker_styles_shade_the_language_models(script: ModuleType) -> None:
+    """The language models read raw steps, so a tracker draws them in their
+    family's lighter shade, and the two tell apart by marker."""
+    from prolearn.plotting import FAMILY_COLORS, VARIANT_TINT, _tint
+
+    styles = script.tracker_styles(
+        "periodic-single", {"runs": []}, ["batch-mlp", "batch-astra", "batch-qwen"]
+    )
+    light = _tint(FAMILY_COLORS["batch LLM"], VARIANT_TINT).lower()
+    assert styles["batch-astra"]["color"].lower() == light
+    assert styles["batch-qwen"]["color"].lower() == light
+    assert {styles["batch-astra"]["marker"], styles["batch-qwen"]["marker"]} == {
+        "",
+        "x",
+    }
 
 
 @pytest.mark.parametrize(
@@ -1141,8 +1241,11 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "OTF",
         "RoPE-OTF",
     }
+    # Each run is drawn once, however many seeds have finished.
     drawn = [r for p in parts.values() for r in p["runs"]]
-    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == 3
+    legendre = [r for r in result["runs"] if r["algorithm"] == "Pro-MLP (Legendre)"]
+    assert legendre
+    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == len(legendre)
 
 
 def no_figure(*_: Any, **__: Any) -> tuple[None, str]:
@@ -1585,6 +1688,49 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
     assert all(0 <= risk <= 1 for risk in risks)
 
 
+@pytest.mark.slow
+def test_drift_forecasters_sit_beside_the_online_and_monomial_mlps() -> None:
+    """On drift, the forecaster figure draws every MLP arm the steep single
+    setting runs, under the drift labels, each arm told apart by its color
+    and line style."""
+    pytest.importorskip("matplotlib")
+    from matplotlib.lines import Line2D
+
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_settings
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    steep = trimmed(draw_settings.shown_runs(ROOT, "linear-drift-steep"))
+    mlp = next(r for r in steep["runs"] if r["algorithm"] == "MLP")
+    # Stand-ins for the forecasters, which do not run on linear-drift-steep.
+    stand_ins = [
+        {**mlp, "algorithm": arm, "family": f"batch {arm}"}
+        for arm in draw_settings.FORECASTERS
+    ]
+    result = {**steep, "runs": steep["runs"] + stand_ins}
+    name = "linear-drift-steep-single"
+    stems = []
+    for stem, figure, _ in draw_settings.forecasters(name, result):
+        stems.append(stem)
+        handles = [
+            h
+            for h in figure.legends[0].legend_handles
+            if isinstance(h, Line2D)
+            and h.get_label() not in ("Chance", "Bayes-optimal")
+        ]
+        names = {h.get_label() for h in handles}
+        if stem.endswith("-risk"):
+            assert names == {
+                draw_settings.DRIFT_LABELS.get(a, a)
+                for a in draw_settings.DRIFT_FORECASTER_ARMS
+            }
+        looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+        assert len(looks) == len(handles)
+        draw_settings.plt.close(figure)
+    assert f"{name}-forecasters-risk" in stems
+
+
 @pytest.mark.parametrize(
     ("name", "forecasters"),
     [
@@ -1635,7 +1781,7 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
                 mode = stem.split("-context-")[1].split("-")[0]
                 arms = draw_settings.CONTEXT_ARMS[mode]
             else:
-                arms = draw_settings.FORECASTER_ARMS
+                arms = draw_settings.forecaster_arms(name)
             # Every arm the setting ran is drawn, and no other. A FLOPs
             # figure leaves out an arm that trains on nothing.
             ran = {
@@ -1652,7 +1798,10 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
                 expected = ran
             assert names == expected
             assert {arms[0], draw_settings.DRIFT_LABELS.get(arms[0])} & names
-            assert len({h.get_color() for h in handles}) == len(handles)
+            # A batch arm and its online arm share a color, and the line
+            # style tells them apart.
+            looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+            assert len(looks) == len(handles)
         draw_settings.plt.close(figure)
     drawn = name in draw_settings.CONTEXT_SETTINGS
     for mode in ("batch", "online"):

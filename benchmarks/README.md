@@ -15,6 +15,10 @@ worker and talks to it over a pipe.
   every forecaster shares.
 - `deepar/` runs DeepAR from `neuralforecast` through the same part, and
   trains it on the history at each fit.
+- `astra/` runs GPT-6.2 Astra, labeling each future in context, through
+  OpenAI's API.
+- `qwen/` runs Qwen3.5-0.8B with Astra's prompt and rules, on a vLLM server
+  it starts on a Linux GPU. Its worker imports `astra/astra_model.py`.
 
 The worker starts with `uv run --project benchmarks/<name> --locked`, so it
 runs in the pinned environment. `tests/worker/` holds a minimal worker that
