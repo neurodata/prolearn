@@ -3,6 +3,8 @@
 "batch-gru" = "shown"
 "batch-mlp" = "shown"
 "batch-mlp-harmonic" = "shown"
+"batch-mlp-legendre-ahead" = "shown"
+"batch-mlp-monomial-ahead" = "shown"
 "batch-transformer" = "shown"
 "batch-transformer-harmonic" = "shown"
 "batch-transformer-rotary" = "shown"
