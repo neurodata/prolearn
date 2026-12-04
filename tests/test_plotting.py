@@ -565,16 +565,25 @@ def legend_columns(figure: Figure) -> list[list[str]]:
     return [[name for _, name in sorted(columns[x])] for x in sorted(columns)]
 
 
-@pytest.mark.slow
+def planned(results: Sequence[Mapping[str, Any]]) -> list[list[str | None]]:
+    """The legend's model columns for these runs, as
+    :func:`prolearn._draw.legend_columns` lays them out, without drawing.
+
+    ``None`` marks a blank row. :func:`test_legend_columns` checks that the
+    drawn legend shows this layout.
+    """
+    from prolearn import _draw
+
+    arms = _draw.group(_draw.expand(bundle(results)))
+    return _draw.legend_columns(arms, _draw.labels(arms))
+
+
 @pytest.mark.parametrize(
     ("families", "expected"),
     [
         (
             ["batch MLP"],
-            [
-                ["batch MLP with", "batch MLP without"],
-                ["Chance", "Bayes-optimal"],
-            ],
+            [["batch MLP with", "batch MLP without"]],
         ),
         (
             ["batch MLP", "online MLP"],
@@ -585,7 +594,6 @@ def legend_columns(figure: Figure) -> list[list[str]]:
                     "batch MLP without",
                     "online MLP without",
                 ],
-                ["Chance", "Bayes-optimal", "", ""],
             ],
         ),
         (
@@ -593,7 +601,6 @@ def legend_columns(figure: Figure) -> list[list[str]]:
             [
                 ["batch MLP with", "batch MLP without"],
                 ["batch GBT with", "batch GBT without"],
-                ["Chance", "Bayes-optimal"],
             ],
         ),
         (
@@ -605,25 +612,18 @@ def legend_columns(figure: Figure) -> list[list[str]]:
                     "batch MLP without",
                     "online MLP without",
                 ],
-                ["batch GBT with", "", "batch GBT without", ""],
-                ["Chance", "Bayes-optimal", "", ""],
+                ["batch GBT with", None, "batch GBT without", None],
             ],
         ),
     ],
 )
 def test_legend_column_per_family_pair(
-    families: list[str], expected: list[list[str]], resources: dict[str, Any]
+    families: list[str], expected: list[list[str | None]], resources: dict[str, Any]
 ) -> None:
     """Each model has a column, rows aligned by time features then mode."""
-    figure, _ = plot_risk(family_arms(resources, families))
-    (legend,) = figure.legends
-    assert legend_columns(figure) == expected
-    box = legend.get_window_extent()
-    assert box.x0 >= 0
-    assert box.x1 <= figure.bbox.width
+    assert planned(family_arms(resources, families)) == expected
 
 
-@pytest.mark.slow
 def test_rotary_arms_take_their_own_column(resources: dict[str, Any]) -> None:
     """Rotary arms sit in a column beside their model's, rows aligned."""
     results = [
@@ -639,33 +639,27 @@ def test_rotary_arms_take_their_own_column(resources: dict[str, Any]) -> None:
         for features in ("harmonic", "rotary")
         for s in range(2)
     ]
-    figure, _ = plot_risk(results)
-    assert legend_columns(figure) == [
+    assert planned(results) == [
         ["batch harmonic", "online harmonic"],
         ["batch rotary", "online rotary"],
-        ["Chance", "Bayes-optimal"],
     ]
 
 
-@pytest.mark.slow
 def test_legend_columns_follow_palette(resources: dict[str, Any]) -> None:
     """Families listed out of palette order still take the palette's columns."""
     families = ["batch GBT", "online MLP", "batch MLP"]
     assert [f for f in FAMILY_COLORS if f in families] != families
-    figure, _ = plot_risk(family_arms(resources, families))
-    assert legend_columns(figure) == [
+    assert planned(family_arms(resources, families)) == [
         [
             "batch MLP with",
             "online MLP with",
             "batch MLP without",
             "online MLP without",
         ],
-        ["batch GBT with", "", "batch GBT without", ""],
-        ["Chance", "Bayes-optimal", "", ""],
+        ["batch GBT with", None, "batch GBT without", None],
     ]
 
 
-@pytest.mark.slow
 def test_arms_without_time_take_free_harmonic_rows(
     resources: dict[str, Any],
 ) -> None:
@@ -687,11 +681,9 @@ def test_arms_without_time_take_free_harmonic_rows(
         for name, family, mode, features in arms
         for s in range(2)
     ]
-    figure, _ = plot_risk(results)
-    assert legend_columns(figure) == [
-        ["", "OMLP"],
+    assert planned(results) == [
+        [None, "OMLP"],
         ["poly batch", "poly online"],
-        ["Chance", "Bayes-optimal"],
     ]
 
 
@@ -1525,14 +1517,17 @@ def test_legend_columns(over_time: tuple[Any, ...]) -> None:
     """The legend sits below the panels, inside the figure, a column per
     model and variant, rows aligned by mode then time features. Short columns
     are padded with blank entries that draw nothing."""
-    figure, _, _, _ = over_time
-    assert legend_columns(figure) == [
+    figure, _, results, _ = over_time
+    columns = [
         ["Pro-MLP", "Pro-OMLP", "MLP", "OMLP"],
         ["Poly-a", "Poly-b", "Poly-c", ""],
         ["Pro-TF", "", "", ""],
         ["RoPE-TF", "", "", ""],
-        ["Chance", "Bayes-optimal", "", ""],
     ]
+    assert legend_columns(figure) == [*columns, ["Chance", "Bayes-optimal", "", ""]]
+    # The tests that call planned() check this layout without drawing.
+    padded = [column + [None] * (4 - len(column)) for column in planned(results)]
+    assert [[name or "" for name in column] for column in padded] == columns
     (legend,) = figure.legends
     assert all(ax.get_legend() is None for ax in figure.axes)
     box = legend.get_window_extent()
