@@ -380,9 +380,19 @@ def test_the_job_names_the_gpu_its_arms_train_on(
     monkeypatch.setattr(script, "transformer_device", transformer_device)
     monkeypatch.setattr(script, "hardware", hardware)
     monkeypatch.setattr(script, "nvidia_gpu", nvidia_gpu)
-    assert script.job_gpu(["batch-transformer"], "auto") == "GPU on cuda"
-    assert script.job_gpu(["batch-qwen"], "auto") == "NVIDIA L40S"
-    assert script.job_gpu(["batch-mlp"], "auto") is None
+    # Every arm, by what it runs: Qwen on the driver's GPU, a Transformer on
+    # the device torch picks, and the rest on the CPU.
+    for slug, (algorithm, kind, _, _) in script.ARMS.items():
+        expected = (
+            "NVIDIA L40S"
+            if algorithm == "Qwen"
+            else "GPU on cuda"
+            if kind == "Transformer"
+            else None
+        )
+        assert script.job_gpu([slug], "auto") == expected, slug
+    # A job that mixes a Transformer with other arms names its GPU.
+    assert script.job_gpu(["batch-mlp", "batch-transformer"], "auto") == "GPU on cuda"
     picked = "cpu"
     assert script.job_gpu(["batch-transformer"], "cpu") is None
 
