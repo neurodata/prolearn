@@ -49,6 +49,7 @@ __all__ = [
     "AstraClassifier",
     "Chronos2Classifier",
     "DeepARClassifier",
+    "GemmaClassifier",
     "QwenClassifier",
     "WorkerClassifier",
     "WorkerError",
@@ -1416,6 +1417,10 @@ class QwenClassifier(WorkerClassifier):
         The seconds one call may take before it counts as failed.
     max_concurrency : int, default=4
         How many calls run at once.
+    max_rows_per_call : int, optional
+        The most query rows one call asks for. A future with more rows goes
+        out in consecutive chunks of at most this many, each its own prompt
+        with its own retries. By default each future is one call.
     dtype : str, default="bfloat16"
         The weights' type on the GPU.
     max_model_len : int, optional
@@ -1444,6 +1449,7 @@ class QwenClassifier(WorkerClassifier):
         backoff: float = 30.0,
         call_timeout: float = 1800.0,
         max_concurrency: int = 4,
+        max_rows_per_call: int | None = None,
         dtype: str = "bfloat16",
         max_model_len: int | None = None,
         start_timeout: float = 1800.0,
@@ -1465,6 +1471,7 @@ class QwenClassifier(WorkerClassifier):
         self.backoff = backoff
         self.call_timeout = call_timeout
         self.max_concurrency = max_concurrency
+        self.max_rows_per_call = max_rows_per_call
         self.dtype = dtype
         self.max_model_len = max_model_len
         self.start_timeout = start_timeout
@@ -1472,6 +1479,24 @@ class QwenClassifier(WorkerClassifier):
         super().__init__(
             benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
         )
+
+    def _start(self) -> None:
+        """Check ``max_rows_per_call``, then start the worker.
+
+        As in scikit-learn, the parameter is checked at fit, not at
+        construction, but before the worker starts.
+        """
+        rows = self.max_rows_per_call
+        if rows is not None and (
+            isinstance(rows, bool)
+            or not isinstance(rows, (int, np.integer))
+            or rows < 1
+        ):
+            raise ValueError(
+                f"max_rows_per_call must be an integer of at least 1 or None, "
+                f"not {rows!r}"
+            )
+        super()._start()
 
     def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
         """Return Qwen's label of each sample.
@@ -1499,3 +1524,83 @@ class QwenClassifier(WorkerClassifier):
                 f"not {(inputs.shape[0],)}"
             )
         return labels
+
+
+class GemmaClassifier(QwenClassifier):
+    """Gemma 4 E2B's labels for each future, from the history in context.
+
+    Gemma 4 E2B is an open-weight language model from Google DeepMind,
+    under Apache-2.0, with 2.3B effective parameters. It runs as
+    :class:`QwenClassifier` does, with the same prompt, reply format, retry
+    rule and records, and only the model swapped. The worker,
+    ``benchmarks/gemma/``, starts a vLLM server on this machine's GPU at the
+    first prediction. Thinking is off by default. vLLM runs on Linux only.
+
+    The worker estimates each prediction's FLOPs as 2 per language model
+    parameter per token, leaving out the per-layer embedding tables, which
+    are only looked up.
+
+    Parameters
+    ----------
+    model : str, default="google/gemma-4-E2B-it"
+        The Hugging Face checkpoint vLLM serves.
+    thinking_budget : int, default=0
+        The most thinking tokens per call. Zero turns thinking off.
+    temperature, top_p, top_k, presence_penalty : float, int
+        The sampling settings. By default the model card's: 1.0, 0.95 and
+        64, with no presence penalty.
+    seed, n_retries, n_failures, backoff, call_timeout, max_concurrency, \
+max_rows_per_call, dtype, max_model_len, start_timeout, api_base
+        As for :class:`QwenClassifier`.
+    benchmarks_dir, timeout, log_file
+        As for :class:`WorkerClassifier`.
+    """
+
+    worker_name: ClassVar[str] = "gemma"
+
+    def __init__(
+        self,
+        model: str = "google/gemma-4-E2B-it",
+        thinking_budget: int = 0,
+        temperature: float = 1.0,
+        top_p: float = 0.95,
+        top_k: int = 64,
+        presence_penalty: float = 0.0,
+        seed: int = 0,
+        n_retries: int = 2,
+        n_failures: int = 5,
+        backoff: float = 30.0,
+        call_timeout: float = 1800.0,
+        max_concurrency: int = 4,
+        max_rows_per_call: int | None = None,
+        dtype: str = "bfloat16",
+        max_model_len: int | None = None,
+        start_timeout: float = 1800.0,
+        api_base: str | None = None,
+        *,
+        benchmarks_dir: str | os.PathLike[str] | None = None,
+        timeout: float | None = None,
+        log_file: str | os.PathLike[str] | None = None,
+    ) -> None:
+        super().__init__(
+            model=model,
+            thinking_budget=thinking_budget,
+            temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
+            presence_penalty=presence_penalty,
+            seed=seed,
+            n_retries=n_retries,
+            n_failures=n_failures,
+            backoff=backoff,
+            call_timeout=call_timeout,
+            max_concurrency=max_concurrency,
+            max_rows_per_call=max_rows_per_call,
+            dtype=dtype,
+            max_model_len=max_model_len,
+            start_timeout=start_timeout,
+            api_base=api_base,
+            benchmarks_dir=benchmarks_dir,
+            timeout=timeout,
+            log_file=log_file,
+        )

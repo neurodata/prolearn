@@ -169,7 +169,9 @@ def test_writers_are_made_first_and_each_wraps_its_run(
 ) -> None:
     """Every writer is made before any run, and each run enters its own."""
     log = run_main(script, monkeypatch, tmp_path)
-    n_runs = len(script.SETTINGS["periodic-poisson"]["arms"]) * 2
+    n_runs = (
+        len(set(script.SETTINGS["periodic-poisson"]["arms"]) - script.NAMED_ONLY) * 2
+    )
     made = [name for event, name in log[:n_runs] if event == "made"]
     assert len(made) == n_runs
     assert made[0] == "periodic-poisson-batch-mlp-harmonic-seed0"
@@ -299,6 +301,7 @@ def test_seeds_run_every_arm_on_the_named_seeds(
     ]
     assert "batch-astra" not in arms
     assert "batch-qwen" not in arms
+    assert "batch-gemma" not in arms
     assert written["plan"] == [(slug, seed) for slug in arms for seed in (2, 0)]
     assert written["restart"] is False
     assert written["drop"] is None
@@ -334,6 +337,7 @@ def test_qwen_arm_fields(script: ModuleType) -> None:
         "time_features": "steps",
     }
     assert "batch-qwen" in script.SETTINGS["periodic-single"]["arms"]
+    assert "batch-qwen" in script.SETTINGS["periodic-poisson"]["arms"]
 
 
 def test_qwen_answers_without_thinking(script: ModuleType) -> None:
@@ -342,6 +346,33 @@ def test_qwen_answers_without_thinking(script: ModuleType) -> None:
     params = script.language_model_params(model)
     assert params["thinking_budget"] == 0
     assert (params["temperature"], params["top_p"]) == (0.7, 0.8)
+
+
+def test_gemma_arm(script: ModuleType) -> None:
+    """Gemma is a batch language model on both periodic settings, with
+    thinking off, 20 rows per call and its license recorded."""
+    assert script.arm_fields("batch-gemma") == {
+        "algorithm": "Gemma",
+        "family": "batch LLM",
+        "mode": "batch",
+        "time_features": "steps",
+    }
+    for name in ("periodic-single", "periodic-poisson"):
+        assert "batch-gemma" in script.SETTINGS[name]["arms"]
+    assert "batch-gemma" in script.NAMED_ONLY
+    assert script.LANGUAGE_MODEL_LICENSES["Gemma"] == "Apache-2.0"
+    model = script.GemmaClassifier(
+        max_rows_per_call=script.QWEN_ROWS_PER_CALL, **script.GEMMA_NO_THINKING
+    )
+    params = script.language_model_params(model)
+    assert (params["thinking_budget"], params["max_rows_per_call"]) == (0, 20)
+
+
+def test_qwen_asks_for_20_rows_per_call(script: ModuleType) -> None:
+    """The arm caps each call at QWEN_ROWS_PER_CALL query rows, and records it."""
+    assert script.QWEN_ROWS_PER_CALL == 20
+    model = script.QwenClassifier(max_rows_per_call=script.QWEN_ROWS_PER_CALL)
+    assert script.language_model_params(model)["max_rows_per_call"] == 20
 
 
 def test_nvidia_gpu_names_the_first_gpu(
@@ -386,7 +417,7 @@ def test_the_job_names_the_gpu_its_arms_train_on(
     for slug, (algorithm, kind, _, _) in script.ARMS.items():
         expected = (
             "NVIDIA L40S"
-            if algorithm == "Qwen"
+            if algorithm in ("Qwen", "Gemma")
             else "GPU on cuda"
             if kind == "Transformer"
             else None
@@ -522,7 +553,7 @@ def test_progress_defaults_to_the_environment(
     """With $PROLEARN_PROGRESS set, every run gets a writer, with no flag."""
     monkeypatch.setenv("PROLEARN_PROGRESS", "any:writer")
     log = run_main(script, monkeypatch, tmp_path, flag=False)
-    n_arms = len(script.SETTINGS["periodic-poisson"]["arms"])
+    n_arms = len(set(script.SETTINGS["periodic-poisson"]["arms"]) - script.NAMED_ONLY)
     assert sum(event == "made" for event, _ in log) == n_arms * 2
 
 

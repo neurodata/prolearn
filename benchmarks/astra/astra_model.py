@@ -6,8 +6,10 @@ The model reads the history as rows of a step, an input and a label, then
 one future's rows of a step and an input, each numbered by ``i``, and
 answers with an ``i,y`` line for each of them. Nothing is trained, and no
 weights change. Each future is its own call, so one future's rows never see
-another's. The calls go to OpenAI's Responses API, or through ``codex exec``
-on the caller's Codex login, at most ``max_concurrency`` at a time.
+another's. With ``max_rows_per_call``, a future's rows go out in chunks of at
+most that many, one call each. The calls go to OpenAI's Responses API, or
+through ``codex exec`` on the caller's Codex login, at most
+``max_concurrency`` at a time.
 
 Each label is matched to its row by ``i``. A row the reply skips, or labels
 twice with different labels, stays unlabeled. A reply is bad when it has no
@@ -310,6 +312,11 @@ class AstraModel:
         The API's address, for the ``"api"`` backend.
     codex : str, default="codex"
         The ``codex`` command, for the ``"codex"`` backend.
+    max_rows_per_call : int, optional
+        The most query rows one call asks for. A future with more rows goes
+        out in consecutive chunks of at most this many, each its own prompt
+        with its rows numbered from 1, and its own retries. By default each
+        future is one call.
     """
 
     def __init__(
@@ -325,9 +332,20 @@ class AstraModel:
         backend: str = "api",
         api_base: str = "https://api.openai.com/v1",
         codex: str = "codex",
+        max_rows_per_call: int | None = None,
     ) -> None:
         if backend not in ("api", "codex"):
             raise ValueError(f"backend must be 'api' or 'codex', not {backend!r}")
+        if max_rows_per_call is not None and (
+            isinstance(max_rows_per_call, bool)
+            or not isinstance(max_rows_per_call, (int, np.integer))
+            or max_rows_per_call < 1
+        ):
+            raise ValueError(
+                f"max_rows_per_call must be an integer of at least 1 or None, "
+                f"not {max_rows_per_call!r}"
+            )
+        self.max_rows_per_call = max_rows_per_call
         self.model = model
         self.reasoning_effort = reasoning_effort
         self.n_retries = n_retries
@@ -567,6 +585,14 @@ class AstraModel:
         # A new future starts wherever the step goes back.
         breaks = np.flatnonzero(np.diff(steps) < 0) + 1
         runs = np.split(np.arange(steps.size), breaks)
+        # step: in_context.chunk
+        if self.max_rows_per_call is not None:
+            size = self.max_rows_per_call
+            runs = [
+                rows[start : start + size]
+                for rows in runs
+                for start in range(0, rows.size, size)
+            ]
         # step: in_context.prompt
         prompts = [
             build_prompt(

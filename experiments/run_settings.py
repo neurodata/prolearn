@@ -95,6 +95,7 @@ from prolearn.benchmarks import (
     AstraClassifier,
     Chronos2Classifier,
     DeepARClassifier,
+    GemmaClassifier,
     QwenClassifier,
     WorkerClassifier,
 )
@@ -168,6 +169,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp-monomial-ahead",
             "online-transformer-monomial-ahead",
             "online-arf-monomial-ahead",
+            "batch-qwen",
+            "batch-gemma",
             "batch-mlp-fourier-monomial-ahead",
         ],
     },
@@ -275,6 +278,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small-rotary-context64",
             "batch-astra",
             "batch-qwen",
+            "batch-gemma",
         ],
     },
 }
@@ -322,6 +326,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-deepar-small": ("DeepAR (small)", "DeepAR", "batch", None),
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
     "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
+    "batch-gemma": ("Gemma", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
@@ -537,13 +542,20 @@ WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # labels each future in context. Astra calls OpenAI's Responses API and bills
 # by the token. Qwen serves Qwen3.5-0.8B with vLLM, which needs a Linux GPU,
 # and takes the run's seed. Each runs only when --arms names it.
-NAMED_ONLY = {"batch-astra", "batch-qwen"}
+NAMED_ONLY = {"batch-astra", "batch-qwen", "batch-gemma"}
 # The license of each open-weight language model's weights, as its run
 # records it.
 # Qwen answers without thinking, with the model card's sampling for that mode.
 # With thinking on and capped at 2048 tokens it wrote no labels (issue 190).
 QWEN_NO_THINKING = {"thinking_budget": 0, "temperature": 0.7, "top_p": 0.8}
-LANGUAGE_MODEL_LICENSES = {"Qwen": "Apache-2.0"}
+# Qwen asks for at most this many query rows per call. Asked for all 200 rows
+# of a future at once, it left most of them unlabeled (#190).
+QWEN_ROWS_PER_CALL = 20
+# Gemma answers without thinking, with the model card's sampling (issue 190).
+GEMMA_NO_THINKING = {"thinking_budget": 0}
+# The language models whose vLLM server runs on the job's GPU.
+GPU_LANGUAGE_MODELS = {"Qwen", "Gemma"}
+LANGUAGE_MODEL_LICENSES = {"Qwen": "Apache-2.0", "Gemma": "Apache-2.0"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
 # requests under 272K input tokens, read from its model page on 2026-12-02.
 ASTRA_PRICES = {"input": 8.0, "cached_input": 0.4, "cache_write": 10.0, "output": 40.0}
@@ -630,11 +642,11 @@ def job_gpu(slugs: list[str], device: str) -> str | None:
 
     The job's ``resources`` come from a meter on the CPU, so they name no GPU
     unless this does. A Transformer trains on the device `transformer_device`
-    picks from ``device``. A Qwen arm's vLLM server, not this process, runs on
+    picks from ``device``. A Qwen or Gemma arm's vLLM server, not this process, runs on
     the GPU, so the driver names it. A job of several arms records one GPU,
     as it records one machine.
     """
-    if any(ARMS[slug][0] == "Qwen" for slug in slugs):
+    if any(ARMS[slug][0] in GPU_LANGUAGE_MODELS for slug in slugs):
         return nvidia_gpu()
     if any(ARMS[slug][1] == "Transformer" for slug in slugs):
         chosen = transformer_device(device)
@@ -991,9 +1003,19 @@ def run(
     elif kind == "LLM":
         model = (
             QwenClassifier(
-                seed=seed, max_concurrency=ASTRA_CONCURRENCY, **QWEN_NO_THINKING
+                seed=seed,
+                max_concurrency=ASTRA_CONCURRENCY,
+                max_rows_per_call=QWEN_ROWS_PER_CALL,
+                **QWEN_NO_THINKING,
             )
             if algorithm == "Qwen"
+            else GemmaClassifier(
+                seed=seed,
+                max_concurrency=ASTRA_CONCURRENCY,
+                max_rows_per_call=QWEN_ROWS_PER_CALL,
+                **GEMMA_NO_THINKING,
+            )
+            if algorithm == "Gemma"
             else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
         )
         params = language_model_params(model)
