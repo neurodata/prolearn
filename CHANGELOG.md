@@ -2,7 +2,8 @@
 
 Each pull request adds its user-facing changes as files in `changelog.d/`, which
 `towncrier build` adds here at a release. The entries under "Unreleased" came
-before that, and the next release takes them in.
+before that. `towncrier build` writes the next release above them, so move them
+into that release by hand before it is published.
 
 <!-- towncrier release notes start -->
 
