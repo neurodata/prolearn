@@ -32,12 +32,22 @@ At each checkpoint, the learner stops and predicts the future. Prospective risk 
 
 ## Learners
 
-[The Algorithms index](../algorithms/index.md) names and describes every learner. Pro- marks a learner that reads time features, and O an online learner. Fourier features are harmonic sinusoids of the step. Monomial features are powers of the step on a window that reaches $H$ steps past the latest one. Legendre polynomials on the same window span the same functions, but on drift they reached the Bayes risk later than monomials in batch and not at all online. The pages draw only monomials. RoPE- marks a Transformer that reads the step through rotary attention. The GRUs read each query's offset from the latest step in their context, so they read time too (#182).
+[The Algorithms index](../algorithms/index.md) describes every learner. Pro- marks a learner that reads time features, O an online learner, and RoPE- a Transformer that reads the step through rotary attention. A suffix names the time features, such as (Fourier) or (monomial).
 
 ## Reading the figures
 
-Bold curves show the median over seeds, and shaded bands show the interquartile range. Neither is smoothed. Each arm runs 5 seeds, and each caption gives how many have landed. Color marks the model: blue the MLPs, red the trees, green the Transformers, orange the GRUs and purple DeepAR. A figure of one model draws it in red. Line style marks the mode, batch solid and online dashed. Time features other than Fourier or none take a lighter shade. Markers only tell apart arms that share a color and line style. Risk above chance is worse than a coin, so the risk axes stop a little above it, and bands above that are cut off.
-
-An arm **leaves chance** by the pages' rule when its prospective risk over the last quarter of the run is below chance. Each seed gives its mean over the checkpoints in that quarter. The mean over seeds must be at least 0.05 below chance, and a one-sided $t$-test over seeds must put it below chance at level 0.05. The margin keeps out arms at chance whose seeds agree closely. [Generality](generality.md) applies the same test to a bar set per setting, what a learner without time can reach: chance on switching, and a boundary fitted midway on drift.
-
-The figures draw the committed runs in `runs/<setting>/` of the arms that `runs/<setting>/status.toml` marks shown. `experiments/draw_pages.py` draws them from one map of each page to its arms, and each page lists the `experiments/run.py` commands that rerun its arms.
+- Curves show the median over seeds, and bands show the interquartile range. Neither is smoothed.
+- Color marks the model:
+  - Blue: the MLPs
+  - Red: the trees
+  - Green: the Transformers
+  - Orange: the GRUs
+  - Purple: DeepAR
+- Line style marks the mode:
+  - Solid: batch
+  - Dashed: online
+- Shade marks the time features:
+  - Full: Fourier or none
+  - Lighter: other time features, such as monomials
+- Markers only tell apart arms that share a color and line style.
+- The risk axes stop a little above chance, and bands above that are cut off.

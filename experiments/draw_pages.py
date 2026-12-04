@@ -239,28 +239,6 @@ PAGES: tuple[Page, ...] = (
         "infinitely-many-tasks",
         (
             RiskFigure(
-                "r2-drift",
-                (
-                    Panel(
-                        "linear-drift-steep",
-                        (
-                            "batch-mlp-monomial-ahead",
-                            "batch-mlp-harmonic",
-                            "batch-mlp",
-                            "online-mlp",
-                        ),
-                    ),
-                ),
-                caption=(
-                    "Only monomial time features forecast the drift. OMLP tracks "
-                    "it and sits near a boundary fitted midway. Fourier features "
-                    "and no time stay at chance."
-                ),
-                alt="Prospective risk over time on steep drift, for four MLPs",
-                columns=1,
-                midway=True,
-            ),
-            RiskFigure(
                 "r2-encoding",
                 (
                     Panel(
@@ -269,7 +247,9 @@ PAGES: tuple[Page, ...] = (
                             "batch-mlp-harmonic",
                             "batch-mlp-monomial-ahead",
                             "batch-mlp",
+                            "online-mlp",
                         ),
+                        title="Switching, MLPs",
                     ),
                     Panel(
                         "linear-drift-steep",
@@ -277,20 +257,44 @@ PAGES: tuple[Page, ...] = (
                             "batch-mlp-harmonic",
                             "batch-mlp-monomial-ahead",
                             "batch-mlp",
+                            "online-mlp",
                         ),
+                        title="Steep drift, MLPs",
+                    ),
+                    Panel(
+                        "periodic-poisson",
+                        (
+                            "batch-gbt-harmonic",
+                            "batch-gbt-monomial-ahead",
+                            "batch-gbt",
+                            "online-arf",
+                        ),
+                        title="Switching, trees",
+                    ),
+                    Panel(
+                        "linear-drift-steep",
+                        (
+                            "batch-gbt-harmonic",
+                            "batch-gbt-monomial-ahead",
+                            "batch-gbt",
+                            "online-arf",
+                        ),
+                        title="Steep drift, trees",
                     ),
                 ),
                 caption=(
                     "Each time encoding works on one task and fails on the other. "
-                    "Left: on the switching task, Fourier features reach the "
-                    "Bayes risk, and monomials stay at chance with MLP. Right: "
-                    "on steep drift, Fourier features stay at chance, and "
-                    "monomials reach the Bayes risk."
+                    "On the switching task (left), Fourier features reach the "
+                    "Bayes risk and monomials stay at chance. On steep drift "
+                    "(right), monomials forecast the drift and Fourier features "
+                    "stay at chance. OMLP, online without time, tracks the drift "
+                    "and sits near a boundary fitted midway, and OForest stays "
+                    "near chance. Top: the MLPs. Bottom: the trees."
                 ),
                 alt=(
-                    "Prospective risk over time of the batch MLP with Fourier, "
-                    "monomial and no time features, on the switching "
-                    "task and on steep drift"
+                    "Prospective risk over time on the switching task and on "
+                    "steep drift, for MLPs and trees with Fourier, monomial and "
+                    "no time features, and online without time"
                 ),
                 midway=True,
             ),
@@ -311,6 +315,7 @@ PAGES: tuple[Page, ...] = (
                             "batch-transformer-rotary",
                             "batch-transformer-small-rotary",
                             "batch-transformer-small-rotary-context64",
+                            "batch-gru",
                             "batch-mlp-harmonic",
                         ),
                     ),
@@ -320,11 +325,11 @@ PAGES: tuple[Page, ...] = (
                     "both sizes. With rotary steps, the default size reaches it "
                     "first, the small one stays at chance, and the small one "
                     "with a longer context swings. TF, without time, stays at "
-                    "chance."
+                    "chance, and so does the GRU."
                 ),
                 alt=(
                     "Prospective risk over time on the switching task with one "
-                    "sample per step, for seven batch Transformers and Pro-MLP"
+                    "sample per step, for seven batch Transformers, the GRU and Pro-MLP"
                 ),
                 columns=1,
             ),
