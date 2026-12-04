@@ -1,0 +1,1 @@
+`linear-drift-steep-single` is steep drift with one sample per step, so DeepAR and Chronos-2 can run on a drift task. It keeps `linear-drift-steep`'s slope, length and horizon, and runs the batch and online MLPs with monomial features, Pro-MLP (Fourier) and the MLPs without time beside the forecasters.

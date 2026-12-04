@@ -955,6 +955,18 @@ def test_a_trained_forecaster_records_no_weights_license(
     assert "batch-deepar" in script.SETTINGS["periodic-single"]["arms"]
 
 
+def test_one_sample_drift_runs_the_forecasters(script: ModuleType) -> None:
+    """Steep drift with one sample per step keeps the steep setting's task and
+    evaluation, and runs the forecasters beside the MLPs."""
+    single = script.SETTINGS["linear-drift-steep-single"]
+    steep = script.SETTINGS["linear-drift-steep"]
+    assert single["samples_per_step"] == 1
+    for key in ("generator", "params", "n_steps", "horizon"):
+        assert single[key] == steep[key]
+    assert {"batch-deepar", "batch-chronos2"} <= set(single["arms"])
+    assert script.PALETTES["linear-drift-steep-single"] is script.DRIFT_COLORS
+
+
 def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     """Each planned arm gets its figure style, the palette and its label."""
     from prolearn.plotting import arm_styles

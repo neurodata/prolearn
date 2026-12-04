@@ -1,7 +1,7 @@
 """Run the MLPs, the trees, the Transformers and the GRUs, with and without
 time, on a task that changes over time.
 
-Four settings, each from Bai et al. (AGI 2025):
+Five settings, after Bai et al. (AGI 2025):
 
 - ``periodic-poisson``, Fig. 2: the label is the sign of x, flipped in every
   second block of P = 10 steps, with a Poisson(1) number of samples per step.
@@ -10,8 +10,10 @@ Four settings, each from Bai et al. (AGI 2025):
   step and never return, with 20 samples per step. It adds MLP arms with
   polynomial time features, which can extend a trend.
 - ``linear-drift-steep``: the same task with a slope of 0.4. It runs every
-  learner arm of the periodic settings as well. The pretrained forecasters
-  read one value per step, so they run on neither drift setting.
+  learner arm of the periodic settings as well. The forecasters read one
+  value per step, so they do not run on it.
+- ``linear-drift-steep-single``: steep drift with one sample per step, so
+  the forecasters run on drift, beside the batch and online MLPs.
 
 Writes one result file per setting, holding every arm and seed, as
 ``checkpoints/results/<setting>.json``, or under the folder given as the
@@ -210,6 +212,22 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small-harmonic",
             "batch-transformer-small-rotary",
             "batch-transformer-small",
+        ],
+    },
+    "linear-drift-steep-single": {
+        "generator": make_linear_drift,
+        "params": {"slope": 0.4},
+        "n_steps": 500,
+        "samples_per_step": 1,
+        "horizon": 50,
+        "arms": [
+            "batch-mlp-monomial-ahead",
+            "batch-mlp-harmonic",
+            "batch-mlp",
+            "online-mlp-monomial-ahead",
+            "online-mlp",
+            "batch-chronos2",
+            "batch-deepar",
         ],
     },
     "periodic-single": {
@@ -441,6 +459,7 @@ DRIFT_COLORS = {
 PALETTES: dict[str, dict[str, str]] = {
     "linear-drift": DRIFT_COLORS,
     "linear-drift-steep": DRIFT_COLORS,
+    "linear-drift-steep-single": DRIFT_COLORS,
 }
 # How each MLP and tree arm stops early: by the latest data with time
 # features, and by data drawn at random without.

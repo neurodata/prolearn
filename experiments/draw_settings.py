@@ -313,7 +313,7 @@ def parameters_figure(
     return figure, caption
 
 
-DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep")
+DRIFT_SETTINGS = ("linear-drift", "linear-drift-steep", "linear-drift-steep-single")
 # On the drift pages several kinds of time features compete, so the arms
 # with harmonic features name theirs. The result files keep the bare names,
 # which the periodic settings share.
