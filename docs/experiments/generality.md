@@ -6,6 +6,17 @@ A learner beats the bar when its risk over the last quarter of the run sits belo
 
 The switching column reads the task with Poisson samples, and the drift column the task with 20 samples per step. The forecasters read one value per step, so their cells read each task with one sample per step. They have no online arms. The language models run only on the switching tasks.
 
+Every family but the forecasters can read more than one sample per step.
+
+| Family | More than one sample per step |
+|---|---|
+| MLPs | yes |
+| Forests | yes |
+| Transformers | yes |
+| GRUs | yes |
+| Forecasters | no |
+| Language models | yes |
+
 ```{include} figures/generality.inc
 ```
 
