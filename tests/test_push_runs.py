@@ -2,19 +2,18 @@
 
 from __future__ import annotations
 
-import fcntl
 import subprocess
 import sys
+import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import push_runs
 import pytest
 from push_runs import (
     LABEL,
     PREFIX,
-    WAIT_NAME,
     agent,
-    git_folder,
     main,
     push,
     push_batched,
@@ -315,29 +314,31 @@ def test_every_stops_after_the_push_that_follows_the_marker(
 
 @pytest.mark.slow
 def test_a_batched_push_pushes_what_was_written_while_it_waited(
-    remote: Path, tmp_path: Path
+    remote: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Files written before the wait ends share the one commit."""
+    """A file written while a push waits goes out in that push's one commit,
+    and a push started meanwhile leaves its files to the waiting one."""
     mac = clone(remote, tmp_path / "mac")
     write(mac, "run.json")
+    waits, go = threading.Event(), threading.Event()
+
+    def wait(seconds: float) -> None:
+        waits.set()
+        assert go.wait(timeout=60)
+
+    monkeypatch.setattr(push_runs, "time", SimpleNamespace(sleep=wait))
+    done: list[int] = []
+    first = threading.Thread(target=lambda: done.append(push_batched(mac, 1.0)))
+    first.start()
+    assert waits.wait(timeout=60)
     write(mac, "step-00000000.json")
-    assert push_batched(mac, batch=0) == 2
-    log = git(remote, "log", "-1", "--format=%s", "main")
-    assert log.startswith(f"{PREFIX} 2 files from ")
-
-
-@pytest.mark.slow
-def test_a_batched_push_leaves_its_files_to_one_that_waits(
-    remote: Path, tmp_path: Path
-) -> None:
-    """While another push waits, a batched push returns at once."""
-    mac = clone(remote, tmp_path / "mac")
-    write(mac, "run.json")
-    before = git(remote, "rev-parse", "main")
-    with open(git_folder(mac) / WAIT_NAME, "a") as waiting:
-        fcntl.flock(waiting, fcntl.LOCK_EX)
-        assert push_batched(mac, batch=0) == 0
-    assert git(remote, "rev-parse", "main") == before
+    assert push_batched(mac, 1.0) == 0
+    go.set()
+    first.join(timeout=60)
+    assert done == [2]
+    log = git(remote, "log", "-2", "--format=%s", "main").splitlines()
+    assert log[0].startswith(f"{PREFIX} 2 files from ")
+    assert not log[1].startswith(PREFIX)
 
 
 def test_batch_and_every_do_not_go_together(
