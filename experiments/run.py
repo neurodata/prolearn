@@ -28,7 +28,12 @@ login's shared SSH socket, so ``ssh skipjack`` must be logged in. A commit
 that needs a review is reviewed first, on this machine, and nothing is
 submitted unless it passes. Then one Slurm array runs a task per arm and
 seed, each with ``--cpus`` CPUs and ``--time``, on the CPU, beside a job that
-pushes the runs to ``main`` each minute. See ``run_skipjack.py``. There,
+pushes the runs to ``main`` each minute. ``--gpu`` adds one whole GPU to each
+task, and a Transformer trains on it. It refuses an arm that cannot use a GPU.
+Its array goes to every GPU partition the account may use, and Slurm starts
+each task on the first with room, unless ``--partition`` names others,
+comma-separated. An arm that needs a GPU, such as ``batch-qwen``, runs only
+with ``--skipjack --gpu``. See ``run_skipjack.py``. There,
 ``--at`` is ``sbatch --begin``, ``--after`` takes Slurm job ids for
 ``--dependency=afterok``, and ``--hold`` is ``sbatch --hold``, released with
 ``scontrol release``. Every job bills the account.
@@ -62,7 +67,7 @@ from pathlib import Path
 
 from push_runs import push
 from run_files import DROPPED, SHOWN, finished, read_status, write_status
-from run_skipjack import HOST, Sweep, job_ids, script
+from run_skipjack import GPU_PARTITIONS, HOST, PARTITION, Sweep, job_ids, script
 
 REMOTE = "origin"
 MAIN = "main"
@@ -70,6 +75,12 @@ MAIN = "main"
 # push runs/ without a pull request. Its ~/.ssh/config entry is in #196.
 URL = "git@github-prolearn-runs:neurodata/prolearn.git"
 EXTRAS = ("torch", "plot", "benchmarks")
+# The arms that need a GPU, each with its worker's folder in benchmarks/.
+GPU_ARMS = {"batch-qwen": "qwen"}
+# The kinds of model that run on a task's GPU: Transformers through torch, and
+# language models through their worker's server. --gpu refuses other arms,
+# which would leave a billed GPU idle.
+GPU_KINDS = ("Transformer", "LLM")
 REVIEWS = "reviews"
 REVIEW = "commit-review"
 PASS = "Verdict: PASS"
@@ -287,6 +298,14 @@ def review_now(
     return True
 
 
+def partition(args: argparse.Namespace) -> str:
+    """The partitions of the array: ``--partition``, or by default the GPU
+    partitions with ``--gpu`` and the CPU partition without."""
+    if args.partition is not None:
+        return args.partition
+    return ",".join(GPU_PARTITIONS) if args.gpu else PARTITION
+
+
 def submit_skipjack(
     shell: Shell,
     args: argparse.Namespace,
@@ -306,6 +325,11 @@ def submit_skipjack(
         tasks=[(arm, seed) for arm in args.arms for seed in chosen],
         cpus=args.cpus,
         time=args.time,
+        gpus=1 if args.gpu else 0,
+        partition=partition(args),
+        sync=sorted(
+            {f"benchmarks/{GPU_ARMS[arm]}" for arm in args.arms if arm in GPU_ARMS}
+        ),
         begin=args.at,
         after=[*filter(None, args.after.split(","))],
         hold=args.hold,
@@ -459,10 +483,31 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
     parser.add_argument(
         "--time", default="12:00:00", help="with --skipjack, each task's time limit"
     )
+    parser.add_argument(
+        "--gpu", action="store_true", help="with --skipjack, one GPU per task"
+    )
+    parser.add_argument(
+        "--partition",
+        help=(
+            "with --skipjack, the array's partitions, comma-separated, by "
+            f"default {PARTITION}, or with --gpu {','.join(GPU_PARTITIONS)}"
+        ),
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     if args.show and args.drop is not None:
         parser.error("--show and --drop exclude each other")
+    if (args.gpu or args.partition is not None) and not args.skipjack:
+        parser.error("--gpu and --partition need --skipjack")
+    if (
+        args.gpu
+        and args.partition is not None
+        and PARTITION in args.partition.split(",")
+    ):
+        parser.error(f"--gpu needs GPU partitions, and {PARTITION} has no GPUs")
+    needs_gpu = [arm for arm in args.arms if arm in GPU_ARMS]
+    if needs_gpu and not (args.show or args.drop is not None) and not args.gpu:
+        parser.error(f"{', '.join(needs_gpu)} need --skipjack --gpu")
     shell = shell or Shell(dry=args.dry_run)
     try:
         chosen = seeds(args.seeds)
@@ -496,6 +541,12 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
         unknown = [arm for arm in args.arms if arm not in known]
         if unknown:
             raise Refused(f"arms not in {args.setting}: {', '.join(unknown)}")
+        if args.gpu:
+            idle = [arm for arm in args.arms if known[arm] not in GPU_KINDS]
+            if idle:
+                raise Refused(
+                    f"{', '.join(idle)} cannot use a GPU. Run them without --gpu"
+                )
         outside = [seed for seed in chosen if seed not in allowed]
         if outside:
             raise Refused(

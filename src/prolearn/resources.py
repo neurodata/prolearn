@@ -638,7 +638,9 @@ class ResourceMeter:
             has a ``state_bytes_`` attribute reports its own size and is not
             pickled, as :class:`prolearn.benchmarks.WorkerClassifier` reports
             its worker's model. A ``worker_peak_memory_bytes_`` attribute
-            gives the worker's peak memory. Without a learner,
+            gives the worker's peak memory, and a
+            ``worker_device_peak_memory_bytes_`` attribute adds the worker's
+            device peak to ``device_peak_memory_bytes``. Without a learner,
             ``state_bytes`` is absent. A learner, or the ``estimator_`` it
             wraps, that has ``parameters_`` and ``model_bytes_`` gives its
             model's size: the learned numbers prediction reads, and the bytes
@@ -676,8 +678,17 @@ class ResourceMeter:
         }
         readings.update(_per_sample(infer, self._joules_status))
         readings["peak_memory_bytes"] = _reading(_peak_rss_bytes(), "measured")
+        # A worker's device, such as a GPU server's, counts as this run's.
+        worker_device = getattr(
+            _reporter(learner, "worker_device_peak_memory_bytes_"),
+            "worker_device_peak_memory_bytes_",
+            None,
+        )
+        device_peak = self._device_peak
+        if worker_device is not None:
+            device_peak = max(device_peak or 0, int(worker_device))
         readings["device_peak_memory_bytes"] = _reading(
-            self._device_peak, "absent" if self._device_peak is None else "measured"
+            device_peak, "absent" if device_peak is None else "measured"
         )
         readings["python_peak_memory_bytes"] = self._python_peak()
         worker_peak = getattr(
