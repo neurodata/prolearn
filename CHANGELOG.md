@@ -19,6 +19,7 @@ Each pull request adds its user-facing changes under "Unreleased".
 
 ### Changed
 
+- The legend layout tests in `tests/test_plotting.py` check `prolearn._draw.legend_columns` without drawing a figure, and join the fast tier. The shared risk figure checks that the drawn legend shows that layout. The tests of a legend's width still draw (#220).
 - Risk figures draw the median over seeds with a band for the interquartile range, at any number of seeds, in place of the mean with each seed as a thin line below 10 seeds and a 95% interval from 10. Neither curve nor band is smoothed. Captions say so.
 - The parameters figure's line across each bar spans the interquartile range over seeds, in place of the lowest to the highest seed.
 - Each setting runs 5 seeds per arm, up from 3, and `experiments/run.py` defaults to `--seeds 0-4`. On `periodic-poisson`, Pro-MLP, Pro-OMLP, Pro-Forest and Pro-OForest reran all 5 seeds on one commit.
