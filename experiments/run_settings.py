@@ -529,6 +529,24 @@ def time_features(slug: str, setting: dict[str, Any]) -> Any:
     return None
 
 
+def job_gpu(slugs: list[str], device: str) -> str | None:
+    """Name the GPU that the job's arms train on, or None if they use none.
+
+    The job's ``resources`` come from a meter on the CPU, so they name no GPU
+    unless this does. A Transformer trains on the device `transformer_device`
+    picks from ``device``. A Qwen arm's vLLM server, not this process, runs on
+    the GPU, so the driver names it. A job of several arms records one GPU,
+    as it records one machine.
+    """
+    if any(ARMS[slug][0] == "Qwen" for slug in slugs):
+        return nvidia_gpu()
+    if any(ARMS[slug][1] == "Transformer" for slug in slugs):
+        chosen = transformer_device(device)
+        if chosen != "cpu":
+            return hardware(chosen).get("gpu")
+    return None
+
+
 def nvidia_gpu() -> str | None:
     """Name the job's first NVIDIA GPU from the driver, or None if none answers.
 
@@ -1259,9 +1277,9 @@ def main() -> None:
         )
     with ResourceMeter() as meter:
         resources = meter.resources()
-    if any(ARMS[slug][0] == "Qwen" for slug in slugs):
-        # vLLM, not this process, runs on the GPU, so the meter names none.
-        resources["hardware"]["gpu"] = nvidia_gpu()
+    gpu = job_gpu(slugs, args.device)
+    if gpu is not None:
+        resources["hardware"]["gpu"] = gpu
     new: dict[str, Any] = {
         "schema_version": 2,
         "setting": {
