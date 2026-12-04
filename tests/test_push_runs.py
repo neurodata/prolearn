@@ -137,6 +137,31 @@ def test_a_failed_rebase_is_aborted(remote: Path, tmp_path: Path) -> None:
 
 
 @pytest.mark.slow
+def test_a_task_write_that_clashes_with_main_keeps_the_tasks_version(
+    remote: Path, tmp_path: Path
+) -> None:
+    """When the autostash of a task's newer file clashes with main's, the
+    task's file stays, with no unmerged files and no stash left, and the next
+    push sends it."""
+    mac, cluster = clone(remote, tmp_path / "mac"), clone(remote, tmp_path / "hpc")
+    write(cluster, "run.json")
+    push(cluster)
+    git(mac, "pull", "-q")
+    (mac / "runs" / "s" / "arm" / "seed0" / "run.json").write_text('{"mac": 1}\n')
+    push(mac)
+    # A task rewrites the file after the pusher's commit, before its rebase.
+    path = cluster / "runs" / "s" / "arm" / "seed0" / "run.json"
+    path.write_text('{"task": 2}\n')
+    git(cluster, "fetch", "-q", "origin", "main")
+    rebase(cluster, "origin/main")
+    assert git(cluster, "diff", "--name-only", "--diff-filter=U") == ""
+    assert git(cluster, "stash", "list") == ""
+    assert path.read_text() == '{"task": 2}\n'
+    assert push(cluster) == 1
+    assert git(remote, "show", "main:runs/s/arm/seed0/run.json") == '{"task": 2}\n'
+
+
+@pytest.mark.slow
 def test_files_outside_runs_and_temporary_files_stay_out(
     remote: Path, tmp_path: Path
 ) -> None:

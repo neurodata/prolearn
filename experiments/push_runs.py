@@ -102,20 +102,50 @@ def ahead(clone: Path, remote: str, branch: str) -> int:
 
 
 def rebase(clone: Path, onto: str) -> None:
-    """Rebase the clone onto ``onto``, and abort the rebase if it fails.
+    """Rebase the clone onto ``onto``, and leave no conflict behind.
 
     The rebase runs even when the clone has nothing to push, so the clone
     keeps up with the remote. A rebase that stops, such as on a run file
     that both sides changed, would otherwise stay in progress and fail every
-    later push. An aborted rebase leaves the clone as it was.
+    later push. It is aborted, which leaves the clone as it was.
+
+    A run can rewrite a file between the commit and the rebase. The rebase
+    stashes that write and applies it again at the end. When ``onto``
+    changed the same file, that apply clashes after the rebase is done, so
+    there is nothing to abort. The run's write is newer, so it is kept, and
+    the stash that git keeps for it is dropped.
     """
     try:
         git(clone, "rebase", "-q", "--autostash", onto)
     except subprocess.CalledProcessError:
-        subprocess.run(
-            ["git", "-C", str(clone), "rebase", "--abort"], capture_output=True
-        )
-        raise
+        if not _keep_local_writes(clone):
+            subprocess.run(
+                ["git", "-C", str(clone), "rebase", "--abort"], capture_output=True
+            )
+            raise
+    else:
+        _keep_local_writes(clone)
+
+
+def _keep_local_writes(clone: Path) -> bool:
+    """Settle files an autostash left unmerged in favor of the local write.
+
+    Returns whether there were any. A rebase still in progress is left to
+    the caller to abort, since its unmerged files are commits, not the
+    autostash.
+    """
+    state = Path(git(clone, "rev-parse", "--absolute-git-dir").stdout.strip())
+    if (state / "rebase-merge").exists() or (state / "rebase-apply").exists():
+        return False
+    unmerged = git(clone, "diff", "--name-only", "--diff-filter=U").stdout.split()
+    if not unmerged:
+        return False
+    # In the autostash's apply, "theirs" is the stashed local write.
+    git(clone, "checkout", "--theirs", "--", *unmerged)
+    git(clone, "reset", "-q", "--", *unmerged)
+    if git(clone, "stash", "list").stdout.strip():
+        git(clone, "stash", "drop", "-q")
+    return True
 
 
 def push(
