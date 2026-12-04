@@ -974,6 +974,7 @@ STEEP_NEW_ARMS = (
     "online-mlp-legendre-ahead",
     "batch-transformer-small-monomial-ahead",
     "online-transformer-monomial-ahead",
+    "batch-gbt-monomial-ahead",
 )
 
 
@@ -990,11 +991,11 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
         pytest.importorskip("torch")
     steep = script.SETTINGS["linear-drift-steep"]
     # An online arm on a window fit H ahead has no window before its first
-    # update, and a batch Transformer on that window none at step 0, so each
-    # skips step 0 and its first checkpoint must follow step 1.
+    # update, and a batch Transformer or forest on that window none at step 0,
+    # so each skips step 0 and its first checkpoint must follow step 1.
     ahead = script.ARMS[slug][2:] == ("online", "polynomial") or script.ARMS[slug][
         1:
-    ] == ("Transformer", "batch", "polynomial")
+    ] in {("Transformer", "batch", "polynomial"), ("GBT", "batch", "polynomial")}
     n_steps = 20 if ahead else 10
     setting = {**steep, "n_steps": n_steps, "horizon": 5}
     git: dict[str, Any] = {"sha": None, "dirty": None}
