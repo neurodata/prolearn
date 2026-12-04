@@ -477,9 +477,9 @@ class HarmonicAheadFeatures:
 
     def fit(self, t: Any = None) -> HarmonicAheadFeatures:
         """Fit both sets. The polynomial window comes from ``t``."""
-        self.harmonic_ = SinusoidalTimeFeatures().fit()  # step 1
+        self.harmonic_ = SinusoidalTimeFeatures().fit()  # #234 step 1
         self.polynomial_ = AheadTimeFeatures(self.basis, self.degree, self.ahead)
-        self.polynomial_.fit(t)  # step 2
+        self.polynomial_.fit(t)  # #234 step 2
         return self
 
     def transform(self, t: Any) -> np.ndarray:
@@ -488,7 +488,7 @@ class HarmonicAheadFeatures:
             raise RuntimeError("the window comes from the steps, so call fit first")
         harmonic = self.harmonic_.transform(t)
         polynomial = self.polynomial_.transform(t)
-        # Step 3: each set divided by the root of its width.
+        # #234 step 3: each set divided by the root of its width.
         return np.hstack(
             [
                 harmonic / np.sqrt(harmonic.shape[1]),
@@ -606,6 +606,7 @@ def time_features(slug: str, setting: dict[str, Any]) -> Any:
     if kind == "polynomial":
         return AheadTimeFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
     if kind == "harmonic-polynomial":
+        # #234 step 4 wraps the MLP in these features, as Pro-MLP.
         return HarmonicAheadFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
     return None
 

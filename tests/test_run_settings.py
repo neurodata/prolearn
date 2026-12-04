@@ -2011,3 +2011,30 @@ def test_last_only_refuses_to_replace_a_full_run(
     plan = [("batch-mlp", 0), ("batch-mlp", 1), ("batch-mlp", 2)]
     found = script.full_exports(tmp_path, "linear-drift-steep", plan)
     assert found == ["batch-mlp/seed0"]
+
+
+@pytest.mark.slow
+def test_fourier_monomial_step_4_fits_on_54_time_columns(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unmocked fit: the arm's MLP trains on x and 54 time-feature columns,
+    50 harmonic and 4 monomial."""
+    seen: list[Any] = []
+
+    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
+        seen.append(learner)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    setting = script.SETTINGS["linear-drift-steep"]
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    script.run(setting, "batch-mlp-fourier-monomial-ahead", 0, git)
+    (learner,) = seen
+    rng = np.random.default_rng(0)
+    t = np.repeat(np.arange(1, 21), 3)
+    X = rng.normal(size=(t.size, 1))
+    y = (X[:, 0] > 0).astype(int)
+    learner.fit(X, y, t=t)
+    assert learner.estimator_.n_time_features_ == 54
+    assert learner.time_features_.polynomial_.window_ == (1.0, 70.0)
+    assert learner.predict(X[:3], t=np.full(3, 70)).shape == (3,)

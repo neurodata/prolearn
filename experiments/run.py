@@ -405,7 +405,12 @@ def why_not_shown(
         if not finished(folder):
             problems.append(f"seed {seed} has no finished run in {folder}")
             continue
-        commit = json.loads((folder / "run.json").read_text())["run"]["git"]
+        run_ = json.loads((folder / "run.json").read_text())["run"]
+        # A pilot run with --last-only is scored at t = T alone, not a curve.
+        if len(run_["checkpoints"]) < 2:
+            problems.append(f"seed {seed} is a pilot, scored at one checkpoint")
+            continue
+        commit = run_["git"]
         if commit["dirty"]:
             problems.append(f"seed {seed} ran on code not committed")
         elif not reviewed(shell, results, commit["sha"]):
