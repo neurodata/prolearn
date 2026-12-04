@@ -153,6 +153,7 @@ xfail_strict = true
 markers = [
     "slow: takes 0.2 s or more, or trains a model to check what it learns",
     "runs_data: checks the committed runs; the Runs data workflow runs it",
+    "plotting: checks figures; CI runs it apart, and it blocks no pull request",
 ]
 
 [tool.coverage.run]

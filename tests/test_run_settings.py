@@ -1807,7 +1807,7 @@ def test_drift_forecasters_sit_beside_the_online_and_monomial_mlps() -> None:
                 draw_settings.DRIFT_LABELS.get(a, a)
                 for a in draw_settings.DRIFT_FORECASTER_ARMS
             }
-        looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+        looks = {(h.get_color(), h.get_linestyle(), h.get_marker()) for h in handles}
         assert len(looks) == len(handles)
         draw_settings.plt.close(figure)
     assert f"{name}-forecasters-risk" in stems
@@ -1881,8 +1881,11 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
             assert names == expected
             assert {arms[0], draw_settings.DRIFT_LABELS.get(arms[0])} & names
             # A batch arm and its online arm share a color, and the line
-            # style tells them apart.
-            looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+            # style tells them apart. Arms that share both, such as the two
+            # DeepARs, take markers.
+            looks = {
+                (h.get_color(), h.get_linestyle(), h.get_marker()) for h in handles
+            }
             assert len(looks) == len(handles)
         draw_settings.plt.close(figure)
     drawn = name in draw_settings.CONTEXT_SETTINGS
