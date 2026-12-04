@@ -213,6 +213,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small-harmonic",
             "batch-transformer-small-rotary",
             "batch-transformer-small",
+            "batch-transformer-small-monomial-ahead",
+            "online-transformer-monomial-ahead",
         ],
     },
     "linear-drift-steep-single": {
@@ -328,6 +330,18 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "batch",
         "polynomial",
     ),
+    "batch-transformer-small-monomial-ahead": (
+        "Pro-TF (small, monomial)",
+        "Transformer",
+        "batch",
+        "polynomial",
+    ),
+    "online-transformer-monomial-ahead": (
+        "Pro-OTF (monomial)",
+        "Transformer",
+        "online",
+        "polynomial",
+    ),
 }
 # The small Transformer arms' sizes, in place of the defaults (#180). With 16
 # dimensions, one block and a feedforward of 32, the network has 2,946 weights
@@ -344,6 +358,7 @@ SMALL_TRANSFORMER_ARMS = (
     "batch-transformer-small-harmonic",
     "batch-transformer-small-rotary",
     "batch-transformer-small",
+    "batch-transformer-small-monomial-ahead",
 )
 # Each small Transformer arm's settings, in place of the defaults. RoPE-TF
 # (small, context 64) keeps the small sizes with the default context of 64,
@@ -367,8 +382,10 @@ POLYNOMIAL: dict[str, str] = {
     "online-mlp-monomial-ahead": "monomial",
     "online-mlp-legendre-ahead": "legendre",
     # The Transformer fits the window itself, at each fit, as the MLP's
-    # wrapper does.
+    # wrapper does, and online at each update.
     "batch-transformer-monomial-ahead": "monomial",
+    "batch-transformer-small-monomial-ahead": "monomial",
+    "online-transformer-monomial-ahead": "monomial",
 }
 
 

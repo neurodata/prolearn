@@ -130,6 +130,8 @@ arms = [
     "batch-transformer-small-harmonic",
     "batch-transformer-small-rotary",
     "online-mlp-legendre-ahead",
+    "batch-transformer-small-monomial-ahead",
+    "online-transformer-monomial-ahead",
 ]
 
 [stage.experiment.setting.issues]
