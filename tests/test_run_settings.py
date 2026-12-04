@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -269,6 +270,7 @@ def test_seeds_run_every_arm_on_the_named_seeds(
         if slug not in script.NAMED_ONLY
     ]
     assert "batch-astra" not in arms
+    assert "batch-qwen" not in arms
     assert written["plan"] == [(slug, seed) for slug in arms for seed in (2, 0)]
     assert written["restart"] is False
     assert written["drop"] is None
@@ -293,6 +295,43 @@ def test_astra_arm_fields(script: ModuleType) -> None:
         "mode": "batch",
         "time_features": "steps",
     }
+
+
+def test_qwen_arm_fields(script: ModuleType) -> None:
+    """Qwen is a batch language model that reads the raw steps."""
+    assert script.arm_fields("batch-qwen") == {
+        "algorithm": "Qwen",
+        "family": "batch LLM",
+        "mode": "batch",
+        "time_features": "steps",
+    }
+    assert "batch-qwen" in script.SETTINGS["periodic-single"]["arms"]
+
+
+def test_qwen_answers_without_thinking(script: ModuleType) -> None:
+    """The arm turns thinking off and records that in its settings."""
+    model = script.QwenClassifier(seed=0, **script.QWEN_NO_THINKING)
+    params = script.language_model_params(model)
+    assert params["thinking_budget"] == 0
+    assert (params["temperature"], params["top_p"]) == (0.7, 0.8)
+
+
+def test_nvidia_gpu_names_the_first_gpu(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The driver's first GPU names the run's GPU, and None without a driver."""
+
+    def answer(*args: Any, **kwargs: Any) -> Any:
+        return subprocess.CompletedProcess(args, 0, "NVIDIA L40S\nNVIDIA L40S\n", "")
+
+    monkeypatch.setattr(script.subprocess, "run", answer)
+    assert script.nvidia_gpu() == "NVIDIA L40S"
+
+    def missing(*args: Any, **kwargs: Any) -> Any:
+        raise FileNotFoundError("nvidia-smi")
+
+    monkeypatch.setattr(script.subprocess, "run", missing)
+    assert script.nvidia_gpu() is None
 
 
 def test_astra_records_its_settings(script: ModuleType) -> None:
@@ -1032,6 +1071,23 @@ def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> No
     assert styles["batch-mlp"]["marker"] == "x"
 
 
+def test_tracker_styles_shade_the_language_models(script: ModuleType) -> None:
+    """The language models read raw steps, so a tracker draws them in their
+    family's lighter shade, and the two tell apart by marker."""
+    from prolearn.plotting import FAMILY_COLORS, VARIANT_TINT, _tint
+
+    styles = script.tracker_styles(
+        "periodic-single", {"runs": []}, ["batch-mlp", "batch-astra", "batch-qwen"]
+    )
+    light = _tint(FAMILY_COLORS["batch LLM"], VARIANT_TINT).lower()
+    assert styles["batch-astra"]["color"].lower() == light
+    assert styles["batch-qwen"]["color"].lower() == light
+    assert {styles["batch-astra"]["marker"], styles["batch-qwen"]["marker"]} == {
+        "",
+        "x",
+    }
+
+
 @pytest.mark.parametrize(
     "name",
     ["periodic-poisson", "periodic-single", "linear-drift", "linear-drift-steep"],
@@ -1122,11 +1178,11 @@ def test_drift_figures_split_by_last_quarter() -> None:
         "OTF",
         "RoPE-OTF",
     }
+    # Each run is drawn once, however many seeds have finished.
     drawn = [r for p in parts.values() for r in p["runs"]]
-    seeds = len(
-        list((ROOT / "runs/linear-drift-steep/batch-mlp-legendre-ahead").glob("seed*"))
-    )
-    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == seeds
+    legendre = [r for r in result["runs"] if r["algorithm"] == "Pro-MLP (Legendre)"]
+    assert legendre
+    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == len(legendre)
 
 
 def no_figure(*_: Any, **__: Any) -> tuple[None, str]:

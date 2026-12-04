@@ -136,12 +136,8 @@ class Page:
 SWITCH_MLP_TREES = (
     "batch-mlp-harmonic",
     "online-mlp-harmonic",
-    "batch-mlp",
-    "online-mlp",
     "batch-gbt-harmonic",
     "online-arf-harmonic",
-    "batch-gbt",
-    "online-arf",
 )
 DRIFT_MLP_TREES = (
     "batch-mlp-monomial-ahead",
@@ -153,8 +149,6 @@ SWITCH_CONTEXT = (
     "online-transformer-harmonic",
     "batch-transformer-rotary",
     "online-transformer-rotary",
-    "batch-transformer",
-    "online-transformer",
     "batch-gru",
     "online-gru",
 )

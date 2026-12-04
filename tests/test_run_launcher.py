@@ -12,7 +12,7 @@ import pytest
 import run as launcher
 
 SHA = "a" * 40
-KINDS = {"batch-mlp": "MLP", "batch-transformer": "Transformer"}
+KINDS = {"batch-mlp": "MLP", "batch-transformer": "Transformer", "batch-qwen": "LLM"}
 
 
 @dataclass
@@ -434,3 +434,74 @@ def test_skipjack_on_main_needs_no_review() -> None:
     assert launcher.main(["linear", "batch-mlp", "--skipjack"], shell) == 0
     assert not [cmd for cmd in shell.log if cmd[0] == launcher.REVIEW]
     assert shell.stdin is not None
+
+
+def test_skipjack_gpu_gives_each_task_a_gpu() -> None:
+    """--gpu asks for a GPU per task on --partition, and makes the worker's
+    environment once, before the array."""
+    shell = FakeShell()
+    argv = ["linear", "batch-qwen", "--skipjack", "--gpu", "--partition", "a100"]
+    assert launcher.main(argv, shell) == 0
+    assert shell.stdin is not None
+    assert "--gres=gpu:1" in shell.stdin
+    assert "--partition=a100 --job-name=linear-aaaaaaa " in shell.stdin
+    assert "--partition=low --job-name=linear-aaaaaaa-push" in shell.stdin
+    sync = shell.stdin.index("sync -q --locked --project benchmarks/qwen")
+    assert sync < shell.stdin.index("array=$(sbatch")
+
+
+def test_skipjack_gpu_goes_to_every_gpu_partition_by_default() -> None:
+    """Without --partition, a GPU array may start on any GPU partition, and
+    its Transformers train on the GPU. The pusher stays on the CPU."""
+    shell = FakeShell()
+    argv = ["linear", "batch-transformer", "batch-qwen", "--skipjack", "--gpu"]
+    assert launcher.main(argv, shell) == 0
+    assert shell.stdin is not None
+    partitions = ",".join(launcher.GPU_PARTITIONS)
+    assert f"--partition={partitions} --job-name=linear-aaaaaaa " in shell.stdin
+    assert "--partition=low --job-name=linear-aaaaaaa-push" in shell.stdin
+    assert "--device auto" in shell.stdin
+    assert "--device cpu" not in shell.stdin
+
+
+def test_skipjack_gpu_refuses_an_arm_that_cannot_use_it(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An MLP would leave a billed GPU idle, so --gpu submits nothing."""
+    shell = FakeShell()
+    argv = ["linear", "batch-transformer", "batch-mlp", "--skipjack", "--gpu"]
+    assert launcher.main(argv, shell) == 1
+    assert "batch-mlp cannot use a GPU" in capsys.readouterr().err
+    assert shell.stdin is None
+
+
+def test_skipjack_gpu_refuses_the_cpu_partition(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The low partition has no GPUs, so Slurm would refuse the array."""
+    argv = ["linear", "batch-transformer", "--skipjack", "--gpu"]
+    for partition in ("low", "l40s,low"):
+        shell = FakeShell()
+        with pytest.raises(SystemExit):
+            launcher.main([*argv, "--partition", partition], shell)
+        assert "low has no GPUs" in capsys.readouterr().err
+        assert shell.log == []
+
+
+def test_a_gpu_arm_needs_skipjack_gpu(capsys: pytest.CaptureFixture[str]) -> None:
+    """batch-qwen refuses to queue on the Mac or on Skipjack's CPUs."""
+    choices: list[list[str]] = [[], ["--skipjack"]]
+    for extra in choices:
+        shell = FakeShell()
+        with pytest.raises(SystemExit):
+            launcher.main(["linear", "batch-qwen", *extra], shell)
+        assert "need --skipjack --gpu" in capsys.readouterr().err
+        assert shell.log == []
+
+
+def test_gpu_needs_skipjack(capsys: pytest.CaptureFixture[str]) -> None:
+    """--gpu and --partition mean nothing to pueue, so they refuse."""
+    for extra in (["--gpu"], ["--partition", "a100"]):
+        with pytest.raises(SystemExit):
+            launcher.main(["linear", "batch-mlp", *extra], FakeShell())
+        assert "need --skipjack" in capsys.readouterr().err
