@@ -726,7 +726,8 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     It runs the same arms as the slope-0.1 setting, plus the online arms with
     the window fit H ahead in both bases, three more Transformers (TF, Pro-TF
     and Pro-TF with that window), the trees, online Transformers and GRUs of the
-    periodic settings, and the three small Transformers.
+    periodic settings, the online Transformer with the window fit H ahead, and
+    the four small Transformers.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
@@ -746,6 +747,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "online-transformer",
         "batch-gru",
         "online-gru",
+        "online-transformer-monomial-ahead",
         *script.SMALL_TRANSFORMER_ARMS,
     }
 
@@ -953,6 +955,23 @@ def test_a_trained_forecaster_records_no_weights_license(
     assert params["random_state"] == 2
     assert params["input_size"] == 100
     assert "batch-deepar" in script.SETTINGS["periodic-single"]["arms"]
+
+
+def test_monomial_transformers_on_steep_drift(script: ModuleType) -> None:
+    """The small batch and the online Transformer read monomials on the
+    window that reaches H steps ahead, and run on steep drift. The small one
+    keeps the small sizes."""
+    steep = script.SETTINGS["linear-drift-steep"]
+    small = "batch-transformer-small-monomial-ahead"
+    online = "online-transformer-monomial-ahead"
+    for slug, mode in ((small, "batch"), (online, "online")):
+        assert slug in steep["arms"]
+        assert script.ARMS[slug][1:] == ("Transformer", mode, "polynomial")
+        assert script.POLYNOMIAL[slug] == "monomial"
+        features = script.time_features(slug, steep)
+        assert features.ahead == steep["horizon"]
+    assert script.SMALL_TRANSFORMER_SETTINGS[small] == script.SMALL_TRANSFORMER
+    assert online not in script.SMALL_TRANSFORMER_SETTINGS
 
 
 def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:

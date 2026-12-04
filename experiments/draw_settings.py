@@ -416,8 +416,17 @@ SMALL_TF = (
     "Pro-TF (small)",
     "RoPE-TF (small)",
     "RoPE-TF (small, context 64)",
+    "Pro-TF (small, monomial)",
 )
-SMALL_TF_PEERS = ("MLP", "Pro-MLP", "TF", "Pro-TF", "RoPE-TF", *SMALL_TF)
+SMALL_TF_PEERS = (
+    "MLP",
+    "Pro-MLP",
+    "TF",
+    "Pro-TF",
+    "RoPE-TF",
+    "Pro-TF (monomial)",
+    *SMALL_TF,
+)
 # The legend sets each small Transformer beside its default one.
 SMALL_TF_ORDER = (
     "MLP",
@@ -429,6 +438,8 @@ SMALL_TF_ORDER = (
     "RoPE-TF",
     "RoPE-TF (small)",
     "RoPE-TF (small, context 64)",
+    "Pro-TF (monomial)",
+    "Pro-TF (small, monomial)",
 )
 # Each arm of the small Transformers' figures has a color of its own, since
 # six of them are Transformers. The MLPs keep the drift pages' blue and
@@ -446,6 +457,8 @@ SMALL_TF_COLORS = {
     "RoPE-TF": "#882255",
     "RoPE-TF (small)": "#CC79A7",
     "RoPE-TF (small, context 64)": "#332288",
+    "Pro-TF (monomial)": "#44AA99",
+    "Pro-TF (small, monomial)": "#88CCEE",
 }
 SMALL_TF_COLORS |= {
     DRIFT_LABELS[arm]: color
