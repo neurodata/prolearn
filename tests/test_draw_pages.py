@@ -203,10 +203,14 @@ def test_generality_cells(pages: ModuleType, monkeypatch: pytest.MonkeyPatch) ->
     }
     monkeypatch.setattr(pages, "arm_result", looking_up(found))
     rows = {
-        learner: (arm,)
-        for _, _, table in pages.GENERALITY_TABLES
-        for learner, arm in table.items()
+        f"{section} {label}": (batch,)
+        for section, table in pages.GENERALITY_SECTIONS
+        for label, batch, _ in table
     }
+    rows["DeepAR"] = rows["Forecasters DeepAR"]
+    rows["Pro-Forest (Fourier)"] = rows["Trees Fourier"]
+    rows["Pro-MLP (Fourier)"] = rows["MLPs Fourier"]
+    rows["Pro-MLP (monomial)"] = rows["MLPs monomial"]
     here = Path(".")
     assert pages.verdict(here, "periodic-poisson", rows["DeepAR"]) == "cannot run"
     assert pages.verdict(here, "periodic-single", rows["DeepAR"]) == "not run"
@@ -239,8 +243,8 @@ def test_generality_marks(pages: ModuleType) -> None:
     assert pages.mark("works (monomial, Legendre)") == "🟢 monomial, Legendre"
     assert pages.mark("works") == "🟢"
     assert pages.mark("fails") == "🔴"
-    assert pages.mark("cannot run") == "⚫"
-    assert pages.mark("not run") == "⚪"
+    assert pages.mark("cannot run") == "\u2013"
+    assert pages.mark("not run") == "\u2013"
 
 
 def test_the_bar_is_chance_on_switching_and_the_midway_boundary_on_drift(
