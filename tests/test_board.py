@@ -174,7 +174,16 @@ def test_plan_problems() -> None:
 
 
 def test_the_plan_matches_the_runner() -> None:
-    """The real plan matches the runner, and lists every arm with runs."""
+    """The real plan matches the runner."""
+    plan = tomllib.loads(arm_board.PLAN.read_text())
+    code = parse_runner(arm_board.RUNNER.read_text())
+    assert plan_problems(plan, code) == []
+
+
+@pytest.mark.runs_data
+def test_the_plan_lists_every_arm_with_runs() -> None:
+    """The real plan lists every arm with committed runs. The pushers commit
+    runs with no pull request, so this blocks none."""
     plan = tomllib.loads(arm_board.PLAN.read_text())
     code = parse_runner(arm_board.RUNNER.read_text())
     assert plan_problems(plan, code, arm_board.ROOT) == []

@@ -85,6 +85,7 @@ jobs:
       - run: uv sync --locked
       - run: >-
           uv run pytest --runslow --numprocesses=0
+          -m "not runs_data and not plotting"
           tests/test_board.py tests/test_step_tags.py tests/test_api_pages.py
 
   test:
