@@ -2752,13 +2752,17 @@ name = "prolearn-qwen-worker"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "nvidia-ml-py", marker = "sys_platform == 'linux'" },
     { name = "prolearn-worker", marker = "sys_platform == 'linux'" },
+    { name = "psutil", marker = "sys_platform == 'linux'" },
     { name = "vllm", marker = "sys_platform == 'linux'" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "nvidia-ml-py" },
     { name = "prolearn-worker", editable = "../worker" },
+    { name = "psutil" },
     { name = "vllm", specifier = "==0.34.0" },
 ]
 

@@ -216,7 +216,15 @@ def _answer(
     usage = getattr(model, "usage", None)
     if usage is not None:
         fields["usage"] = {str(k): float(v) for k, v in usage().items()}
-    fields["peak_rss_bytes"] = peak_rss_bytes()
+    rss = peak_rss_bytes()
+    extra = getattr(model, "peak_memory", None)
+    if extra is not None:
+        children, device = extra()
+        if children is not None:
+            rss += int(children)
+        if device is not None:
+            fields["device_peak_bytes"] = int(device)
+    fields["peak_rss_bytes"] = rss
     return out, fields
 
 
@@ -241,6 +249,10 @@ def serve(
       after a training call.
     - ``usage()`` returns counts summed over the model's life, such as the
       tokens and dollars of a hosted model's calls. Every reply carries them.
+    - ``peak_memory()`` returns the peak RSS of processes the model started,
+      such as a server, which adds to the worker's own, and the peak device
+      memory they hold, as a pair, either of them None. Every reply carries
+      them.
 
     Every reply carries the worker's peak RSS. An exception in a call, or
     a result that cannot be sent without pickle, is sent back as an

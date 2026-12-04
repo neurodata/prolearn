@@ -20,12 +20,15 @@ exited, raises at once.
 Each call's tokens are counted, and its FLOPs estimated as 2 per language
 model parameter per token, prompt and reply alike. The seconds spent in
 predicting, which hold the GPU, are counted as ``gpu_seconds``. Nothing is
-priced.
+priced. The server's memory, host and GPU, is read with psutil and NVML,
+which vLLM installs, once it is healthy and after each call, and reported
+through :meth:`QwenModel.peak_memory`.
 """
 
 from __future__ import annotations
 
 import atexit
+import importlib
 import json
 import signal
 import socket
@@ -84,6 +87,58 @@ def read_chat(response: dict[str, Any]) -> Reply:
         (usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0
     )
     return Reply(text if isinstance(text, str) else None, used_tools, counts)
+
+
+def gpu_memory(pids: set[int]) -> int | None:
+    """The GPU memory these processes hold, from NVML, or None if unknown.
+
+    None when NVML is missing or fails, or when it lists none of them, as in
+    a container whose process ids NVML does not share.
+    """
+    try:
+        pynvml: Any = importlib.import_module("pynvml")
+    except ImportError:
+        return None
+    try:
+        pynvml.nvmlInit()
+    except pynvml.NVMLError:
+        return None
+    try:
+        held, found = 0, False
+        for index in range(pynvml.nvmlDeviceGetCount()):
+            device = pynvml.nvmlDeviceGetHandleByIndex(index)
+            for process in pynvml.nvmlDeviceGetComputeRunningProcesses(device):
+                if process.pid in pids and process.usedGpuMemory:
+                    held += int(process.usedGpuMemory)
+                    found = True
+        return held if found else None
+    except pynvml.NVMLError:
+        return None
+    finally:
+        pynvml.nvmlShutdown()
+
+
+def tree_memory(pid: int) -> tuple[int | None, int | None]:
+    """The RSS of a process and its descendants, and the GPU memory they hold.
+
+    Either is None when it cannot be read, as without psutil.
+    """
+    try:
+        psutil: Any = importlib.import_module("psutil")
+    except ImportError:
+        return None, None
+    try:
+        root = psutil.Process(pid)
+        processes = [root, *root.children(recursive=True)]
+    except psutil.Error:
+        return None, None
+    rss = 0
+    for process in processes:
+        try:
+            rss += int(process.memory_info().rss)
+        except psutil.Error:
+            continue
+    return rss, gpu_memory({process.pid for process in processes})
 
 
 def free_port() -> int:
@@ -195,6 +250,9 @@ class QwenModel(AstraModel):
         self._start_lock = threading.Lock()
         self._gpu_seconds = 0.0
         self._tokens_counted = 0.0
+        self._memory_lock = threading.Lock()
+        self._peak_rss: int | None = None
+        self._peak_device: int | None = None
 
     # The server.
 
@@ -257,7 +315,27 @@ class QwenModel(AstraModel):
                     )
                 time.sleep(2.0)
             self.base = f"{root}/v1"
+            self._sample_memory()
             return self.base
+
+    def _sample_memory(self) -> None:
+        """Keep the server's largest host and GPU memory read so far."""
+        if self.server is None:
+            return
+        rss, device = tree_memory(self.server.pid)
+        with self._memory_lock:
+            if rss is not None:
+                self._peak_rss = max(self._peak_rss or 0, rss)
+            if device is not None:
+                self._peak_device = max(self._peak_device or 0, device)
+
+    def peak_memory(self) -> tuple[int | None, int | None]:
+        """Return the server's peak RSS and GPU memory, each None if unread.
+
+        A server this model did not start, at ``api_base``, is not read.
+        """
+        self._sample_memory()
+        return self._peak_rss, self._peak_device
 
     def close(self) -> None:
         """Stop the server this model started."""
@@ -311,6 +389,7 @@ class QwenModel(AstraModel):
             return Reply(None, False, empty, f"no response: {type(error).__name__}")
         except (UnicodeDecodeError, json.JSONDecodeError):
             return Reply(None, False, empty, "the response was not JSON")
+        self._sample_memory()
         try:
             return read_chat(response)
         except (AttributeError, TypeError, ValueError):

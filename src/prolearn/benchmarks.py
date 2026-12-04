@@ -577,8 +577,11 @@ class WorkerClassifier:
         :func:`prolearn.model_selection.evaluate_over_time` reads both
         after each call.
     worker_peak_memory_bytes_ : int or None
-        The largest peak RSS the worker reported, which the meter records
-        as ``worker_peak_memory_bytes``.
+        The largest peak RSS the worker reported, with any server it
+        started, which the meter records as ``worker_peak_memory_bytes``.
+    worker_device_peak_memory_bytes_ : int or None
+        The largest peak device memory the worker reported, such as a GPU
+        server's, which the meter records in ``device_peak_memory_bytes``.
     state_bytes_ : int or None
         The size of the worker's model after the last training call, as the
         worker measured it, which the meter records as ``state_bytes``.
@@ -624,6 +627,7 @@ class WorkerClassifier:
     flops_: float | None = None
     flops_status_: str | None = None
     worker_peak_memory_bytes_: int | None = None
+    worker_device_peak_memory_bytes_: int | None = None
     state_bytes_: int | None = None
     parameters_: int | None = None
     model_bytes_: int | None = None
@@ -889,6 +893,11 @@ class WorkerClassifier:
             peak = int(header["peak_rss_bytes"])
             self.worker_peak_memory_bytes_ = max(
                 self.worker_peak_memory_bytes_ or 0, peak
+            )
+        if "device_peak_bytes" in header:
+            self.worker_device_peak_memory_bytes_ = max(
+                self.worker_device_peak_memory_bytes_ or 0,
+                int(header["device_peak_bytes"]),
             )
         if "state_bytes" in header:
             self.state_bytes_ = int(header["state_bytes"])

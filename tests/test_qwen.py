@@ -9,6 +9,7 @@ the same endpoint, to test how the model starts and stops its server.
 from __future__ import annotations
 
 import http.server
+import io
 import json
 import os
 import re
@@ -16,17 +17,20 @@ import stat
 import subprocess
 import sys
 import threading
+import types
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import pytest
 import qwen_model
 from astra_model import build_prompt
+from prolearn_worker import read_message, serve, write_message
 from qwen_model import QwenModel, count_rows, read_chat
 
 from prolearn.benchmarks import QwenClassifier
+from prolearn.resources import ResourceMeter
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -354,3 +358,94 @@ def test_the_worker_imports_astra_model() -> None:
         cwd=ROOT / "benchmarks" / "qwen",
     )
     assert done.stderr.endswith("QwenModel")
+
+
+class FakeProcess:
+    """A psutil process with a fixed RSS and children."""
+
+    rss: ClassVar[dict[int, int]] = {10: 100, 11: 200, 12: 300}
+
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+
+    def children(self, recursive: bool = False) -> list[FakeProcess]:
+        """The server's engine processes."""
+        return [FakeProcess(11), FakeProcess(12)] if self.pid == 10 else []
+
+    def memory_info(self) -> Any:
+        """Its RSS."""
+        return types.SimpleNamespace(rss=self.rss[self.pid])
+
+
+def fake_nvml(held: dict[int, int]) -> types.ModuleType:
+    """An NVML with one GPU whose processes hold ``held`` bytes each."""
+    nvml = types.ModuleType("pynvml")
+    nvml.NVMLError = RuntimeError  # type: ignore[attr-defined]
+    nvml.nvmlInit = lambda: None  # type: ignore[attr-defined]
+    nvml.nvmlShutdown = lambda: None  # type: ignore[attr-defined]
+    nvml.nvmlDeviceGetCount = lambda: 1  # type: ignore[attr-defined]
+    nvml.nvmlDeviceGetHandleByIndex = lambda index: index  # type: ignore[attr-defined]
+    nvml.nvmlDeviceGetComputeRunningProcesses = lambda device: [  # type: ignore[attr-defined]
+        types.SimpleNamespace(pid=pid, usedGpuMemory=used) for pid, used in held.items()
+    ]
+    return nvml
+
+
+def test_peak_memory_reads_the_server_and_its_gpu(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The server's RSS is summed over its process tree, its GPU memory over
+    the processes NVML lists of that tree, and each keeps its largest value."""
+    psutil = types.ModuleType("psutil")
+    psutil.Process = FakeProcess  # type: ignore[attr-defined]
+    psutil.Error = RuntimeError  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "psutil", psutil)
+    monkeypatch.setitem(sys.modules, "pynvml", fake_nvml({12: 5000, 99: 7}))
+    qwen = QwenModel()
+    assert qwen.peak_memory() == (None, None)
+    qwen.server = types.SimpleNamespace(pid=10)  # type: ignore[assignment]
+    assert qwen.peak_memory() == (600, 5000)
+    monkeypatch.setitem(sys.modules, "pynvml", fake_nvml({99: 7}))
+    monkeypatch.setattr(FakeProcess, "rss", {10: 50, 11: 50, 12: 50})
+    assert qwen.peak_memory() == (600, 5000)
+    assert qwen_model.tree_memory(10) == (150, None)
+
+
+def test_without_psutil_the_memory_is_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without psutil or NVML, nothing is read, and nothing raises."""
+    monkeypatch.setitem(sys.modules, "psutil", None)
+    monkeypatch.setitem(sys.modules, "pynvml", None)
+    assert qwen_model.tree_memory(os.getpid()) == (None, None)
+    assert qwen_model.gpu_memory({os.getpid()}) is None
+
+
+def test_the_protocol_adds_a_servers_memory() -> None:
+    """A model's peak_memory adds its server's RSS to the worker's own, and
+    sends its device peak, which the classifier keeps and the meter records."""
+
+    class Served:
+        def predict(self, X: Any, t: Any) -> Any:
+            return np.zeros(len(X), dtype=int)
+
+        def peak_memory(self) -> tuple[int | None, int | None]:
+            return 10**12, 3 * 10**9
+
+    inbox = io.BytesIO()
+    write_message(inbox, "predict", {"X": np.zeros((2, 1)), "t": np.ones(2)})
+    write_message(inbox, "close", {})
+    inbox.seek(0)
+    outbox = io.BytesIO()
+    serve(Served(), inbox, outbox)
+    outbox.seek(0)
+    header, _ = read_message(outbox)
+    assert header["peak_rss_bytes"] > 10**12
+    assert header["device_peak_bytes"] == 3 * 10**9
+    clf = QwenClassifier()
+    clf._keep(header)
+    clf._keep({"device_peak_bytes": 10**9})
+    assert clf.worker_device_peak_memory_bytes_ == 3 * 10**9
+    with ResourceMeter() as meter:
+        reading = meter.snapshot(clf)["device_peak_memory_bytes"]
+    assert reading == {"value": 3 * 10**9, "status": "measured"}
