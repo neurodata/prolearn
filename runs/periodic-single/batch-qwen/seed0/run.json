@@ -23,12 +23,12 @@
         "value": null,
         "status": "absent"
       },
-      "other_load": false
+      "other_load": true
     },
     "hardware": {
       "chip": "AMD EPYC 9534 64-Core Processor",
       "gpu": null,
-      "memory_bytes": 811295559680,
+      "memory_bytes": 811295531008,
       "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
     },
     "versions": {
@@ -41,7 +41,7 @@
       "zeus": null
     },
     "git": {
-      "sha": "e899c3c5b6dd2b5fe225b1f9f67449d991d37c7b",
+      "sha": "2fff4b3dbc8a2bc8f776494d414edba14ef080d5",
       "dirty": false
     }
   },
@@ -88,7 +88,7 @@
     "top_p": 0.95,
     "weights_license": "Apache-2.0",
     "git": {
-      "sha": "e899c3c5b6dd2b5fe225b1f9f67449d991d37c7b",
+      "sha": "2fff4b3dbc8a2bc8f776494d414edba14ef080d5",
       "dirty": false
     },
     "environment": {
