@@ -5,7 +5,7 @@ On steep drift, the rule changes at every step and never repeats, so every step 
 ```{include} figures/r2-encoding.inc
 ```
 
-MLP and Pro-MLP (Fourier) stay at chance. OMLP, without time, leaves chance by its first checkpoint and levels off near the risk of a boundary fitted midway: it tracks where the classes are, but cannot place them in the future. Pro-MLP (monomial) falls below that line within a few checkpoints and stays near the Bayes risk for most of the run. Among the trees, Forest, Pro-Forest (Fourier) and OForest stay near chance on steep drift. Pro-Forest (monomial) is still running (#255).
+MLP and Pro-MLP (Fourier) stay at chance. OMLP, without time, leaves chance by its first checkpoint and levels off near the risk of a boundary fitted midway: it tracks where the classes are, but cannot place them in the future. Pro-MLP (monomial) falls below that line within a few checkpoints and stays near the Bayes risk for most of the run. The trees stay near chance on steep drift with any encoding, Pro-Forest (monomial) included. A tree predicts a constant past the steps it has seen, so it cannot extend a trend.
 
 Fourier features repeat, so they can encode a rule that repeats but not one that keeps moving. Polynomials keep moving, so they can extend a trend past the steps seen but cannot repeat a switch.
 

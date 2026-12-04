@@ -274,8 +274,9 @@ PAGES: tuple[Page, ...] = (
                     "Each time encoding works on one task and fails on the other. "
                     "On the switching task (left), Fourier features reach the "
                     "Bayes risk and monomials stay at chance. On steep drift "
-                    "(right), monomials forecast the drift and Fourier features "
-                    "stay at chance. OMLP, online without time, tracks the drift "
+                    "(right), monomials let the MLP forecast the drift, and "
+                    "Fourier features stay at chance. The trees stay at chance "
+                    "on drift with any encoding. OMLP, online without time, tracks the drift "
                     "and sits near a boundary fitted midway, and OForest stays "
                     "near chance. Top: the MLPs. Bottom: the trees."
                 ),
