@@ -8,6 +8,7 @@
 "batch-mlp-monomial-ahead" = "shown"
 "batch-transformer" = "shown"
 "batch-transformer-harmonic" = "shown"
+"batch-transformer-monomial-ahead" = "shown"
 "batch-transformer-rotary" = "shown"
 "online-arf" = "shown"
 "online-arf-harmonic" = "shown"
