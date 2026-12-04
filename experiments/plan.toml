@@ -96,7 +96,11 @@ arms = [
     "batch-mlp-legendre-ahead",
     "batch-transformer-monomial-ahead",
     "batch-gbt-monomial-ahead",
+    "batch-qwen",
 ]
+
+[stage.experiment.setting.issues]
+"batch-qwen" = 190
 
 [[stage.experiment]]
 id = "T7"

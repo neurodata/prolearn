@@ -164,6 +164,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-legendre-ahead",
             "batch-gbt-monomial-ahead",
             "batch-transformer-monomial-ahead",
+            "batch-qwen",
         ],
     },
     "linear-drift": {
@@ -466,6 +467,9 @@ NAMED_ONLY = {"batch-astra", "batch-qwen"}
 # Qwen answers without thinking, with the model card's sampling for that mode.
 # With thinking on and capped at 2048 tokens it wrote no labels (issue 190).
 QWEN_NO_THINKING = {"thinking_budget": 0, "temperature": 0.7, "top_p": 0.8}
+# Qwen asks for at most this many query rows per call. Asked for all 200 rows
+# of a future at once, it left most of them unlabeled (#190).
+QWEN_ROWS_PER_CALL = 20
 LANGUAGE_MODEL_LICENSES = {"Qwen": "Apache-2.0"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
 # requests under 272K input tokens, read from its model page on 2026-12-02.
@@ -900,7 +904,10 @@ def run(
     elif kind == "LLM":
         model = (
             QwenClassifier(
-                seed=seed, max_concurrency=ASTRA_CONCURRENCY, **QWEN_NO_THINKING
+                seed=seed,
+                max_concurrency=ASTRA_CONCURRENCY,
+                max_rows_per_call=QWEN_ROWS_PER_CALL,
+                **QWEN_NO_THINKING,
             )
             if algorithm == "Qwen"
             else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)

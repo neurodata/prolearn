@@ -604,3 +604,48 @@ def test_every_usage_count_fits_the_result_schema() -> None:
     schema = json.loads(files("prolearn").joinpath("result.schema.json").read_text())
     allowed = set(schema["$defs"]["readings"]["properties"])
     assert set(QwenModel().usage()) <= allowed
+
+
+@given(
+    n_rows=st.lists(st.integers(1, 12), min_size=1, max_size=4),
+    size=st.integers(1, 5),
+)
+@settings(max_examples=40, deadline=None)
+def test_chunk_splits_each_future_into_calls(n_rows: list[int], size: int) -> None:
+    """Step chunk: each future's rows go out in consecutive calls of at most
+    max_rows_per_call rows, numbered from 1, and every row keeps its label."""
+    prompts: list[str] = []
+
+    def answer(prompt: str) -> qwen_model.Reply:
+        prompts.append(prompt)
+        queries = prompt.split("i,t,x\n")[-1]
+        rows = re.findall(r"^(\d+),\d+,(\S+)$", queries, re.MULTILINE)
+        text = "\n".join(f"{i},{int(float(x) > 0)}" for i, x in rows)
+        return qwen_model.Reply(text, False, dict.fromkeys(qwen_model.USAGE_FIELDS, 0))
+
+    qwen = QwenModel(max_concurrency=1, n_retries=0, max_rows_per_call=size)
+    qwen._call_once = answer  # type: ignore[method-assign]
+    X, y, t = history()
+    qwen.fit(X, y, t)
+    steps = np.concatenate(
+        [np.arange(100 - 20 * k, 100 - 20 * k + n) for k, n in enumerate(n_rows)]
+    )
+    inputs = np.where(np.arange(steps.size) % 3 == 0, 1.5, -0.5)[:, None]
+    labels = qwen.predict(inputs, steps)
+    np.testing.assert_array_equal(labels, (inputs[:, 0] > 0).astype(int))
+    expected = [min(size, n - start) for n in n_rows for start in range(0, n, size)]
+    assert [count_rows(p) for p in prompts] == expected
+    assert all(p.split("i,t,x\n")[-1].startswith("1,") for p in prompts)
+    assert qwen.usage()["api_calls"] == len(expected)
+
+
+def test_max_rows_per_call_must_be_positive() -> None:
+    """A cap below one row is refused."""
+    with pytest.raises(ValueError, match="at least 1"):
+        QwenModel(max_rows_per_call=0)
+
+
+def test_the_classifier_passes_max_rows_per_call() -> None:
+    """The classifier hands the cap to its worker."""
+    model = QwenClassifier(max_rows_per_call=20)
+    assert model._worker_params()["max_rows_per_call"] == 20
