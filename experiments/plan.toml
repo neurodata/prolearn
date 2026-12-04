@@ -54,6 +54,7 @@ arms = [
     "online-gru",
     "batch-chronos2",
     "batch-deepar",
+    "batch-deepar-small",
     "batch-astra",
     "batch-transformer-small",
     "batch-transformer-small-harmonic",

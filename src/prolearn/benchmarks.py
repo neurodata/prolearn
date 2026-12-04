@@ -1195,8 +1195,8 @@ class DeepARClassifier(WorkerClassifier):
 
     DeepAR (Salinas et al. 2020, International Journal of Forecasting 36(3),
     arXiv 1704.04110) is an autoregressive recurrent forecaster. It runs
-    through ``neuralforecast``, with its default sizes: two LSTM layers of
-    128 units and a Student-t likelihood. Each :meth:`fit` keeps the
+    through ``neuralforecast``, by default with its default sizes: two LSTM
+    layers of 128 units and a Student-t likelihood. Each :meth:`fit` keeps the
     history, the labels as a series with the inputs as future exogenous
     columns, and trains on it from new initial weights. To predict, it splits
     the rows into continuations wherever the step fails to increase, takes
@@ -1214,6 +1214,10 @@ class DeepARClassifier(WorkerClassifier):
         The steps the network reads before each label.
     max_steps : int, default=1000
         The training steps of each fit.
+    lstm_n_layers : int, default=2
+        The LSTM layers.
+    lstm_hidden_size : int, default=128
+        The units in each LSTM layer.
     random_state : int, default=0
         The seed of each fit's initial weights.
     device : str, default="cpu"
@@ -1231,6 +1235,8 @@ class DeepARClassifier(WorkerClassifier):
         horizon: int = 200,
         input_size: int = 100,
         max_steps: int = 1000,
+        lstm_n_layers: int = 2,
+        lstm_hidden_size: int = 128,
         random_state: int = 0,
         device: str = "cpu",
         n_threads: int | None = None,
@@ -1242,6 +1248,8 @@ class DeepARClassifier(WorkerClassifier):
         self.horizon = horizon
         self.input_size = input_size
         self.max_steps = max_steps
+        self.lstm_n_layers = lstm_n_layers
+        self.lstm_hidden_size = lstm_hidden_size
         self.random_state = random_state
         self.device = device
         self.n_threads = n_threads
