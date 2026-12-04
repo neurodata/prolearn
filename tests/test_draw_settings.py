@@ -171,3 +171,33 @@ def test_the_small_deepar_joins_the_forecaster_figures(
     assert "DeepAR (small)" in draw_settings.forecaster_arms("periodic-single")
     colors = draw_settings.FORECASTER_COLORS
     assert colors["DeepAR (small)"] == colors["DeepAR"]
+
+
+def test_all_draws_the_other_settings_when_one_raises(
+    draw_settings: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``--all`` draws every setting it can, and names the ones that raised."""
+    for name in ("a", "b", "c"):
+        write_status(tmp_path, name, {"batch-mlp": "shown"})
+    drawn = []
+
+    def draw(name: str, result: Any, out: Path) -> None:
+        if name == "b":
+            raise ValueError("bad run")
+        drawn.append(name)
+
+    def shown_runs(root: Path, name: str) -> dict[str, Any]:
+        return {}
+
+    monkeypatch.setattr(draw_settings, "draw", draw)
+    monkeypatch.setattr(draw_settings, "shown_runs", shown_runs)
+    monkeypatch.setattr(
+        sys, "argv", ["draw_settings", "--all", "--runs", str(tmp_path)]
+    )
+    with pytest.raises(SystemExit, match="not drawn: b"):
+        draw_settings.main()
+    assert drawn == ["a", "c"]
+    assert "b: not drawn" in capsys.readouterr().err
