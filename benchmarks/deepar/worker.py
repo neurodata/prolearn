@@ -62,6 +62,10 @@ class DeepARModel(ForecasterModel):
         before the first step it forecasts.
     max_steps : int, default=1000
         The training steps of each fit.
+    lstm_n_layers : int, default=2
+        The LSTM layers.
+    lstm_hidden_size : int, default=128
+        The units in each LSTM layer.
     random_state : int, default=0
         The seed of each fit's initial weights and windows.
     device : str, default="cpu"
@@ -75,6 +79,8 @@ class DeepARModel(ForecasterModel):
         horizon: int = 200,
         input_size: int = 100,
         max_steps: int = 1000,
+        lstm_n_layers: int = 2,
+        lstm_hidden_size: int = 128,
         random_state: int = 0,
         device: str = "cpu",
         n_threads: int | None = None,
@@ -85,6 +91,8 @@ class DeepARModel(ForecasterModel):
         self.horizon = horizon
         self.input_size = input_size
         self.max_steps = max_steps
+        self.lstm_n_layers = lstm_n_layers
+        self.lstm_hidden_size = lstm_hidden_size
         self.random_state = random_state
         self.device = device
         self.forecaster: NeuralForecast | None = None
@@ -106,6 +114,8 @@ class DeepARModel(ForecasterModel):
             input_size=self.input_size,
             futr_exog_list=[f"x{j}" for j in range(X.shape[1])],
             max_steps=self.max_steps,
+            lstm_n_layers=self.lstm_n_layers,
+            lstm_hidden_size=self.lstm_hidden_size,
             start_padding_enabled=True,
             random_seed=self.random_state,
             accelerator=self.device,

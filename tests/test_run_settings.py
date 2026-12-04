@@ -361,6 +361,42 @@ def test_nvidia_gpu_names_the_first_gpu(
     assert script.nvidia_gpu() is None
 
 
+def test_the_job_names_the_gpu_its_arms_train_on(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Transformer on CUDA names the GPU torch reports, a Qwen arm the
+    driver's GPU, and arms on the CPU none."""
+    picked = "cuda"
+
+    def transformer_device(choice: str) -> str:
+        return picked
+
+    def hardware(device: str) -> dict[str, str]:
+        return {"gpu": f"GPU on {device}"}
+
+    def nvidia_gpu() -> str:
+        return "NVIDIA L40S"
+
+    monkeypatch.setattr(script, "transformer_device", transformer_device)
+    monkeypatch.setattr(script, "hardware", hardware)
+    monkeypatch.setattr(script, "nvidia_gpu", nvidia_gpu)
+    # Every arm, by what it runs: Qwen on the driver's GPU, a Transformer on
+    # the device torch picks, and the rest on the CPU.
+    for slug, (algorithm, kind, _, _) in script.ARMS.items():
+        expected = (
+            "NVIDIA L40S"
+            if algorithm == "Qwen"
+            else "GPU on cuda"
+            if kind == "Transformer"
+            else None
+        )
+        assert script.job_gpu([slug], "auto") == expected, slug
+    # A job that mixes a Transformer with other arms names its GPU.
+    assert script.job_gpu(["batch-mlp", "batch-transformer"], "auto") == "GPU on cuda"
+    picked = "cpu"
+    assert script.job_gpu(["batch-transformer"], "cpu") is None
+
+
 def test_astra_records_its_settings(script: ModuleType) -> None:
     """The run records the worker, the text format, the prices and backend."""
     model = script.AstraClassifier(prices=script.ASTRA_PRICES)
@@ -1830,3 +1866,20 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
     assert (f"{name}-forecasters-risk" in stems) == forecasters
     if forecasters:
         assert {"DeepAR", "Chronos-2"} <= {r["algorithm"] for r in result["runs"]}
+
+
+def test_the_small_deepar_arm_sets_its_lstm_sizes(script: ModuleType) -> None:
+    """The small DeepAR arm runs on the switching task with one LSTM layer of
+    24 units, and the default arm keeps neuralforecast's sizes. The weights
+    these give are counted in the worker's environment, not here."""
+    assert "batch-deepar-small" in script.SETTINGS["periodic-single"]["arms"]
+    assert script.ARMS["batch-deepar-small"][1] == "DeepAR"
+    small = script.DeepARClassifier().set_params(
+        **script.SMALL_DEEPAR["batch-deepar-small"]
+    )
+    params = script.forecaster_params(small, "DeepAR")
+    assert params["lstm_n_layers"] == 1
+    assert params["lstm_hidden_size"] == 24
+    default = script.forecaster_params(script.DeepARClassifier(), "DeepAR")
+    assert default["lstm_n_layers"] == 2
+    assert default["lstm_hidden_size"] == 128

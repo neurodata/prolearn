@@ -4,8 +4,10 @@ A results clone is a clone of this repository that the run scripts write
 into, with ``run_settings.py --export <clone>``. This script commits what is
 new under its ``runs/`` and pushes it. If another machine pushed first, it
 rebases onto that push and tries again. Each run's files are its own, so a
-rebase never meets a conflict. One pusher runs per machine, so pushes from
-the jobs never race each other.
+rebase never meets a conflict. A rebase never removes a file of the clone's
+own commits, so a task writing into the clone keeps its folder. Pushers that
+share a clone, as the pusher of each Skipjack array does, take turns on a
+lock in its git folder.
 
     uv run python experiments/push_runs.py ~/github/prolearn-results
 
@@ -29,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import os
 import socket
 import subprocess
 import sys
@@ -102,50 +105,98 @@ def ahead(clone: Path, remote: str, branch: str) -> int:
 
 
 def rebase(clone: Path, onto: str) -> None:
-    """Rebase the clone onto ``onto``, and leave no conflict behind.
+    """Put the clone's own commits on top of ``onto``, and move it there.
 
     The rebase runs even when the clone has nothing to push, so the clone
-    keeps up with the remote. A rebase that stops, such as on a run file
-    that both sides changed, would otherwise stay in progress and fail every
-    later push. It is aborted, which leaves the clone as it was.
+    keeps up with the remote. It never removes the files of the clone's own
+    commits, as ``git rebase`` does when it first checks out ``onto``. That
+    step removed the folder of a seed whose files only a local commit held,
+    and the task still writing into the folder failed. Here each commit is
+    replayed onto ``onto`` with ``git merge-tree``, which touches no files.
+    The clone then moves from its old commit to the new one, which writes
+    only the files that ``onto`` changed. ``--merge-base`` needs git 2.40
+    or later.
 
-    A run can rewrite a file between the commit and the rebase. The rebase
-    stashes that write and applies it again at the end. When ``onto``
-    changed the same file, that apply clashes after the rebase is done, so
-    there is nothing to abort. The run's write is newer, so it is kept, and
-    the stash that git keeps for it is dropped.
+    A run can rewrite a file between the commit and the rebase. When
+    ``onto`` changed the same file, the run's write is newer, so it is kept,
+    and the next push sends it.
+
+    Raises
+    ------
+    subprocess.CalledProcessError
+        If a commit clashes with ``onto``, such as on a run file that both
+        sides changed. The clone stays as it was.
     """
+    head = git(clone, "rev-parse", "HEAD").stdout.strip()
+    tip = git(clone, "rev-parse", f"{onto}^{{commit}}").stdout.strip()
+    behind = subprocess.run(
+        ["git", "-C", str(clone), "merge-base", "--is-ancestor", tip, head]
+    )
+    if behind.returncode == 0:
+        return
+    for sha in git(clone, "rev-list", "--reverse", f"{tip}..{head}").stdout.split():
+        tip = _replay(clone, sha, tip)
+    _move(clone, head, tip)
+
+
+def _replay(clone: Path, sha: str, onto: str) -> str:
+    """Commit ``sha``'s change on top of ``onto``, and return the new commit."""
+    tree = git(
+        clone, "merge-tree", "--write-tree", f"--merge-base={sha}^", onto, sha
+    ).stdout.split()[0]
+    fields = git(clone, "show", "-s", "--format=%an%x00%ae%x00%ad%x00%B", sha)
+    name, email, date, message = fields.stdout.split("\0", 3)
+    author = {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_AUTHOR_DATE": date,
+    }
+    made = subprocess.run(
+        ["git", "-C", str(clone), "commit-tree", tree, "-p", onto],
+        input=message,
+        check=True,
+        capture_output=True,
+        text=True,
+        env={**os.environ, **author},
+    )
+    return made.stdout.strip()
+
+
+def _names(clone: Path, command: str, *args: str) -> set[str]:
+    """The paths a git command lists, read with ``-z``."""
+    listed = git(clone, command, "-z", *args).stdout
+    return {name for name in listed.split("\0") if name}
+
+
+def _move(clone: Path, old: str, new: str) -> None:
+    """Move the clone's branch and files from commit ``old`` to ``new``.
+
+    Only the files that differ between the two are written or removed. A
+    file that the run wrote since ``old`` is never touched, so it keeps the
+    run's write, even one that lands during the move. Its index entry is
+    set to ``new``'s first, which a two-tree read-tree keeps as it is.
+    """
+    changed = _names(clone, "diff", "--name-only", "--no-renames", old, new)
+    written = _names(clone, "diff", "--name-only", "--no-renames", old)
+    written |= _names(clone, "ls-files", "--others", "--exclude-standard")
+    kept = sorted(changed & written)
+    if kept:
+        listed = git(clone, "ls-tree", "-z", "-r", new, "--", *kept).stdout
+        entries = [line for line in listed.split("\0") if line]
+        for line in entries:
+            meta, _, name = line.partition("\t")
+            mode, _, blob = meta.split()
+            git(clone, "update-index", "--add", "--cacheinfo", f"{mode},{blob},{name}")
+        gone = set(kept) - {line.partition("\t")[2] for line in entries}
+        if gone:
+            git(clone, "update-index", "--force-remove", "--", *sorted(gone))
     try:
-        git(clone, "rebase", "-q", "--autostash", onto)
+        git(clone, "read-tree", "-m", "-u", old, new)
     except subprocess.CalledProcessError:
-        if not _keep_local_writes(clone):
-            subprocess.run(
-                ["git", "-C", str(clone), "rebase", "--abort"], capture_output=True
-            )
-            raise
-    else:
-        _keep_local_writes(clone)
-
-
-def _keep_local_writes(clone: Path) -> bool:
-    """Settle files an autostash left unmerged in favor of the local write.
-
-    Returns whether there were any. A rebase still in progress is left to
-    the caller to abort, since its unmerged files are commits, not the
-    autostash.
-    """
-    state = Path(git(clone, "rev-parse", "--absolute-git-dir").stdout.strip())
-    if (state / "rebase-merge").exists() or (state / "rebase-apply").exists():
-        return False
-    unmerged = git(clone, "diff", "--name-only", "--diff-filter=U").stdout.split()
-    if not unmerged:
-        return False
-    # In the autostash's apply, "theirs" is the stashed local write.
-    git(clone, "checkout", "--theirs", "--", *unmerged)
-    git(clone, "reset", "-q", "--", *unmerged)
-    if git(clone, "stash", "list").stdout.strip():
-        git(clone, "stash", "drop", "-q")
-    return True
+        if kept:
+            git(clone, "reset", "-q", old, "--", *kept)
+        raise
+    git(clone, "update-ref", "-m", f"push_runs: onto {new}", "HEAD", new, old)
 
 
 def push(

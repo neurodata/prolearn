@@ -7,6 +7,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Design questions and their answers live in this repo's issues. A rule that outlives its task goes into this file or the docs.
 - Where scikit-learn has a convention for a choice, follow it without asking, and say so in the issue. Examples are argument names, return shapes, and how a generator returns extra outputs. Where PyTorch's convention for the same choice differs, ask.
 - Ask the maintainer about every other design decision a task needs, in the issue that holds the task. Do not settle a choice yourself, even one with a conventional default.
+- Three kinds of choice are the agent's to make without asking. Choose names for functions, files, arms and slugs. Reuse the hyperparameters the repo already uses for existing settings. Choose figure details within the rules under Results and figures. List these choices in the issue as decided, so the maintainer can object.
 - Write code only after every question the task needs is answered.
 - Before writing an algorithm's code, write its pseudocode for its page in the docs' Algorithms section, and get the maintainer's confirmation.
 - Tag each implemented step with its pseudocode step id, write a property test per step, and give the second-lab reviewer the pseudocode page.
@@ -20,14 +21,16 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 ## Running experiments
 
-- Run arms only with `experiments/run.py`: `uv run python experiments/run.py SETTING ARM... --seeds 0-2`. It queues pueue jobs on the Mac, or with `--skipjack` a Slurm array on Skipjack. No issue or pull request is needed before a run.
+- Run arms only with `experiments/run.py`: `uv run python experiments/run.py SETTING ARM... --seeds 0-4 --skipjack`. With `--skipjack` it submits a Slurm array on Skipjack. Without it, it queues pueue jobs on the Mac. No issue or pull request is needed before a run.
+- Run on Skipjack by default. Run on the Mac only when the maintainer says to run locally. Skipjack's login needs the maintainer's MFA, and its shared socket often drops: check `ssh -O check skipjack` before each Skipjack step. If it is down, ask the maintainer to log in. Do not fall back to the Mac.
+- Each arm gets five seeds, `--seeds 0-4`, and counts as complete only when all five finish.
+- After a Skipjack sweep, check `sacct` before assuming its runs landed.
 - `run.py` runs a commit, never a working tree, and refuses files changed since it. A commit off `main` is pushed, tagged `run/<sha>`, and reviewed by a model from another lab with `commit-review`. Its jobs run only if the review passes. A commit on `main` was reviewed with its pull request.
 - Each checkpoint lands in `runs/<setting>/<arm>/seed<N>/` on `main` within about a minute. Each machine's pusher commits it with a deploy key, with no pull request. Only the run scripts and `run.py` write `runs/`.
 - `run.py SETTING ARM --show` marks an arm shown, and the next docs build draws it. `--show` refuses an arm with a seed unfinished, run on code not committed, or run from a commit with no passed review. `run.py SETTING ARM --drop "reason"` marks an arm dropped. An arm marked neither is undecided. The docs never show a dropped arm.
 - `experiments/plan.toml` names the arms each setting should run. Plan an arm by editing it in a pull request. `experiments/board.py` writes the board of where each planned arm stands, from the plan, `runs/` and pueue.
 - Check a finding that looks too good to trust before showing its arm.
 - An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
-- Each Skipjack job bills the account. Ask the maintainer before each `--skipjack` sweep.
 - Checkpoints go to `$PROLEARN_RUNS`, outside every worktree, so a stopped run resumes after its worktree is removed.
 
 ## Workflow
@@ -37,6 +40,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Branch from the latest `origin/main`. Do not edit the main checkout.
 - Claim a task before starting: assign its issue, or open a draft pull request for it. Leave tasks another agent has claimed.
 - An issue waits on the maintainer while a question comment in it has no last line starting with **Answer:**. A later comment that starts with an **Answer** line also answers it. An agent writes an **Answer** line only to record the maintainer's decision.
+- Number questions in sequence across an issue's comments. Give each a bold short title, the facts the choice turns on, a **Proposed:** default, and the alternative if there is one. When the maintainer answers, anywhere and however tersely, edit the question's comment to add `**Answer:** <the decision in full words>. Maintainer, <date>.` as the last line under that question. neurodata/prolearn#183 shows the shape.
 - An issue is blocked by issue N when its body or a comment says "Blocked by #N". No labels mark either state.
 - Keep each pull request to one purpose. Add its user-facing changes as files in `changelog.d/`, named as `changelog.d/README.md` says, and leave `CHANGELOG.md` alone.
 - Before asking to merge, rerun the checks. The pushers move `main` every few minutes, so a branch need not be up to date with it to merge.

@@ -91,6 +91,37 @@ def test_a_push_behind_another_rebases_onto_it(remote: Path, tmp_path: Path) -> 
 
 
 @pytest.mark.slow
+def test_a_push_behind_another_never_removes_a_running_seeds_folder(
+    remote: Path, tmp_path: Path
+) -> None:
+    """A task keeps writing into its seed's folder while the pusher catches up
+    with main, so the folder stays at every step of the push. A rebase checked
+    out main first, which removed the folder of a seed whose files only the
+    local commit held, and the task's next write failed."""
+    mac, cluster = clone(remote, tmp_path / "mac"), clone(remote, tmp_path / "hpc")
+    write(mac, "step-00000010.json")
+    push(mac)
+    seed = cluster / "runs" / "s" / "arm" / "seed1"
+    seed.mkdir(parents=True)
+    (seed / "run.json").write_text("{}\n")
+    # Git runs this hook at each change of a ref, such as each move of HEAD.
+    log = tmp_path / "missing.log"
+    hook = cluster / ".git" / "hooks" / "reference-transaction"
+    hook.write_text(
+        "#!/bin/sh\n"
+        f'[ "$1" = committed ] && [ ! -d "{seed}" ] && echo "$1" >> "{log}"\n'
+        "exit 0\n"
+    )
+    hook.chmod(0o755)
+    assert push(cluster) == 1
+    assert not log.exists()
+    files = git(remote, "ls-tree", "-r", "--name-only", "main").split()
+    assert "runs/s/arm/seed0/step-00000010.json" in files
+    assert "runs/s/arm/seed1/run.json" in files
+    assert (cluster / "runs" / "s" / "arm" / "seed0" / "step-00000010.json").exists()
+
+
+@pytest.mark.slow
 def test_a_commit_left_by_a_failed_push_is_pushed_later(
     remote: Path, tmp_path: Path
 ) -> None:
@@ -152,11 +183,37 @@ def test_a_task_write_that_clashes_with_main_keeps_the_tasks_version(
     # A task rewrites the file after the pusher's commit, before its rebase.
     path = cluster / "runs" / "s" / "arm" / "seed0" / "run.json"
     path.write_text('{"task": 2}\n')
+    before = path.stat()
     git(cluster, "fetch", "-q", "origin", "main")
     rebase(cluster, "origin/main")
+    # The move never writes the task's file, so a write it makes meanwhile
+    # is never lost.
+    after = path.stat()
+    assert (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
     assert git(cluster, "diff", "--name-only", "--diff-filter=U") == ""
     assert git(cluster, "stash", "list") == ""
     assert path.read_text() == '{"task": 2}\n'
+    assert push(cluster) == 1
+    assert git(remote, "show", "main:runs/s/arm/seed0/run.json") == '{"task": 2}\n'
+
+
+@pytest.mark.slow
+def test_a_new_task_file_that_main_also_added_keeps_the_tasks_version(
+    remote: Path, tmp_path: Path
+) -> None:
+    """A file the task wrote but the pusher has not committed yet stays as
+    the task wrote it when main adds the same file, and the next push sends
+    it."""
+    mac, cluster = clone(remote, tmp_path / "mac"), clone(remote, tmp_path / "hpc")
+    write(mac, "run.json")
+    push(mac)
+    path = cluster / "runs" / "s" / "arm" / "seed0" / "run.json"
+    path.parent.mkdir(parents=True)
+    path.write_text('{"task": 2}\n')
+    git(cluster, "fetch", "-q", "origin", "main")
+    rebase(cluster, "origin/main")
+    assert path.read_text() == '{"task": 2}\n'
+    assert git(cluster, "rev-parse", "HEAD") == git(remote, "rev-parse", "main")
     assert push(cluster) == 1
     assert git(remote, "show", "main:runs/s/arm/seed0/run.json") == '{"task": 2}\n'
 

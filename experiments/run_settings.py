@@ -258,6 +258,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-gru",
             "batch-chronos2",
             "batch-deepar",
+            "batch-deepar-small",
             "batch-transformer-small-harmonic",
             "batch-transformer-small-rotary",
             "batch-transformer-small",
@@ -308,6 +309,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-gru": ("OGRU", "GRU", "online", None),
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
     "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
+    "batch-deepar-small": ("DeepAR (small)", "DeepAR", "batch", None),
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
     "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
@@ -442,6 +444,12 @@ FORECASTERS: dict[str, type[WorkerClassifier]] = {
     "DeepAR": DeepARClassifier,
 }
 TRAINED_FORECASTERS = {"DeepAR"}
+# Each small DeepAR arm's sizes, in place of the defaults. One LSTM layer of
+# 24 units has 2,768 weights, about as many as Pro-MLP's two layers of 32 on
+# x and 50 harmonic features, against the default's 200,072.
+SMALL_DEEPAR: dict[str, dict[str, int]] = {
+    "batch-deepar-small": {"lstm_n_layers": 1, "lstm_hidden_size": 24},
+}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # The language models: each reads the history as text at each checkpoint, and
@@ -526,6 +534,24 @@ def time_features(slug: str, setting: dict[str, Any]) -> Any:
         return SinusoidalTimeFeatures()
     if kind == "polynomial":
         return AheadTimeFeatures(POLYNOMIAL[slug], ahead=setting["horizon"])
+    return None
+
+
+def job_gpu(slugs: list[str], device: str) -> str | None:
+    """Name the GPU that the job's arms train on, or None if they use none.
+
+    The job's ``resources`` come from a meter on the CPU, so they name no GPU
+    unless this does. A Transformer trains on the device `transformer_device`
+    picks from ``device``. A Qwen arm's vLLM server, not this process, runs on
+    the GPU, so the driver names it. A job of several arms records one GPU,
+    as it records one machine.
+    """
+    if any(ARMS[slug][0] == "Qwen" for slug in slugs):
+        return nvidia_gpu()
+    if any(ARMS[slug][1] == "Transformer" for slug in slugs):
+        chosen = transformer_device(device)
+        if chosen != "cpu":
+            return hardware(chosen).get("gpu")
     return None
 
 
@@ -861,7 +887,7 @@ def run(
                 horizon=horizon,
                 random_state=seed,
                 n_threads=torch_threads(),
-            )
+            ).set_params(**SMALL_DEEPAR.get(slug, {}))
             if kind in TRAINED_FORECASTERS
             else FORECASTERS[kind]()
         )
@@ -1259,9 +1285,9 @@ def main() -> None:
         )
     with ResourceMeter() as meter:
         resources = meter.resources()
-    if any(ARMS[slug][0] == "Qwen" for slug in slugs):
-        # vLLM, not this process, runs on the GPU, so the meter names none.
-        resources["hardware"]["gpu"] = nvidia_gpu()
+    gpu = job_gpu(slugs, args.device)
+    if gpu is not None:
+        resources["hardware"]["gpu"] = gpu
     new: dict[str, Any] = {
         "schema_version": 2,
         "setting": {
