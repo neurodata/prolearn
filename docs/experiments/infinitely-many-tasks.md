@@ -10,7 +10,7 @@ MLP and Pro-MLP (Fourier) stay at chance. OMLP, without time, leaves chance by i
 ```{include} figures/r2-encoding.inc
 ```
 
-Fourier features repeat, so they can encode a rule that repeats but not one that keeps moving. Polynomials keep moving, so they can extend a trend past the steps seen but cannot repeat a switch. On drift, the monomial and Legendre features read polynomials on the same window. The MLP's first layer is linear in its inputs and has a bias, so with either basis it can form any polynomial of degree 4 or less in the step. The gap between the two arms therefore comes from training, not from what the features can express. These runs do not show which part of training causes it.
+Fourier features repeat, so they can encode a rule that repeats but not one that keeps moving. Polynomials keep moving, so they can extend a trend past the steps seen but cannot repeat a switch.
 
 The online MLPs separate the features from batch training. Pro-OMLP (monomial) reaches the Bayes risk too, while OMLP does not. [Online learning](online-learning.md) draws them.
 

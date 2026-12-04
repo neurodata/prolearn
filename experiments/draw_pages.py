@@ -268,7 +268,6 @@ PAGES: tuple[Page, ...] = (
                         (
                             "batch-mlp-harmonic",
                             "batch-mlp-monomial-ahead",
-                            "batch-mlp-legendre-ahead",
                             "batch-mlp",
                         ),
                     ),
@@ -277,7 +276,6 @@ PAGES: tuple[Page, ...] = (
                         (
                             "batch-mlp-harmonic",
                             "batch-mlp-monomial-ahead",
-                            "batch-mlp-legendre-ahead",
                             "batch-mlp",
                         ),
                     ),
@@ -285,14 +283,13 @@ PAGES: tuple[Page, ...] = (
                 caption=(
                     "Each time encoding works on one task and fails on the other. "
                     "Left: on the switching task, Fourier features reach the "
-                    "Bayes risk, and the polynomials stay at chance with MLP. "
-                    "Right: on steep drift, Fourier features stay at chance, "
-                    "monomials reach the Bayes risk early and Legendre "
-                    "polynomials late."
+                    "Bayes risk, and monomials stay at chance with MLP. Right: "
+                    "on steep drift, Fourier features stay at chance, and "
+                    "monomials reach the Bayes risk."
                 ),
                 alt=(
                     "Prospective risk over time of the batch MLP with Fourier, "
-                    "monomial, Legendre and no time features, on the switching "
+                    "monomial and no time features, on the switching "
                     "task and on steep drift"
                 ),
                 midway=True,
@@ -492,12 +489,10 @@ GENERALITY_ROWS: dict[str, tuple[str, ...]] = {
     "Pro-MLP": (
         "batch-mlp-harmonic",
         "batch-mlp-monomial-ahead",
-        "batch-mlp-legendre-ahead",
     ),
     "Pro-OMLP": (
         "online-mlp-harmonic",
         "online-mlp-monomial-ahead",
-        "online-mlp-legendre-ahead",
     ),
     "Pro-Forest": ("batch-gbt-harmonic",),
     "Pro-OForest": ("online-arf-harmonic",),

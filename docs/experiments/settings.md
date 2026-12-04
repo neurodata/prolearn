@@ -26,7 +26,7 @@ At each checkpoint, the learner stops and predicts the future. Prospective risk 
 
 ## Learners
 
-[The Algorithms index](../algorithms/index.md) names and describes every learner. Pro- marks a learner that reads time features, and O an online learner. Fourier features are harmonic sinusoids of the step. Monomial and Legendre features are polynomials of the step on a window that reaches $H$ steps past the latest one. RoPE- marks a Transformer that reads the step through rotary attention. The GRUs read each query's offset from the latest step in their context, so they read time too (#182).
+[The Algorithms index](../algorithms/index.md) names and describes every learner. Pro- marks a learner that reads time features, and O an online learner. Fourier features are harmonic sinusoids of the step. Monomial features are powers of the step on a window that reaches $H$ steps past the latest one. Legendre polynomials on the same window span the same functions, but on drift they reached the Bayes risk later than monomials in batch and not at all online. The pages draw only monomials. RoPE- marks a Transformer that reads the step through rotary attention. The GRUs read each query's offset from the latest step in their context, so they read time too (#182).
 
 ## Reading the figures
 
