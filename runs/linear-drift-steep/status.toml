@@ -23,4 +23,5 @@
 "online-mlp-monomial-ahead" = "shown"
 "online-transformer" = "shown"
 "online-transformer-harmonic" = "shown"
+"online-transformer-monomial-ahead" = "shown"
 "online-transformer-rotary" = "shown"
