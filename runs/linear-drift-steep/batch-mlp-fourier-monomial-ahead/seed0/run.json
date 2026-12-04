@@ -28,7 +28,7 @@
     "hardware": {
       "chip": "Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz",
       "gpu": null,
-      "memory_bytes": 202471882752,
+      "memory_bytes": 202471886848,
       "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
     },
     "versions": {
@@ -41,7 +41,7 @@
       "zeus": null
     },
     "git": {
-      "sha": "7c55f51078db68bcc98a9653bb64dde4ea5c3a7f",
+      "sha": "636f082c7228d200f8c381dd6f0e73f483947176",
       "dirty": false
     }
   },
@@ -52,6 +52,15 @@
     "mode": "batch",
     "seed": 0,
     "checkpoints": [
+      50,
+      100,
+      150,
+      200,
+      250,
+      300,
+      350,
+      400,
+      450,
       500
     ],
     "checkpoint_spacing": "linear",
@@ -80,7 +89,7 @@
       "scale": "1/sqrt(columns), per set"
     },
     "git": {
-      "sha": "7c55f51078db68bcc98a9653bb64dde4ea5c3a7f",
+      "sha": "636f082c7228d200f8c381dd6f0e73f483947176",
       "dirty": false
     },
     "environment": {
