@@ -487,7 +487,7 @@ CONTEXT_FAMILIES = (
     "batch GRU",
     "online GRU",
 )
-FORECASTERS = ("DeepAR", "Chronos-2")
+FORECASTERS = ("DeepAR", "DeepAR (small)", "Chronos-2")
 # Each mode's context learners and the MLPs beside them. Arms a setting did
 # not run are left out.
 CONTEXT_ARMS = {
@@ -535,7 +535,7 @@ CONTEXT_COLORS |= {
 # The forecasters beside the MLPs. Chronos-2 leaves its family's yellow to
 # Pro-MLP and takes orange. On drift they also sit beside the online MLP and
 # the MLPs with monomial features, in the drift palette's colors.
-FORECASTER_ARMS = ("MLP", "Pro-MLP", "DeepAR", "Chronos-2")
+FORECASTER_ARMS = ("MLP", "Pro-MLP", "DeepAR", "DeepAR (small)", "Chronos-2")
 DRIFT_FORECASTER_ARMS = (
     "MLP",
     "OMLP",
@@ -552,6 +552,7 @@ FORECASTER_COLORS = {
     "Pro-MLP (monomial)": "#DDDDDD",
     "Pro-OMLP (monomial)": "#DDDDDD",
     "DeepAR": "#6A3D9A",
+    "DeepAR (small)": "#6A3D9A",
     "Chronos-2": "#EE7733",
 }
 FORECASTER_COLORS |= {

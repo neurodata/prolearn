@@ -69,6 +69,7 @@ arms = [
 "batch-transformer-small-harmonic" = 180
 "batch-transformer-small-rotary" = 180
 "batch-qwen" = 190
+"batch-deepar-small" = 251
 
 [[stage.experiment.setting]]
 name = "periodic-poisson"

@@ -159,3 +159,15 @@ def test_draw_lists_its_figures_and_removes_old_ones(
         {"name": "s-risk.svg", "caption": "caption of s-risk"},
         {"name": "s-flops.svg", "caption": "caption of s-flops"},
     ]
+
+
+def test_the_small_deepar_joins_the_forecaster_figures(
+    draw_settings: ModuleType,
+) -> None:
+    """The small DeepAR leaves the setting's own figures for the forecaster
+    figures, in DeepAR's color."""
+    run = {"algorithm": "DeepAR (small)", "family": "batch DeepAR"}
+    assert not draw_settings.in_setting_figures(run)
+    assert "DeepAR (small)" in draw_settings.forecaster_arms("periodic-single")
+    colors = draw_settings.FORECASTER_COLORS
+    assert colors["DeepAR (small)"] == colors["DeepAR"]
