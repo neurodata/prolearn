@@ -77,6 +77,8 @@ FOURIER = {
     "Pro-TF": "Pro-TF (Fourier)",
     "Pro-OTF": "Pro-OTF (Fourier)",
     "Pro-TF (small)": "Pro-TF (Fourier, small)",
+    "Pro-Forest": "Pro-Forest (Fourier)",
+    "Pro-OForest": "Pro-OForest (Fourier)",
 }
 MIDWAY_LABEL = "Boundary fitted midway"
 # The risk a run must first reach for the cost figure: well below chance and
@@ -276,8 +278,9 @@ PAGES: tuple[Page, ...] = (
                     "Bayes risk and monomials stay at chance. On steep drift "
                     "(right), monomials let the MLP forecast the drift, and "
                     "Fourier features stay at chance. The trees stay at chance "
-                    "on drift with any encoding. OMLP, online without time, tracks the drift "
-                    "and sits near a boundary fitted midway, and OForest stays "
+                    "on drift with any encoding. OMLP, online without time, "
+                    "tracks the drift and sits near a boundary fitted midway, "
+                    "and OForest stays "
                     "near chance. Top: the MLPs. Bottom: the trees."
                 ),
                 alt=(
