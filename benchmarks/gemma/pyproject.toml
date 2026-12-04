@@ -1,0 +1,15 @@
+[project]
+name = "prolearn-gemma-worker"
+version = "0.1.0"
+description = "Gemma 4 E2B, labeling each future in context through a vLLM server, as a prolearn baseline"
+requires-python = ">=3.11,<3.15"
+# psutil and nvidia-ml-py read the server's memory. vLLM needs both too.
+dependencies = ["prolearn-worker", "vllm==0.34.0", "psutil", "nvidia-ml-py"]
+
+[tool.uv]
+package = false
+# vLLM ships wheels for Linux only, and the arm runs on a cluster GPU.
+environments = ["sys_platform == 'linux'"]
+
+[tool.uv.sources]
+prolearn-worker = { path = "../worker", editable = true }

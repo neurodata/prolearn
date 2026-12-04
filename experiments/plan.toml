@@ -61,6 +61,7 @@ arms = [
     "batch-transformer-small-rotary",
     "batch-transformer-small-rotary-context64",
     "batch-qwen",
+    "batch-gemma",
 ]
 
 [stage.experiment.setting.issues]
@@ -69,6 +70,7 @@ arms = [
 "batch-transformer-small-harmonic" = 180
 "batch-transformer-small-rotary" = 180
 "batch-qwen" = 190
+"batch-gemma" = 190
 "batch-deepar-small" = 251
 
 [[stage.experiment.setting]]
@@ -97,10 +99,12 @@ arms = [
     "batch-transformer-monomial-ahead",
     "batch-gbt-monomial-ahead",
     "batch-qwen",
+    "batch-gemma",
 ]
 
 [stage.experiment.setting.issues]
 "batch-qwen" = 190
+"batch-gemma" = 190
 
 [[stage.experiment]]
 id = "T7"
