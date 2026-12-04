@@ -168,7 +168,9 @@ def test_writers_are_made_first_and_each_wraps_its_run(
 ) -> None:
     """Every writer is made before any run, and each run enters its own."""
     log = run_main(script, monkeypatch, tmp_path)
-    n_runs = len(script.SETTINGS["periodic-poisson"]["arms"]) * 2
+    n_runs = (
+        len(set(script.SETTINGS["periodic-poisson"]["arms"]) - script.NAMED_ONLY) * 2
+    )
     made = [name for event, name in log[:n_runs] if event == "made"]
     assert len(made) == n_runs
     assert made[0] == "periodic-poisson-batch-mlp-harmonic-seed0"
@@ -333,6 +335,7 @@ def test_qwen_arm_fields(script: ModuleType) -> None:
         "time_features": "steps",
     }
     assert "batch-qwen" in script.SETTINGS["periodic-single"]["arms"]
+    assert "batch-qwen" in script.SETTINGS["periodic-poisson"]["arms"]
 
 
 def test_qwen_answers_without_thinking(script: ModuleType) -> None:
@@ -341,6 +344,13 @@ def test_qwen_answers_without_thinking(script: ModuleType) -> None:
     params = script.language_model_params(model)
     assert params["thinking_budget"] == 0
     assert (params["temperature"], params["top_p"]) == (0.7, 0.8)
+
+
+def test_qwen_asks_for_20_rows_per_call(script: ModuleType) -> None:
+    """The arm caps each call at QWEN_ROWS_PER_CALL query rows, and records it."""
+    assert script.QWEN_ROWS_PER_CALL == 20
+    model = script.QwenClassifier(max_rows_per_call=script.QWEN_ROWS_PER_CALL)
+    assert script.language_model_params(model)["max_rows_per_call"] == 20
 
 
 def test_nvidia_gpu_names_the_first_gpu(
@@ -521,7 +531,7 @@ def test_progress_defaults_to_the_environment(
     """With $PROLEARN_PROGRESS set, every run gets a writer, with no flag."""
     monkeypatch.setenv("PROLEARN_PROGRESS", "any:writer")
     log = run_main(script, monkeypatch, tmp_path, flag=False)
-    n_arms = len(script.SETTINGS["periodic-poisson"]["arms"])
+    n_arms = len(set(script.SETTINGS["periodic-poisson"]["arms"]) - script.NAMED_ONLY)
     assert sum(event == "made" for event, _ in log) == n_arms * 2
 
 

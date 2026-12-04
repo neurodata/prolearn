@@ -225,6 +225,7 @@ class QwenModel(AstraModel):
         backoff: float = 30.0,
         call_timeout: float = 1800.0,
         max_concurrency: int = 4,
+        max_rows_per_call: int | None = None,
         parameters: int = LANGUAGE_PARAMETERS,
         dtype: str = "bfloat16",
         max_model_len: int | None = None,
@@ -240,6 +241,7 @@ class QwenModel(AstraModel):
             backoff=backoff,
             call_timeout=call_timeout,
             max_concurrency=max_concurrency,
+            max_rows_per_call=max_rows_per_call,
             prices=dict.fromkeys(("input", "cached_input", "cache_write", "output"), 0),
         )
         self.backend = "vllm"

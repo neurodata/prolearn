@@ -1,0 +1,1 @@
+`QwenClassifier` and the `batch-qwen` arm ask for at most 20 query rows per call, through a new `max_rows_per_call` parameter. Asked for all 200 rows of a future at once, Qwen3.5-0.8B left most rows unlabeled. `batch-qwen` is now planned on `periodic-poisson` too. (#190)

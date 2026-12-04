@@ -1416,6 +1416,10 @@ class QwenClassifier(WorkerClassifier):
         The seconds one call may take before it counts as failed.
     max_concurrency : int, default=4
         How many calls run at once.
+    max_rows_per_call : int, optional
+        The most query rows one call asks for. A future with more rows goes
+        out in consecutive chunks of at most this many, each its own prompt
+        with its own retries. By default each future is one call.
     dtype : str, default="bfloat16"
         The weights' type on the GPU.
     max_model_len : int, optional
@@ -1444,6 +1448,7 @@ class QwenClassifier(WorkerClassifier):
         backoff: float = 30.0,
         call_timeout: float = 1800.0,
         max_concurrency: int = 4,
+        max_rows_per_call: int | None = None,
         dtype: str = "bfloat16",
         max_model_len: int | None = None,
         start_timeout: float = 1800.0,
@@ -1465,6 +1470,7 @@ class QwenClassifier(WorkerClassifier):
         self.backoff = backoff
         self.call_timeout = call_timeout
         self.max_concurrency = max_concurrency
+        self.max_rows_per_call = max_rows_per_call
         self.dtype = dtype
         self.max_model_len = max_model_len
         self.start_timeout = start_timeout
@@ -1472,6 +1478,24 @@ class QwenClassifier(WorkerClassifier):
         super().__init__(
             benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
         )
+
+    def _start(self) -> None:
+        """Check ``max_rows_per_call``, then start the worker.
+
+        As in scikit-learn, the parameter is checked at fit, not at
+        construction, but before the worker starts.
+        """
+        rows = self.max_rows_per_call
+        if rows is not None and (
+            isinstance(rows, bool)
+            or not isinstance(rows, (int, np.integer))
+            or rows < 1
+        ):
+            raise ValueError(
+                f"max_rows_per_call must be an integer of at least 1 or None, "
+                f"not {rows!r}"
+            )
+        super()._start()
 
     def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
         """Return Qwen's label of each sample.

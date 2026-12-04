@@ -99,12 +99,14 @@ arms = [
     "online-mlp-monomial-ahead",
     "online-transformer-monomial-ahead",
     "online-arf-monomial-ahead",
+    "batch-qwen",
 ]
 
 [stage.experiment.setting.issues]
 "online-mlp-monomial-ahead" = 261
 "online-transformer-monomial-ahead" = 261
 "online-arf-monomial-ahead" = 261
+"batch-qwen" = 190
 
 [[stage.experiment]]
 id = "T7"
