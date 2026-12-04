@@ -162,6 +162,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-gru",
             "batch-mlp-monomial-ahead",
             "batch-mlp-legendre-ahead",
+            "batch-gbt-monomial-ahead",
             "batch-transformer-monomial-ahead",
         ],
     },
@@ -203,6 +204,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-monomial-ahead",
             "batch-gbt-harmonic",
             "batch-gbt",
+            "batch-gbt-monomial-ahead",
             "online-arf-harmonic",
             "online-arf",
             "online-transformer-harmonic",
@@ -344,6 +346,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "online",
         "polynomial",
     ),
+    "batch-gbt-monomial-ahead": ("Pro-Forest (monomial)", "GBT", "batch", "polynomial"),
 }
 # The small Transformer arms' sizes, in place of the defaults (#180). With 16
 # dimensions, one block and a feedforward of 32, the network has 2,946 weights
@@ -388,6 +391,7 @@ POLYNOMIAL: dict[str, str] = {
     "batch-transformer-monomial-ahead": "monomial",
     "batch-transformer-small-monomial-ahead": "monomial",
     "online-transformer-monomial-ahead": "monomial",
+    "batch-gbt-monomial-ahead": "monomial",
 }
 
 
@@ -508,6 +512,7 @@ EARLY_STOPPING = {
     "Pro-MLP (Legendre)": "prospective",
     "Pro-OMLP (monomial)": "prospective",
     "Pro-OMLP (Legendre)": "prospective",
+    "Pro-Forest (monomial)": "prospective",
 }
 
 

@@ -95,6 +95,7 @@ arms = [
     "batch-mlp-monomial-ahead",
     "batch-mlp-legendre-ahead",
     "batch-transformer-monomial-ahead",
+    "batch-gbt-monomial-ahead",
 ]
 
 [[stage.experiment]]
@@ -121,6 +122,7 @@ arms = [
     "batch-transformer-monomial-ahead",
     "batch-gbt-harmonic",
     "batch-gbt",
+    "batch-gbt-monomial-ahead",
     "online-arf-harmonic",
     "online-arf",
     "online-transformer-harmonic",
