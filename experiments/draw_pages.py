@@ -172,6 +172,7 @@ SIZE_ARMS = {
         "batch-gru",
         "online-gru",
         "batch-deepar",
+        "batch-deepar-small",
     ),
     "linear-drift-steep": (
         "batch-mlp-monomial-ahead",
@@ -383,16 +384,23 @@ PAGES: tuple[Page, ...] = (
                 (
                     Panel(
                         "periodic-single",
-                        ("batch-mlp-harmonic", "batch-deepar", "batch-chronos2"),
+                        (
+                            "batch-mlp-harmonic",
+                            "batch-deepar",
+                            "batch-deepar-small",
+                            "batch-chronos2",
+                        ),
                     ),
                 ),
                 caption=(
-                    "DeepAR leaves chance late and falls unevenly. Chronos-2 "
-                    "stays at chance."
+                    "DeepAR leaves chance late and falls unevenly. DeepAR "
+                    "(small), about Pro-MLP's size, and Chronos-2 stay at "
+                    "chance."
                 ),
                 alt=(
                     "Prospective risk over time on the switching task with one "
-                    "sample per step, for Pro-MLP, DeepAR and Chronos-2"
+                    "sample per step, for Pro-MLP, DeepAR at two sizes and "
+                    "Chronos-2"
                 ),
                 columns=1,
             ),
@@ -401,16 +409,23 @@ PAGES: tuple[Page, ...] = (
                 (
                     Panel(
                         "periodic-single",
-                        ("batch-mlp-harmonic", "batch-deepar", "batch-chronos2"),
+                        (
+                            "batch-mlp-harmonic",
+                            "batch-deepar",
+                            "batch-deepar-small",
+                            "batch-chronos2",
+                        ),
                     ),
                 ),
                 caption=(
-                    "DeepAR's curve sits orders of magnitude right of Pro-MLP's. "
-                    "Chronos-2 trains on nothing, so it has no place on this axis."
+                    "DeepAR's curve sits orders of magnitude right of Pro-MLP's, "
+                    "and DeepAR (small) stays at chance past Pro-MLP's whole "
+                    "budget. Chronos-2 trains on nothing, so it has no place on "
+                    "this axis."
                 ),
                 alt=(
                     "Prospective risk against cumulative training FLOPs, for "
-                    "Pro-MLP and DeepAR"
+                    "Pro-MLP and DeepAR at two sizes"
                 ),
                 against="train_flops",
                 columns=1,
@@ -542,10 +557,14 @@ GENERALITY_SECTIONS: tuple[tuple[str, tuple[tuple[str, str, str | None], ...]], 
     ("GRUs", (("query offsets", "batch-gru", "online-gru"),)),
     (
         "Forecasters",
-        (("DeepAR", "batch-deepar", None), ("Chronos-2", "batch-chronos2", None)),
+        (
+            ("DeepAR", "batch-deepar", None),
+            ("DeepAR (small)", "batch-deepar-small", None),
+            ("Chronos-2", "batch-chronos2", None),
+        ),
     ),
 )
-FORECASTERS = {"batch-deepar", "batch-chronos2"}
+FORECASTERS = {"batch-deepar", "batch-deepar-small", "batch-chronos2"}
 ENCODING = {"harmonic": "Fourier", "rotary": "rotary"}
 
 

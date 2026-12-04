@@ -1428,7 +1428,7 @@ def test_models_keep_their_colors_and_modes_their_styles(
     """Each model takes its family's color, batch and online alike. Batch arms
     are solid and online arms dashed, and each band takes its curve's color.
     Rotary and
-    polynomial arms take their model's color half way toward white."""
+    polynomial arms take their model's color VARIANT_TINT toward white."""
     figure, _, _, _ = over_time
     ax = figure.axes[0]
     lines = curves(ax)
@@ -1436,14 +1436,15 @@ def test_models_keep_their_colors_and_modes_their_styles(
         color = FAMILY_COLORS[family]
         if features in ("rotary", "polynomial"):
             r, g, b = to_rgb(color)
-            color = to_hex((r + (1 - r) / 2, g + (1 - g) / 2, b + (1 - b) / 2))
+            t = VARIANT_TINT
+            color = to_hex((r + (1 - r) * t, g + (1 - g) * t, b + (1 - b) * t))
         assert to_hex(lines[name].get_color()) == color.lower()
         assert lines[name].get_linestyle() == MODE_STYLES[mode]
     band_colors = {
         to_hex(np.asarray(b.get_facecolor(), dtype=float)[0]) for b in bands(ax)
     }
     assert band_colors == {to_hex(lines[name].get_color()) for name, *_ in SHARED_ARMS}
-    assert VARIANT_TINT == 0.5
+    assert VARIANT_TINT == 0.7
 
 
 def test_markers_mark_only_shared_styles(over_time: tuple[Any, ...]) -> None:

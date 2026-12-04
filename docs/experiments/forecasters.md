@@ -8,7 +8,7 @@ A forecaster reads a window of past values and predicts the next ones. DeepAR (S
 ```{include} figures/r4-flops.inc
 ```
 
-DeepAR stays at chance through the first third of the run, then falls unevenly and ends above Pro-MLP. Against training FLOPs, its curve sits far to the right of Pro-MLP's, past the right end of every other learner's. Chronos-2 trains on nothing and stays on the chance line.
+DeepAR stays at chance through the first third of the run, then falls unevenly and ends above Pro-MLP. Against training FLOPs, its curve sits far to the right of Pro-MLP's, past the right end of every other learner's. Chronos-2 trains on nothing and stays on the chance line. DeepAR (small) has about as many weights as Pro-MLP (#250), and stays at chance through the whole run, though its training FLOPs pass Pro-MLP's.
 
 Each forecaster reads the labels as a series, with the input $x$ as a covariate. The label flips with $x$, so the series alone looks like noise. A forecaster has to read the label through $x$ and the phase of the task together. These runs do not show why DeepAR learns that slowly and Chronos-2 not at all.
 

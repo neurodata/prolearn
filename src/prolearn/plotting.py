@@ -100,9 +100,10 @@ A family not listed here is refused, so each family keeps one color in every
 figure.
 """
 
-VARIANT_TINT = 0.5
+VARIANT_TINT = 0.7
 """How far toward white an arm's color moves when its time features are
-neither harmonic nor absent, such as rotary steps: half way. Such arms take a
+neither harmonic nor absent, such as rotary steps: 70% of the way, so the
+shade stays clear of the family color on a dark background. Such arms take a
 legend column of their own, and the lighter shade tells them apart from the
 arms with harmonic features in the same mode."""
 
