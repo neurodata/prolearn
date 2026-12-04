@@ -287,3 +287,19 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
     assert look["RoPE-TF"][2] != ""
     assert look["TF"][2] == ""
     assert look["Pro-TF (small)"][2] == ""
+
+
+def test_contrast_styles_refuse_more_arms_than_markers(pages: ModuleType) -> None:
+    """Arms that share color, line style and width each need a marker of their
+    own, so one more arm than there are markers is an error, not a reused
+    marker."""
+    from prolearn import _draw
+    from prolearn.plotting import MARKERS
+
+    arms = [
+        _draw.Arm(f"Pro-TF {i}", "batch Transformer", "harmonic", "batch", (0,), ())
+        for i in range(len(MARKERS) + 1)
+    ]
+    spec = pages.RiskFigure("x", (), "", "")
+    with pytest.raises(ValueError, match="share color"):
+        pages.contrast_styles(arms, spec, {})

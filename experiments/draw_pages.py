@@ -784,8 +784,13 @@ def contrast_styles(
         width = THIN if arm.algorithm in thin else THICK if thin else _draw.MEDIAN_WIDTH
         look = (color, dash, width)
         count = taken.get(look, 0)
+        if count == len(MARKERS):
+            raise ValueError(
+                f"{arm.algorithm}: more than {len(MARKERS)} arms share color "
+                f"{color}, line style {dash!r} and width {width}"
+            )
         taken[look] = count + 1
-        styles[arm_key(arm)] = (color, dash, MARKERS[count % len(MARKERS)])
+        styles[arm_key(arm)] = (color, dash, MARKERS[count])
         widths[arm_key(arm)] = width
     return styles, {arm_key(a): labels[a] for a in unique}, widths
 

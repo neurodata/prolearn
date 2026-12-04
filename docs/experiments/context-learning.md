@@ -9,7 +9,7 @@ The default Transformer has about a hundred thousand parameters. The small Trans
 ```{include} figures/r3-switching.inc
 ```
 
-RoPE-TF leaves chance first and falls steadily to the Bayes risk. Pro-TF stays at chance for most of the run, then drops to the Bayes risk within one checkpoint. TF and the GRU, which read no time, stay at chance.
+RoPE-TF leaves chance first and falls steadily to the Bayes risk. Pro-TF stays at chance for most of the run, then drops to the Bayes risk within one checkpoint. TF, which reads no time, stays at chance. So does the GRU, which reads only each query's offset from its latest step.
 
 ## Even small Transformers can prospectively learn
 
