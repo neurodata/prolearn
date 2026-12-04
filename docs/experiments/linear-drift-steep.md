@@ -10,11 +10,11 @@ Over a horizon of 50 steps, the boundary moves the whole gap between the classes
 
 ![Prospective risk over time, for the arms that end significantly below chance](figures/linear-drift-steep-risk.svg)
 
-_**Figure 1.** Monomials on a window that reaches $H$ steps ahead forecast the drift and stay near the Bayes risk. Legendre polynomials on the same window reach it only at the last checkpoint. OMLP and Pro-OMLP (Fourier) track the drift without forecasting it, near the 0.24 of a boundary fitted midway. Prospective risk, the mean of 3 seeds in bold and each seed thin. O marks an online learner. Dotted: chance. Dashed: Bayes risk. Single seeds above 0.6 are cut off at the top._
+_**Figure 1.** Monomials on a window that reaches $H$ steps ahead forecast the drift and stay near the Bayes risk. Legendre polynomials on the same window reach it only at the last checkpoint. OMLP and Pro-OMLP (Fourier) track the drift without forecasting it, near the 0.24 of a boundary fitted midway. Prospective risk, the median over seeds in bold, with the interquartile range shaded. O marks an online learner. Dotted: chance. Dashed: Bayes risk. Bands above 0.6 are cut off at the top._
 
 ![Prospective risk over time, for the arms that do not end significantly below chance](figures/linear-drift-steep-risk-fails.svg)
 
-_**Figure 2.** MLP, Pro-MLP (Fourier) and the four trees stay at chance. Lines as in Figure 1. Single seeds above 0.6 are cut off at the top._
+_**Figure 2.** MLP, Pro-MLP (Fourier) and the four trees stay at chance. Lines as in Figure 1. Bands above 0.6 are cut off at the top._
 
 The same arms have figures of risk against training FLOPs, [for the arms below chance](figures/linear-drift-steep-flops.svg) and [for the rest](figures/linear-drift-steep-flops-fails.svg).
 

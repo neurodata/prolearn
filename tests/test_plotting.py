@@ -932,19 +932,16 @@ def test_missing_matplotlib(
 )
 @pytest.mark.slow
 def test_center_matches_numpy(risks: list[list[float]]) -> None:
-    """The drawn curve is numpy's mean over seeds, whatever their number."""
+    """The drawn curve is numpy's median over seeds, whatever their number,
+    and the axis reaches the band's top."""
     with ResourceMeter() as meter:
         block = meter.resources()
     results = [make(block, seed=s, risks=r) for s, r in enumerate(risks)]
     figure, _ = plot_risk(results)
     line = curves(figure.axes[0])["with time"]
     array = np.array(risks)
-    np.testing.assert_allclose(data(line, "y"), array.mean(axis=0))
-    if len(risks) >= 10:
-        half = 1.96 * array.std(axis=0, ddof=1) / np.sqrt(len(risks))
-        top = array.mean(axis=0) + half
-    else:
-        top = array
+    np.testing.assert_allclose(data(line, "y"), np.median(array, axis=0), atol=1e-12)
+    top = np.percentile(array, 75, axis=0)
     low, high = figure.axes[0].get_ylim()
     assert low == 0.0
     assert high == pytest.approx(max(0.5, float(np.max(top))))
@@ -1437,7 +1434,8 @@ def test_models_keep_their_colors_and_modes_their_styles(
     over_time: tuple[Any, ...],
 ) -> None:
     """Each model takes its family's color, batch and online alike. Batch arms
-    are dashed and online arms solid, their seeds' lines too. Rotary and
+    are dashed and online arms solid, and each band takes its curve's color.
+    Rotary and
     polynomial arms take their model's color half way toward white."""
     figure, _, _, _ = over_time
     ax = figure.axes[0]
@@ -1449,16 +1447,10 @@ def test_models_keep_their_colors_and_modes_their_styles(
             color = to_hex((r + (1 - r) / 2, g + (1 - g) / 2, b + (1 - b) / 2))
         assert to_hex(lines[name].get_color()) == color.lower()
         assert lines[name].get_linestyle() == MODE_STYLES[mode]
-    thin = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
-    for i, (name, _, mode, _) in enumerate(SHARED_ARMS):
-        seeds = [
-            ln
-            for ln in thin
-            if any(np.allclose(data(ln, "y"), risks) for risks in seed_risks(i))
-        ]
-        assert len(seeds) == 2
-        assert all(ln.get_linestyle() == MODE_STYLES[mode] for ln in seeds)
-        assert all(ln.get_color() == lines[name].get_color() for ln in seeds)
+    band_colors = {
+        to_hex(np.asarray(b.get_facecolor(), dtype=float)[0]) for b in bands(ax)
+    }
+    assert band_colors == {to_hex(lines[name].get_color()) for name, *_ in SHARED_ARMS}
     assert VARIANT_TINT == 0.5
 
 
@@ -1480,24 +1472,24 @@ def test_markers_mark_only_shared_styles(over_time: tuple[Any, ...]) -> None:
     assert all(no_marker(ln) for ln in unlabeled(ax) if ln.get_linewidth() < 1)
 
 
-def test_mean_and_thin_seed_lines_below_ten(over_time: tuple[Any, ...]) -> None:
-    """Below 10 seeds, each curve is the mean, with each seed as a thin line."""
+def test_median_and_band_without_seed_lines(over_time: tuple[Any, ...]) -> None:
+    """At any number of seeds, each curve is the median with an interquartile
+    band, and no seed is drawn alone."""
     figure, caption, _, _ = over_time
     ax = figure.axes[0]
     lines = curves(ax)
     for i, (name, *_) in enumerate(SHARED_ARMS):
         seeds = np.array(seed_risks(i))
-        np.testing.assert_allclose(data(lines[name], "y"), seeds.mean(axis=0))
-    thin = [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
-    assert len(thin) == 2 * len(SHARED_ARMS)
-    assert not bands(ax)
-    assert "the mean over 2 seeds per arm" in caption
-    assert "Thin lines show each seed" in caption
+        np.testing.assert_allclose(data(lines[name], "y"), np.median(seeds, axis=0))
+    assert not [ln for ln in unlabeled(ax) if ln.get_linewidth() < 1]
+    assert len(bands(ax)) == len(SHARED_ARMS)
+    assert "the median over 2 seeds per arm" in caption
+    assert "Bands show the interquartile range" in caption
 
 
 def test_reference_lines_and_their_ticks(over_time: tuple[Any, ...]) -> None:
     """Chance is thin muted gray dotted, Bayes thin dashed in the ink, and the
-    risk axis is ticked and labeled at both. It reaches the highest seed."""
+    risk axis is ticked and labeled at both. It reaches the highest band."""
     figure, caption, _, _ = over_time
     figure.canvas.draw()
     for ax in figure.axes:
@@ -1512,7 +1504,11 @@ def test_reference_lines_and_their_ticks(over_time: tuple[Any, ...]) -> None:
         ticks = tick_values(ax, "y")
         assert any(np.isclose(ticks, 0.5))
         assert any(np.isclose(ticks, 0.1))
-        assert ax.get_ylim() == (0.0, HIGHEST)
+        top = max(
+            float(np.asarray(b.get_paths()[0].vertices, dtype=float)[:, 1].max())
+            for b in bands(ax)
+        )
+        assert ax.get_ylim() == pytest.approx((0.0, max(0.5, top)))
     labels = {t.get_text() for t in figure.axes[0].get_yticklabels()}
     assert {"0.1", "0.5"} <= labels
     assert "Bayes" not in caption
@@ -1589,9 +1585,9 @@ def test_without_bayes(against_flops: tuple[Figure, str]) -> None:
     assert not any("Bayes-optimal" in column for column in legend_columns(figure))
 
 
-def test_one_panel_mean_and_interval(one_panel: tuple[Any, ...]) -> None:
+def test_one_panel_median_and_quartiles(one_panel: tuple[Any, ...]) -> None:
     """With instantaneous=False, one panel draws prospective risk over time.
-    From 10 seeds, each curve is the mean with its 95% interval as a band.
+    Each curve is the median with its interquartile range as a band.
     Every step is on a linear axis ticked at its ends. One model is red."""
     figure, caption, risks = one_panel
     (ax,) = figure.axes
@@ -1601,21 +1597,20 @@ def test_one_panel_mean_and_interval(one_panel: tuple[Any, ...]) -> None:
     assert tick_values(ax, "x") == [1.0, 5.0]
     line = curves(ax)["with time"]
     assert to_hex(line.get_color()) == SINGLE_FAMILY_COLOR.lower()
-    np.testing.assert_allclose(data(line, "y"), risks.mean(axis=0))
+    np.testing.assert_allclose(data(line, "y"), np.median(risks, axis=0))
     np.testing.assert_allclose(data(line, "x"), STEP_CHECKPOINTS)
     assert line.get_linewidth() > mpl.rcParamsDefault["lines.linewidth"]
     (band,) = bands(ax)
     vertices = np.asarray(band.get_paths()[0].vertices, dtype=float)
-    half = 1.96 * risks.std(axis=0, ddof=1) / np.sqrt(len(risks))
-    low, high = risks.mean(axis=0) - half, risks.mean(axis=0) + half
+    low, high = np.percentile(risks, [25, 75], axis=0)
     for t, lo, hi in zip(STEP_CHECKPOINTS, low, high, strict=True):
         at_t = vertices[np.isclose(vertices[:, 0], t), 1]
         assert np.isclose(at_t.min(), lo)
         assert np.isclose(at_t.max(), hi)
     assert band.get_alpha() == pytest.approx(0.2)
     assert not [ln for ln in unlabeled(ax) if ln.get_color() == line.get_color()]
-    assert "mean over 10 seeds per arm" in caption
-    assert "95% interval" in caption
+    assert "median over 10 seeds per arm" in caption
+    assert "interquartile range" in caption
 
 
 def test_end_ticks_follow_new_limits(one_panel: tuple[Any, ...]) -> None:
@@ -1643,14 +1638,14 @@ def test_given_axes_must_match_the_panels(resources: dict[str, Any]) -> None:
 
 def test_paired_differences(paired: tuple[Any, ...]) -> None:
     """Each arm with time features is paired, by seed, with its time-ablated
-    twin. The curve is the mean difference with its interval, over linear
+    twin. The curve is the median difference with its quartiles, over linear
     time, about a zero line in the ink."""
     figure, caption, differences = paired
     (ax,) = figure.axes
     assert ax.get_title() == "with time minus without time"
     assert ax.get_xscale() == "linear"
     median = next(ln for ln in ax.get_lines() if ln.get_linewidth() == 2.0)
-    np.testing.assert_allclose(data(median, "y"), differences.mean(axis=0))
+    np.testing.assert_allclose(data(median, "y"), np.median(differences, axis=0))
     zero = next(ln for ln in ax.get_lines() if list(data(ln, "y")) == [0, 0])
     assert to_hex(zero.get_color()) == INK
     assert bands(ax)
