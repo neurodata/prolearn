@@ -15,6 +15,7 @@
 "batch-transformer-small-rotary" = "shown"
 "online-arf" = "shown"
 "online-arf-harmonic" = "shown"
+"online-arf-monomial-ahead" = "shown"
 "online-gru" = "shown"
 "online-mlp" = "shown"
 "online-mlp-harmonic" = "shown"
