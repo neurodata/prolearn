@@ -164,6 +164,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-mlp-legendre-ahead",
             "batch-gbt-monomial-ahead",
             "batch-transformer-monomial-ahead",
+            "online-mlp-monomial-ahead",
+            "online-transformer-monomial-ahead",
         ],
     },
     "linear-drift": {
@@ -233,6 +235,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-mlp",
             "batch-chronos2",
             "batch-deepar",
+            "batch-deepar-small",
         ],
     },
     "periodic-single": {

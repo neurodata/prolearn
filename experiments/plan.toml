@@ -96,6 +96,8 @@ arms = [
     "batch-mlp-legendre-ahead",
     "batch-transformer-monomial-ahead",
     "batch-gbt-monomial-ahead",
+    "online-mlp-monomial-ahead",
+    "online-transformer-monomial-ahead",
 ]
 
 [[stage.experiment]]
@@ -155,4 +157,5 @@ arms = [
     "online-mlp",
     "batch-chronos2",
     "batch-deepar",
+    "batch-deepar-small",
 ]
