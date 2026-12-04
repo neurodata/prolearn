@@ -336,8 +336,15 @@ class AstraModel:
     ) -> None:
         if backend not in ("api", "codex"):
             raise ValueError(f"backend must be 'api' or 'codex', not {backend!r}")
-        if max_rows_per_call is not None and max_rows_per_call < 1:
-            raise ValueError("max_rows_per_call must be at least 1")
+        if max_rows_per_call is not None and (
+            isinstance(max_rows_per_call, bool)
+            or not isinstance(max_rows_per_call, (int, np.integer))
+            or max_rows_per_call < 1
+        ):
+            raise ValueError(
+                f"max_rows_per_call must be an integer of at least 1 or None, "
+                f"not {max_rows_per_call!r}"
+            )
         self.max_rows_per_call = max_rows_per_call
         self.model = model
         self.reasoning_effort = reasoning_effort

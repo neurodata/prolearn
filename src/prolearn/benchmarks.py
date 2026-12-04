@@ -1479,6 +1479,24 @@ class QwenClassifier(WorkerClassifier):
             benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
         )
 
+    def _start(self) -> None:
+        """Check ``max_rows_per_call``, then start the worker.
+
+        As in scikit-learn, the parameter is checked at fit, not at
+        construction, but before the worker starts.
+        """
+        rows = self.max_rows_per_call
+        if rows is not None and (
+            isinstance(rows, bool)
+            or not isinstance(rows, (int, np.integer))
+            or rows < 1
+        ):
+            raise ValueError(
+                f"max_rows_per_call must be an integer of at least 1 or None, "
+                f"not {rows!r}"
+            )
+        super()._start()
+
     def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
         """Return Qwen's label of each sample.
 

@@ -639,10 +639,30 @@ def test_chunk_splits_each_future_into_calls(n_rows: list[int], size: int) -> No
     assert qwen.usage()["api_calls"] == len(expected)
 
 
-def test_max_rows_per_call_must_be_positive() -> None:
-    """A cap below one row is refused."""
-    with pytest.raises(ValueError, match="at least 1"):
-        QwenModel(max_rows_per_call=0)
+@pytest.mark.parametrize("rows", [0, -3, 1.5, 2.0, True, "20"])
+def test_max_rows_per_call_must_be_a_positive_integer(rows: Any) -> None:
+    """A cap that is not an integer of at least 1 is refused at construction."""
+    with pytest.raises(ValueError, match="integer of at least 1"):
+        QwenModel(max_rows_per_call=rows)
+
+
+@pytest.mark.parametrize("rows", [0, 1.5, True])
+def test_the_classifier_refuses_a_bad_cap_before_its_worker_starts(
+    rows: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fit refuses a bad cap before the worker starts, as scikit-learn checks
+    parameters at fit."""
+    started: list[bool] = []
+
+    def start(self: QwenClassifier) -> None:
+        started.append(True)
+
+    monkeypatch.setattr(QwenClassifier.__mro__[1], "_start", start)
+    model = QwenClassifier(max_rows_per_call=rows)
+    X, y, t = history()
+    with pytest.raises(ValueError, match="integer of at least 1"):
+        model.fit(X, y, t=t)
+    assert started == []
 
 
 def test_the_classifier_passes_max_rows_per_call() -> None:
