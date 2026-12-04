@@ -22,9 +22,11 @@ on:
       - "experiments/board.py"
       - "experiments/plan.toml"
       - ".github/workflows/runs-data.yml"
+      - ".github/scripts/report-issue.sh"
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: runs-data-${{ github.ref }}
@@ -39,4 +41,17 @@ jobs:
           lfs: true
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked --extra plot
-      - run: uv run pytest --runslow -m "runs_data or plotting"
+      - id: tests
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          uv run pytest --runslow -rf -m "runs_data or plotting" | tee pytest.log
+      # On main, a failure opens or rewrites one issue, and a pass closes it.
+      - if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          .github/scripts/report-issue.sh "Runs data checks fail on main"
+          "${{ steps.tests.outcome }}" pytest.log
+      - if: steps.tests.outcome == 'failure'
+        run: exit 1
