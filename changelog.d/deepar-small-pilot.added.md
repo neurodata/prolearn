@@ -1,0 +1,1 @@
+`DeepARClassifier` takes `lstm_n_layers` and `lstm_hidden_size`, which default to neuralforecast's two layers of 128 units. The switching task with one sample per step runs a new arm, `batch-deepar-small`, with one layer of 24 units, about as many weights as Pro-MLP (#251).

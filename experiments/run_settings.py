@@ -258,6 +258,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "online-gru",
             "batch-chronos2",
             "batch-deepar",
+            "batch-deepar-small",
             "batch-transformer-small-harmonic",
             "batch-transformer-small-rotary",
             "batch-transformer-small",
@@ -308,6 +309,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-gru": ("OGRU", "GRU", "online", None),
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
     "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
+    "batch-deepar-small": ("DeepAR (small)", "DeepAR", "batch", None),
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
     "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
@@ -442,6 +444,12 @@ FORECASTERS: dict[str, type[WorkerClassifier]] = {
     "DeepAR": DeepARClassifier,
 }
 TRAINED_FORECASTERS = {"DeepAR"}
+# Each small DeepAR arm's sizes, in place of the defaults. One LSTM layer of
+# 24 units has 2,768 weights, about as many as Pro-MLP's two layers of 32 on
+# x and 50 harmonic features, against the default's 200,072.
+SMALL_DEEPAR: dict[str, dict[str, int]] = {
+    "batch-deepar-small": {"lstm_n_layers": 1, "lstm_hidden_size": 24},
+}
 # The license of each forecaster's weights, as its run records it.
 WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
 # The language models: each reads the history as text at each checkpoint, and
@@ -879,7 +887,7 @@ def run(
                 horizon=horizon,
                 random_state=seed,
                 n_threads=torch_threads(),
-            )
+            ).set_params(**SMALL_DEEPAR.get(slug, {}))
             if kind in TRAINED_FORECASTERS
             else FORECASTERS[kind]()
         )

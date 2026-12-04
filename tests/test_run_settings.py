@@ -1866,3 +1866,20 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
     assert (f"{name}-forecasters-risk" in stems) == forecasters
     if forecasters:
         assert {"DeepAR", "Chronos-2"} <= {r["algorithm"] for r in result["runs"]}
+
+
+def test_the_small_deepar_arm_sets_its_lstm_sizes(script: ModuleType) -> None:
+    """The small DeepAR arm runs on the switching task with one LSTM layer of
+    24 units, and the default arm keeps neuralforecast's sizes. The weights
+    these give are counted in the worker's environment, not here."""
+    assert "batch-deepar-small" in script.SETTINGS["periodic-single"]["arms"]
+    assert script.ARMS["batch-deepar-small"][1] == "DeepAR"
+    small = script.DeepARClassifier().set_params(
+        **script.SMALL_DEEPAR["batch-deepar-small"]
+    )
+    params = script.forecaster_params(small, "DeepAR")
+    assert params["lstm_n_layers"] == 1
+    assert params["lstm_hidden_size"] == 24
+    default = script.forecaster_params(script.DeepARClassifier(), "DeepAR")
+    assert default["lstm_n_layers"] == 2
+    assert default["lstm_hidden_size"] == 128
