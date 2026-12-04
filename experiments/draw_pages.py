@@ -502,28 +502,49 @@ PAGES: tuple[Page, ...] = (
 
 # The generality table: each learner, by the arms that make it, one per time
 # encoding, and the columns, one per setting.
-GENERALITY_ROWS: dict[str, tuple[str, ...]] = {
-    "Pro-MLP": (
-        "batch-mlp-harmonic",
-        "batch-mlp-monomial-ahead",
-    ),
-    "Pro-OMLP": (
-        "online-mlp-harmonic",
-        "online-mlp-monomial-ahead",
-    ),
-    "Pro-Forest": ("batch-gbt-harmonic",),
-    "Pro-OForest": ("online-arf-harmonic",),
-    "Pro-TF": ("batch-transformer-harmonic", "batch-transformer-monomial-ahead"),
-    "RoPE-TF": ("batch-transformer-rotary",),
-    "GRU": ("batch-gru",),
-    "DeepAR": ("batch-deepar",),
-    "Chronos-2": ("batch-chronos2",),
-}
 GENERALITY_COLUMNS = (
     "periodic-single",
     "periodic-poisson",
     "linear-drift-steep",
-    "linear-drift-steep-single",
+)
+# The generality tables: one per family, each row one arm, so each time
+# encoding has a row of its own. The forecasters run only with one sample
+# per step, so their table has that setting alone.
+GENERALITY_TABLES: tuple[tuple[str, tuple[str, ...], dict[str, str]], ...] = (
+    (
+        "MLPs",
+        GENERALITY_COLUMNS,
+        {
+            "Pro-MLP (Fourier)": "batch-mlp-harmonic",
+            "Pro-MLP (monomial)": "batch-mlp-monomial-ahead",
+            "Pro-OMLP (Fourier)": "online-mlp-harmonic",
+            "Pro-OMLP (monomial)": "online-mlp-monomial-ahead",
+        },
+    ),
+    (
+        "Trees",
+        GENERALITY_COLUMNS,
+        {
+            "Pro-Forest (Fourier)": "batch-gbt-harmonic",
+            "Pro-Forest (monomial)": "batch-gbt-monomial-ahead",
+            "Pro-OForest (Fourier)": "online-arf-harmonic",
+        },
+    ),
+    (
+        "Transformers",
+        GENERALITY_COLUMNS,
+        {
+            "Pro-TF (Fourier)": "batch-transformer-harmonic",
+            "Pro-TF (monomial)": "batch-transformer-monomial-ahead",
+            "RoPE-TF": "batch-transformer-rotary",
+        },
+    ),
+    ("GRUs", GENERALITY_COLUMNS, {"GRU": "batch-gru"}),
+    (
+        "Forecasters",
+        ("periodic-single",),
+        {"DeepAR": "batch-deepar", "Chronos-2": "batch-chronos2"},
+    ),
 )
 FORECASTERS = {"batch-deepar", "batch-chronos2"}
 ENCODING = {"harmonic": "Fourier", "rotary": "rotary"}
@@ -1158,15 +1179,22 @@ def mark(cell: str) -> str:
 
 
 def generality(root: Path) -> str:
-    """The generality table, as Markdown, with a key to its marks below it."""
-    header = "| Learner | " + " | ".join(SETTING_TITLES[s] for s in GENERALITY_COLUMNS)
-    # The learners align left, and the marks center under their settings.
-    lines = [header + " |", "| --- |" + " :-: |" * len(GENERALITY_COLUMNS)]
-    for learner, arms in GENERALITY_ROWS.items():
-        cells = [mark(verdict(root, s, arms)) for s in GENERALITY_COLUMNS]
-        lines.append(f"| {learner} | " + " | ".join(cells) + " |")
-    key = ". ".join(f"{MARKS[v]} {k}" for v, k in MARK_KEYS.items())
-    return "\n".join(lines) + f"\n\n{key}.\n"
+    """The generality tables, as Markdown, one per family, with a key to the
+    marks they use below them."""
+    parts: list[str] = []
+    used: set[str] = set()
+    for title, columns, rows in GENERALITY_TABLES:
+        header = f"| {title} | " + " | ".join(SETTING_TITLES[s] for s in columns)
+        # The learners align left, and the marks center under their settings.
+        lines = [header + " |", "| --- |" + " :-: |" * len(columns)]
+        for learner, arm in rows.items():
+            verdicts = [verdict(root, s, (arm,)) for s in columns]
+            used.update(v.split(" (")[0] for v in verdicts)
+            cells = [mark(v) for v in verdicts]
+            lines.append(f"| {learner} | " + " | ".join(cells) + " |")
+        parts.append("\n".join(lines))
+    key = ". ".join(f"{MARKS[v]} {k}" for v, k in MARK_KEYS.items() if v in used)
+    return "\n\n".join(parts) + f"\n\n{key}.\n"
 
 
 def pages_and_arms() -> Iterator[tuple[str, str, str]]:

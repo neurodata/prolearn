@@ -202,14 +202,23 @@ def test_generality_cells(pages: ModuleType, monkeypatch: pytest.MonkeyPatch) ->
         "batch-gbt-harmonic": result("fails"),
     }
     monkeypatch.setattr(pages, "arm_result", looking_up(found))
-    rows = pages.GENERALITY_ROWS
+    rows = {
+        learner: (arm,)
+        for _, _, table in pages.GENERALITY_TABLES
+        for learner, arm in table.items()
+    }
     here = Path(".")
     assert pages.verdict(here, "periodic-poisson", rows["DeepAR"]) == "cannot run"
     assert pages.verdict(here, "periodic-single", rows["DeepAR"]) == "not run"
-    assert pages.verdict(here, "periodic-single", rows["Pro-Forest"]) == "fails"
-    assert pages.verdict(here, "periodic-single", rows["Pro-MLP"]) == (
-        "works (monomial)"
+    assert pages.verdict(here, "periodic-single", rows["Pro-Forest (Fourier)"]) == (
+        "fails"
     )
+    assert pages.verdict(here, "periodic-single", rows["Pro-MLP (monomial)"]) == (
+        "works"
+    )
+    # A learner of several arms names the encodings that work.
+    both = rows["Pro-MLP (Fourier)"] + rows["Pro-MLP (monomial)"]
+    assert pages.verdict(here, "periodic-single", both) == "works (monomial)"
 
 
 def test_the_map_names_known_arms_and_settings(pages: ModuleType) -> None:
