@@ -9,8 +9,7 @@ One SSH session, over the login's shared socket, submits three Slurm jobs:
   a second environment with torch's CUDA build, and fails at once if torch
   finds no GPU, rather than train on the CPU,
 - a 1-CPU pusher that starts with the array and runs ``push_runs.py --every
-  60`` on that clone, so each checkpoint reaches ``main`` within about a
-  minute,
+  10`` on that clone, so each checkpoint reaches ``main`` within seconds,
 - a marker job, once the array ends however it ends, that tells the pusher to
   push one last time and stop.
 
@@ -174,7 +173,7 @@ def script(sweep: Sweep) -> str:
     pusher = (
         f"{env}cd {code}\n"
         f"{UV} run --no-sync python experiments/push_runs.py {results} "
-        f"--every 60 --until {marker}\n"
+        f"--every 10 --until {marker}\n"
     )
     flags = [
         f"--job-name={sweep.name}",

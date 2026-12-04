@@ -26,10 +26,11 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Each arm gets five seeds, `--seeds 0-4`, and counts as complete only when all five finish.
 - After a Skipjack sweep, check `sacct` before assuming its runs landed.
 - `run.py` runs a commit, never a working tree, and refuses files changed since it. A commit off `main` is pushed, tagged `run/<sha>`, and reviewed by a model from another lab with `commit-review`. Its jobs run only if the review passes. A commit on `main` was reviewed with its pull request.
-- Each checkpoint lands in `runs/<setting>/<arm>/seed<N>/` on `main` within about a minute. Each machine's pusher commits it with a deploy key, with no pull request. Only the run scripts and `run.py` write `runs/`.
-- `run.py SETTING ARM --show` marks an arm shown, and the next docs build draws it. `--show` refuses an arm with a seed unfinished, run on code not committed, or run from a commit with no passed review. `run.py SETTING ARM --drop "reason"` marks an arm dropped. An arm marked neither is undecided. The docs never show a dropped arm.
+- Each checkpoint lands in `runs/<setting>/<arm>/seed<N>/` on `main` within seconds. Each machine's pusher commits it with a deploy key, with no pull request. Only the run scripts and `run.py` write `runs/`.
+- `run.py SETTING ARM --show` marks an arm shown, and the next docs build draws it. The site builds only when the maintainer asks, with `gh workflow run docs.yml`. `--show` refuses an arm with a seed unfinished, run on code not committed, or run from a commit with no passed review. `run.py SETTING ARM --drop "reason"` marks an arm dropped. An arm marked neither is undecided. The docs never show a dropped arm.
 - `experiments/plan.toml` names the arms each setting should run. Plan an arm by editing it in a pull request. `experiments/board.py` writes the board of where each planned arm stands, from the plan, `runs/` and pueue.
 - Check a finding that looks too good to trust before showing its arm.
+- When an arm's seeds finish, draw its setting from the results clone, with `uv run --extra plot python experiments/draw_settings.py SETTING --runs ~/github/prolearn-results --unfinished --out DIR` and `DIR` in your scratch space, and show the maintainer the figure.
 - An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
 - Checkpoints go to `$PROLEARN_RUNS`, outside every worktree, so a stopped run resumes after its worktree is removed.
 
