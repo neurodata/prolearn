@@ -1,13 +1,13 @@
 {
   "t": 300,
-  "prospective_risk": 0.3798,
-  "instantaneous_risk": 0.65,
+  "prospective_risk": 0.2292,
+  "instantaneous_risk": 0.0,
   "train_flops": {
     "value": 909511434240,
     "status": "measured"
   },
   "train_seconds": {
-    "value": 76.64,
+    "value": 25.94,
     "status": "measured"
   },
   "train_joules": {
@@ -23,7 +23,7 @@
     "status": "measured"
   },
   "inference_seconds": {
-    "value": 4.638e-05,
+    "value": 1.162e-05,
     "status": "measured"
   },
   "inference_joules": {
@@ -31,12 +31,12 @@
     "status": "absent"
   },
   "peak_memory_bytes": {
-    "value": 786300928,
+    "value": 1043136512,
     "status": "measured"
   },
   "device_peak_memory_bytes": {
-    "value": null,
-    "status": "absent"
+    "value": 1119567872,
+    "status": "measured"
   },
   "python_peak_memory_bytes": {
     "value": null,
@@ -47,7 +47,15 @@
     "status": "absent"
   },
   "state_bytes": {
-    "value": 850261,
+    "value": 850383,
+    "status": "measured"
+  },
+  "parameters": {
+    "value": 101892,
+    "status": "measured"
+  },
+  "model_bytes": {
+    "value": 407568,
     "status": "measured"
   }
 }

@@ -7,7 +7,7 @@
     "status": "estimated"
   },
   "train_seconds": {
-    "value": 10.07,
+    "value": 5.406,
     "status": "measured"
   },
   "train_joules": {
@@ -23,7 +23,7 @@
     "status": "estimated"
   },
   "inference_seconds": {
-    "value": 0.000685,
+    "value": 0.0002978,
     "status": "measured"
   },
   "inference_joules": {
@@ -31,7 +31,7 @@
     "status": "absent"
   },
   "peak_memory_bytes": {
-    "value": 986939392,
+    "value": 1023426560,
     "status": "measured"
   },
   "device_peak_memory_bytes": {
@@ -48,6 +48,14 @@
   },
   "state_bytes": {
     "value": 3416142,
+    "status": "measured"
+  },
+  "parameters": {
+    "value": 138390,
+    "status": "measured"
+  },
+  "model_bytes": {
+    "value": 1294847,
     "status": "measured"
   }
 }

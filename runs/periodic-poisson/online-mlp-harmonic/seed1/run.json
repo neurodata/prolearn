@@ -41,7 +41,7 @@
       "zeus": null
     },
     "git": {
-      "sha": "4b1feb91ab151e3cb24e0cfc19547c04afc5f0d4",
+      "sha": "970bf53844e993b7a94b7d6d5dbf997a15a0f750",
       "dirty": false
     }
   },
@@ -81,8 +81,12 @@
       32
     ],
     "git": {
-      "sha": "f777066a6c7a38be30cbcef918222b371f6eae94",
+      "sha": "970bf53844e993b7a94b7d6d5dbf997a15a0f750",
       "dirty": false
+    },
+    "environment": {
+      "torch_threads": 4,
+      "uv_lock_sha256": "d8aa2f4f8ed2cb990dbab68d51f4adcf3fa48eb4aa1462cd20cc000aff57749a"
     }
   }
 }

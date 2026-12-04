@@ -38,11 +38,11 @@
       "scikit-learn": "1.9.1",
       "torch": "2.15.0",
       "jsonschema": "4.26.0",
-      "zeus": "0.17.0"
+      "zeus": null
     },
     "git": {
-      "sha": "4a8ab42162d514a13d0aaf565177c16f750a4233",
-      "dirty": true
+      "sha": "e185a4bf4294ecde8a1e35a1f2058949ca70a7bd",
+      "dirty": false
     }
   },
   "run": {
@@ -68,7 +68,7 @@
     "weights": "uniform",
     "horizon": 50,
     "n_futures": 100,
-    "device": "cpu",
+    "device": "mps",
     "d_model": 16,
     "nhead": 2,
     "num_layers": 1,
@@ -86,12 +86,12 @@
     "early_stopping": "prospective",
     "validation_fraction": 0.2,
     "git": {
-      "sha": "c2f8f890995c6292437255b872e8bebfdbcef9f5",
+      "sha": "e185a4bf4294ecde8a1e35a1f2058949ca70a7bd",
       "dirty": false
     },
     "environment": {
       "torch_threads": 4,
-      "uv_lock_sha256": "56e39b5da13a5227fd8a3c0b28fd22c084314428f6be6e7c5b1dbdbf36ea5894"
+      "uv_lock_sha256": "d8aa2f4f8ed2cb990dbab68d51f4adcf3fa48eb4aa1462cd20cc000aff57749a"
     }
   }
 }
