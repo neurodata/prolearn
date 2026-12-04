@@ -104,11 +104,13 @@ def run_main(
     tmp_path: Path,
     fail_at: int | None = None,
     flag: bool = True,
+    metas: dict[str, dict[str, Any]] | None = None,
 ) -> list[tuple[str, str]]:
     """Run main with every arm faked, and return the writers' events.
 
     With ``flag``, the writer is named by ``--progress``. Without, it comes
-    from the environment, which the caller sets.
+    from the environment, which the caller sets. ``metas``, if given, gets
+    each writer's fields by run name.
     """
     log: list[tuple[str, str]] = []
     calls = {"n": 0}
@@ -129,6 +131,8 @@ def run_main(
 
     def load_writer(spec: str) -> Any:
         def make(name: str, **meta: Any) -> Writer:
+            if metas is not None:
+                metas[name] = meta
             return Writer(log, name, **meta)
 
         return make
@@ -169,6 +173,29 @@ def test_writers_are_made_first_and_each_wraps_its_run(
     assert made[0] == "periodic-poisson-batch-mlp-harmonic-seed0"
     for name in made:
         assert [e for e, n in log[n_runs:] if n == name] == ["entered", "update", "ok"]
+
+
+def test_each_writer_names_the_hardware_its_arm_runs_on(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A Transformer arm's writer names the device the script picks for it,
+    and every other arm's names the CPU."""
+
+    def transformer_device(choice: str) -> str:
+        return "mps"
+
+    def hardware(device: str) -> dict[str, str]:
+        return {"device": device}
+
+    monkeypatch.setattr(script, "transformer_device", transformer_device)
+    monkeypatch.setattr(script, "hardware", hardware)
+    metas: dict[str, dict[str, Any]] = {}
+    run_main(script, monkeypatch, tmp_path, metas=metas)
+    assert metas
+    for meta in metas.values():
+        kind = script.ARMS[meta["arm"]][1]
+        expected = "mps" if kind == "Transformer" else "cpu"
+        assert meta["hardware"] == {"device": expected}
 
 
 def test_a_failed_run_leaves_later_runs_interrupted(

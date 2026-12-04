@@ -105,7 +105,7 @@ from prolearn.nn import (
 from prolearn.plotting import arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
-from prolearn.resources import ResourceMeter
+from prolearn.resources import ResourceMeter, hardware
 from prolearn.results import add_runs, read_result
 from prolearn.weights import UniformWeights
 
@@ -1235,6 +1235,11 @@ def main() -> None:
                         curve_metric="eval/prospective_risk",
                         style=styles[slug],
                         levels=levels,
+                        hardware=hardware(
+                            transformer_device(args.device)
+                            if ARMS[slug][1] == "Transformer"
+                            else "cpu"
+                        ),
                     )
                 )
         for i, (slug, seed) in enumerate(plan):
