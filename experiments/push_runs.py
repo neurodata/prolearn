@@ -12,13 +12,19 @@ lock in its git folder.
     uv run python experiments/push_runs.py ~/github/prolearn-results
 
 ``--every`` repeats it, as a job beside a Slurm array does, until a file
-named by ``--until`` exists. On the Mac, ``--agent`` prints a launchd agent
-that runs it every 10 seconds instead:
+named by ``--until`` exists, and pushes what a push on write missed. On the
+Mac, ``--agent`` prints a launchd agent that runs it every 10 seconds
+instead:
 
     uv run python experiments/push_runs.py ~/github/prolearn-results --agent \\
         > ~/Library/LaunchAgents/local.prolearn-push-runs.plist
     launchctl bootstrap gui/$(id -u) \\
         ~/Library/LaunchAgents/local.prolearn-push-runs.plist
+
+A run also starts a push each time it writes a file, with `spawn`. That
+push waits ``--batch`` seconds first, so the files that jobs write together
+go out in one commit. A push started while another waits leaves its files to
+that one.
 
 A results clone needs only ``runs/``:
 
@@ -41,6 +47,15 @@ from xml.sax.saxutils import escape
 
 LOCK_NAME = "push-runs.lock"
 """Held in the clone's git folder while a push runs."""
+
+WAIT_NAME = "push-runs.wait"
+"""Held in the clone's git folder while a push waits for more files."""
+
+BATCH = 1.0
+"""Seconds a push on write waits for more files."""
+
+LOGS = Path.home() / ".local" / "state" / "prolearn-push-runs"
+"""Where the launchd agent and each push on write log."""
 
 PREFIX = "runs:"
 """How each commit's message starts, so a log can leave them out."""
@@ -232,8 +247,7 @@ def push(
         If the clone holds a commit the remote lacks that is not a commit of
         run files. Nothing is pushed.
     """
-    folder = Path(git(clone, "rev-parse", "--absolute-git-dir").stdout.strip())
-    with open(folder / LOCK_NAME, "a") as lock:
+    with open(git_folder(clone) / LOCK_NAME, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         changed = commit(clone)
         for attempt in range(attempts):
@@ -253,11 +267,57 @@ def push(
     return changed  # pragma: no cover, the loop returns or raises
 
 
+def git_folder(clone: Path) -> Path:
+    """The clone's git folder, which holds the locks."""
+    return Path(git(clone, "rev-parse", "--absolute-git-dir").stdout.strip())
+
+
+def push_batched(
+    clone: Path, batch: float = BATCH, remote: str = "origin", branch: str = "main"
+) -> int:
+    """Wait ``batch`` seconds, then push, unless another push already waits.
+
+    A file written while a push waits is in that push's commit, since the
+    commit comes after the wait. So a second push has nothing to add, and
+    returns at once.
+
+    Returns
+    -------
+    int
+        How many files the new commit changed, 0 when another push waits.
+    """
+    with open(git_folder(clone) / WAIT_NAME, "a") as waiting:
+        try:
+            fcntl.flock(waiting, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        time.sleep(batch)
+    return push(clone, remote, branch)
+
+
+def spawn(clone: Path, batch: float = BATCH) -> subprocess.Popen[bytes]:
+    """Start a batched push of ``clone`` in a process of its own.
+
+    The push runs in its own session, so it outlives the run that started it,
+    and a stopped run never stops it. The run never waits on it. Its errors
+    go to ``push-on-write.err`` in `LOGS`.
+    """
+    LOGS.mkdir(parents=True, exist_ok=True)
+    script = str(Path(__file__).resolve())
+    with open(LOGS / "push-on-write.err", "a") as errors:
+        return subprocess.Popen(
+            [sys.executable, script, str(clone), "--batch", str(batch)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=errors,
+            start_new_session=True,
+        )
+
+
 def agent(clone: Path, interval: int = 10) -> str:
     """A launchd agent that runs this script on ``clone`` every ``interval`` s."""
     arguments = [sys.executable, str(Path(__file__).resolve()), str(clone.resolve())]
     strings = "\n".join(f"    <string>{escape(a)}</string>" for a in arguments)
-    logs = Path.home() / ".local" / "state" / "prolearn-push-runs"
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
 "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -272,9 +332,9 @@ def agent(clone: Path, interval: int = 10) -> str:
   <key>StartInterval</key>
   <integer>{interval}</integer>
   <key>StandardOutPath</key>
-  <string>{escape(str(logs / "push.log"))}</string>
+  <string>{escape(str(LOGS / "push.log"))}</string>
   <key>StandardErrorPath</key>
-  <string>{escape(str(logs / "push.err"))}</string>
+  <string>{escape(str(LOGS / "push.err"))}</string>
 </dict>
 </plist>
 """
@@ -295,6 +355,11 @@ def main() -> None:
         help="with --every, stop after the push that follows this file appearing",
     )
     parser.add_argument(
+        "--batch",
+        type=float,
+        help="wait this many seconds, then push once, unless another push waits",
+    )
+    parser.add_argument(
         "--agent", action="store_true", help="print a launchd agent and exit"
     )
     args = parser.parse_args()
@@ -303,6 +368,11 @@ def main() -> None:
         return
     if args.until is not None and args.every is None:
         parser.error("--until needs --every")
+    if args.batch is not None:
+        if args.every is not None:
+            parser.error("--batch and --every do not go together")
+        push_batched(args.clone, args.batch, args.remote, args.branch)
+        return
     while True:
         last = args.until is not None and args.until.exists()
         changed = push(args.clone, args.remote, args.branch)

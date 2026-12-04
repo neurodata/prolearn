@@ -1,6 +1,7 @@
 """Settings shared by every test module."""
 
 import functools
+import inspect
 import os
 import sys
 from typing import Any
@@ -37,10 +38,42 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+PLOTTING_MODULES = ("test_plotting.py", "test_draw_settings.py")
+"""Test modules that check only figures."""
+
+PLOTTING_NAMES = (
+    "matplotlib",
+    "draw_settings",
+    "prolearn.plotting",
+    "import _draw",
+)
+"""Names whose use in a test's own body marks it a figure test."""
+
+
+def _draws(item: pytest.Item) -> bool:
+    """Whether a test checks figures: it sits in a figure module, or its body
+    imports the plotting code."""
+    if item.path.name in PLOTTING_MODULES:
+        return True
+    function = getattr(item, "function", None)
+    if function is None:
+        return False
+    try:
+        source = inspect.getsource(function)
+    except (OSError, TypeError):
+        return False
+    return any(name in source for name in PLOTTING_NAMES)
+
+
 def pytest_collection_modifyitems(
     config: pytest.Config, items: list[pytest.Item]
 ) -> None:
-    """Leave out the tests marked slow, unless ``--runslow`` is given."""
+    """Mark the figure tests ``plotting``, so CI runs them apart from the
+    required check. Leave out the tests marked slow, unless ``--runslow`` is
+    given."""
+    for item in items:
+        if _draws(item):
+            item.add_marker(pytest.mark.plotting)
     if config.getoption("--runslow"):
         return
     slow = [item for item in items if item.get_closest_marker("slow")]

@@ -26,7 +26,7 @@ def test_the_array_runs_each_task_on_its_arm_and_seed() -> None:
     assert "--cpus-per-task=4" in text
     assert "--time=12:00:00" in text
     assert "--account=jvogels3 --comment=accept_cost --partition=low" in text
-    assert f"--export {'/weka/scratch/jhu/jvogels3'}/prolearn-results" in text
+    assert f"--export {'/weka/scratch/jhu/jvogels3'}/prolearn-results --push" in text
     assert "--device cpu" in text
     assert "torch-cuda" not in text
     assert "UV_PROJECT_ENVIRONMENT" not in text
@@ -140,3 +140,10 @@ def test_a_gpu_sweep_runs_in_its_cuda_environment() -> None:
     check = task.index("torch.cuda.is_available()")
     assert task.index(f"export UV_PROJECT_ENVIRONMENT={cuda}") < check
     assert check < task.index("run_settings.py")
+
+
+def test_each_task_pushes_with_the_deploy_key() -> None:
+    """A task's push on write uses the deploy key, as the pusher's does."""
+    text = script(sweep())
+    task = text[text.index("ARMS=(") : text.index("run_settings.py")]
+    assert 'GIT_SSH_COMMAND="ssh -i $HOME/.ssh/prolearn_deploy' in task

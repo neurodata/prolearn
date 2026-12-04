@@ -731,6 +731,57 @@ def test_forest_monomial_arm_wraps_a_forest_in_a_window_fit_ahead(
     assert run_["checkpoints"] == list(range(50, 501, 50))
 
 
+def test_online_forest_monomial_arm_wraps_an_arf_in_a_window_fit_ahead(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pro-OForest (monomial) reads monomials on a window H steps ahead, and
+    skips checkpoint 0 as the other polynomial arms do."""
+    pytest.importorskip("river")
+    seen: list[Any] = []
+
+    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
+        seen.append(learner)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    setting = script.SETTINGS["linear-drift-steep"]
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    run_ = script.run(setting, "online-arf-monomial-ahead", 0, git)
+    (learner,) = seen
+    assert isinstance(learner.estimator, script.ARFClassifier)
+    assert isinstance(learner.time_features, script.AheadTimeFeatures)
+    assert learner.time_features.basis == "monomial"
+    assert learner.time_features.ahead == setting["horizon"]
+    assert run_["algorithm"] == "Pro-OForest (monomial)"
+    assert run_["checkpoints"] == list(range(50, 501, 50))
+
+
+def test_online_forest_learns_each_sample_under_the_window_at_its_arrival(
+    script: ModuleType,
+) -> None:
+    """Each update hands the forest only its new samples, with features
+    under the window refit to the steps seen so far and H past the latest.
+    An earlier sample is not handed over again under a later window."""
+    handed: list[tuple[Any, Any]] = []
+
+    class Forest:
+        def partial_fit(self, X: Any, y: Any, *, phi: Any, classes: Any) -> None:
+            handed.append((np.asarray(X).copy(), np.asarray(phi).copy()))
+            self.classes_ = np.asarray(classes)
+
+    horizon = 5
+    learner = script.ProspectiveClassifier(
+        Forest(), time_features=script.AheadTimeFeatures("monomial", ahead=horizon)
+    )
+    learner.partial_fit([[0.1]], [0], t=[1], classes=[0, 1])
+    learner.partial_fit([[0.2], [0.3]], [1, 0], t=[3, 3])
+    assert [x.ravel().tolist() for x, _ in handed] == [[0.1], [0.2, 0.3]]
+    for (_, phi), steps, last in zip(handed, ([1], [3, 3]), (1, 3), strict=True):
+        window = script.AheadTimeFeatures("monomial", ahead=horizon).fit([1, last])
+        assert window.window_ == (1.0, last + horizon)
+        assert np.allclose(phi, window.transform(np.asarray(steps)))
+
+
 def test_ahead_window_runs_h_steps_past_the_last_step_seen(
     script: ModuleType,
 ) -> None:
@@ -885,6 +936,7 @@ def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
         "batch-gru",
         "online-gru",
         "online-transformer-monomial-ahead",
+        "online-arf-monomial-ahead",
         *script.SMALL_TRANSFORMER_ARMS,
     }
 
@@ -985,6 +1037,7 @@ STEEP_NEW_ARMS = (
     "batch-transformer-small-monomial-ahead",
     "online-transformer-monomial-ahead",
     "batch-gbt-monomial-ahead",
+    "online-arf-monomial-ahead",
 )
 
 
@@ -1550,6 +1603,7 @@ def close_sizes(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
         "online-transformer-harmonic",
         "online-gru",
         "online-arf-harmonic",
+        "online-arf-monomial-ahead",
     ],
 )
 @pytest.mark.slow
@@ -1817,7 +1871,7 @@ def test_drift_forecasters_sit_beside_the_online_and_monomial_mlps() -> None:
                 draw_settings.DRIFT_LABELS.get(a, a)
                 for a in draw_settings.DRIFT_FORECASTER_ARMS
             }
-        looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+        looks = {(h.get_color(), h.get_linestyle(), h.get_marker()) for h in handles}
         assert len(looks) == len(handles)
         draw_settings.plt.close(figure)
     assert f"{name}-forecasters-risk" in stems
@@ -1891,8 +1945,11 @@ def test_context_learners_and_forecasters_have_figures_of_their_own(
             assert names == expected
             assert {arms[0], draw_settings.DRIFT_LABELS.get(arms[0])} & names
             # A batch arm and its online arm share a color, and the line
-            # style tells them apart.
-            looks = {(h.get_color(), h.get_linestyle()) for h in handles}
+            # style tells them apart. Arms that share both, such as the two
+            # DeepARs, take markers.
+            looks = {
+                (h.get_color(), h.get_linestyle(), h.get_marker()) for h in handles
+            }
             assert len(looks) == len(handles)
         draw_settings.plt.close(figure)
     drawn = name in draw_settings.CONTEXT_SETTINGS
