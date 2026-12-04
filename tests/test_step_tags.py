@@ -2,7 +2,8 @@
 
 Each page marks its steps with ``<!-- step: id -->`` comments. The code, in
 the package, the shared worker under ``benchmarks/worker/`` or a worker
-that runs a page's algorithm, such as ``benchmarks/astra/``, marks where
+that runs a page's algorithm, such as ``benchmarks/astra/`` or
+``benchmarks/qwen/``, marks where
 each runs with ``# step: id``. A step on one side only fails.
 """
 
@@ -28,6 +29,7 @@ def code_steps() -> set[str]:
         ROOT / "src" / "prolearn",
         ROOT / "benchmarks" / "worker",
         ROOT / "benchmarks" / "astra",
+        ROOT / "benchmarks" / "qwen",
     )
     files = [path for root in roots for path in root.rglob("*.py")]
     return {tag for path in files for tag in CODE_TAG.findall(path.read_text())}

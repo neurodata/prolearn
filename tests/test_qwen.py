@@ -26,6 +26,8 @@ import numpy as np
 import pytest
 import qwen_model
 from astra_model import build_prompt
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from prolearn_worker import read_message, serve, write_message
 from qwen_model import QwenModel, count_rows, read_chat
 
@@ -454,3 +456,110 @@ def test_the_protocol_adds_a_servers_memory() -> None:
     with ResourceMeter() as meter:
         reading = meter.snapshot(clf)["device_peak_memory_bytes"]
     assert reading == {"value": 3 * 10**9, "status": "measured"}
+
+
+# Property tests, one per step this module implements or passes through.
+
+rows = st.integers(min_value=0, max_value=12)
+features = st.integers(min_value=1, max_value=3)
+
+
+def sample(n: int, d: int, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``n`` rows of ``d`` inputs, labels and nondecreasing steps."""
+    rng = np.random.default_rng(seed)
+    X = rng.normal(size=(n, d))
+    return X, (X[:, 0] > 0).astype(int), np.arange(1, n + 1)
+
+
+@given(rows, st.integers(min_value=1, max_value=30), features, st.integers(0, 99))
+@settings(max_examples=40, deadline=None)
+def test_prompt_rows_set_the_request(h: int, n: int, d: int, seed: int) -> None:
+    """Step prompt, then ask: whatever the history, the request has thinking on
+    and capped, and room for an answer line per query row."""
+    X, y, t = sample(h, d, seed)
+    Xq, _, _ = sample(n, d, seed + 1)
+    prompt = build_prompt(X, y, t, Xq, np.arange(h + 1, h + 1 + n))
+    assert count_rows(prompt) == n
+    body = QwenModel(thinking_budget=512).request(prompt)
+    assert body["messages"] == [{"role": "user", "content": prompt}]
+    assert body["max_tokens"] == 512 + qwen_model.ANSWER_MARGIN + 8 * n
+    assert body["thinking_token_budget"] == 512
+    assert body["chat_template_kwargs"] == {"enable_thinking": True}
+
+
+counts = st.integers(min_value=0, max_value=10**6)
+
+
+@given(st.text(), counts, counts, counts, counts, st.booleans())
+@settings(max_examples=60, deadline=None)
+def test_ask_reads_any_chat_reply(
+    text: str, prompt: int, cached: int, out: int, thinking: int, tools: bool
+) -> None:
+    """Step ask: any reply's answer, tool use and token counts reach Astra's
+    fields unchanged."""
+    response = json.loads(chat(text, tools=tools))
+    response["usage"] = {
+        "prompt_tokens": prompt,
+        "completion_tokens": out,
+        "prompt_tokens_details": {"cached_tokens": cached},
+        "completion_tokens_details": {"reasoning_tokens": thinking},
+    }
+    reply = read_chat(response)
+    assert reply.text == text
+    assert reply.used_tools is tools
+    assert reply.failed is None
+    assert reply.usage["input_tokens"] == prompt
+    assert reply.usage["cached_input_tokens"] == cached
+    assert reply.usage["output_tokens"] == out
+    assert reply.usage["reasoning_output_tokens"] == thinking
+
+
+@given(
+    st.lists(
+        st.lists(st.sampled_from([0, 1, None]), min_size=1, max_size=8),
+        min_size=1,
+        max_size=4,
+    )
+)
+@settings(max_examples=40, deadline=None)
+def test_predict_keeps_each_labeled_row(futures_: list[list[int | None]]) -> None:
+    """Step predict: each future is one call, a row the reply labels takes
+    that label, and a row it skips gets a label outside the classes."""
+    replies = iter(
+        "\n".join(f"{i},{label}" for i, label in enumerate(f, 1) if label is not None)
+        for f in futures_
+    )
+
+    def answer(prompt: str) -> qwen_model.Reply:
+        empty = dict.fromkeys(qwen_model.USAGE_FIELDS, 0)
+        return qwen_model.Reply(next(replies), False, empty)
+
+    qwen = QwenModel(max_concurrency=1, n_retries=0, backoff=0.0)
+    qwen._call_once = answer  # type: ignore[method-assign]
+    X, y, t = history()
+    qwen.fit(X, y, t)
+    # Each future starts below the last one's steps, so they split there.
+    steps = np.concatenate(
+        [np.arange(100 - 10 * k, 100 - 10 * k + len(f)) for k, f in enumerate(futures_)]
+    )
+    labels = qwen.predict(np.zeros((steps.size, 1)), steps)
+    expected = [-1 if v is None else v for f in futures_ for v in f]
+    # A future the reply leaves wholly unlabeled is a bad reply, all -1.
+    np.testing.assert_array_equal(labels, expected)
+    assert qwen.usage()["api_calls"] == len(futures_)
+
+
+def test_gpu_seconds_count_calls_in_flight_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two calls that overlap count their union, and time with none in
+    flight, such as a wait after a failed call, counts not at all."""
+    clock = iter([0.0, 5.0, 20.0, 30.0])
+    monkeypatch.setattr(qwen_model.time, "monotonic", lambda: next(clock))
+    qwen = QwenModel()
+    with qwen._busy(), qwen._busy():  # from 0 to 5
+        pass
+    # Ends at 5. The next call starts at 20 and ends at 30.
+    with qwen._busy():
+        pass
+    assert qwen.usage()["gpu_seconds"] == 15.0

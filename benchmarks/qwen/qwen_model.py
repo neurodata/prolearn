@@ -18,8 +18,9 @@ refuses, such as one too long for the model's context, or a server that has
 exited, raises at once.
 
 Each call's tokens are counted, and its FLOPs estimated as 2 per language
-model parameter per token, prompt and reply alike. The seconds spent in
-predicting, which hold the GPU, are counted as ``gpu_seconds``. Nothing is
+model parameter per token, prompt and reply alike. The wall-clock seconds
+while at least one call is in flight are counted as ``gpu_seconds``, which
+leaves out the server's start and the waits after failed calls. Nothing is
 priced. The server's memory, host and GPU, is read with psutil and NVML,
 which vLLM installs, once it is healthy and after each call, and reported
 through :meth:`QwenModel.peak_memory`.
@@ -28,6 +29,7 @@ through :meth:`QwenModel.peak_memory`.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import importlib
 import json
 import os
@@ -41,11 +43,14 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
 from typing import Any
 
-import numpy as np
 from astra_model import USAGE_FIELDS, AstraModel, Reply, Usage
+
+# The steps of docs/algorithms/in-context.md: learn, prompt and predict are
+# Astra's, inherited from AstraModel, where their tags sit. Ask is Astra's
+# loop around this module's call, tagged where the call reaches the server.
 
 # The language model's parameters in Qwen/Qwen3.5-0.8B's safetensors, without
 # the vision encoder (100,592,896) and the multi-token prediction head
@@ -252,6 +257,9 @@ class QwenModel(AstraModel):
         self.server: subprocess.Popen[bytes] | None = None
         self._start_lock = threading.Lock()
         self._gpu_seconds = 0.0
+        self._busy_lock = threading.Lock()
+        self._in_flight = 0
+        self._busy_since = 0.0
         self._tokens_counted = 0.0
         self._memory_lock = threading.Lock()
         self._peak_rss: int | None = None
@@ -386,8 +394,12 @@ class QwenModel(AstraModel):
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+        # step: in_context.ask
         try:
-            with urllib.request.urlopen(request, timeout=self.call_timeout) as answer:
+            with (
+                self._busy(),
+                urllib.request.urlopen(request, timeout=self.call_timeout) as answer,
+            ):
                 response = json.loads(answer.read())
         except urllib.error.HTTPError as error:
             detail = f"HTTP {error.code}: {error.read()[:300]!r}"
@@ -404,13 +416,24 @@ class QwenModel(AstraModel):
         except (AttributeError, TypeError, ValueError):
             return Reply(None, False, empty, "the response had an unknown shape")
 
-    def _labels(self, X: Any, t: Any) -> np.ndarray:
-        """Astra's labels, with the seconds they held the GPU counted."""
-        start = time.monotonic()
+    @contextlib.contextmanager
+    def _busy(self) -> Generator[None]:
+        """Count the wall-clock seconds while at least one call is in flight.
+
+        Calls in flight together count once, and the server's start and the
+        waits between failed calls, which leave the GPU idle, not at all.
+        """
+        with self._busy_lock:
+            if self._in_flight == 0:
+                self._busy_since = time.monotonic()
+            self._in_flight += 1
         try:
-            return super()._labels(X, t)
+            yield
         finally:
-            self._gpu_seconds += time.monotonic() - start
+            with self._busy_lock:
+                self._in_flight -= 1
+                if self._in_flight == 0:
+                    self._gpu_seconds += time.monotonic() - self._busy_since
 
     def _dollars(self, usage: Usage) -> float:
         return 0.0
