@@ -1171,10 +1171,48 @@ def test_tracker_styles_match_the_committed_figures(
     assert drawn == len(slugs)
 
 
-def test_drift_figures_split_by_last_quarter() -> None:
-    """The drift arms split by whether they end significantly below chance,
-    the arms take their drift labels, and the fixed-window Legendre arm is
-    left out."""
+def drift_run(algorithm: str, late: float, seed: int) -> dict[str, Any]:
+    """A run of ``algorithm`` whose risk sits at ``late`` from the middle on."""
+    series = [
+        {"t": t, "prospective_risk": 0.5 if t < 50 else late} for t in range(0, 101, 10)
+    ]
+    return {
+        "algorithm": algorithm,
+        "family": "MLP",
+        "mode": "batch",
+        "time_features": "harmonic",
+        "seed": seed,
+        "series": series,
+    }
+
+
+def test_drift_parts_split_by_last_quarter() -> None:
+    """An arm well below chance over the last quarter goes in the main figure,
+    an arm at chance goes in ``-fails``, and the arms take their drift labels."""
+    sys.path.insert(0, str(ROOT / "experiments"))
+    try:
+        import draw_settings
+    finally:
+        sys.path.remove(str(ROOT / "experiments"))
+    runs = [drift_run("Pro-MLP", 0.1 + 0.01 * s, s) for s in range(3)]
+    runs += [drift_run("MLP", 0.5, s) for s in range(3)]
+    parts = draw_settings.drift_parts(
+        {"reference": {"chance": {"value": 0.5}}, "runs": runs}
+    )
+    assert {r["algorithm"] for r in parts[""]["runs"]} == {"Pro-MLP (Fourier)"}
+    assert {r["algorithm"] for r in parts["-fails"]["runs"]} == {"MLP"}
+    assert len(parts[""]["runs"]) == len(parts["-fails"]["runs"]) == 3
+
+
+def test_drift_figures_split_the_committed_runs() -> None:
+    """The committed drift runs split into the main figure and ``-fails``:
+    each run lands in one part, once, under its drift label, in the part
+    :func:`beats_chance` gives its arm, and the small Transformers are left
+    out.
+
+    The checks hold for any committed runs, so a new arm or seed cannot break
+    them.
+    """
     pytest.importorskip("matplotlib")
 
     sys.path.insert(0, str(ROOT / "experiments"))
@@ -1187,41 +1225,25 @@ def test_drift_figures_split_by_last_quarter() -> None:
         draw_settings.SMALL_TF,
         drop=True,
     )
+    assert result["runs"]
     parts = draw_settings.drift_parts(result)
-
-    def names(part: str) -> set[str]:
-        return {r["algorithm"] for r in parts[part]["runs"]}
-
-    assert names("") == {
-        "Pro-MLP (monomial)",
-        "Pro-OMLP (monomial)",
-        "Pro-MLP (Legendre)",
-        "Pro-OMLP (Legendre)",
-        "Pro-TF (monomial)",
-        "Pro-OMLP (Fourier)",
-        "OMLP",
-        "RoPE-TF",
-        "TF",
-        "Pro-OTF",
-        "GRU",
-    }
-    assert names("-fails") == {
-        "MLP",
-        "Pro-MLP (Fourier)",
-        "Pro-TF (Fourier)",
-        "Forest",
-        "Pro-Forest",
-        "OForest",
-        "Pro-OForest",
-        "OGRU",
-        "OTF",
-        "RoPE-OTF",
-    }
-    # Each run is drawn once, however many seeds have finished.
+    assert set(parts) == {"", "-fails"}
     drawn = [r for p in parts.values() for r in p["runs"]]
-    legendre = [r for r in result["runs"] if r["algorithm"] == "Pro-MLP (Legendre)"]
-    assert legendre
-    assert sum(r["algorithm"] == "Pro-MLP (Legendre)" for r in drawn) == len(legendre)
+    assert len(drawn) == len(result["runs"])
+    labels = {
+        draw_settings.DRIFT_LABELS.get(r["algorithm"], r["algorithm"])
+        for r in result["runs"]
+    }
+    assert {r["algorithm"] for r in drawn} == labels
+    assert not {r["algorithm"] for r in drawn} & set(draw_settings.SMALL_TF)
+    chance = result["reference"]["chance"]["value"]
+    keys = ("algorithm", "family", "mode", "time_features")
+    for suffix, part in parts.items():
+        arms: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+        for run in part["runs"]:
+            arms.setdefault(tuple(run.get(k) for k in keys), []).append(run)
+        for arm_runs in arms.values():
+            assert draw_settings.beats_chance(arm_runs, chance) == (suffix == "")
 
 
 def no_figure(*_: Any, **__: Any) -> tuple[None, str]:
