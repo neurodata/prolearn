@@ -172,36 +172,31 @@ def _move(clone: Path, old: str, new: str) -> None:
     """Move the clone's branch and files from commit ``old`` to ``new``.
 
     Only the files that differ between the two are written or removed. A
-    file that the run wrote since ``old`` keeps the run's write.
+    file that the run wrote since ``old`` is never touched, so it keeps the
+    run's write, even one that lands during the move. Its index entry is
+    set to ``new``'s first, which a two-tree read-tree keeps as it is.
     """
     changed = _names(clone, "diff", "--name-only", "--no-renames", old, new)
     written = _names(clone, "diff", "--name-only", "--no-renames", old)
     written |= _names(clone, "ls-files", "--others", "--exclude-standard")
-    kept = {
-        name: (clone / name).read_bytes() if (clone / name).is_file() else None
-        for name in changed & written
-    }
-    # A two-tree read-tree refuses to write over a changed file. So each
-    # kept file goes back to ``old`` first, and the run's write returns after.
+    kept = sorted(changed & written)
     if kept:
-        tracked = _names(clone, "ls-tree", "-r", "--name-only", old, "--", *kept)
-        for name in set(kept) - tracked:
-            (clone / name).unlink(missing_ok=True)
-        if tracked:
-            git(clone, "checkout", old, "--", *tracked)
+        listed = git(clone, "ls-tree", "-z", "-r", new, "--", *kept).stdout
+        entries = [line for line in listed.split("\0") if line]
+        for line in entries:
+            meta, _, name = line.partition("\t")
+            mode, _, blob = meta.split()
+            git(clone, "update-index", "--add", "--cacheinfo", f"{mode},{blob},{name}")
+        gone = set(kept) - {line.partition("\t")[2] for line in entries}
+        if gone:
+            git(clone, "update-index", "--force-remove", "--", *sorted(gone))
     try:
         git(clone, "read-tree", "-m", "-u", old, new)
-        git(clone, "update-ref", "-m", f"push_runs: onto {new}", "HEAD", new, old)
-    finally:
-        for name, data in kept.items():
-            path = clone / name
-            if data is None:
-                path.unlink(missing_ok=True)
-                continue
-            path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = path.with_name(f".{path.name}.push.tmp")
-            temporary.write_bytes(data)
-            os.replace(temporary, path)
+    except subprocess.CalledProcessError:
+        if kept:
+            git(clone, "reset", "-q", old, "--", *kept)
+        raise
+    git(clone, "update-ref", "-m", f"push_runs: onto {new}", "HEAD", new, old)
 
 
 def push(
