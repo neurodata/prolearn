@@ -974,6 +974,7 @@ def run(
             positions="step" if feature_kind == "rotary" else "index",
             time_features=time_features(slug, setting),
             weights=UniformWeights(horizon),
+            solver="muon",
             learning_rate_scale=TRANSFORMER_RATE_SCALE,
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",

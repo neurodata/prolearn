@@ -19,6 +19,9 @@ _MATRIX_RATE = 0.02
 _HEAD_RATE = 0.004
 _EMBEDDING_RATE = 0.2
 _SCALAR_RATE = 0.5
+# The weight decay of the single-optimizer solvers, the MLP's (#281).
+_SOLVER_WEIGHT_DECAY = 1e-5
+_SOLVERS = ("muon", "sgd", "adagrad", "adamw")
 _LOGIT_CAP = 15.0
 _QK_SCALE = 1.2
 # The most queries prediction scores at once.
@@ -319,9 +322,12 @@ class TorchTransformerClassifier(_ContextClassifier):
     ``weights``, among the offsets the samples hold, so training weights
     offsets as the evaluation does. A pair needs a full context, so with
     ``context_length`` samples or fewer the model keeps its initial weights.
-    Muon trains the blocks' matrices, and AdamW the input layers, the head
-    and the scales, at nanochat's rates times ``learning_rate_scale``, with
-    no schedule. Inputs ``X`` are standardized inside the model, as
+    With ``solver="muon"``, Muon trains the blocks' matrices, and AdamW the
+    input layers, the head and the scales, at nanochat's rates times
+    ``learning_rate_scale``. The other solvers train every parameter with one
+    optimizer at ``learning_rate_init``, with weight decay 1e-5, as
+    :class:`prolearn.nn.TorchMLPClassifier` does. No solver has a schedule.
+    Inputs ``X`` are standardized inside the model, as
     :class:`prolearn.nn.TorchMLPClassifier` standardizes them.
 
     Parameters
@@ -359,8 +365,17 @@ class TorchTransformerClassifier(_ContextClassifier):
     weights : object, optional
         The weights over offsets, such as :class:`prolearn.weights.UniformWeights`,
         from which each training query's offset is drawn. Required to train.
+    solver : {"muon", "sgd", "adagrad", "adamw"}, default="muon"
+        The optimizer. ``"muon"`` is nanochat's recipe: Muon on the blocks'
+        matrices and AdamW on the rest, at nanochat's rates and weight decays.
+        ``"sgd"`` is SGD with momentum 0.9 and Nesterov, ``"adagrad"`` is
+        PyTorch's ``Adagrad`` and ``"adamw"`` is PyTorch's ``AdamW``, each
+        over every parameter, as :class:`prolearn.nn.TorchMLPClassifier`
+        sets them.
     learning_rate_scale : float, default=1.0
-        The factor on every rate.
+        The factor on every rate. Only used when ``solver="muon"``.
+    learning_rate_init : float, default=0.001
+        The rate of the single optimizer. Not used when ``solver="muon"``.
     batch_size : int, default=32
         The contexts per minibatch in :meth:`fit`.
     max_iter : int, default=100
@@ -427,7 +442,9 @@ class TorchTransformerClassifier(_ContextClassifier):
         rope_base: float = 10000.0,
         time_features: _TimeFeatures | None = None,
         weights: _Weights | None = None,
+        solver: str = "muon",
         learning_rate_scale: float = 1.0,
+        learning_rate_init: float = 0.001,
         batch_size: int = 32,
         max_iter: int = 100,
         tol: float = 1e-4,
@@ -447,7 +464,9 @@ class TorchTransformerClassifier(_ContextClassifier):
         self.rope_base = rope_base
         self.time_features = time_features
         self.weights = weights
+        self.solver = solver
         self.learning_rate_scale = learning_rate_scale
+        self.learning_rate_init = learning_rate_init
         self.batch_size = batch_size
         self.max_iter = max_iter
         self.tol = tol
@@ -523,6 +542,35 @@ class TorchTransformerClassifier(_ContextClassifier):
         )
 
     def _make_optimizers(self, torch: Any) -> list[Any]:
+        """The optimizers that ``solver`` names."""
+        if self.solver not in _SOLVERS:
+            raise ValueError(
+                f"solver must be one of {', '.join(map(repr, _SOLVERS))}, "
+                f"not {self.solver!r}"
+            )
+        if self.solver != "muon":
+            return [self._make_solver(torch)]
+        return self._make_muon(torch)
+
+    def _make_solver(self, torch: Any) -> Any:
+        """One optimizer over every parameter, as the MLP sets it."""
+        params = self._network.parameters()
+        rate = self.learning_rate_init
+        if self.solver == "sgd":
+            return torch.optim.SGD(
+                params,
+                lr=rate,
+                momentum=0.9,
+                nesterov=True,
+                weight_decay=_SOLVER_WEIGHT_DECAY,
+            )
+        if self.solver == "adagrad":
+            return torch.optim.Adagrad(
+                params, lr=rate, weight_decay=_SOLVER_WEIGHT_DECAY
+            )
+        return torch.optim.AdamW(params, lr=rate, weight_decay=_SOLVER_WEIGHT_DECAY)
+
+    def _make_muon(self, torch: Any) -> list[Any]:
         """Muon on the blocks' matrices, AdamW on the rest, as nanochat."""
         network, scale = self._network, self.learning_rate_scale
         width = (self.d_model / 768) ** -0.5
