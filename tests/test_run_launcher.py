@@ -12,6 +12,7 @@ import pytest
 import run as launcher
 
 SHA = "a" * 40
+SNAP = "c" * 40
 KINDS = {"batch-mlp": "MLP", "batch-transformer": "Transformer", "batch-qwen": "LLM"}
 
 
@@ -43,6 +44,8 @@ class FakeShell(launcher.Shell):
             return self.tag
         if cmd[:2] == ["git", "fetch"]:
             return ""
+        if cmd[0] == "env":
+            return SNAP if "commit-tree" in cmd else "tree"
         if cmd[0] == "uv":
             return "noise\n" + json.dumps({"arms": KINDS, "seeds": [0, 5]})
         return str(len(self.log))
@@ -536,3 +539,60 @@ def test_show_refuses_a_pilot_scored_at_one_checkpoint(
     assert launcher.main(argv, FakeShell()) == 1
     assert "pilot" in capsys.readouterr().err
     assert not pushed
+
+
+def test_scratch_queues_the_snapshot_with_no_review(tmp_path: Path) -> None:
+    """--scratch snapshots the working tree, pushes it to refs/scratch, and
+    queues one seed in the scratch group, writing under the topic, with no
+    review and nothing pushed to the results clone."""
+    shell = FakeShell(status=" M experiments/run_settings.py", on_main=False)
+    assert launcher.main(["linear", "batch-mlp", "--scratch", "lr"], shell) == 0
+    assert ["git", "push", "-q", "origin", f"{SNAP}:refs/scratch/{SNAP}"] in shell.log
+    assert not [cmd for cmd in shell.log if cmd[0] == launcher.REVIEW]
+    assert ["pueue", "group", "add", "scratch"] in shell.log
+    (job,) = jobs(shell)
+    topic = tmp_path / "code" / "scratch" / "lr"
+    assert option(job, "-g") == "scratch"
+    assert option(job, "-w") == str(tmp_path / "code" / SNAP)
+    assert option(job, "-l") == "scratch · lr · linear · batch-mlp · seed0"
+    assert option(job, "--export") == str(topic)
+    assert option(job, "--runs") == str(topic / "checkpoints" / SNAP)
+    assert option(job, "--track-as") == "scratch/lr/linear"
+    assert "--replace" in job
+    assert "--push" not in job
+
+
+def test_scratch_reuses_a_pushed_snapshot_and_takes_prolearn_scratch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A snapshot already on the remote is not pushed again, and
+    $PROLEARN_SCRATCH moves the topics."""
+    monkeypatch.setenv("PROLEARN_SCRATCH", str(tmp_path / "s"))
+    shell = FakeShell(tag="ref")
+    args = ["linear", "batch-mlp", "--scratch", "lr", "--seeds", "0-1"]
+    assert launcher.main(args, shell) == 0
+    assert not [cmd for cmd in shell.log if cmd[:2] == ["git", "push"]]
+    assert [option(job, "--export") for job in jobs(shell)] == [
+        str(tmp_path / "s" / "lr")
+    ] * 2
+
+
+def test_scratch_submits_to_skipjack_with_no_review() -> None:
+    """--scratch --skipjack sends the scratch script, which runs the snapshot."""
+    shell = FakeShell(on_main=False)
+    args = ["linear", "batch-mlp", "--scratch", "lr", "--skipjack"]
+    assert launcher.main(args, shell) == 0
+    assert not [cmd for cmd in shell.log if cmd[0] == launcher.REVIEW]
+    assert shell.stdin is not None
+    assert f"refs/scratch/{SNAP}" in shell.stdin
+    assert "push_runs" not in shell.stdin
+    assert not jobs(shell)
+
+
+@pytest.mark.parametrize(
+    "extra", [["--scratch", "Bad_Topic"], ["--scratch", "lr", "--show"]]
+)
+def test_scratch_refuses_a_bad_topic_or_a_decision(extra: list[str]) -> None:
+    """A topic takes a-z, 0-9 and -, and scratch never shows or drops arms."""
+    with pytest.raises(SystemExit):
+        launcher.main(["linear", "batch-mlp", *extra], FakeShell())
