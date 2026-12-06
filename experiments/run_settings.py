@@ -63,6 +63,9 @@ and an online learner loads the state it saved there. ``--fresh`` starts
 every run over. The run folders are removed once their runs are in the
 result file.
 
+``--track-as`` names the setting a progress writer files the runs under, in
+place of the setting's name, and its run names follow with ``/`` as ``-``.
+
 ``--export`` names a results clone. Each run is written there as it goes,
 one file per checkpoint, under ``runs/<setting>/<arm>/seed<N>/``, in the
 format ``run_files.py`` describes. A rerun of an arm and seed replaces its
@@ -1386,6 +1389,12 @@ def main() -> None:
         action="store_true",
         help="score each run at the last checkpoint alone, t = T, as a pilot",
     )
+    parser.add_argument(
+        "--track-as",
+        help="the setting a progress writer files the runs under, by default "
+        "the setting's name. A scratch run passes scratch/<topic>/<setting>, so "
+        "its runs never mix with the setting's own",
+    )
     args = parser.parse_args()
     check_progress(parser, args.progress)
     name, setting = args.setting, SETTINGS[args.setting]
@@ -1489,12 +1498,13 @@ def main() -> None:
             make = load_writer(args.progress)
             styles = tracker_styles(name, shown, slugs)
             levels = tracker_levels(shown)
+            track = args.track_as or name
             for slug, seed in plan:
                 writers.append(
                     make(
-                        f"{name}-{slug}-seed{seed}",
+                        f"{track.replace('/', '-')}-{slug}-seed{seed}",
                         n_steps=setting["n_steps"],
-                        setting=name,
+                        setting=track,
                         arm=slug,
                         seed=seed,
                         commit=git["sha"],

@@ -34,6 +34,12 @@ from dataclasses import dataclass
 
 HOST = "skipjack"
 SCRATCH = "/weka/scratch/jhu/jvogels3"
+# A scratch sweep keeps its code, checkpoints and result files here, one folder
+# per topic.
+SCRATCH_TOPICS = f"{SCRATCH}/prolearn-scratch"
+# It exports its runs to $PROLEARN_SCRATCH_EXPORT/<topic>, which the cluster's
+# ~/.profile sets to a folder that a dashboard mirrors to the Mac.
+SCRATCH_EXPORT = "$PROLEARN_SCRATCH_EXPORT"
 REPO = "$HOME/github/prolearn"
 UV = "$HOME/.local/bin/uv"
 KEY = "$HOME/.ssh/prolearn_deploy"
@@ -92,10 +98,14 @@ class Sweep:
     hold: bool = False
     issue: int | None = None
     last_only: bool = False
+    scratch: str | None = None
 
     @property
     def name(self) -> str:
-        """The jobs' name: the setting and the commit, and the issue if any."""
+        """The jobs' name: the setting and the commit, and the issue if any,
+        or for a scratch sweep its topic and setting."""
+        if self.scratch:
+            return f"s-{self.scratch}-{self.setting}"
         name = f"{self.setting}-{self.sha[:7]}"
         return f"q{self.issue}-{name}" if self.issue else name
 
@@ -138,79 +148,28 @@ def script(sweep: Sweep) -> str:
 
     It prints a last line ``jobs: <array> <pusher> <marker>``.
     """
-    q = shlex.quote
     code = f"{SCRATCH}/prolearn-code/{sweep.sha}"
     results = f"{SCRATCH}/prolearn-results"
     logs = f"{SCRATCH}/slurm/logs"
     marker = f"{SCRATCH}/slurm/{sweep.name}.done"
-    arms = " ".join(q(arm) for arm, _ in sweep.tasks)
-    seeds = " ".join(str(seed) for _, seed in sweep.tasks)
     env = (
         f'export GIT_SSH_COMMAND="ssh -i {KEY} -o IdentitiesOnly=yes"\n'
         f"export UV_CACHE_DIR={SCRATCH}/uv-cache\n"
     )
-    log = f"--output={logs}/%x-%A_%a.out", f"--error={logs}/%x-%A_%a.err"
     one = f"--output={logs}/%x-%j.out", f"--error={logs}/%x-%j.err"
-    task = (
-        f"ARMS=({arms})\nSEEDS=({seeds})\n"
-        "ARM=${ARMS[$SLURM_ARRAY_TASK_ID]}\nSEED=${SEEDS[$SLURM_ARRAY_TASK_ID]}\n"
-        f"sleep $((SLURM_ARRAY_TASK_ID * {STAGGER}))\n"
-        "export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK "
-        "MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK\n"
-        f"export UV_CACHE_DIR={SCRATCH}/uv-cache\n"
-        f'export GIT_SSH_COMMAND="ssh -i {KEY} -o IdentitiesOnly=yes"\n'
-        f"export HF_HOME={SCRATCH}/hf-cache\n"
-        f"cd {code}\n"
-        'echo "$ARM seed $SEED on $(hostname)"\n'
-        + (
-            f"export UV_PROJECT_ENVIRONMENT={code}/{CUDA_ENV}\n"
-            f"{UV} run --no-sync python -c {q(CUDA_CHECK)}\n"
-            if sweep.gpus
-            else ""
-        )
-        + f"{WITH}"
-        f'{UV} run --no-sync ${{WITH[@]+"${{WITH[@]}}"}} '
-        f"python experiments/run_settings.py {q(sweep.setting)} "
-        f"{SCRATCH}/prolearn-out/{sweep.name} "
-        f'--arms "$ARM" --seeds "$SEED" --device {"auto" if sweep.gpus else "cpu"} '
-        f"--export {results} --push --runs {SCRATCH}/prolearn-runs"
-        f"{' --last-only' if sweep.last_only else ''}\n"
-    )
     pusher = (
         f"{env}cd {code}\n"
         f"{UV} run --no-sync python experiments/push_runs.py {results} "
         f"--every 10 --until {marker}\n"
     )
-    flags = [
-        f"--job-name={sweep.name}",
-        f"--cpus-per-task={sweep.cpus}",
-        f"--time={sweep.time}",
-        f"--array=0-{len(sweep.tasks) - 1}",
-        *([f"--gres=gpu:{sweep.gpus}"] if sweep.gpus else []),
-        *log,
-        *options(sweep),
-    ]
-    return (
-        "set -euo pipefail\n"
-        f"{env}"
-        f"mkdir -p {logs} {SCRATCH}/prolearn-code\n"
-        f"git -C {REPO} fetch -q {FETCH_URL} {sweep.sha} || "
-        f"git -C {REPO} fetch -q {FETCH_URL} refs/tags/run/{sweep.sha}\n"
-        f"[ -d {code} ] || git -C {REPO} worktree add -q --detach {code} {sweep.sha}\n"
-        f"(cd {code} && {UV} sync -q --locked "
-        "--extra torch --extra plot --extra benchmarks)\n"
-        + (
-            f"(cd {code} && UV_PROJECT_ENVIRONMENT={code}/{CUDA_ENV} "
-            f"{UV} sync -q --locked {CUDA_EXTRAS})\n"
-            if sweep.gpus
-            else ""
-        )
-        # A worker's environment is made once here, not by tasks at once.
-        + "".join(
-            f"(cd {code} && {UV} sync -q --locked --project {q(project)})\n"
-            for project in sweep.sync
-        )
-        + f"if [ ! -d {results}/.git ]; then\n"
+    task = _task(
+        sweep,
+        code,
+        out=f"{SCRATCH}/prolearn-out/{sweep.name}",
+        tail=f"--export {results} --push --runs {SCRATCH}/prolearn-runs",
+    )
+    return _setup(sweep, code, env, logs) + (
+        f"if [ ! -d {results}/.git ]; then\n"
         f"  git clone -q --filter=blob:none --sparse {PUSH_URL} {results}\n"
         f"  git -C {results} sparse-checkout set runs\n"
         "fi\n"
@@ -221,7 +180,7 @@ def script(sweep: Sweep) -> str:
         f"(cd {code} && {UV} run --no-sync python experiments/push_runs.py "
         f"{results})\n"
         f"rm -f {marker}\n"
-        + _sbatch("array", flags, task, partition=sweep.partition)
+        + _sbatch("array", _flags(sweep, logs), task, partition=sweep.partition)
         + _sbatch(
             "pusher",
             [
@@ -245,6 +204,118 @@ def script(sweep: Sweep) -> str:
             after="afterany",
         )
         + f'echo "{JOBS} $array $pusher $marker"\n'
+    )
+
+
+def scratch_script(sweep: Sweep) -> str:
+    """The Bash the login node runs to set up and submit a scratch sweep.
+
+    The sweep runs a snapshot commit, fetched from ``refs/scratch/<sha>``. It keeps
+    its code, checkpoints and result file under ``SCRATCH_TOPICS/<topic>``, and
+    exports its runs to ``$PROLEARN_SCRATCH_EXPORT/<topic>``. It stops before any
+    setup if the cluster's ``~/.profile`` leaves that unset. It pushes nothing, so
+    it submits the array alone, with no pusher or marker. Each task replaces the
+    earlier run of its arm and seed, and files its progress under
+    ``scratch/<topic>/<setting>``. Checkpoints sit in a folder per commit, so a run
+    of changed code never resumes from a run of the old.
+
+    It prints a last line ``jobs: <array>``.
+    """
+    if not sweep.scratch:
+        raise ValueError("a scratch sweep needs a topic")
+    topic = f"{SCRATCH_TOPICS}/{sweep.scratch}"
+    code = f"{topic}/code/{sweep.sha}"
+    logs = f"{SCRATCH}/slurm/logs"
+    env = f"export UV_CACHE_DIR={SCRATCH}/uv-cache\n"
+    track = shlex.quote(f"scratch/{sweep.scratch}/{sweep.setting}")
+    task = _task(
+        sweep,
+        code,
+        out=f"{topic}/out",
+        tail=(
+            f"--export {SCRATCH_EXPORT}/{sweep.scratch} "
+            f"--runs {topic}/checkpoints/{sweep.sha} --replace --track-as {track}"
+        ),
+    )
+    need = ': "${PROLEARN_SCRATCH_EXPORT:?set it in ~/.profile on the cluster}"\n'
+    return (
+        _setup(sweep, code, need + env, logs, ref=f"refs/scratch/{sweep.sha}")
+        + _sbatch("array", _flags(sweep, logs), task, partition=sweep.partition)
+        + f'echo "{JOBS} $array"\n'
+    )
+
+
+def _flags(sweep: Sweep, logs: str) -> list[str]:
+    """The ``sbatch`` options of the array."""
+    return [
+        f"--job-name={sweep.name}",
+        f"--cpus-per-task={sweep.cpus}",
+        f"--time={sweep.time}",
+        f"--array=0-{len(sweep.tasks) - 1}",
+        *([f"--gres=gpu:{sweep.gpus}"] if sweep.gpus else []),
+        f"--output={logs}/%x-%A_%a.out",
+        f"--error={logs}/%x-%A_%a.err",
+        *options(sweep),
+    ]
+
+
+def _setup(sweep: Sweep, code: str, env: str, logs: str, ref: str | None = None) -> str:
+    """Bash that makes the checkout of the commit at ``code``, with its
+    environments, fetching the commit, or else ``ref``, from GitHub."""
+    q = shlex.quote
+    ref = ref or f"refs/tags/run/{sweep.sha}"
+    return (
+        "set -euo pipefail\n"
+        f"{env}"
+        f"mkdir -p {logs} {code.rsplit('/', 1)[0]}\n"
+        f"git -C {REPO} fetch -q {FETCH_URL} {sweep.sha} || "
+        f"git -C {REPO} fetch -q {FETCH_URL} {ref}\n"
+        f"[ -d {code} ] || git -C {REPO} worktree add -q --detach {code} {sweep.sha}\n"
+        f"(cd {code} && {UV} sync -q --locked "
+        "--extra torch --extra plot --extra benchmarks)\n"
+        + (
+            f"(cd {code} && UV_PROJECT_ENVIRONMENT={code}/{CUDA_ENV} "
+            f"{UV} sync -q --locked {CUDA_EXTRAS})\n"
+            if sweep.gpus
+            else ""
+        )
+        # A worker's environment is made once here, not by tasks at once.
+        + "".join(
+            f"(cd {code} && {UV} sync -q --locked --project {q(project)})\n"
+            for project in sweep.sync
+        )
+    )
+
+
+def _task(sweep: Sweep, code: str, out: str, tail: str) -> str:
+    """Bash for one array task: run its arm and seed from ``code``, writing the
+    result file in ``out``, with ``tail`` ending the command."""
+    q = shlex.quote
+    arms = " ".join(q(arm) for arm, _ in sweep.tasks)
+    seeds = " ".join(str(seed) for _, seed in sweep.tasks)
+    return (
+        f"ARMS=({arms})\nSEEDS=({seeds})\n"
+        "ARM=${ARMS[$SLURM_ARRAY_TASK_ID]}\nSEED=${SEEDS[$SLURM_ARRAY_TASK_ID]}\n"
+        f"sleep $((SLURM_ARRAY_TASK_ID * {STAGGER}))\n"
+        "export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK "
+        "MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK\n"
+        f"export UV_CACHE_DIR={SCRATCH}/uv-cache\n"
+        f'export GIT_SSH_COMMAND="ssh -i {KEY} -o IdentitiesOnly=yes"\n'
+        f"export HF_HOME={SCRATCH}/hf-cache\n"
+        f"cd {code}\n"
+        'echo "$ARM seed $SEED on $(hostname)"\n'
+        + (
+            f"export UV_PROJECT_ENVIRONMENT={code}/{CUDA_ENV}\n"
+            f"{UV} run --no-sync python -c {q(CUDA_CHECK)}\n"
+            if sweep.gpus
+            else ""
+        )
+        + f"{WITH}"
+        f'{UV} run --no-sync ${{WITH[@]+"${{WITH[@]}}"}} '
+        f"python experiments/run_settings.py {q(sweep.setting)} {out} "
+        f'--arms "$ARM" --seeds "$SEED" --device {"auto" if sweep.gpus else "cpu"} '
+        f"{tail}"
+        f"{' --last-only' if sweep.last_only else ''}\n"
     )
 
 
