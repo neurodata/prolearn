@@ -109,12 +109,27 @@ def test_one_step_boosts_every_iteration_on_all_samples(rule: str) -> None:
 
 
 def test_held_out_label_unseen_in_training() -> None:
-    """A held-out label the search never saw counts at the clipped loss."""
-    X = np.arange(10.0)[:, None]
-    y = np.array([0] * 8 + [1] * 2)
-    model = HistGradientBoostingClassifier(max_iter=3, early_stopping=True)
-    model.fit(X, y, classes=[0, 1])
-    assert 1 <= model.n_iter_ <= 3
+    """batch.choose_iterations: the earliest least 0-1 error, with an unseen label.
+
+    A held-out label the search never saw is an error at every iteration. On
+    this fixture the least error falls at iteration 3 and the least log loss
+    at iteration 8, so a return to the loss fails.
+    """
+    from sklearn.ensemble import HistGradientBoostingClassifier as Theirs
+
+    X, y = task(60, seed=3)
+    search = Theirs(max_iter=8, early_stopping=False).fit(X[:40], y[:40])
+    held_X, held_steps = X[40:], np.arange(20)
+    held_y = y[40:].copy()
+    held_y[::3] = 2  # a label the search never saw
+    chosen = HistGradientBoostingClassifier._choose_iterations(
+        search, held_X, held_y, held_steps
+    )
+    risks = [
+        float(np.mean(search.classes_[proba.argmax(axis=1)] != held_y))
+        for proba in search.staged_predict_proba(held_X)
+    ]
+    assert chosen == int(np.argmin(risks)) + 1 == 3
 
 
 def test_pickles_without_the_pending_count() -> None:
