@@ -107,6 +107,7 @@ def run_main(
     fail_at: int | None = None,
     flag: bool = True,
     metas: dict[str, dict[str, Any]] | None = None,
+    extra: list[str] | None = None,
 ) -> list[tuple[str, str]]:
     """Run main with every arm faked, and return the writers' events.
 
@@ -145,6 +146,7 @@ def run_main(
     argv = ["run_settings.py", "periodic-poisson", str(tmp_path)]
     if flag:
         argv += ["--progress", "any:writer"]
+    argv += extra or []
     monkeypatch.setattr(sys, "argv", argv)
     if fail_at is None:
         script.main()
@@ -177,6 +179,21 @@ def test_writers_are_made_first_and_each_wraps_its_run(
     assert made[0] == "periodic-poisson-batch-mlp-harmonic-seed0"
     for name in made:
         assert [e for e, n in log[n_runs:] if n == name] == ["entered", "update", "ok"]
+
+
+def test_track_as_files_the_runs_under_another_setting(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """--track-as names each writer's setting, and its run names follow with
+    ``/`` as ``-``, so a scratch run never takes a real run's folder."""
+    metas: dict[str, dict[str, Any]] = {}
+    extra = ["--track-as", "scratch/lr/periodic-poisson"]
+    run_main(script, monkeypatch, tmp_path, metas=metas, extra=extra)
+    assert metas
+    assert {meta["setting"] for meta in metas.values()} == {
+        "scratch/lr/periodic-poisson"
+    }
+    assert all(name.startswith("scratch-lr-periodic-poisson-") for name in metas)
 
 
 def test_each_writer_names_the_hardware_its_arm_runs_on(

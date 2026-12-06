@@ -1,0 +1,1 @@
+`experiments/run.py --scratch TOPIC` runs a snapshot of the working tree on the Mac or Skipjack, with no review, pull request or `runs/` write, for prototyping. `experiments/board.py` shows scratch runs in a Scratch block, and `run_settings.py --track-as` files a run's progress under another setting name (#282).
