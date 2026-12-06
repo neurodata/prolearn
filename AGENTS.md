@@ -34,6 +34,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
 - Checkpoints go to `$PROLEARN_RUNS`, outside every worktree, so a stopped run resumes after its worktree is removed.
 - When the maintainer asks to prototype, run `run.py SETTING ARM... --scratch TOPIC`, with `--skipjack` or on the Mac as the maintainer says. It runs a snapshot of the working tree, with no commit on the branch, no review, no issue and no pull request. It writes under `$PROLEARN_SCRATCH/<topic>` on the Mac and `$PROLEARN_SCRATCH_EXPORT/<topic>` on Skipjack, never in `runs/`. The board shows scratch runs in their own block.
+- Add `--last-only` to every scratch launch, so each run is scored at t = T alone, unless the maintainer asks for the curve.
 - Scratch runs never back a figure, page or claim. To keep a result, merge its code through a pull request, and run the arm again without `--scratch`.
 
 ## Workflow
