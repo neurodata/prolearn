@@ -2250,3 +2250,92 @@ def test_xor_trunk_file_holds_its_bayes_risk(
     params = written["xor-trunk"]["setting"]["params"]
     assert params["n_features"] == 51
     assert params["rotation_state"] == 999
+
+
+def test_small_gru_on_xor_trunk_has_about_the_mlps_parameters(
+    script: ModuleType,
+) -> None:
+    """At 51 inputs and a horizon of 200, the small GRU is within 20% of
+    Pro-MLP's 2,786 parameters (#281 Q11)."""
+    pytest.importorskip("torch")
+    X, y, t = script.make_xor_trunk(80, random_state=0)
+    model = script.TorchGRUClassifier(
+        **script.SMALL_GRU,
+        weights=script.UniformWeights(200),
+        max_iter=1,
+        random_state=0,
+    ).fit(X, y, t=t)
+    assert abs(model.parameters_ - 2786) / 2786 < 0.2
+
+
+@pytest.mark.parametrize(
+    ("slug", "expected"),
+    [
+        (
+            "batch-gbt-0.03-127leaves",
+            {
+                "learning_rate": 0.03,
+                "max_leaf_nodes": 127,
+                "max_iter": 1000,
+                "n_iter_no_change": 30,
+                "early_stopping": "prospective",
+            },
+        ),
+        (
+            "batch-gru-small-sgd-0.3",
+            {
+                "solver": "sgd",
+                "learning_rate": 0.3,
+                "weight_decay": 1e-5,
+                "hidden_size": 8,
+                "head_width": 8,
+                "offset_width": 4,
+                "context_length": 64,
+                "n_iter_no_change": 30,
+            },
+        ),
+    ],
+)
+def test_xor_trunk_grid_arms_run_their_cells(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    slug: str,
+    expected: dict[str, Any],
+) -> None:
+    """Each grid arm trains with its cell's settings and the setting's
+    patience, and records them."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = getattr(model, "estimator", model)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    run = script.run(script.SETTINGS["xor-trunk"], slug, 0, git, device="cpu")
+    for name, value in expected.items():
+        assert getattr(seen["model"], name) == value, name
+        assert run[name] == value, name
+
+
+def test_xor_trunk_grids_are_complete(script: ModuleType) -> None:
+    """The trees run 5 rates by 3 leaf counts, and the GRU 3 solvers by 5
+    rates, every cell an arm of the setting."""
+    arms = script.SETTINGS["xor-trunk"]["arms"]
+    trees = {
+        (
+            script.ARM_OPTIONS[a]["learning_rate"],
+            script.ARM_OPTIONS[a]["max_leaf_nodes"],
+        )
+        for a in arms
+        if script.ARMS[a][1] == "GBT"
+    }
+    assert len(trees) == 15
+    grus = {
+        (script.ARM_OPTIONS[a]["solver"], script.ARM_OPTIONS[a]["learning_rate"])
+        for a in arms
+        if script.ARMS[a][1] == "GRU"
+    }
+    assert len(grus) == 15
+    assert len({script.ARMS[a][0] for a in arms}) == len(arms)

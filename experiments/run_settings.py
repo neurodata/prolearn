@@ -310,6 +310,36 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "arms": [
             "batch-mlp-adagrad-0.03",
             "batch-transformer-small-muon-1",
+            "batch-gbt-0.01-7leaves",
+            "batch-gbt-0.01-31leaves",
+            "batch-gbt-0.01-127leaves",
+            "batch-gbt-0.03-7leaves",
+            "batch-gbt-0.03-31leaves",
+            "batch-gbt-0.03-127leaves",
+            "batch-gbt-0.1-7leaves",
+            "batch-gbt-0.1-31leaves",
+            "batch-gbt-0.1-127leaves",
+            "batch-gbt-0.3-7leaves",
+            "batch-gbt-0.3-31leaves",
+            "batch-gbt-0.3-127leaves",
+            "batch-gbt-1-7leaves",
+            "batch-gbt-1-31leaves",
+            "batch-gbt-1-127leaves",
+            "batch-gru-small-sgd-0.01",
+            "batch-gru-small-sgd-0.03",
+            "batch-gru-small-sgd-0.1",
+            "batch-gru-small-sgd-0.3",
+            "batch-gru-small-sgd-1",
+            "batch-gru-small-adagrad-0.003",
+            "batch-gru-small-adagrad-0.01",
+            "batch-gru-small-adagrad-0.03",
+            "batch-gru-small-adagrad-0.1",
+            "batch-gru-small-adagrad-0.3",
+            "batch-gru-small-adamw-0.0001",
+            "batch-gru-small-adamw-0.0003",
+            "batch-gru-small-adamw-0.001",
+            "batch-gru-small-adamw-0.003",
+            "batch-gru-small-adamw-0.01",
         ],
     },
 }
@@ -406,6 +436,43 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "batch",
         None,
     ),
+    # The trees' grid on XOR Trunk (#281 Q20): rate by leaves per tree.
+    "batch-gbt-0.01-7leaves": ("Forest (0.01, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.01-31leaves": ("Forest (0.01, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.01-127leaves": ("Forest (0.01, 127 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.03-7leaves": ("Forest (0.03, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.03-31leaves": ("Forest (0.03, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.03-127leaves": ("Forest (0.03, 127 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.1-7leaves": ("Forest (0.1, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.1-31leaves": ("Forest (0.1, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.1-127leaves": ("Forest (0.1, 127 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.3-7leaves": ("Forest (0.3, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.3-31leaves": ("Forest (0.3, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.3-127leaves": ("Forest (0.3, 127 leaves)", "GBT", "batch", None),
+    "batch-gbt-1-7leaves": ("Forest (1, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-1-31leaves": ("Forest (1, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-1-127leaves": ("Forest (1, 127 leaves)", "GBT", "batch", None),
+    # The small GRU's grid on XOR Trunk (#281 Q21): the MLP's solvers and rates.
+    "batch-gru-small-sgd-0.01": ("GRU (small, SGD 0.01)", "GRU", "batch", None),
+    "batch-gru-small-sgd-0.03": ("GRU (small, SGD 0.03)", "GRU", "batch", None),
+    "batch-gru-small-sgd-0.1": ("GRU (small, SGD 0.1)", "GRU", "batch", None),
+    "batch-gru-small-sgd-0.3": ("GRU (small, SGD 0.3)", "GRU", "batch", None),
+    "batch-gru-small-sgd-1": ("GRU (small, SGD 1)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-0.003": (
+        "GRU (small, AdaGrad 0.003)",
+        "GRU",
+        "batch",
+        None,
+    ),
+    "batch-gru-small-adagrad-0.01": ("GRU (small, AdaGrad 0.01)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-0.03": ("GRU (small, AdaGrad 0.03)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-0.1": ("GRU (small, AdaGrad 0.1)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-0.3": ("GRU (small, AdaGrad 0.3)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.0001": ("GRU (small, AdamW 0.0001)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.0003": ("GRU (small, AdamW 0.0003)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.001": ("GRU (small, AdamW 0.001)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.003": ("GRU (small, AdamW 0.003)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.01": ("GRU (small, AdamW 0.01)", "GRU", "batch", None),
     # Both bases at once, each scaled by one over the root of its width (#234).
     "batch-mlp-fourier-monomial-ahead": (
         "Pro-MLP (Fourier + monomial)",
@@ -445,10 +512,180 @@ SMALL_TRANSFORMER_SETTINGS: dict[str, dict[str, int]] = {
     # The size the XOR Trunk sweep tuned, with 2,946 parameters at 51 inputs.
     "batch-transformer-small-muon-1": {**SMALL_TRANSFORMER, "context_length": 64},
 }
+# The small GRU on XOR Trunk (#281 Q11, #274): widths that put it within 20%
+# of Pro-MLP's 2,786 parameters at 51 inputs, with a context of 64 (Q10).
+SMALL_GRU: dict[str, int] = {
+    "hidden_size": 8,
+    "num_layers": 1,
+    "offset_width": 4,
+    "head_width": 8,
+    "context_length": 64,
+}
 # Each tuned arm's optimizer and rate, in place of the defaults.
 ARM_OPTIONS: dict[str, dict[str, Any]] = {
     "batch-mlp-adagrad-0.03": {"solver": "adagrad", "learning_rate_init": 0.03},
     "batch-transformer-small-muon-1": {"learning_rate_scale": 1.0},
+    "batch-gbt-0.01-7leaves": {
+        "learning_rate": 0.01,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.01-31leaves": {
+        "learning_rate": 0.01,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.01-127leaves": {
+        "learning_rate": 0.01,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.03-7leaves": {
+        "learning_rate": 0.03,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.03-31leaves": {
+        "learning_rate": 0.03,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.03-127leaves": {
+        "learning_rate": 0.03,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.1-7leaves": {
+        "learning_rate": 0.1,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.1-31leaves": {
+        "learning_rate": 0.1,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.1-127leaves": {
+        "learning_rate": 0.1,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.3-7leaves": {
+        "learning_rate": 0.3,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.3-31leaves": {
+        "learning_rate": 0.3,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.3-127leaves": {
+        "learning_rate": 0.3,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gbt-1-7leaves": {"learning_rate": 1, "max_leaf_nodes": 7, "max_iter": 1000},
+    "batch-gbt-1-31leaves": {
+        "learning_rate": 1,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-1-127leaves": {
+        "learning_rate": 1,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gru-small-sgd-0.01": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 0.01,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-sgd-0.03": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 0.03,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-sgd-0.1": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 0.1,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-sgd-0.3": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 0.3,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-sgd-1": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 1,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.003": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.003,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.01": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.01,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.03": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.03,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.1": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.1,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.3": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.3,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.0001": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.0001,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.0003": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.0003,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.001": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.001,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.003": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.003,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.01": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.01,
+        "weight_decay": 1e-5,
+    },
 }
 # Each polynomial arm's basis. Every polynomial arm reads its features on a
 # window from step 1 to H steps past the latest checkpoint or update.
@@ -654,6 +891,21 @@ EARLY_STOPPING = {
     "Pro-MLP (Fourier + monomial)": "prospective",
     # The XOR Trunk tuning stopped every learner on the latest 20% (#281).
     "MLP (AdaGrad 0.03)": "prospective",
+    "Forest (0.01, 7 leaves)": "prospective",
+    "Forest (0.01, 31 leaves)": "prospective",
+    "Forest (0.01, 127 leaves)": "prospective",
+    "Forest (0.03, 7 leaves)": "prospective",
+    "Forest (0.03, 31 leaves)": "prospective",
+    "Forest (0.03, 127 leaves)": "prospective",
+    "Forest (0.1, 7 leaves)": "prospective",
+    "Forest (0.1, 31 leaves)": "prospective",
+    "Forest (0.1, 127 leaves)": "prospective",
+    "Forest (0.3, 7 leaves)": "prospective",
+    "Forest (0.3, 31 leaves)": "prospective",
+    "Forest (0.3, 127 leaves)": "prospective",
+    "Forest (1, 7 leaves)": "prospective",
+    "Forest (1, 31 leaves)": "prospective",
+    "Forest (1, 127 leaves)": "prospective",
 }
 
 
@@ -849,8 +1101,11 @@ def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, 
         "num_layers": model.num_layers,
         "context_length": model.context_length,
         "n_queries": model.n_queries,
+        "offset_width": model.offset_width,
+        "head_width": model.head_width,
+        "solver": model.solver,
         "learning_rate": model.learning_rate,
-        "optimizer": "AdamW, weight decay 0.01",
+        "weight_decay": model.weight_decay,
     }
     if mode == "online":
         return {
@@ -874,6 +1129,8 @@ def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
         "max_iter": model.max_iter,
         "early_stopping": model.early_stopping,
         "validation_fraction": model.validation_fraction,
+        "n_iter_no_change": model.n_iter_no_change,
+        "tol": model.tol,
         "learning_rate": model.learning_rate,
         "max_leaf_nodes": model.max_leaf_nodes,
         "min_samples_leaf": model.min_samples_leaf,
@@ -1014,7 +1271,10 @@ def run(
     torch_device: Literal["cpu", "cuda", "mps"] = "cpu"
     if kind == "GBT":
         model = HistGradientBoostingClassifier(
-            early_stopping=EARLY_STOPPING[algorithm], random_state=seed
+            early_stopping=EARLY_STOPPING[algorithm],
+            random_state=seed,
+            **patience,
+            **options,
         )
         params = gbt_params(model)
     elif kind == "Transformer":
@@ -1040,6 +1300,8 @@ def run(
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",
             random_state=seed,
+            **patience,
+            **options,
         )
         params = gru_params(model, mode, horizon)
     elif kind in FORECASTERS:
