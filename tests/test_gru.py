@@ -60,6 +60,7 @@ def test_defaults_match_the_transformer_training() -> None:
         "n_iter_no_change": 10,
         "early_stopping": False,
         "validation_fraction": 0.2,
+        "validation_loss": "zero_one_loss",
         "random_state": None,
     }
 
