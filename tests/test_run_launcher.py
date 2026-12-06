@@ -590,10 +590,40 @@ def test_scratch_submits_to_skipjack_with_no_review() -> None:
 
 
 @pytest.mark.parametrize(
-    "extra", [["--scratch", "Bad_Topic"], ["--scratch", "lr", "--show"]]
+    ("extra", "scored"), [([], ["--last-only"]), (["--curve"], [])]
+)
+def test_scratch_scores_t_alone_unless_asked_for_the_curve(
+    extra: list[str], scored: list[str]
+) -> None:
+    """A scratch run is scored at t = T alone, and --curve scores every
+    checkpoint."""
+    shell = FakeShell(on_main=False)
+    assert launcher.main(["linear", "batch-mlp", "--scratch", "lr", *extra], shell) == 0
+    (job,) = jobs(shell)
+    assert [arg for arg in job if arg == "--last-only"] == scored
+
+
+def test_a_scratch_sweep_on_skipjack_is_scored_at_t_alone() -> None:
+    """--scratch --skipjack passes --last-only to each job of the array."""
+    shell = FakeShell(on_main=False)
+    args = ["linear", "batch-mlp", "--scratch", "lr", "--skipjack"]
+    assert launcher.main(args, shell) == 0
+    assert shell.stdin is not None
+    assert "--last-only" in shell.stdin
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--scratch", "Bad_Topic"],
+        ["--scratch", "lr", "--show"],
+        ["--curve"],
+        ["--scratch", "lr", "--curve", "--last-only"],
+    ],
 )
 def test_scratch_refuses_a_bad_topic_or_a_decision(extra: list[str]) -> None:
-    """A topic takes a-z, 0-9 and -, and scratch never shows or drops arms."""
+    """A topic takes a-z, 0-9 and -, scratch never shows or drops arms, and
+    --curve goes only with --scratch, never with --last-only."""
     with pytest.raises(SystemExit):
         launcher.main(["linear", "batch-mlp", *extra], FakeShell())
 
