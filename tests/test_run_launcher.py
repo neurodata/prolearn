@@ -596,3 +596,21 @@ def test_scratch_refuses_a_bad_topic_or_a_decision(extra: list[str]) -> None:
     """A topic takes a-z, 0-9 and -, and scratch never shows or drops arms."""
     with pytest.raises(SystemExit):
         launcher.main(["linear", "batch-mlp", *extra], FakeShell())
+
+
+@pytest.mark.parametrize(
+    ("extra", "shell"),
+    [
+        (["--seeds", "9"], FakeShell()),
+        (["--skipjack"], FakeShell(socket=False)),
+    ],
+)
+def test_a_refused_scratch_launch_pushes_no_snapshot(
+    extra: list[str], shell: FakeShell, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A seed out of range or a closed login stops a scratch launch before
+    its snapshot is pushed."""
+    args = ["linear", "batch-mlp", "--scratch", "lr", *extra]
+    assert launcher.main(args, shell) == 1
+    assert not [cmd for cmd in shell.log if cmd[:2] == ["git", "push"]]
+    assert capsys.readouterr().err

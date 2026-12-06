@@ -603,12 +603,13 @@ def run_scratch(
         If the arms or seeds fail a check, or the submission fails.
     """
     sha = snapshot(shell, repo)
-    publish_snapshot(shell, repo, sha)
     folder = checkout(shell, repo, code, sha)
     known = check_arms(shell, args, folder, repo, chosen)
+    if args.skipjack and not shell.ok(["ssh", "-O", "check", HOST]):
+        raise Refused(f"no login to {HOST}. Run `ssh {HOST}` first")
+    # Pushed only once every check passes, so a refused launch leaves no ref.
+    publish_snapshot(shell, repo, sha)
     if args.skipjack:
-        if not shell.ok(["ssh", "-O", "check", HOST]):
-            raise Refused(f"no login to {HOST}. Run `ssh {HOST}` first")
         ids = submit_skipjack(shell, args, sha, chosen)
         if args.dry_run:
             print(f"scratch {args.scratch} {sha[:7]}: dry run, nothing submitted")
