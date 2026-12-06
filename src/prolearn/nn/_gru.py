@@ -78,6 +78,9 @@ class TorchGRUClassifier(_ContextClassifier):
         stops.
     validation_fraction : float, default=0.2
         The share of steps held out when ``early_stopping`` is set.
+    validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
+        The loss ``early_stopping`` scores on the held-out samples, as in
+        :class:`prolearn.nn.TorchTransformerClassifier`.
     random_state : int or None, default=None
         Seeds the initial weights and the drawn pairs. With an integer seed,
         each call to :meth:`fit` starts from the same initial weights.
@@ -117,6 +120,7 @@ class TorchGRUClassifier(_ContextClassifier):
         n_iter_no_change: int = 10,
         early_stopping: bool = False,
         validation_fraction: float = 0.2,
+        validation_loss: str = "zero_one_loss",
         random_state: int | None = None,
     ) -> None:
         self.hidden_size = hidden_size
@@ -135,6 +139,7 @@ class TorchGRUClassifier(_ContextClassifier):
         self.n_iter_no_change = n_iter_no_change
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
+        self.validation_loss = validation_loss
         self.random_state = random_state
 
     # The GRU's prediction reads each context once, so every query on a

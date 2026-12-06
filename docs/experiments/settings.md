@@ -30,7 +30,7 @@ Each learner family's optimizer and rate are tuned on one stream that does not c
 
 - **`xor-trunk`** holds one sample per step, drawn the same way at every step.
 
-Each run lasts $T = 500$ steps. Scored at step 500, its risk averages $K \times H = 20{,}000$ fresh samples. Prospective risk weighs a horizon of $H = 200$ steps. The Bayes risk has no closed form. The Bayes rule errs on 13.0% of 2 million draws. Learners stop early after 30 epochs without a lower held-out error.
+Each run lasts $T = 500$ steps. Scored at step 500, its risk averages $K \times H = 20{,}000$ fresh samples. Prospective risk weighs a horizon of $H = 200$ steps. The Bayes risk has no closed form. The Bayes rule errs on 13.0% of 2 million draws. Learners stop early after 30 epochs without a lower held-out 0-1 loss.
 
 ## Evals
 

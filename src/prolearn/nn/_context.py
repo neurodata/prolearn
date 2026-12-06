@@ -4,7 +4,7 @@ A context learner predicts a query's label from the latest samples, its
 context, as :class:`prolearn.nn.TorchTransformerClassifier` and
 :class:`prolearn.nn.TorchGRUClassifier` do. They share how the context is
 kept, how training pairs are drawn, the batch and online updates, the
-held-out error and the interface. Each subclass supplies its network.
+held-out loss and the interface. Each subclass supplies its network.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
+from prolearn._validation import check_validation_loss, validation_losses
 from prolearn.nn._size import network_size
 
 
@@ -32,7 +33,8 @@ class _ContextClassifier:
     A subclass sets the training parameters as attributes in its
     ``__init__``: ``context_length``, ``n_queries``, ``weights``,
     ``batch_size``, ``max_iter``, ``tol``, ``n_iter_no_change``,
-    ``early_stopping``, ``validation_fraction`` and ``random_state``. It
+    ``early_stopping``, ``validation_fraction``, ``validation_loss`` and
+    ``random_state``. It
     supplies the network through :meth:`_check_params`, :meth:`_build`,
     :meth:`_make_optimizers`, :meth:`_sequences` and :meth:`_query_logits`.
     """
@@ -50,6 +52,7 @@ class _ContextClassifier:
     n_iter_no_change: int
     early_stopping: bool
     validation_fraction: float
+    validation_loss: str
     random_state: int | None
 
     # The network, which each subclass supplies.
@@ -416,6 +419,8 @@ class _ContextClassifier:
         index = self._labels(labels)
         if self.early_stopping and not 0 < self.validation_fraction < 1:
             raise ValueError("validation_fraction must lie strictly between 0 and 1")
+        if self.early_stopping:
+            check_validation_loss(self.validation_loss)
         self._update_scaler(inputs)
         self._remember(inputs, index, steps)
         if steps.size <= self.context_length:
@@ -468,7 +473,7 @@ class _ContextClassifier:
     ) -> tuple[int, int] | None:
         """Train on the earlier steps, and score the held-out steps each epoch.
 
-        Returns the epoch count with the least held-out error, and the number
+        Returns the epoch count with the least held-out loss, and the number
         of gradient steps the search took. Returns None, before any training,
         when no held-out sample lies within the horizon with positive weight.
         """
@@ -490,7 +495,7 @@ class _ContextClassifier:
             if self._epoch(X[:end], labels[:end], steps[:end], train_last) is None:
                 break
             self.n_iter_ += 1
-            losses = self._held_out_errors(X, labels, steps, end, held)
+            losses = self._held_out_losses(X, labels, steps, end, held)
             _, position = np.unique(offsets, return_inverse=True)
             per_step = np.bincount(position, weights=losses) / np.bincount(position)
             weight = w[np.unique(offsets) - 1]
@@ -500,7 +505,7 @@ class _ContextClassifier:
                 best, chosen = loss, self.n_iter_
         return chosen, self.n_updates_
 
-    def _held_out_errors(
+    def _held_out_losses(
         self,
         X: NDArray[np.float64],
         labels: NDArray[np.int64],
@@ -508,15 +513,13 @@ class _ContextClassifier:
         end: int,
         held: NDArray[np.int64],
     ) -> NDArray[np.float64]:
-        """Each held-out row's 0-1 error: 1 where the most probable class is wrong."""
+        """Each held-out row's ``validation_loss``, as a float64 array."""
         torch = self._import_torch()
         self._network.eval()
         with torch.no_grad():
             logits = self._held_out_logits(X, labels, steps, end, held)
-            wrong = logits.argmax(dim=1) != torch.from_numpy(labels[held]).to(
-                logits.device
-            )
-        return wrong.cpu().numpy().astype(np.float64)
+            log_proba = torch.log_softmax(logits.cpu().double(), dim=1).numpy()
+        return validation_losses(log_proba, labels[held], self.validation_loss)
 
     def _held_out_logits(
         self,
