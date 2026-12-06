@@ -102,7 +102,7 @@ from prolearn.benchmarks import (
     QwenClassifier,
     WorkerClassifier,
 )
-from prolearn.datasets import make_linear_drift, make_periodic
+from prolearn.datasets import make_linear_drift, make_periodic, make_xor_trunk
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import (
@@ -110,7 +110,7 @@ from prolearn.nn import (
     TorchMLPClassifier,
     TorchTransformerClassifier,
 )
-from prolearn.plotting import arm_styles
+from prolearn.plotting import MARKERS, arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter, hardware
@@ -289,6 +289,59 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-gemma",
         ],
     },
+    # Rotated XOR Trunk, on which each family's recipe is tuned (#281, #286).
+    # Samples are i.i.d. across steps, so the risk at t = T averages
+    # K x H = 20,000 fresh samples. Every linear rule scores chance. The Bayes
+    # risk has no closed form: 0.1304 is the Bayes rule's error on 2 million
+    # draws. Runs here stop after 30 epochs without a better held-out loss.
+    "xor-trunk": {
+        "generator": make_xor_trunk,
+        "params": {
+            "n_features": 51,
+            "mean_scale": 0.5,
+            "noise_scale": 1.0,
+            "rotation_state": 999,
+        },
+        "n_steps": 500,
+        "samples_per_step": 1,
+        "horizon": 200,
+        "bayes": 0.1304,
+        "patience": 30,
+        "arms": [
+            "batch-mlp-adagrad-0.03",
+            "batch-transformer-small-muon-1",
+            "batch-gbt-0.01-7leaves",
+            "batch-gbt-0.01-31leaves",
+            "batch-gbt-0.01-127leaves",
+            "batch-gbt-0.03-7leaves",
+            "batch-gbt-0.03-31leaves",
+            "batch-gbt-0.03-127leaves",
+            "batch-gbt-0.1-7leaves",
+            "batch-gbt-0.1-31leaves",
+            "batch-gbt-0.1-127leaves",
+            "batch-gbt-0.3-7leaves",
+            "batch-gbt-0.3-31leaves",
+            "batch-gbt-0.3-127leaves",
+            "batch-gbt-1-7leaves",
+            "batch-gbt-1-31leaves",
+            "batch-gbt-1-127leaves",
+            "batch-gru-small-sgd-0.01",
+            "batch-gru-small-sgd-0.03",
+            "batch-gru-small-sgd-0.1",
+            "batch-gru-small-sgd-0.3",
+            "batch-gru-small-sgd-1",
+            "batch-gru-small-adagrad-0.003",
+            "batch-gru-small-adagrad-0.01",
+            "batch-gru-small-adagrad-0.03",
+            "batch-gru-small-adagrad-0.1",
+            "batch-gru-small-adagrad-0.3",
+            "batch-gru-small-adamw-0.0001",
+            "batch-gru-small-adamw-0.0003",
+            "batch-gru-small-adamw-0.001",
+            "batch-gru-small-adamw-0.003",
+            "batch-gru-small-adamw-0.01",
+        ],
+    },
 }
 # Each arm's name, model, mode and time features. A Transformer's "rotary"
 # rotates attention by each token's step, and its "harmonic" adds the harmonic
@@ -374,6 +427,52 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "online",
         "polynomial",
     ),
+    # The tuned recipes on XOR Trunk (#281): an arm names its optimizer and
+    # rate, which ARM_OPTIONS sets.
+    "batch-mlp-adagrad-0.03": ("MLP (AdaGrad 0.03)", "MLP", "batch", None),
+    "batch-transformer-small-muon-1": (
+        "TF (small, Muon 1x)",
+        "Transformer",
+        "batch",
+        None,
+    ),
+    # The trees' grid on XOR Trunk (#281 Q20): rate by leaves per tree.
+    "batch-gbt-0.01-7leaves": ("Forest (0.01, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.01-31leaves": ("Forest (0.01, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.01-127leaves": ("Forest (0.01, 127 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.03-7leaves": ("Forest (0.03, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.03-31leaves": ("Forest (0.03, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.03-127leaves": ("Forest (0.03, 127 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.1-7leaves": ("Forest (0.1, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.1-31leaves": ("Forest (0.1, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.1-127leaves": ("Forest (0.1, 127 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.3-7leaves": ("Forest (0.3, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.3-31leaves": ("Forest (0.3, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-0.3-127leaves": ("Forest (0.3, 127 leaves)", "GBT", "batch", None),
+    "batch-gbt-1-7leaves": ("Forest (1, 7 leaves)", "GBT", "batch", None),
+    "batch-gbt-1-31leaves": ("Forest (1, 31 leaves)", "GBT", "batch", None),
+    "batch-gbt-1-127leaves": ("Forest (1, 127 leaves)", "GBT", "batch", None),
+    # The small GRU's grid on XOR Trunk (#281 Q21): the MLP's solvers and rates.
+    "batch-gru-small-sgd-0.01": ("GRU (small, SGD 0.01)", "GRU", "batch", None),
+    "batch-gru-small-sgd-0.03": ("GRU (small, SGD 0.03)", "GRU", "batch", None),
+    "batch-gru-small-sgd-0.1": ("GRU (small, SGD 0.1)", "GRU", "batch", None),
+    "batch-gru-small-sgd-0.3": ("GRU (small, SGD 0.3)", "GRU", "batch", None),
+    "batch-gru-small-sgd-1": ("GRU (small, SGD 1)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-0.003": (
+        "GRU (small, AdaGrad 0.003)",
+        "GRU",
+        "batch",
+        None,
+    ),
+    "batch-gru-small-adagrad-0.01": ("GRU (small, AdaGrad 0.01)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-0.03": ("GRU (small, AdaGrad 0.03)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-0.1": ("GRU (small, AdaGrad 0.1)", "GRU", "batch", None),
+    "batch-gru-small-adagrad-0.3": ("GRU (small, AdaGrad 0.3)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.0001": ("GRU (small, AdamW 0.0001)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.0003": ("GRU (small, AdamW 0.0003)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.001": ("GRU (small, AdamW 0.001)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.003": ("GRU (small, AdamW 0.003)", "GRU", "batch", None),
+    "batch-gru-small-adamw-0.01": ("GRU (small, AdamW 0.01)", "GRU", "batch", None),
     # Both bases at once, each scaled by one over the root of its width (#234).
     "batch-mlp-fourier-monomial-ahead": (
         "Pro-MLP (Fourier + monomial)",
@@ -404,11 +503,188 @@ SMALL_TRANSFORMER_ARMS = (
 # to tell the context apart from the size (#180). With one sample per step, a
 # context of 8 spans fewer steps than the 10 between the periodic task's
 # switches, and one of 64 spans several switches.
-SMALL_TRANSFORMER_SETTINGS: dict[str, dict[str, int]] = {
+SMALL_TRANSFORMER_SETTINGS: dict[str, dict[str, Any]] = {
     **dict.fromkeys(SMALL_TRANSFORMER_ARMS, SMALL_TRANSFORMER),
     "batch-transformer-small-rotary-context64": {
         **SMALL_TRANSFORMER,
         "context_length": 64,
+    },
+    # The size the XOR Trunk sweep tuned, with 2,946 parameters at 51 inputs.
+    "batch-transformer-small-muon-1": {**SMALL_TRANSFORMER, "context_length": 64},
+}
+# The small GRU on XOR Trunk (#281 Q11, #274): widths that put it within 20%
+# of Pro-MLP's 2,786 parameters at 51 inputs, with a context of 64 (Q10).
+SMALL_GRU: dict[str, int] = {
+    "hidden_size": 8,
+    "num_layers": 1,
+    "offset_width": 4,
+    "head_width": 8,
+    "context_length": 64,
+}
+# Each tuned arm's optimizer and rate, in place of the defaults.
+ARM_OPTIONS: dict[str, dict[str, Any]] = {
+    "batch-mlp-adagrad-0.03": {"solver": "adagrad", "learning_rate_init": 0.03},
+    "batch-transformer-small-muon-1": {"learning_rate_scale": 1.0},
+    "batch-gbt-0.01-7leaves": {
+        "learning_rate": 0.01,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.01-31leaves": {
+        "learning_rate": 0.01,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.01-127leaves": {
+        "learning_rate": 0.01,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.03-7leaves": {
+        "learning_rate": 0.03,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.03-31leaves": {
+        "learning_rate": 0.03,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.03-127leaves": {
+        "learning_rate": 0.03,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.1-7leaves": {
+        "learning_rate": 0.1,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.1-31leaves": {
+        "learning_rate": 0.1,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.1-127leaves": {
+        "learning_rate": 0.1,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.3-7leaves": {
+        "learning_rate": 0.3,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.3-31leaves": {
+        "learning_rate": 0.3,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-0.3-127leaves": {
+        "learning_rate": 0.3,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gbt-1-7leaves": {"learning_rate": 1, "max_leaf_nodes": 7, "max_iter": 1000},
+    "batch-gbt-1-31leaves": {
+        "learning_rate": 1,
+        "max_leaf_nodes": 31,
+        "max_iter": 1000,
+    },
+    "batch-gbt-1-127leaves": {
+        "learning_rate": 1,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    },
+    "batch-gru-small-sgd-0.01": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 0.01,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-sgd-0.03": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 0.03,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-sgd-0.1": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 0.1,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-sgd-0.3": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 0.3,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-sgd-1": {
+        **SMALL_GRU,
+        "solver": "sgd",
+        "learning_rate": 1,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.003": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.003,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.01": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.01,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.03": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.03,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.1": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.1,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adagrad-0.3": {
+        **SMALL_GRU,
+        "solver": "adagrad",
+        "learning_rate": 0.3,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.0001": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.0001,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.0003": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.0003,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.001": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.001,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.003": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.003,
+        "weight_decay": 1e-5,
+    },
+    "batch-gru-small-adamw-0.01": {
+        **SMALL_GRU,
+        "solver": "adamw",
+        "learning_rate": 0.01,
+        "weight_decay": 1e-5,
     },
 }
 # Each polynomial arm's basis. Every polynomial arm reads its features on a
@@ -613,6 +889,23 @@ EARLY_STOPPING = {
     "Pro-OMLP (Legendre)": "prospective",
     "Pro-Forest (monomial)": "prospective",
     "Pro-MLP (Fourier + monomial)": "prospective",
+    # The XOR Trunk tuning stopped every learner on the latest 20% (#281).
+    "MLP (AdaGrad 0.03)": "prospective",
+    "Forest (0.01, 7 leaves)": "prospective",
+    "Forest (0.01, 31 leaves)": "prospective",
+    "Forest (0.01, 127 leaves)": "prospective",
+    "Forest (0.03, 7 leaves)": "prospective",
+    "Forest (0.03, 31 leaves)": "prospective",
+    "Forest (0.03, 127 leaves)": "prospective",
+    "Forest (0.1, 7 leaves)": "prospective",
+    "Forest (0.1, 31 leaves)": "prospective",
+    "Forest (0.1, 127 leaves)": "prospective",
+    "Forest (0.3, 7 leaves)": "prospective",
+    "Forest (0.3, 31 leaves)": "prospective",
+    "Forest (0.3, 127 leaves)": "prospective",
+    "Forest (1, 7 leaves)": "prospective",
+    "Forest (1, 31 leaves)": "prospective",
+    "Forest (1, 127 leaves)": "prospective",
 }
 
 
@@ -730,6 +1023,7 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
             "buffer_size": BUFFER_SIZE,
             "early_stopping": model.early_stopping,
             "validation_fraction": model.validation_fraction,
+            "validation_loss": model.validation_loss,
             "max_partial_fit_steps": model.max_partial_fit_steps,
             "solver": model.solver,
             "learning_rate": "constant",
@@ -743,6 +1037,7 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
         "n_iter_no_change": model.n_iter_no_change,
         "early_stopping": model.early_stopping,
         "validation_fraction": model.validation_fraction,
+        "validation_loss": model.validation_loss,
         "solver": model.solver,
         "learning_rate": "constant",
         "learning_rate_init": model.learning_rate_init,
@@ -798,6 +1093,7 @@ def transformer_params(
         "n_iter_no_change": model.n_iter_no_change,
         "early_stopping": "prospective",
         "validation_fraction": model.validation_fraction,
+        "validation_loss": model.validation_loss,
     }
 
 
@@ -808,8 +1104,11 @@ def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, 
         "num_layers": model.num_layers,
         "context_length": model.context_length,
         "n_queries": model.n_queries,
+        "offset_width": model.offset_width,
+        "head_width": model.head_width,
+        "solver": model.solver,
         "learning_rate": model.learning_rate,
-        "optimizer": "AdamW, weight decay 0.01",
+        "weight_decay": model.weight_decay,
     }
     if mode == "online":
         return {
@@ -824,6 +1123,7 @@ def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, 
         "n_iter_no_change": model.n_iter_no_change,
         "early_stopping": "prospective",
         "validation_fraction": model.validation_fraction,
+        "validation_loss": model.validation_loss,
     }
 
 
@@ -833,6 +1133,9 @@ def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
         "max_iter": model.max_iter,
         "early_stopping": model.early_stopping,
         "validation_fraction": model.validation_fraction,
+        "validation_loss": model.validation_loss,
+        "n_iter_no_change": model.n_iter_no_change,
+        "tol": model.tol,
         "learning_rate": model.learning_rate,
         "max_leaf_nodes": model.max_leaf_nodes,
         "min_samples_leaf": model.min_samples_leaf,
@@ -951,6 +1254,11 @@ def run(
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
+    options = ARM_OPTIONS.get(slug, {})
+    # A setting's patience, if it sets one, replaces each learner's default.
+    patience = (
+        {"n_iter_no_change": setting["patience"]} if "patience" in setting else {}
+    )
     X, y, t, futures = split_stream(setting, seed)
     grid = checkpoints(setting)
     if slug in POLYNOMIAL:
@@ -968,22 +1276,28 @@ def run(
     torch_device: Literal["cpu", "cuda", "mps"] = "cpu"
     if kind == "GBT":
         model = HistGradientBoostingClassifier(
-            early_stopping=EARLY_STOPPING[algorithm], random_state=seed
+            early_stopping=EARLY_STOPPING[algorithm],
+            random_state=seed,
+            **patience,
+            **options,
         )
         params = gbt_params(model)
     elif kind == "Transformer":
         torch_device = transformer_device(device)
-        model = TorchTransformerClassifier(
-            positions="step" if feature_kind == "rotary" else "index",
-            time_features=time_features(slug, setting),
-            weights=UniformWeights(horizon),
-            learning_rate_scale=TRANSFORMER_RATE_SCALE,
-            n_queries=ONLINE_QUERIES if mode == "online" else 8,
-            early_stopping=mode == "batch",
-            random_state=seed,
-            device=torch_device,
+        arguments: dict[str, Any] = {
+            "positions": "step" if feature_kind == "rotary" else "index",
+            "time_features": time_features(slug, setting),
+            "weights": UniformWeights(horizon),
+            "learning_rate_scale": TRANSFORMER_RATE_SCALE,
+            "n_queries": ONLINE_QUERIES if mode == "online" else 8,
+            "early_stopping": mode == "batch",
+            "random_state": seed,
+            "device": torch_device,
             **SMALL_TRANSFORMER_SETTINGS.get(slug, {}),
-        )
+            **patience,
+            **options,
+        }
+        model = TorchTransformerClassifier(**arguments)
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
         model = TorchGRUClassifier(
@@ -991,6 +1305,8 @@ def run(
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",
             random_state=seed,
+            **patience,
+            **options,
         )
         params = gru_params(model, mode, horizon)
     elif kind in FORECASTERS:
@@ -1036,11 +1352,16 @@ def run(
         model = ARFClassifier(random_state=seed)
         params = arf_params(model)
     else:
+        recipe: dict[str, Any] = {
+            "solver": "sgd" if mode == "batch" else ONLINE_SOLVER,
+            "learning_rate_init": LEARNING_RATE if mode == "batch" else ONLINE_RATE,
+            **options,
+        }
         model = TorchMLPClassifier(
-            solver="sgd" if mode == "batch" else ONLINE_SOLVER,
-            learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE,
+            **recipe,
             early_stopping=EARLY_STOPPING[algorithm],
             random_state=seed,
+            **patience,
         )
         params = mlp_params(model, mode)
     # The Transformer, the GRU, the forecasters and the language models read
@@ -1205,8 +1526,11 @@ def tracker_styles(
     by result, which a tracker cannot know ahead of time. So the setting's
     arms are styled as one figure: the file's earlier arms first, then the
     planned ones, in order, by :func:`prolearn.plotting.arm_styles`. No two
-    arms of a setting then share color, line style and marker. Each style
-    adds ``label``, the arm's algorithm.
+    arms of a setting then share color, line style and marker, unless more
+    arms share a color and line style than there are markers, as in a
+    tuning grid. A tracker then takes the markers in turn again, where a
+    figure would refuse. Each style adds ``label``, the arm's algorithm,
+    which tells such arms apart.
     """
     keys = ("algorithm", "family", "mode", "time_features")
     arms: dict[tuple[Any, ...], dict[str, Any]] = {}
@@ -1218,9 +1542,16 @@ def tracker_styles(
         key = tuple(fields[k] for k in keys)
         arms.setdefault(key, fields)
         where[slug] = key
-    styled = dict(
-        zip(arms, arm_styles(list(arms.values()), PALETTES.get(name)), strict=True)
-    )
+    styled: dict[tuple[Any, ...], dict[str, str]] = {}
+    taken: dict[tuple[str, str], int] = {}
+    for key, arm in arms.items():
+        # Each arm alone gives its color and line style. Markers go in turn
+        # within a color and line style, as arm_styles gives them, and repeat.
+        (style,) = arm_styles([arm], PALETTES.get(name))
+        group = (style["color"].lower(), style["dash"])
+        rank = taken.get(group, 0)
+        taken[group] = rank + 1
+        styled[key] = {**style, "marker": MARKERS[rank % len(MARKERS)]}
     return {
         slug: {**styled[key], "label": ARMS[slug][0]} for slug, key in where.items()
     }
@@ -1475,7 +1806,7 @@ def main() -> None:
             },
         },
         "reference": {
-            "bayes": {"value": 0.0},
+            "bayes": {"value": setting.get("bayes", 0.0)},
             "chance": {"value": 0.5},
         },
         "resources": resources,

@@ -16,10 +16,9 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn import _tree_flops, _tree_size
+from prolearn._validation import check_validation_loss, validation_losses
 
 __all__ = ["HistGradientBoostingClassifier"]
-
-_EPS = 1e-15  # as scikit-learn's log_loss clips probabilities
 
 
 class HistGradientBoostingClassifier:
@@ -52,13 +51,30 @@ class HistGradientBoostingClassifier:
         the steps: the latest steps under ``"prospective"``, steps drawn at
         random under ``"classical"``. It boosts ``max_iter`` trees on the
         rest, and scores the held-out steps after each iteration: the mean
-        over held-out steps of each step's mean log loss. The iteration count
-        that scored least, the fewest on a tie, is kept. With the default
-        ``refit=True`` it then refits that many trees on every sample, under
-        either rule. With too few steps to hold any out, it boosts
-        ``max_iter`` trees on every sample.
+        over held-out steps of each step's mean ``validation_loss``. The
+        iteration count that scored least, the fewest on a tie, is kept,
+        among the iterations before ``n_iter_no_change`` in a row fail to
+        beat the best by ``tol``. With the default ``refit=True`` it then
+        refits that many trees on every sample, under either rule. With too
+        few steps to hold any out, it boosts ``max_iter`` trees on every
+        sample.
     validation_fraction : float, default=0.2
         The share of steps held out when ``early_stopping`` is set.
+    validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
+        The loss ``early_stopping`` scores on the held-out steps, named as in
+        ``sklearn.metrics``. ``"zero_one_loss"`` counts a sample whose most
+        probable class is not its label. ``"log_loss"`` is the cross-entropy,
+        the loss the trees boost. A held-out label the search fit never saw
+        has probability 0.
+    n_iter_no_change : int or None, default=None
+        The patience of the search when ``early_stopping`` is set: it keeps
+        no iteration after this many in a row that do not score ``tol``
+        below the best so far. None searches every iteration. The search
+        still boosts ``max_iter`` trees, so patience changes the choice, not
+        the compute.
+    tol : float, default=1e-4
+        The least fall in the held-out loss, below the best so far, that
+        counts as an improvement under ``n_iter_no_change``.
     refit : bool, default=True
         How :meth:`fit` finishes when ``early_stopping`` is set, named after
         scikit-learn's ``GridSearchCV(refit=True)``. ``True`` refits the
@@ -119,6 +135,9 @@ class HistGradientBoostingClassifier:
         max_bins: int = 255,
         early_stopping: bool | str = False,
         validation_fraction: float = 0.2,
+        validation_loss: str = "zero_one_loss",
+        n_iter_no_change: int | None = None,
+        tol: float = 1e-4,
         refit: bool = True,
         flops: Literal["approximate", "exact"] = "approximate",
         random_state: int | None = None,
@@ -132,6 +151,9 @@ class HistGradientBoostingClassifier:
         self.max_bins = max_bins
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
+        self.validation_loss = validation_loss
+        self.n_iter_no_change = n_iter_no_change
+        self.tol = tol
         self.refit = refit
         self.flops = flops
         self.random_state = random_state
@@ -288,7 +310,13 @@ class HistGradientBoostingClassifier:
             1
             if search is None
             else self._choose_iterations(
-                search, features[held], labels[held], order[held]
+                search,
+                features[held],
+                labels[held],
+                order[held],
+                validation_loss=self.validation_loss,
+                patience=self.n_iter_no_change,
+                tol=self.tol,
             )
         )
         if not self.refit:
@@ -330,6 +358,14 @@ class HistGradientBoostingClassifier:
             )
         if not 0 < self.validation_fraction < 1:
             raise ValueError("validation_fraction must lie strictly between 0 and 1")
+        patience = self.n_iter_no_change
+        if patience is not None and (
+            isinstance(patience, bool) or not isinstance(patience, int) or patience < 1
+        ):
+            raise ValueError(
+                f"n_iter_no_change must be None or at least 1, not {patience!r}"
+            )
+        check_validation_loss(self.validation_loss)
         if not isinstance(self.refit, bool):
             raise ValueError(f"refit must be True or False, not {self.refit!r}")
         return str(rule)
@@ -357,24 +393,41 @@ class HistGradientBoostingClassifier:
         held_X: NDArray[np.float64],
         held_y: NDArray[Any],
         held_steps: NDArray[Any],
+        *,
+        validation_loss: str,
+        patience: int | None = None,
+        tol: float = 1e-4,
     ) -> int:
         """The iteration count with the least held-out loss.
 
-        Each held-out step's mean log loss, then their mean over steps: the
-        prospective risk of the search fit with uniform weights. A held-out
-        label the search never saw has probability 0, clipped as
-        scikit-learn's ``log_loss`` clips.
+        Each held-out step's mean ``validation_loss``, then their mean over
+        steps: the prospective risk of the search fit with uniform weights.
+        A held-out label the search never saw has probability 0. With
+        ``patience``, the search ends after that many iterations in a row
+        that do not score ``tol`` below the best so far, and the count is
+        chosen among the iterations up to that end.
         """
         _, position = np.unique(held_steps, return_inverse=True)
         column = np.searchsorted(search.classes_, held_y)
         known = np.isin(held_y, search.classes_)
-        column = np.where(known, np.minimum(column, search.classes_.size - 1), 0)
+        column = np.where(known, column, -1)
         losses = []
         for proba in search.staged_predict_proba(held_X):
-            p = np.where(known, proba[np.arange(held_y.size), column], 0.0)
-            loss = -np.log(np.clip(p, _EPS, 1.0))
+            with np.errstate(divide="ignore"):
+                log_proba = np.log(proba)
+            loss = validation_losses(log_proba, column, validation_loss)
             per_step = np.bincount(position, weights=loss) / np.bincount(position)
             losses.append(float(per_step.mean()))
+        if patience is not None:
+            # As the MLP's epochs: an iteration that does not beat the best
+            # by tol is stale, and patience stale iterations end the search.
+            best, stale = np.inf, 0
+            for i, loss in enumerate(losses):
+                stale = 0 if loss <= best - tol else stale + 1
+                best = min(best, loss)
+                if stale >= patience:
+                    losses = losses[: i + 1]
+                    break
         # Ties go to the fewest iterations: argmin returns the first.
         return int(np.argmin(losses)) + 1
 

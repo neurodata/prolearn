@@ -13,6 +13,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn._state import load_state, save_state
+from prolearn._validation import check_validation_loss, validation_losses
 from prolearn.nn._size import network_size
 
 
@@ -86,7 +87,8 @@ class TorchMLPClassifier:
         The most epochs :meth:`fit` takes.
     tol : float, default=1e-4
         The least fall in an epoch's mean loss, below the best so far, that
-        counts as an improvement in :meth:`fit`. A fall of exactly ``tol``
+        counts as an improvement in :meth:`fit`, or the least fall in the
+        held-out loss under ``early_stopping``. A fall of exactly ``tol``
         counts, as in scikit-learn.
     n_iter_no_change : int, default=10
         :meth:`fit` stops after this many epochs in a row without an
@@ -100,22 +102,27 @@ class TorchMLPClassifier:
         latest steps under ``"prospective"``, steps drawn at random under
         ``"classical"``. It trains on the rest, and after each epoch scores
         the held-out steps: the mean over held-out steps of each step's mean
-        loss. With the default ``refit=True`` it then refits from new
-        weights on every sample for the epoch count that scored best, under
-        either rule. With too few steps to hold out, it falls back to the
-        training-loss rule.
+        ``validation_loss``. With the default ``refit=True`` it then
+        refits from new weights on every sample for the epoch count that
+        scored best, under either rule. With too few steps to hold out, it
+        falls back to the training-loss rule.
 
         :meth:`partial_fit` holds out ``validation_fraction`` of the samples
         it receives: the latest under ``"prospective"``, drawn at random
         under ``"classical"``. From the current weights it takes all
         ``max_partial_fit_steps`` epochs on the rest, with no patience,
-        scoring the held-out mean loss before and after each. It then
+        scoring the held-out loss before and after each. It then
         returns to the starting weights and optimizer state, and takes the
         epoch count that scored best, possibly none, on every sample. With
         too few samples to hold out, it takes one epoch.
     validation_fraction : float, default=0.2
         The share of steps, or of samples in :meth:`partial_fit`, held out
         when ``early_stopping`` is set.
+    validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
+        The loss ``early_stopping`` scores on the held-out samples, named as
+        in ``sklearn.metrics``. ``"zero_one_loss"`` counts a sample whose most
+        probable class is not its label. ``"log_loss"`` is the cross-entropy,
+        the training loss. Training minimizes the cross-entropy either way.
     refit : bool, default=True
         How :meth:`fit` finishes when ``early_stopping`` is set, named after
         scikit-learn's ``GridSearchCV(refit=True)``. ``True`` refits from new
@@ -176,6 +183,7 @@ class TorchMLPClassifier:
         n_iter_no_change: int = 10,
         early_stopping: bool | str = False,
         validation_fraction: float = 0.2,
+        validation_loss: str = "zero_one_loss",
         refit: bool = True,
         max_partial_fit_steps: int = 10,
         random_state: int | None = None,
@@ -198,6 +206,7 @@ class TorchMLPClassifier:
         self.n_iter_no_change = n_iter_no_change
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
+        self.validation_loss = validation_loss
         self.refit = refit
         self.max_partial_fit_steps = max_partial_fit_steps
         self.random_state = random_state
@@ -358,6 +367,7 @@ class TorchMLPClassifier:
             )
         if not 0 < self.validation_fraction < 1:
             raise ValueError("validation_fraction must lie strictly between 0 and 1")
+        check_validation_loss(self.validation_loss)
         if (
             isinstance(self.max_partial_fit_steps, bool)
             or not isinstance(self.max_partial_fit_steps, int)
@@ -368,15 +378,18 @@ class TorchMLPClassifier:
             raise ValueError(f"refit must be True or False, not {self.refit!r}")
         return str(rule)
 
-    def _held_loss(self, features: Any, targets: Any, held: Any) -> float:
-        """The mean cross-entropy over the held-out samples."""
+    def _held_losses(self, features: Any, targets: Any, held: Any) -> Any:
+        """Each held-out sample's ``validation_loss``, as a float64 array."""
         torch = _import_torch()
         self._network.eval()
         with torch.no_grad():
-            loss = torch.nn.functional.cross_entropy(
-                self._network(features[held]), targets[held]
-            )
-        return float(loss)
+            logits = self._network(features[held]).double()
+            log_proba = torch.log_softmax(logits, dim=1).numpy()
+        return validation_losses(log_proba, targets[held].numpy(), self.validation_loss)
+
+    def _held_loss(self, features: Any, targets: Any, held: Any) -> float:
+        """The mean ``validation_loss`` over the held-out samples."""
+        return float(np.mean(self._held_losses(features, targets, held)))
 
     def _choose_steps(self, features: Any, targets: Any, held: Any) -> int:
         """Search epochs on the kept samples, then restore the start.
@@ -662,13 +675,7 @@ class TorchMLPClassifier:
                 features[torch.from_numpy(train)], targets[torch.from_numpy(train)]
             )
             self.n_iter_ += 1
-            self._network.eval()
-            with torch.no_grad():
-                losses = torch.nn.functional.cross_entropy(
-                    self._network(features[torch.from_numpy(held)]),
-                    targets[torch.from_numpy(held)],
-                    reduction="none",
-                ).numpy()
+            losses = self._held_losses(features, targets, torch.from_numpy(held))
             # Each held-out step's mean loss, then their mean: uniform weights.
             per_step = np.bincount(position, weights=losses) / np.bincount(position)
             loss = float(per_step.mean())

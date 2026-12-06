@@ -13,3 +13,4 @@ Datasets
    make_bernoulli
    make_linear_drift
    make_periodic
+   make_xor_trunk
