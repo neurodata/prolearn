@@ -391,13 +391,18 @@ class TorchTransformerClassifier(_ContextClassifier):
         training loss. :meth:`fit` holds out the latest
         ``validation_fraction`` of steps, trains on the rest, and after each
         epoch scores each held-out sample as a query against the context
-        that ends where training ends. Each held-out step's mean loss is
-        weighted by ``weights`` at its offset, renormalized over the
-        held-out offsets. It then refits from new weights on every sample for
-        the epoch count that scored best. With too few steps to train on, it
-        falls back to the training-loss rule.
+        that ends where training ends. Each held-out step's mean
+        ``validation_loss`` is weighted by ``weights`` at its offset,
+        renormalized over the held-out offsets. It then refits from new
+        weights on every sample for the epoch count that scored best. With
+        too few steps to train on, it falls back to the training-loss rule.
     validation_fraction : float, default=0.2
         The share of steps held out when ``early_stopping`` is set.
+    validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
+        The loss ``early_stopping`` scores on the held-out samples, named as
+        in ``sklearn.metrics``. ``"zero_one_loss"`` counts a sample whose most
+        probable class is not its label. ``"log_loss"`` is the cross-entropy,
+        the training loss. Training minimizes the cross-entropy either way.
     random_state : int or None, default=None
         Seeds the initial weights and the drawn pairs. With an integer seed,
         each call to :meth:`fit` starts from the same initial weights.
@@ -451,6 +456,7 @@ class TorchTransformerClassifier(_ContextClassifier):
         n_iter_no_change: int = 10,
         early_stopping: bool = False,
         validation_fraction: float = 0.2,
+        validation_loss: str = "zero_one_loss",
         random_state: int | None = None,
         device: str = "auto",
     ) -> None:
@@ -473,6 +479,7 @@ class TorchTransformerClassifier(_ContextClassifier):
         self.n_iter_no_change = n_iter_no_change
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
+        self.validation_loss = validation_loss
         self.random_state = random_state
         self.device = device
 

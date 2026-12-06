@@ -469,6 +469,12 @@ def bad_input_cases() -> list[tuple[str, Any]]:
             "validation_fraction",
             lambda: model(early_stopping=True, validation_fraction=1.0).fit(X, y, t=t),
         ),
+        (
+            "validation_loss",
+            lambda: model(early_stopping=True, validation_loss="accuracy").fit(
+                X, y, t=t
+            ),
+        ),
         ("first call", lambda: model().partial_fit(X, y, t=t)),
         (
             "never decrease",
@@ -697,7 +703,7 @@ def _held_out_rows(
 def test_held_out_scoring_keeps_only_the_masked_attention(
     arm: str, mode: str, end: int, small_chunks: None
 ) -> None:
-    """Fit: held-out losses through the prediction path match the masked path.
+    """Fit: held-out logits through the prediction path match the masked path.
 
     ``end`` rows precede the held-out rows, so contexts with empty slots and
     an empty context are checked too. The held-out rows cross the chunk
@@ -708,13 +714,13 @@ def test_held_out_scoring_keeps_only_the_masked_attention(
     fitted = _fitted_arm(arm, mode)
     X, y, steps, held = _held_out_rows(end)
     y = fitted._labels(10 + 10 * y)
-    losses = fitted._held_out_losses(X, y, steps, end, held)
+    fitted._network.eval()
     with torch.no_grad():
-        logits = _ContextClassifier._held_out_logits(fitted, X, y, steps, end, held)
-        masked = torch.nn.functional.cross_entropy(
-            logits, torch.from_numpy(y[held]), reduction="none"
+        fast = fitted._held_out_logits(X, y, steps, end, held).numpy()
+        masked = _ContextClassifier._held_out_logits(
+            fitted, X, y, steps, end, held
         ).numpy()
-    np.testing.assert_allclose(losses, masked, rtol=1e-5, atol=1e-6)
+    np.testing.assert_allclose(fast, masked, rtol=1e-5, atol=1e-5)
 
 
 def test_held_out_scoring_costs_what_prediction_costs() -> None:
@@ -942,6 +948,36 @@ def test_fit_fits_the_time_features_to_the_span() -> None:
     assert _window(learner.fit(X[5:], y[5:], t=t[5:], span=(1, 40))) == (1.0, 40.0)
     with pytest.raises(ValueError, match="cover"):
         learner.fit(X, y, t=t, span=(2, 40))
+
+
+@pytest.mark.parametrize("end", [0, 16])
+def test_held_out_losses_score_the_zero_one_loss(end: int) -> None:
+    """batch_transformer.learn: each held-out row scores the 0-1 loss."""
+    fitted = _fitted_arm("TF", "batch")
+    X, y, steps, held = _held_out_rows(end)
+    y = fitted._labels(10 + 10 * y)
+    with torch.no_grad():
+        logits = fitted._held_out_logits(X, y, steps, end, held)
+    expected = (logits.argmax(dim=1).numpy() != y[held]).astype(np.float64)
+    losses = fitted._held_out_losses(X, y, steps, end, held)
+    np.testing.assert_array_equal(losses, expected)
+    assert set(np.unique(losses)) <= {0.0, 1.0}
+
+
+@pytest.mark.parametrize("end", [0, 16])
+def test_held_out_losses_score_the_log_loss(end: int) -> None:
+    """batch_transformer.learn: under log_loss, each row scores the cross-entropy."""
+    fitted = _fitted_arm("TF", "batch")
+    fitted.validation_loss = "log_loss"
+    X, y, steps, held = _held_out_rows(end)
+    y = fitted._labels(10 + 10 * y)
+    with torch.no_grad():
+        logits = fitted._held_out_logits(X, y, steps, end, held)
+        expected = torch.nn.functional.cross_entropy(
+            logits.double(), torch.from_numpy(y[held]), reduction="none"
+        ).numpy()
+    losses = fitted._held_out_losses(X, y, steps, end, held)
+    np.testing.assert_allclose(losses, expected, rtol=1e-6)
 
 
 @pytest.mark.parametrize(

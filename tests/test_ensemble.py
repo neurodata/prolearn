@@ -24,15 +24,26 @@ def task(n: int = 120, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
 
 
 def held_out_risk(
-    model: Any, X: np.ndarray, y: np.ndarray, steps: np.ndarray
+    model: Any,
+    X: np.ndarray,
+    y: np.ndarray,
+    steps: np.ndarray,
+    validation_loss: str = "zero_one_loss",
 ) -> list[float]:
-    """Each stage's mean over steps of the step's mean log loss."""
+    """Each stage's mean over steps of the step's mean validation loss."""
     _, position = np.unique(steps, return_inverse=True)
+    known = np.isin(y, model.classes_)
+    column = np.minimum(np.searchsorted(model.classes_, y), model.classes_.size - 1)
     risks = []
     for proba in model.staged_predict_proba(X):
-        p = proba[np.arange(y.size), np.searchsorted(model.classes_, y)]
-        loss = -np.log(np.clip(p, 1e-15, 1))
-        risks.append((np.bincount(position, loss) / np.bincount(position)).mean())
+        if validation_loss == "zero_one_loss":
+            loss = (model.classes_[proba.argmax(axis=1)] != y).astype(np.float64)
+        else:
+            p = np.where(known, proba[np.arange(y.size), column], 0.0)
+            loss = -np.log(np.clip(p, 1e-15, 1))
+        risks.append(
+            float((np.bincount(position, loss) / np.bincount(position)).mean())
+        )
     return risks
 
 
@@ -110,12 +121,67 @@ def test_one_step_boosts_every_iteration_on_all_samples(rule: str) -> None:
 
 
 def test_held_out_label_unseen_in_training() -> None:
-    """A held-out label the search never saw counts at the clipped loss."""
-    X = np.arange(10.0)[:, None]
-    y = np.array([0] * 8 + [1] * 2)
-    model = HistGradientBoostingClassifier(max_iter=3, early_stopping=True)
-    model.fit(X, y, classes=[0, 1])
-    assert 1 <= model.n_iter_ <= 3
+    """batch.choose_iterations: the earliest least 0-1 loss, with an unseen label.
+
+    A held-out label the search never saw is wrong at every iteration. On
+    this fixture the least 0-1 loss falls at iteration 3 and the least log
+    loss at iteration 8, so scoring the log loss instead fails.
+    """
+    from sklearn.ensemble import HistGradientBoostingClassifier as Theirs
+
+    X, y = task(60, seed=3)
+    search = Theirs(max_iter=8, early_stopping=False).fit(X[:40], y[:40])
+    held_X, held_steps = X[40:], np.arange(20)
+    held_y = y[40:].copy()
+    held_y[::3] = 2  # a label the search never saw
+    chosen = HistGradientBoostingClassifier._choose_iterations(
+        search, held_X, held_y, held_steps, validation_loss="zero_one_loss"
+    )
+    risks = [
+        float(np.mean(search.classes_[proba.argmax(axis=1)] != held_y))
+        for proba in search.staged_predict_proba(held_X)
+    ]
+    assert chosen == int(np.argmin(risks)) + 1 == 3
+
+
+def test_log_validation_loss_with_an_unseen_label() -> None:
+    """batch.choose_iterations: under log_loss, the earliest least log loss.
+
+    A held-out label the search never saw has probability 0, clipped at
+    1e-15 as scikit-learn's log_loss clips. The fixture is the one above, so
+    the choice differs from the 0-1 loss's.
+    """
+    from sklearn.ensemble import HistGradientBoostingClassifier as Theirs
+
+    X, y = task(60, seed=3)
+    search = Theirs(max_iter=8, early_stopping=False).fit(X[:40], y[:40])
+    held_X, held_steps = X[40:], np.arange(20)
+    held_y = y[40:].copy()
+    held_y[::3] = 2
+    chosen = HistGradientBoostingClassifier._choose_iterations(
+        search, held_X, held_y, held_steps, validation_loss="log_loss"
+    )
+    risks = held_out_risk(search, held_X, held_y, held_steps, "log_loss")
+    assert chosen == int(np.argmin(risks)) + 1 == 8
+
+
+@pytest.mark.parametrize("validation_loss", ["zero_one_loss", "log_loss"])
+def test_fit_scores_its_validation_loss(validation_loss: str) -> None:
+    """batch.choose_iterations: fit passes validation_loss to the search."""
+    X, y = task(200, seed=4)
+    model = HistGradientBoostingClassifier(
+        max_iter=50, early_stopping=True, validation_loss=validation_loss
+    )
+    kept: list[Any] = []
+    original = model._choose_iterations
+
+    def spy(*args: Any, **kwargs: Any) -> int:
+        kept.append(kwargs)
+        return original(*args, **kwargs)
+
+    model._choose_iterations = spy  # type: ignore[method-assign]
+    model.fit(X, y)
+    assert kept == [{"validation_loss": validation_loss}]
 
 
 def test_pickles_without_the_pending_count() -> None:
@@ -136,6 +202,7 @@ def test_pickles_without_the_pending_count() -> None:
         ({"flops": "most"}, "flops"),
         ({"early_stopping": True, "validation_fraction": 1.0}, "validation_fraction"),
         ({"early_stopping": "latest"}, "early_stopping"),
+        ({"early_stopping": True, "validation_loss": "accuracy"}, "validation_loss"),
     ],
 )
 def test_invalid_arguments(kwargs: dict[str, Any], match: str) -> None:
@@ -323,9 +390,11 @@ def test_keep_best_keeps_the_search_fits_first_trees() -> None:
     kept: list[Any] = []
     original = model._choose_iterations
 
-    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+    def spy(
+        search: Any, held_X: Any, held_y: Any, held_steps: Any, **kwargs: Any
+    ) -> int:
         kept.append((search, held_X, held_y, held_steps))
-        return original(search, held_X, held_y, held_steps)
+        return original(search, held_X, held_y, held_steps, **kwargs)
 
     model._choose_iterations = spy  # type: ignore[method-assign]
     model.fit(X, y)
@@ -367,9 +436,11 @@ def test_classical_refit_boosts_the_chosen_iterations_on_every_sample() -> None:
     kept: list[Any] = []
     original = model._choose_iterations
 
-    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+    def spy(
+        search: Any, held_X: Any, held_y: Any, held_steps: Any, **kwargs: Any
+    ) -> int:
         kept.append((search, held_X, held_y, held_steps))
-        return original(search, held_X, held_y, held_steps)
+        return original(search, held_X, held_y, held_steps, **kwargs)
 
     model._choose_iterations = spy  # type: ignore[method-assign]
     model.fit(X, y)
@@ -394,9 +465,11 @@ def test_prospective_keep_keeps_the_search_fits_first_trees() -> None:
     kept: list[Any] = []
     original = model._choose_iterations
 
-    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+    def spy(
+        search: Any, held_X: Any, held_y: Any, held_steps: Any, **kwargs: Any
+    ) -> int:
         kept.append((search, held_X, held_y, held_steps))
-        return original(search, held_X, held_y, held_steps)
+        return original(search, held_X, held_y, held_steps, **kwargs)
 
     model._choose_iterations = spy  # type: ignore[method-assign]
     model.fit(X, y)
