@@ -104,8 +104,8 @@ MAIN = "main"
 # The SSH alias of the Mac's write deploy key, which the ruleset on main lets
 # push runs/ without a pull request. Its ~/.ssh/config entry is in #196.
 URL = "git@github-prolearn-runs:neurodata/prolearn.git"
-EXTRAS = ("torch", "plot", "benchmarks")
-# The arms that need a GPU, each with its worker's folder in benchmarks/.
+EXTRAS = ("torch", "plot", "baselines")
+# The arms that need a GPU, each with its worker's folder in baselines/.
 GPU_ARMS = {"batch-qwen": "qwen", "batch-gemma": "gemma"}
 # The kinds of model that run on a task's GPU: Transformers through torch, and
 # language models through their worker's server. --gpu refuses other arms,
@@ -408,7 +408,7 @@ def submit_skipjack(
         gpus=1 if args.gpu else 0,
         partition=partition(args),
         sync=sorted(
-            {f"benchmarks/{GPU_ARMS[arm]}" for arm in args.arms if arm in GPU_ARMS}
+            {f"baselines/{GPU_ARMS[arm]}" for arm in args.arms if arm in GPU_ARMS}
         ),
         begin=args.at,
         after=[*filter(None, args.after.split(","))],

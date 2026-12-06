@@ -9,4 +9,4 @@ dependencies = ["prolearn-worker"]
 package = false
 
 [tool.uv.sources]
-prolearn-worker = { path = "../../benchmarks/worker", editable = true }
+prolearn-worker = { path = "../../baselines/worker", editable = true }

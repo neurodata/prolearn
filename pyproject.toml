@@ -32,7 +32,7 @@ classifiers = [
 plot = ["matplotlib>=3.9"]
 torch = ["torch>=2.6"]
 torch-cuda = ["torch>=2.6"]
-benchmarks = ["river>=0.27"]
+baselines = ["river>=0.27"]
 energy = [
     "zeus>=0.17; sys_platform != 'darwin'",
     "zeus[apple]>=0.17; sys_platform == 'darwin'",
@@ -117,14 +117,14 @@ convention = "numpy"
 
 [tool.pyrefly]
 project-includes = [
-    "src", "tests", "examples", "experiments", "benchmarks/worker",
-    "benchmarks/astra/astra_model.py", "benchmarks/qwen/qwen_model.py",
-    "benchmarks/gemma/gemma_model.py",
+    "src", "tests", "examples", "experiments", "baselines/worker",
+    "baselines/astra/astra_model.py", "baselines/qwen/qwen_model.py",
+    "baselines/gemma/gemma_model.py",
     "docs/conf.py",
 ]
 search-path = [
-    "src", "tests", "experiments", "benchmarks/worker", "benchmarks/astra",
-    "benchmarks/qwen", "benchmarks/gemma",
+    "src", "tests", "experiments", "baselines/worker", "baselines/astra",
+    "baselines/qwen", "baselines/gemma",
 ]
 
 [tool.pyrefly.errors]
@@ -140,7 +140,7 @@ testpaths = ["tests"]
 # which the tests read directly, and the helpers the experiment scripts import
 # from beside them.
 pythonpath = [
-    "benchmarks/worker", "benchmarks/astra", "benchmarks/qwen", "benchmarks/gemma",
+    "baselines/worker", "baselines/astra", "baselines/qwen", "baselines/gemma",
     "experiments",
 ]
 addopts = [

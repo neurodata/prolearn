@@ -936,7 +936,7 @@ def make_online(model: str) -> Any:
 
     if model == "forest":
         pytest.importorskip("river")
-        from prolearn.benchmarks import ARFClassifier
+        from prolearn.baselines import ARFClassifier
 
         return ProspectiveClassifier(
             ARFClassifier(random_state=0, n_models=3), SinusoidalTimeFeatures()

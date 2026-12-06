@@ -1,7 +1,7 @@
 # Baselines that run in their own environment
 
 Each folder here is a `uv` project with its own pinned lock file, outside the
-package and its wheel. `prolearn.benchmarks.WorkerClassifier` starts one as a
+package and its wheel. `prolearn.baselines.WorkerClassifier` starts one as a
 worker and talks to it over a pipe.
 
 - `worker/` is the worker's side of the protocol. It needs only NumPy, and
@@ -22,6 +22,6 @@ worker and talks to it over a pipe.
 - `gemma/` runs Gemma 4 E2B as `qwen/` runs Qwen, on the same vLLM server
   code. Its worker imports `qwen/qwen_model.py` and `astra/astra_model.py`.
 
-The worker starts with `uv run --project benchmarks/<name> --locked`, so it
+The worker starts with `uv run --project baselines/<name> --locked`, so it
 runs in the pinned environment. `tests/worker/` holds a minimal worker that
 the tests use.

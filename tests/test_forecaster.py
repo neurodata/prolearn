@@ -13,7 +13,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from prolearn_worker.forecast import ForecasterModel, split_continuations
 
-from prolearn.benchmarks import (
+from prolearn.baselines import (
     Chronos2Classifier,
     DeepARClassifier,
     WorkerClassifier,
@@ -166,12 +166,12 @@ class EchoWorker(WorkerClassifier):
     def __init__(
         self,
         *,
-        benchmarks_dir: str | Path | None = TESTS,
+        baselines_dir: str | Path | None = TESTS,
         timeout: float | None = 120.0,
         log_file: str | Path | None = None,
     ) -> None:
         super().__init__(
-            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+            baselines_dir=baselines_dir, timeout=timeout, log_file=log_file
         )
 
 

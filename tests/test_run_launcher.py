@@ -458,7 +458,7 @@ def test_skipjack_gpu_gives_each_task_a_gpu() -> None:
     assert "--gres=gpu:1" in shell.stdin
     assert "--partition=a100 --job-name=linear-aaaaaaa " in shell.stdin
     assert "--partition=low --job-name=linear-aaaaaaa-push" in shell.stdin
-    sync = shell.stdin.index("sync -q --locked --project benchmarks/qwen")
+    sync = shell.stdin.index("sync -q --locked --project baselines/qwen")
     assert sync < shell.stdin.index("array=$(sbatch")
 
 

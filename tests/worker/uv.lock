@@ -173,12 +173,12 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "prolearn-worker", editable = "../../benchmarks/worker" }]
+requires-dist = [{ name = "prolearn-worker", editable = "../../baselines/worker" }]
 
 [[package]]
 name = "prolearn-worker"
 version = "0.1.0"
-source = { editable = "../../benchmarks/worker" }
+source = { editable = "../../baselines/worker" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },

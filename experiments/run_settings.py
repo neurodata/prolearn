@@ -38,10 +38,10 @@ and K - 1 drawn fresh. Run from the repo root, naming the setting:
         linear-drift
     uv run --extra torch --extra plot python experiments/run_settings.py \
         linear-drift --arms batch-mlp --seeds 0
-    uv run --extra torch --extra benchmarks --extra plot \
+    uv run --extra torch --extra baselines --extra plot \
         python experiments/run_settings.py periodic-poisson \
         --arms online-arf-harmonic,online-arf
-    uv run --extra torch --extra benchmarks --extra plot \
+    uv run --extra torch --extra baselines --extra plot \
         python experiments/run_settings.py periodic-single \
         --arms batch-mlp-harmonic,batch-mlp
 
@@ -93,7 +93,7 @@ from run_files import RunFiles
 from run_folder import RunFolder
 from scipy.stats import poisson
 
-from prolearn.benchmarks import (
+from prolearn.baselines import (
     ARFClassifier,
     AstraClassifier,
     Chronos2Classifier,
@@ -132,7 +132,7 @@ RUNS_ENV = "PROLEARN_RUNS"
 # repo's runs/ holds the results pushed from each machine instead.
 RUNS = Path(__file__).resolve().parents[1] / "checkpoints"
 # The parameters that set how a worker runs, not what it computes.
-LAUNCH_PARAMS = ("benchmarks_dir", "timeout", "log_file")
+LAUNCH_PARAMS = ("baselines_dir", "timeout", "log_file")
 # The factor on nanochat's rates for the Transformers: its rates, unscaled.
 TRANSFORMER_RATE_SCALE = 1.0
 # Queries per online Transformer or GRU step: the latest 64 samples, which span more

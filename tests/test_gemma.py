@@ -16,7 +16,7 @@ import numpy as np
 from gemma_model import GemmaModel
 from qwen_model import USAGE_FIELDS, QwenModel, Reply
 
-from prolearn.benchmarks import GemmaClassifier
+from prolearn.baselines import GemmaClassifier
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -77,7 +77,7 @@ def test_rows_go_out_in_chunks() -> None:
 
 
 def test_the_classifier_names_its_worker() -> None:
-    """The classifier runs benchmarks/gemma/ with Gemma's defaults, and every
+    """The classifier runs baselines/gemma/ with Gemma's defaults, and every
     parameter it sends is one the model takes."""
     clf = GemmaClassifier(seed=3, max_rows_per_call=20)
     assert clf.worker_name == "gemma"
@@ -91,7 +91,7 @@ def test_the_classifier_names_its_worker() -> None:
 
 def test_worker_environment_matches_qwens() -> None:
     """The lock file is committed, and pins the vLLM that Qwen's does."""
-    folder = ROOT / "benchmarks" / "gemma"
+    folder = ROOT / "baselines" / "gemma"
     assert (folder / "uv.lock").is_file()
     text = (folder / "pyproject.toml").read_text()
     assert '"vllm==0.34.0"' in text
@@ -101,7 +101,7 @@ def test_worker_environment_matches_qwens() -> None:
 def test_the_worker_imports_qwen_and_astra_models() -> None:
     """The worker script finds qwen_model and astra_model in their folders,
     as on the cluster, with only the worker package on the path."""
-    worker = ROOT / "benchmarks" / "gemma" / "worker.py"
+    worker = ROOT / "baselines" / "gemma" / "worker.py"
     code = (
         "import runpy, sys; "
         f"names = runpy.run_path({str(worker)!r}, run_name='check'); "
@@ -112,7 +112,7 @@ def test_the_worker_imports_qwen_and_astra_models() -> None:
         capture_output=True,
         text=True,
         check=True,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "benchmarks" / "worker")},
-        cwd=ROOT / "benchmarks" / "gemma",
+        env={**os.environ, "PYTHONPATH": str(ROOT / "baselines" / "worker")},
+        cwd=ROOT / "baselines" / "gemma",
     )
     assert done.stderr.strip().endswith("GemmaModel")

@@ -2413,7 +2413,7 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-benchmarks = [
+baselines = [
     { name = "river", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
 ]
 energy = [
@@ -2485,7 +2485,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.18" },
     { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.9" },
     { name = "numpy", specifier = ">=1.26" },
-    { name = "river", marker = "extra == 'benchmarks'", specifier = ">=0.27" },
+    { name = "river", marker = "extra == 'baselines'", specifier = ">=0.27" },
     { name = "scikit-learn", specifier = ">=1.9" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'torch'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "prolearn", extra = "torch" } },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'torch-cuda'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "prolearn", extra = "torch-cuda" } },
@@ -2494,7 +2494,7 @@ requires-dist = [
     { name = "zeus", marker = "sys_platform != 'darwin' and extra == 'energy'", specifier = ">=0.17" },
     { name = "zeus", extras = ["apple"], marker = "sys_platform == 'darwin' and extra == 'energy'", specifier = ">=0.17" },
 ]
-provides-extras = ["plot", "torch", "torch-cuda", "benchmarks", "energy"]
+provides-extras = ["plot", "torch", "torch-cuda", "baselines", "energy"]
 
 [package.metadata.requires-dev]
 dev = [

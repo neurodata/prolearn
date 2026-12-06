@@ -33,7 +33,7 @@ from astra_model import (
 )
 from prolearn_worker import read_message, serve, write_message
 
-from prolearn.benchmarks import AstraClassifier
+from prolearn.baselines import AstraClassifier
 from prolearn.resources import ResourceMeter
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -353,7 +353,7 @@ def test_the_classifier_runs_the_worker(codex: Any, tmp_path: Path) -> None:
 
 def test_worker_environment_is_locked() -> None:
     """The worker's lock file is committed beside its project."""
-    folder = ROOT / "benchmarks" / "astra"
+    folder = ROOT / "baselines" / "astra"
     assert (folder / "uv.lock").is_file()
     assert os.access(folder / "worker.py", os.R_OK)
 
