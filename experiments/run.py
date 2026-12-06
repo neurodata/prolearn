@@ -69,8 +69,9 @@ its runs in ``runs/``, as ``--export`` writes them, its result file in
 resumes from a run of the old. With ``--skipjack`` the array runs the snapshot
 on Skipjack, as ``run_skipjack.scratch_script`` describes, with no pusher.
 Each job replaces the earlier run of its arm and seed, and files its progress
-under ``scratch/<topic>/<setting>``. A result worth keeping is merged through
-a pull request and rerun without ``--scratch``.
+under ``scratch/<topic>/<setting>``. The launch prints the command that draws
+the topic's heat map, ``experiments/scratch_heat.py``. A result worth keeping
+is merged through a pull request and rerun without ``--scratch``.
 """
 
 from __future__ import annotations
@@ -256,6 +257,14 @@ def publish_snapshot(shell: Shell, repo: Path, sha: str) -> None:
     ref = f"{SCRATCH_REF}/{sha}"
     if not shell.read(git("ls-remote", REMOTE, ref), repo):
         shell.change(git("push", "-q", REMOTE, f"{sha}:{ref}"), repo)
+
+
+def heat_command(args: argparse.Namespace) -> str:
+    """The command that draws the topic's heat map once its runs finish."""
+    return (
+        "when they finish, draw the heat map: uv run --extra plot python "
+        f"experiments/scratch_heat.py {args.scratch} {args.setting}"
+    )
 
 
 def scratch_group(shell: Shell) -> None:
@@ -617,6 +626,7 @@ def run_scratch(
             print(f"scratch {args.scratch} {sha[:7]}: dry run, nothing submitted")
         else:
             print(f"scratch {args.scratch} {sha[:7]}: {HOST} array {ids[0]}")
+            print(heat_command(args))
         return 0
     scratch_group(shell)
     checkpoints = topic / "checkpoints" / sha
@@ -635,6 +645,7 @@ def run_scratch(
         print(f"scratch {args.scratch} {sha[:7]}: dry run, {len(ids)} jobs not queued")
     else:
         print(f"scratch {args.scratch} {sha[:7]}: pueue jobs {', '.join(ids)}")
+        print(heat_command(args))
     return 0
 
 

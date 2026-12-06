@@ -1,0 +1,1 @@
+Add `experiments/scratch_heat.py`, which draws a heat map of a scratch sweep with one panel per learner, laid out by the parameters that vary across its arms. A scratch launch prints the command that draws it.

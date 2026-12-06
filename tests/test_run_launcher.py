@@ -644,3 +644,15 @@ def test_a_refused_scratch_launch_pushes_no_snapshot(
     assert launcher.main(args, shell) == 1
     assert not [cmd for cmd in shell.log if cmd[:2] == ["git", "push"]]
     assert capsys.readouterr().err
+
+
+@pytest.mark.parametrize("extra", [[], ["--skipjack"]])
+def test_a_scratch_launch_prints_its_heat_map_command(
+    extra: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A scratch launch, on the Mac or on Skipjack, prints the command that
+    draws its topic's heat map."""
+    shell = FakeShell(on_main=False)
+    args = ["linear", "batch-mlp", "--scratch", "lr", *extra]
+    assert launcher.main(args, shell) == 0
+    assert "experiments/scratch_heat.py lr linear" in capsys.readouterr().out

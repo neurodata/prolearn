@@ -35,6 +35,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Checkpoints go to `$PROLEARN_RUNS`, outside every worktree, so a stopped run resumes after its worktree is removed.
 - When the maintainer asks to prototype, run `run.py SETTING ARM... --scratch TOPIC`, with `--skipjack` or on the Mac as the maintainer says. It runs a snapshot of the working tree, with no commit on the branch, no review, no issue and no pull request. It writes under `$PROLEARN_SCRATCH/<topic>` on the Mac and `$PROLEARN_SCRATCH_EXPORT/<topic>` on Skipjack, never in `runs/`. The board shows scratch runs in their own block.
 - A scratch run is scored at t = T alone. Add `--curve` only when the maintainer asks for every checkpoint.
+- When a scratch sweep finishes, draw its heat map with the command the launch printed, `uv run --extra plot python experiments/scratch_heat.py TOPIC SETTING`, and show the maintainer the figure.
 - Scratch runs never back a figure, page or claim. To keep a result, merge its code through a pull request, and run the arm again without `--scratch`.
 
 ## Workflow
