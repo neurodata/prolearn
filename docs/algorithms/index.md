@@ -8,7 +8,7 @@ An arm's name is its learner class, with prefixes and suffixes for its mode, its
 
 **Mode.**
 
-- **Batch**, no prefix: at each checkpoint it trains from new parameters on every sample so far, and keeps those parameters until the next checkpoint. Early stopping holds out a random 20% of the steps, finds the epoch or tree count with the least held-out loss, then trains that long on every sample.
+- **Batch**, no prefix: at each checkpoint it trains from new parameters on every sample so far, and keeps those parameters until the next checkpoint. Early stopping holds out a random 20% of the steps, finds the epoch or tree count with the least held-out error, then trains that long on every sample.
 - **Online**, prefix *O*: at each step with samples it updates from its last parameters on a buffer of its latest samples. OForest is the exception, a different model built for streams.
 
 **Time features.**

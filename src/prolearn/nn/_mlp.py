@@ -86,8 +86,9 @@ class TorchMLPClassifier:
         The most epochs :meth:`fit` takes.
     tol : float, default=1e-4
         The least fall in an epoch's mean loss, below the best so far, that
-        counts as an improvement in :meth:`fit`. A fall of exactly ``tol``
-        counts, as in scikit-learn.
+        counts as an improvement in :meth:`fit`, or the least fall in the
+        held-out error rate under ``early_stopping``. A fall of exactly
+        ``tol`` counts, as in scikit-learn.
     n_iter_no_change : int, default=10
         :meth:`fit` stops after this many epochs in a row without an
         improvement. :meth:`partial_fit` ignores it and ``tol``.
@@ -99,17 +100,18 @@ class TorchMLPClassifier:
         :meth:`fit` holds out ``validation_fraction`` of the steps: the
         latest steps under ``"prospective"``, steps drawn at random under
         ``"classical"``. It trains on the rest, and after each epoch scores
-        the held-out steps: the mean over held-out steps of each step's mean
-        loss. With the default ``refit=True`` it then refits from new
-        weights on every sample for the epoch count that scored best, under
-        either rule. With too few steps to hold out, it falls back to the
-        training-loss rule.
+        the held-out steps: the mean over held-out steps of each step's
+        error rate, where an error is a predicted class, the most probable,
+        that differs from the label. With the default ``refit=True`` it then
+        refits from new weights on every sample for the epoch count that
+        scored best, under either rule. With too few steps to hold out, it
+        falls back to the training-loss rule.
 
         :meth:`partial_fit` holds out ``validation_fraction`` of the samples
         it receives: the latest under ``"prospective"``, drawn at random
         under ``"classical"``. From the current weights it takes all
         ``max_partial_fit_steps`` epochs on the rest, with no patience,
-        scoring the held-out mean loss before and after each. It then
+        scoring the held-out error rate before and after each. It then
         returns to the starting weights and optimizer state, and takes the
         epoch count that scored best, possibly none, on every sample. With
         too few samples to hold out, it takes one epoch.
@@ -368,21 +370,26 @@ class TorchMLPClassifier:
             raise ValueError(f"refit must be True or False, not {self.refit!r}")
         return str(rule)
 
-    def _held_loss(self, features: Any, targets: Any, held: Any) -> float:
-        """The mean cross-entropy over the held-out samples."""
+    def _held_errors(self, features: Any, targets: Any, held: Any) -> Any:
+        """Each held-out sample's 0-1 error: 1 where the most probable class is wrong.
+
+        Returns a float64 array with one entry per held-out sample.
+        """
         torch = _import_torch()
         self._network.eval()
         with torch.no_grad():
-            loss = torch.nn.functional.cross_entropy(
-                self._network(features[held]), targets[held]
-            )
-        return float(loss)
+            wrong = self._network(features[held]).argmax(dim=1) != targets[held]
+        return wrong.double().numpy()
+
+    def _held_loss(self, features: Any, targets: Any, held: Any) -> float:
+        """The error rate over the held-out samples."""
+        return float(np.mean(self._held_errors(features, targets, held)))
 
     def _choose_steps(self, features: Any, targets: Any, held: Any) -> int:
         """Search epochs on the kept samples, then restore the start.
 
         Returns the epoch count, from 0 to ``max_partial_fit_steps``, with the
-        least held-out loss, the least such count on ties. The network, the
+        least held-out error rate, the least such count on ties. The network, the
         optimizer state and the sample count return to where they started,
         and the search's steps stay counted in ``n_updates_``.
         """
@@ -646,7 +653,7 @@ class TorchMLPClassifier:
     ) -> tuple[int, int, Any]:
         """Train on the kept steps, and score the held-out steps each epoch.
 
-        Returns the epoch count with the least held-out loss, the number of
+        Returns the epoch count with the least held-out error rate, the number of
         steps the search took, and the weights and optimizer state after
         that epoch.
         """
@@ -662,19 +669,13 @@ class TorchMLPClassifier:
                 features[torch.from_numpy(train)], targets[torch.from_numpy(train)]
             )
             self.n_iter_ += 1
-            self._network.eval()
-            with torch.no_grad():
-                losses = torch.nn.functional.cross_entropy(
-                    self._network(features[torch.from_numpy(held)]),
-                    targets[torch.from_numpy(held)],
-                    reduction="none",
-                ).numpy()
-            # Each held-out step's mean loss, then their mean: uniform weights.
+            losses = self._held_errors(features, targets, torch.from_numpy(held))
+            # Each held-out step's error rate, then their mean: uniform weights.
             per_step = np.bincount(position, weights=losses) / np.bincount(position)
             loss = float(per_step.mean())
             # Patience counts epochs that fall less than tol below the best.
             stale = 0 if loss <= best - self.tol else stale + 1
-            # e* is the epoch with the least held-out loss, whatever tol.
+            # e* is the epoch with the least held-out error, whatever tol.
             if loss < best:
                 best, chosen = loss, self.n_iter_
                 weights = (

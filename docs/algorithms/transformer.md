@@ -54,7 +54,7 @@ initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
 >     - **if** $t \in \mathcal U$ **then**
 >         - $\phi_{t} \gets$ $\phi$ fit to the steps seen, $1, \ldots, t$ `# fixed features ignore them`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's fit, with the update and held-out loss below, each token of step s carrying phi_t(s). Batch: prospective rule. Online: no hold-out and one iteration, so one update`
+>         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's fit, with the update and held-out error below, each token of step s carrying phi_t(s). Batch: prospective rule. Online: no hold-out and one iteration, so one update`
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
 > 4. **predict ($f$):** `# the learner predicts from its parameters alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$, each token of step $s^{\prime}$ carrying $\phi_{t}(s^{\prime})$ **end for**
@@ -71,9 +71,9 @@ $$\sum_{s = C}^{t^{\prime}-1} \ \sum_{\Delta = 1}^{\min(H, \, t^{\prime} - s)} w
 
 Each gradient step draws pairs, each with probability proportional to its weight in the loss. Several queries share a context $\mathcal K_{s}$ and are scored in one forward pass. With several samples at step $s + \Delta$, the loss sums over each of them. A context ends at every step from the first full context on, including steps with no samples.
 
-**The batch held-out loss.** The fit holds out the last $r$ steps, and scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal K_{t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples:
+**The batch held-out error.** The fit holds out the last $r$ steps, and scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal K_{t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples:
 
-$$L_{i} = \frac{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta} \, \ell\big(f(\cdot \mid t-r+\Delta, x_{t-r+\Delta}, \mathcal K_{t-r}; \theta^{(i)}), \ y_{t-r+\Delta}\big)}{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta}}$$
+$$L_{i} = \frac{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta} \, \mathbf 1\big\lbrace \arg\max_{y'} f(y' \mid t-r+\Delta, x_{t-r+\Delta}, \mathcal K_{t-r}; \theta^{(i)}) \ne y_{t-r+\Delta}\big\rbrace}{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta}}$$
 
 **The online update.** $\mathrm{update}(\theta, \mathcal S)$ is one gradient step from $\theta$ on the mean of the loss below over the last $B$ samples $s$ of $\mathcal S$:
 
