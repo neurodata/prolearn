@@ -1,10 +1,10 @@
-Benchmarks
+Baselines
 ==========
 
-.. automodule:: prolearn.benchmarks
+.. automodule:: prolearn.baselines
    :no-members:
 
-.. currentmodule:: prolearn.benchmarks
+.. currentmodule:: prolearn.baselines
 
 .. autosummary::
    :toctree: ../generated

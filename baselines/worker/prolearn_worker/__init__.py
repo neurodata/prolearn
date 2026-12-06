@@ -1,8 +1,8 @@
 """The worker's side of the protocol that runs a baseline in its own process.
 
 A baseline that cannot share prolearn's environment runs as a worker: a
-script in its own pinned ``uv`` environment under ``benchmarks/<name>/``,
-which a :class:`prolearn.benchmarks.WorkerClassifier` starts and talks to
+script in its own pinned ``uv`` environment under ``baselines/<name>/``,
+which a :class:`prolearn.baselines.WorkerClassifier` starts and talks to
 over the worker's standard input and output. This package needs only NumPy,
 so each environment pins its own versions of everything else.
 

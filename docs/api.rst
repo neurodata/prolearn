@@ -16,7 +16,7 @@ class and constant.
    api/prospective
    api/nn
    api/ensemble
-   api/benchmarks
+   api/baselines
    api/model_selection
    api/resources
    api/results

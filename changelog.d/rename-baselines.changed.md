@@ -1,0 +1,1 @@
+The baselines that run in their own environments moved from `benchmarks/` to `baselines/`, the module `prolearn.benchmarks` became `prolearn.baselines`, the extra `benchmarks` became `baselines`, and the parameter `benchmarks_dir` became `baselines_dir`, so "benchmarks" can name published results (#291).

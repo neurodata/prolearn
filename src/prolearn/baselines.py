@@ -5,12 +5,12 @@ Machine Learning 2017). It takes time features beside the inputs, as the
 learners in :mod:`prolearn.nn` and :mod:`prolearn.ensemble` do, so
 :class:`prolearn.prospective.ProspectiveClassifier` and
 :func:`prolearn.model_selection.evaluate_over_time` run it unchanged. River
-installs with the ``benchmarks`` extra: ``pip install prolearn[benchmarks]``.
+installs with the ``baselines`` extra: ``pip install prolearn[baselines]``.
 
 :class:`WorkerClassifier` runs a baseline that cannot share this package's
 environment, such as one with heavy dependencies or weights under their own
 license. The baseline runs as a worker process in its own pinned ``uv``
-environment under ``benchmarks/<name>/`` of a checkout, outside the wheel,
+environment under ``baselines/<name>/`` of a checkout, outside the wheel,
 and the estimator talks to it over a pipe. Each baseline subclasses it.
 
 :class:`Chronos2Classifier` is one such baseline: a pretrained forecaster
@@ -61,7 +61,7 @@ def _import_river_forest() -> Any:
         from river import forest
     except ImportError as error:  # pragma: no cover - depends on the install
         raise ImportError(
-            "ARFClassifier needs River: pip install prolearn[benchmarks]"
+            "ARFClassifier needs River: pip install prolearn[baselines]"
         ) from error
     return forest
 
@@ -367,7 +367,7 @@ class ARFClassifier:
 # The calls a worker answers, besides "close" (the protocol of WorkerClassifier).
 _CALLS = ("fit", "partial_fit", "predict", "predict_proba")
 # The parameters that start a worker, kept out of the worker's own.
-_LAUNCH_PARAMS = ("benchmarks_dir", "timeout", "log_file")
+_LAUNCH_PARAMS = ("baselines_dir", "timeout", "log_file")
 # Exceptions that mean the pipe or the worker's reply is broken.
 _BROKEN = (EOFError, OSError, ValueError, KeyError, TypeError, AttributeError)
 # Variables that would point the worker's uv or Python at the caller's setup.
@@ -423,7 +423,7 @@ def _encode_message(call: str, arrays: dict[str, NDArray[Any]]) -> bytes:
     """Encode one JSON line naming the call and each array's bytes, then the arrays.
 
     The same format as ``prolearn_worker.write_message`` in
-    ``benchmarks/worker/``, which the workers use. An object array raises
+    ``baselines/worker/``, which the workers use. An object array raises
     ``ValueError``, since it cannot be saved without pickle.
     """
     blobs = {}
@@ -514,8 +514,8 @@ def _shut(worker: subprocess.Popen[bytes], wait: float) -> None:
         _reap(worker)
 
 
-def _checkout_benchmarks() -> Path | None:
-    """The ``benchmarks/`` folder of the checkout the package is imported from.
+def _checkout_baselines() -> Path | None:
+    """The ``baselines/`` folder of the checkout the package is imported from.
 
     None when the package is not tracked by a git checkout, as for an
     installed wheel, or the checkout has no such folder.
@@ -526,7 +526,7 @@ def _checkout_benchmarks() -> Path | None:
     top = _run(["git", "rev-parse", "--show-toplevel"], source)
     if top is None:
         return None
-    folder = Path(top) / "benchmarks"
+    folder = Path(top) / "baselines"
     return folder if folder.is_dir() else None
 
 
@@ -537,7 +537,7 @@ class WorkerClassifier:
     takes its own hyperparameters in ``__init__`` beside the three below.
     The first :meth:`fit` or :meth:`partial_fit` starts the worker::
 
-        uv run --project <benchmarks_dir>/<worker_name> --locked \\
+        uv run --project <baselines_dir>/<worker_name> --locked \\
             python worker.py '<hyperparameters as JSON>'
 
     ``--locked`` makes ``uv`` refuse a lock file that does not match the
@@ -548,13 +548,13 @@ class WorkerClassifier:
     Each call sends one JSON line naming the call and the byte length of
     each array, then the arrays in NumPy's ``.npy`` format, and reads a
     reply of the same form. Nothing is pickled, so the two environments need
-    not share versions. ``benchmarks/worker/`` holds the worker's side.
+    not share versions. ``baselines/worker/`` holds the worker's side.
 
     Parameters
     ----------
-    benchmarks_dir : str or path, optional
+    baselines_dir : str or path, optional
         The folder that holds the worker's folder. By default, the
-        ``benchmarks/`` folder of the git checkout this package is imported
+        ``baselines/`` folder of the git checkout this package is imported
         from.
     timeout : float, optional
         The seconds each call may take. On expiry the worker is killed, the
@@ -613,12 +613,12 @@ class WorkerClassifier:
     until the next :meth:`fit`, or a :meth:`partial_fit` given ``classes``,
     starts a new worker. Changing a hyperparameter with :meth:`set_params`
     restarts the worker at the next :meth:`fit`, as does a changed
-    ``benchmarks_dir`` or ``log_file``. An estimator with a live worker
+    ``baselines_dir`` or ``log_file``. An estimator with a live worker
     cannot be pickled. An interrupt during a call ends the worker, since its
     reply is half read.
     """
 
-    #: The worker's folder under ``benchmarks_dir``.
+    #: The worker's folder under ``baselines_dir``.
     worker_name: ClassVar[str] = ""
     #: The worker's script, in its folder.
     worker_script: ClassVar[str] = "worker.py"
@@ -636,11 +636,11 @@ class WorkerClassifier:
     def __init__(
         self,
         *,
-        benchmarks_dir: str | os.PathLike[str] | None = None,
+        baselines_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
         log_file: str | os.PathLike[str] | None = None,
     ) -> None:
-        self.benchmarks_dir = benchmarks_dir
+        self.baselines_dir = baselines_dir
         self.timeout = timeout
         self.log_file = log_file
 
@@ -707,7 +707,7 @@ class WorkerClassifier:
         """What a running worker was started with, except the timeout."""
         return (
             json.dumps(self._worker_params(), sort_keys=True),
-            str(self.benchmarks_dir),
+            str(self.baselines_dir),
             str(self.log_file),
         )
 
@@ -715,14 +715,14 @@ class WorkerClassifier:
         """Start the worker in its own environment."""
         if not self.worker_name:
             raise TypeError(f"{type(self).__name__} must set worker_name")
-        if self.benchmarks_dir is not None:
-            folder: Path | None = Path(self.benchmarks_dir)
+        if self.baselines_dir is not None:
+            folder: Path | None = Path(self.baselines_dir)
         else:
-            folder = _checkout_benchmarks()
+            folder = _checkout_baselines()
         if folder is None:
             raise ValueError(
-                "set benchmarks_dir: this package is not imported from a "
-                "checkout with a benchmarks/ folder"
+                "set baselines_dir: this package is not imported from a "
+                "checkout with a baselines/ folder"
             )
         # Absolute, since uv reads --project after moving to cwd.
         project = (folder / self.worker_name).resolve()
@@ -1156,7 +1156,7 @@ class Chronos2Classifier(WorkerClassifier):
     median of the series. The median, clipped to the interval from 0 to 1,
     is the probability of the second class, and a row is predicted that
     class when it exceeds one half. With no history, it predicts the first
-    class. The worker is ``benchmarks/chronos2/``, and its weights,
+    class. The worker is ``baselines/chronos2/``, and its weights,
     ``amazon/chronos-2``, are under the Apache License 2.0.
 
     Parameters
@@ -1167,7 +1167,7 @@ class Chronos2Classifier(WorkerClassifier):
         Where the model runs.
     batch_size : int, default=256
         The series per forward pass, counting each covariate as a series.
-    benchmarks_dir, timeout, log_file
+    baselines_dir, timeout, log_file
         As for :class:`WorkerClassifier`.
     """
 
@@ -1179,7 +1179,7 @@ class Chronos2Classifier(WorkerClassifier):
         device: str = "cpu",
         batch_size: int = 256,
         *,
-        benchmarks_dir: str | os.PathLike[str] | None = None,
+        baselines_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
         log_file: str | os.PathLike[str] | None = None,
     ) -> None:
@@ -1187,7 +1187,7 @@ class Chronos2Classifier(WorkerClassifier):
         self.device = device
         self.batch_size = batch_size
         super().__init__(
-            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+            baselines_dir=baselines_dir, timeout=timeout, log_file=log_file
         )
 
 
@@ -1205,7 +1205,7 @@ class DeepARClassifier(WorkerClassifier):
     forecasts the median of the series. The median, clipped to the interval
     from 0 to 1, is the probability of the second class, and a row is
     predicted that class when it exceeds one half. With no history, it
-    predicts the first class. The worker is ``benchmarks/deepar/``.
+    predicts the first class. The worker is ``baselines/deepar/``.
 
     Parameters
     ----------
@@ -1225,7 +1225,7 @@ class DeepARClassifier(WorkerClassifier):
         Where the model trains and runs.
     n_threads : int or None, default=None
         Torch's CPU threads in the worker. By default, torch's own choice.
-    benchmarks_dir, timeout, log_file
+    baselines_dir, timeout, log_file
         As for :class:`WorkerClassifier`.
     """
 
@@ -1242,7 +1242,7 @@ class DeepARClassifier(WorkerClassifier):
         device: str = "cpu",
         n_threads: int | None = None,
         *,
-        benchmarks_dir: str | os.PathLike[str] | None = None,
+        baselines_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
         log_file: str | os.PathLike[str] | None = None,
     ) -> None:
@@ -1255,7 +1255,7 @@ class DeepARClassifier(WorkerClassifier):
         self.device = device
         self.n_threads = n_threads
         super().__init__(
-            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+            baselines_dir=baselines_dir, timeout=timeout, log_file=log_file
         )
 
 
@@ -1274,7 +1274,7 @@ class AstraClassifier(WorkerClassifier):
     which the model ran a command or used another tool, is asked again, up
     to ``n_retries`` times. A row the last reply leaves unlabeled gets a
     label outside ``classes_``, so it counts as an error. The worker is
-    ``benchmarks/astra/``.
+    ``baselines/astra/``.
 
     The model's FLOPs are unknown, so the worker reports none. It reports
     its tokens, calls, bad replies, unlabeled rows and dollars in
@@ -1311,7 +1311,7 @@ class AstraClassifier(WorkerClassifier):
         The API's address, for the ``"api"`` backend.
     codex : str, default="codex"
         The ``codex`` command, for the ``"codex"`` backend.
-    benchmarks_dir, timeout, log_file
+    baselines_dir, timeout, log_file
         As for :class:`WorkerClassifier`.
     """
 
@@ -1331,7 +1331,7 @@ class AstraClassifier(WorkerClassifier):
         api_base: str = "https://api.openai.com/v1",
         codex: str = "codex",
         *,
-        benchmarks_dir: str | os.PathLike[str] | None = None,
+        baselines_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
         log_file: str | os.PathLike[str] | None = None,
     ) -> None:
@@ -1347,7 +1347,7 @@ class AstraClassifier(WorkerClassifier):
         self.api_base = api_base
         self.codex = codex
         super().__init__(
-            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+            baselines_dir=baselines_dir, timeout=timeout, log_file=log_file
         )
 
     def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
@@ -1384,7 +1384,7 @@ class QwenClassifier(WorkerClassifier):
     Qwen3.5-0.8B is an open-weight language model from Alibaba's Qwen team,
     under Apache-2.0. It runs as :class:`AstraClassifier` does, with the
     same prompt, reply format and retry rule, and only the model swapped.
-    The worker, ``benchmarks/qwen/``, starts a vLLM server on this
+    The worker, ``baselines/qwen/``, starts a vLLM server on this
     machine's GPU at the first prediction, and posts each future's prompt
     to its chat endpoint, with thinking on and capped at
     ``thinking_budget`` tokens. vLLM runs on Linux only.
@@ -1429,7 +1429,7 @@ class QwenClassifier(WorkerClassifier):
         The seconds the server may take to start, with any download.
     api_base : str, optional
         A running server's address. By default the worker starts its own.
-    benchmarks_dir, timeout, log_file
+    baselines_dir, timeout, log_file
         As for :class:`WorkerClassifier`.
     """
 
@@ -1455,7 +1455,7 @@ class QwenClassifier(WorkerClassifier):
         start_timeout: float = 1800.0,
         api_base: str | None = None,
         *,
-        benchmarks_dir: str | os.PathLike[str] | None = None,
+        baselines_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
         log_file: str | os.PathLike[str] | None = None,
     ) -> None:
@@ -1477,7 +1477,7 @@ class QwenClassifier(WorkerClassifier):
         self.start_timeout = start_timeout
         self.api_base = api_base
         super().__init__(
-            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+            baselines_dir=baselines_dir, timeout=timeout, log_file=log_file
         )
 
     def _start(self) -> None:
@@ -1533,7 +1533,7 @@ class GemmaClassifier(QwenClassifier):
     under Apache-2.0, with 2.3B effective parameters. It runs as
     :class:`QwenClassifier` does, with the same prompt, reply format, retry
     rule and records, and only the model swapped. The worker,
-    ``benchmarks/gemma/``, starts a vLLM server on this machine's GPU at the
+    ``baselines/gemma/``, starts a vLLM server on this machine's GPU at the
     first prediction. Thinking is off by default. vLLM runs on Linux only.
 
     The worker estimates each prediction's FLOPs as 2 per language model
@@ -1552,7 +1552,7 @@ class GemmaClassifier(QwenClassifier):
     seed, n_retries, n_failures, backoff, call_timeout, max_concurrency, \
 max_rows_per_call, dtype, max_model_len, start_timeout, api_base
         As for :class:`QwenClassifier`.
-    benchmarks_dir, timeout, log_file
+    baselines_dir, timeout, log_file
         As for :class:`WorkerClassifier`.
     """
 
@@ -1578,7 +1578,7 @@ max_rows_per_call, dtype, max_model_len, start_timeout, api_base
         start_timeout: float = 1800.0,
         api_base: str | None = None,
         *,
-        benchmarks_dir: str | os.PathLike[str] | None = None,
+        baselines_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
         log_file: str | os.PathLike[str] | None = None,
     ) -> None:
@@ -1600,7 +1600,7 @@ max_rows_per_call, dtype, max_model_len, start_timeout, api_base
             max_model_len=max_model_len,
             start_timeout=start_timeout,
             api_base=api_base,
-            benchmarks_dir=benchmarks_dir,
+            baselines_dir=baselines_dir,
             timeout=timeout,
             log_file=log_file,
         )

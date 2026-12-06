@@ -104,7 +104,7 @@ def test_arf_decodes_river_trees() -> None:
     grows as the forest learns."""
     river = pytest.importorskip("river")
     assert river.__version__ == "0.27.0"
-    from prolearn.benchmarks import ARFClassifier
+    from prolearn.baselines import ARFClassifier
 
     model = ARFClassifier(n_models=3, random_state=0)
     assert not hasattr(model, "parameters_")

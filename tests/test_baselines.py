@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 pytest.importorskip("river")
 
-from prolearn.benchmarks import ARFClassifier
+from prolearn.baselines import ARFClassifier
 from prolearn.model_selection import evaluate_over_time
 from prolearn.preprocessing import SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier

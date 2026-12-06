@@ -16,7 +16,7 @@ from hypothesis import strategies as st
 pytest.importorskip("river")
 
 from prolearn import _arf_flops as af
-from prolearn.benchmarks import ARFClassifier
+from prolearn.baselines import ARFClassifier
 
 
 @dataclass

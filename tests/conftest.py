@@ -21,7 +21,7 @@ os.environ["MPLBACKEND"] = "Agg"
 # Agents run Python with PYTHONDONTWRITEBYTECODE=1, which otherwise makes
 # each worker rewrite and compile every test module at every run.
 sys.dont_write_bytecode = False
-# The same for the subprocesses the tests start, such as benchmark workers,
+# The same for the subprocesses the tests start, such as baseline workers,
 # which would otherwise compile numpy at each start.
 os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
 

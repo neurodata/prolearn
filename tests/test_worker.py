@@ -18,8 +18,8 @@ from hypothesis import strategies as st
 from hypothesis.extra import numpy as hnp
 from prolearn_worker import read_message, serve, write_message
 
-from prolearn import benchmarks
-from prolearn.benchmarks import WorkerClassifier, WorkerError
+from prolearn import baselines
+from prolearn.baselines import WorkerClassifier, WorkerError
 from prolearn.datasets import make_periodic
 from prolearn.model_selection import evaluate_over_time
 from prolearn.resources import ResourceMeter
@@ -51,7 +51,7 @@ class MajorityWorker(WorkerClassifier):
         exit_on: str | None = None,
         sleep: float = 0.0,
         *,
-        benchmarks_dir: str | Path | None = TESTS,
+        baselines_dir: str | Path | None = TESTS,
         timeout: float | None = None,
         log_file: str | Path | None = None,
     ) -> None:
@@ -61,7 +61,7 @@ class MajorityWorker(WorkerClassifier):
         self.exit_on = exit_on
         self.sleep = sleep
         super().__init__(
-            benchmarks_dir=benchmarks_dir, timeout=timeout, log_file=log_file
+            baselines_dir=baselines_dir, timeout=timeout, log_file=log_file
         )
 
 
@@ -104,7 +104,7 @@ arrays = st.dictionaries(
 def test_each_side_reads_the_others_messages(arrays: dict[str, np.ndarray]) -> None:
     """The parent's and the worker's copies of the format agree, both ways."""
     stream = io.BytesIO()
-    benchmarks._write_message(stream, "fit", arrays)
+    baselines._write_message(stream, "fit", arrays)
     stream.seek(0)
     header, read = read_message(stream)
     assert header["call"] == "fit"
@@ -116,7 +116,7 @@ def test_each_side_reads_the_others_messages(arrays: dict[str, np.ndarray]) -> N
     stream = io.BytesIO()
     write_message(stream, "ok", arrays, flops=3.0)
     stream.seek(0)
-    header, read = benchmarks._read_message(stream)
+    header, read = baselines._read_message(stream)
     assert header == {
         "call": "ok",
         "flops": 3.0,
@@ -159,7 +159,7 @@ def test_serve_answers_with_an_error_and_keeps_serving() -> None:
 def test_message_is_one_json_line_with_byte_lengths() -> None:
     """The line names the call and each array's bytes, then the .npy bytes."""
     X = np.zeros((2, 3))
-    encoded = benchmarks._encode_message("predict", {"X": X})
+    encoded = baselines._encode_message("predict", {"X": X})
     line, rest = encoded.split(b"\n", 1)
     assert line == b'{"call": "predict", "arrays": {"X": %d}}' % len(rest)
     assert rest.startswith(b"\x93NUMPY")
@@ -168,16 +168,16 @@ def test_message_is_one_json_line_with_byte_lengths() -> None:
 def test_object_arrays_are_refused() -> None:
     """Nothing is pickled: an object array cannot be sent."""
     with pytest.raises(ValueError, match="allow_pickle"):
-        benchmarks._encode_message("fit", {"y": np.array([object()])})
+        baselines._encode_message("fit", {"y": np.array([object()])})
 
 
 def test_a_message_cut_short_ends_the_stream() -> None:
     """A stream that ends inside a message raises EOFError."""
-    encoded = benchmarks._encode_message("fit", {"X": np.zeros(4)})
+    encoded = baselines._encode_message("fit", {"X": np.zeros(4)})
     with pytest.raises(EOFError):
-        benchmarks._read_message(io.BytesIO(encoded[:-1]))
+        baselines._read_message(io.BytesIO(encoded[:-1]))
     with pytest.raises(EOFError):
-        benchmarks._read_message(io.BytesIO(b""))
+        baselines._read_message(io.BytesIO(b""))
 
 
 # Each call
@@ -340,12 +340,12 @@ def test_missing_worker_or_uv_raises(
     """A worker that cannot start says why."""
     X, y, t = data([0, 1])
     with pytest.raises(FileNotFoundError, match="no worker script"):
-        MajorityWorker(benchmarks_dir=tmp_path).fit(X, y, t=t)
+        MajorityWorker(baselines_dir=tmp_path).fit(X, y, t=t)
     with pytest.raises(TypeError, match="must set worker_name"):
-        WorkerClassifier(benchmarks_dir=TESTS).fit(X, y, t=t)
-    monkeypatch.setattr(benchmarks, "_checkout_benchmarks", lambda: None)
-    with pytest.raises(ValueError, match="set benchmarks_dir"):
-        MajorityWorker(benchmarks_dir=None).fit(X, y, t=t)
+        WorkerClassifier(baselines_dir=TESTS).fit(X, y, t=t)
+    monkeypatch.setattr(baselines, "_checkout_baselines", lambda: None)
+    with pytest.raises(ValueError, match="set baselines_dir"):
+        MajorityWorker(baselines_dir=None).fit(X, y, t=t)
 
     def no_uv(_name: str) -> None:
         return None
@@ -355,12 +355,12 @@ def test_missing_worker_or_uv_raises(
         MajorityWorker().fit(X, y, t=t)
 
 
-def test_the_checkouts_benchmarks_folder_is_the_default() -> None:
-    """From a checkout, benchmarks_dir defaults to its benchmarks/ folder."""
-    folder = benchmarks._checkout_benchmarks()
+def test_the_checkouts_baselines_folder_is_the_default() -> None:
+    """From a checkout, baselines_dir defaults to its baselines/ folder."""
+    folder = baselines._checkout_baselines()
     if folder is None:
         pytest.skip("the package is not imported from a checkout")
-    assert folder == TESTS.parent / "benchmarks"
+    assert folder == TESTS.parent / "baselines"
     assert (folder / "worker" / "pyproject.toml").is_file()
 
 
@@ -385,7 +385,7 @@ def test_set_params_restarts_the_worker_at_the_next_fit(model: MajorityWorker) -
     assert pid(model) != second
     with pytest.raises(ValueError, match="invalid parameter"):
         model.set_params(width=3)
-    assert repr(model).startswith("MajorityWorker(benchmarks_dir=")
+    assert repr(model).startswith("MajorityWorker(baselines_dir=")
 
 
 def test_close_ends_the_worker_and_unfits() -> None:
@@ -474,15 +474,15 @@ def test_a_worker_that_fails_to_start_is_lost(tmp_path: Path) -> None:
 
     X, y, t = data([0, 1])
     with pytest.raises(WorkerError, match="exit code 5") as info:
-        Broken(benchmarks_dir=tmp_path).fit(X, y, t=t)
+        Broken(baselines_dir=tmp_path).fit(X, y, t=t)
     assert info.value.returncode == 5
 
 
-def test_a_relative_benchmarks_dir_works(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_relative_baselines_dir_works(monkeypatch: pytest.MonkeyPatch) -> None:
     """A relative folder is read from the caller's working directory."""
     monkeypatch.chdir(TESTS.parent)
     X, y, t = data([0, 1, 1])
-    with MajorityWorker(benchmarks_dir="tests") as model:
+    with MajorityWorker(baselines_dir="tests") as model:
         np.testing.assert_array_equal(model.fit(X, y, t=t).predict(X, t=t), [1] * 3)
 
 
@@ -512,7 +512,7 @@ def test_an_interrupt_ends_the_worker(
         def interrupted(_stream: Any) -> Any:
             raise KeyboardInterrupt
 
-        monkeypatch.setattr(benchmarks, "_read_message", interrupted)
+        monkeypatch.setattr(baselines, "_read_message", interrupted)
         with pytest.raises(KeyboardInterrupt):
             model.predict(X, t=t)
         assert worker.poll() is not None
@@ -527,7 +527,7 @@ def test_an_interrupt_ends_the_worker(
 def test_malformed_lines_are_refused(line: bytes) -> None:
     """A line that is not a message raises ValueError on both sides."""
     with pytest.raises(ValueError, match=r"arrays|negative"):
-        benchmarks._read_message(io.BytesIO(line))
+        baselines._read_message(io.BytesIO(line))
     with pytest.raises(ValueError, match=r"arrays|negative"):
         read_message(io.BytesIO(line))
 
@@ -540,13 +540,13 @@ def test_a_malformed_reply_loses_the_worker(
     X, y, t = data([0, 1])
     model.fit(X, y, t=t)
     # The worker is not exiting, so the grace before the kill is only waited.
-    monkeypatch.setattr(benchmarks, "_EXIT_GRACE", 0.05)
+    monkeypatch.setattr(baselines, "_EXIT_GRACE", 0.05)
 
     def odd(_stream: Any) -> Any:
         arrays: dict[str, int] = {}
         return {"call": "maybe", "arrays": arrays}, dict(arrays)
 
-    monkeypatch.setattr(benchmarks, "_read_message", odd)
+    monkeypatch.setattr(baselines, "_read_message", odd)
     with pytest.raises(WorkerError, match="sent 'maybe'"):
         model.predict(X, t=t)
     assert model._process is None
