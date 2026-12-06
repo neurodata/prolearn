@@ -111,7 +111,7 @@ from prolearn.nn import (
     TorchMLPClassifier,
     TorchTransformerClassifier,
 )
-from prolearn.plotting import arm_styles
+from prolearn.plotting import MARKERS, arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter, hardware
@@ -1501,8 +1501,11 @@ def tracker_styles(
     by result, which a tracker cannot know ahead of time. So the setting's
     arms are styled as one figure: the file's earlier arms first, then the
     planned ones, in order, by :func:`prolearn.plotting.arm_styles`. No two
-    arms of a setting then share color, line style and marker. Each style
-    adds ``label``, the arm's algorithm.
+    arms of a setting then share color, line style and marker, unless more
+    arms share a color and line style than there are markers, as in a
+    tuning grid. A tracker then takes the markers in turn again, where a
+    figure would refuse. Each style adds ``label``, the arm's algorithm,
+    which tells such arms apart.
     """
     keys = ("algorithm", "family", "mode", "time_features")
     arms: dict[tuple[Any, ...], dict[str, Any]] = {}
@@ -1514,9 +1517,16 @@ def tracker_styles(
         key = tuple(fields[k] for k in keys)
         arms.setdefault(key, fields)
         where[slug] = key
-    styled = dict(
-        zip(arms, arm_styles(list(arms.values()), PALETTES.get(name)), strict=True)
-    )
+    styled: dict[tuple[Any, ...], dict[str, str]] = {}
+    taken: dict[tuple[str, str], int] = {}
+    for key, arm in arms.items():
+        # Each arm alone gives its color and line style. Markers go in turn
+        # within a color and line style, as arm_styles gives them, and repeat.
+        (style,) = arm_styles([arm], PALETTES.get(name))
+        group = (style["color"].lower(), style["dash"])
+        rank = taken.get(group, 0)
+        taken[group] = rank + 1
+        styled[key] = {**style, "marker": MARKERS[rank % len(MARKERS)]}
     return {
         slug: {**styled[key], "label": ARMS[slug][0]} for slug, key in where.items()
     }

@@ -1327,6 +1327,29 @@ def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> No
     assert styles["batch-mlp"]["marker"] == "x"
 
 
+def test_tracker_styles_repeat_markers_in_a_grid(script: ModuleType) -> None:
+    """A grid with more arms of one color and line style than markers still
+    gets tracker styles: the markers go in turn, then repeat, in order, and
+    each label tells the arms apart. Every XOR Trunk task styles them all."""
+    from prolearn.plotting import MARKERS, arm_styles
+
+    slugs = script.SETTINGS["xor-trunk"]["arms"]
+    styles = script.tracker_styles("xor-trunk", {"runs": []}, slugs)
+    assert set(styles) == set(slugs)
+    trees = [s for s in slugs if s.startswith("batch-gbt-")]
+    assert len(trees) > len(MARKERS)
+    markers = [styles[s]["marker"] for s in trees]
+    assert markers == [MARKERS[i % len(MARKERS)] for i in range(len(trees))]
+    assert len({styles[s]["label"] for s in trees}) == len(trees)
+    # Within the markers' count, the tracker gives what arm_styles gives.
+    few = trees[: len(MARKERS)]
+    fields = [script.arm_fields(s) for s in few]
+    expected = arm_styles(fields, script.PALETTES.get("xor-trunk"))
+    assert [{k: styles[s][k] for k in ("color", "dash", "marker")} for s in few] == (
+        expected
+    )
+
+
 def test_tracker_styles_shade_the_language_models(script: ModuleType) -> None:
     """The language models read raw steps, so a tracker draws them in their
     family's lighter shade, and the two tell apart by marker."""
