@@ -9,10 +9,7 @@ from numpy.typing import NDArray
 
 from prolearn.nn._context import _ContextClassifier, _Weights
 
-# The width of the offset embedding and of the head's hidden layer.
-_OFFSET_WIDTH = 64
-_HEAD_WIDTH = 64
-_WEIGHT_DECAY = 0.01
+_SOLVERS = ("adamw", "sgd", "adagrad")
 
 
 class TorchGRUClassifier(_ContextClassifier):
@@ -36,7 +33,8 @@ class TorchGRUClassifier(_ContextClassifier):
     ``weights``, among the offsets the samples hold, so training weights
     offsets as the evaluation does. A pair needs a full context, so with
     ``context_length`` samples or fewer the model keeps its initial weights.
-    AdamW trains every parameter, with weight decay 0.01 and no schedule.
+    One optimizer, named by ``solver``, trains every parameter at
+    ``learning_rate`` with ``weight_decay`` and no schedule.
 
     Parameters
     ----------
@@ -44,6 +42,10 @@ class TorchGRUClassifier(_ContextClassifier):
         The width of the GRU's state.
     num_layers : int, default=2
         The number of stacked GRU layers.
+    offset_width : int, default=64
+        The width of the offset embedding.
+    head_width : int, default=64
+        The width of the head's hidden layer.
     context_length : int, default=64
         The number of samples a context holds.
     n_queries : int, default=8
@@ -53,8 +55,13 @@ class TorchGRUClassifier(_ContextClassifier):
         The weights over offsets, such as :class:`prolearn.weights.UniformWeights`,
         from which each training query's offset is drawn. Their horizon sets
         the offsets the head embeds. Required to train.
+    solver : {"adamw", "sgd", "adagrad"}, default="adamw"
+        The optimizer: PyTorch's ``AdamW``, SGD with Nesterov momentum 0.9,
+        or ``Adagrad``, as :class:`prolearn.nn.TorchMLPClassifier` sets them.
     learning_rate : float, default=0.001
-        AdamW's rate.
+        The optimizer's rate.
+    weight_decay : float, default=0.01
+        The optimizer's weight decay.
     batch_size : int, default=32
         The contexts per minibatch in :meth:`fit`.
     max_iter : int, default=100
@@ -96,10 +103,14 @@ class TorchGRUClassifier(_ContextClassifier):
         hidden_size: int = 64,
         num_layers: int = 2,
         *,
+        offset_width: int = 64,
+        head_width: int = 64,
         context_length: int = 64,
         n_queries: int = 8,
         weights: _Weights | None = None,
+        solver: str = "adamw",
         learning_rate: float = 0.001,
+        weight_decay: float = 0.01,
         batch_size: int = 32,
         max_iter: int = 100,
         tol: float = 1e-4,
@@ -110,10 +121,14 @@ class TorchGRUClassifier(_ContextClassifier):
     ) -> None:
         self.hidden_size = hidden_size
         self.num_layers = num_layers
+        self.offset_width = offset_width
+        self.head_width = head_width
         self.context_length = context_length
         self.n_queries = n_queries
         self.weights = weights
+        self.solver = solver
         self.learning_rate = learning_rate
+        self.weight_decay = weight_decay
         self.batch_size = batch_size
         self.max_iter = max_iter
         self.tol = tol
@@ -133,6 +148,17 @@ class TorchGRUClassifier(_ContextClassifier):
             raise ValueError("hidden_size must be at least 1")
         if self.num_layers < 1:
             raise ValueError("num_layers must be at least 1")
+        if self.offset_width < 1:
+            raise ValueError("offset_width must be at least 1")
+        if self.head_width < 1:
+            raise ValueError("head_width must be at least 1")
+        if self.solver not in _SOLVERS:
+            raise ValueError(
+                f"solver must be one of {', '.join(map(repr, _SOLVERS))}, "
+                f"not {self.solver!r}"
+            )
+        if not self.weight_decay >= 0:
+            raise ValueError("weight_decay must be at least 0")
 
     def _build(self, torch: Any, n_features: int, n_classes: int) -> Any:
         """The GRU, the offset embedding and the head, at torch's initial weights."""
@@ -146,25 +172,30 @@ class TorchGRUClassifier(_ContextClassifier):
                     self.num_layers,
                     batch_first=True,
                 ),
-                "offsets": nn.Embedding(horizon, _OFFSET_WIDTH),
+                "offsets": nn.Embedding(horizon, self.offset_width),
                 "head": nn.Sequential(
                     nn.Linear(
-                        self.hidden_size + n_features + _OFFSET_WIDTH, _HEAD_WIDTH
+                        self.hidden_size + n_features + self.offset_width,
+                        self.head_width,
                     ),
                     nn.ReLU(),
-                    nn.Linear(_HEAD_WIDTH, n_classes),
+                    nn.Linear(self.head_width, n_classes),
                 ),
             }
         )
 
     def _make_optimizers(self, torch: Any) -> list[Any]:
-        return [
-            torch.optim.AdamW(
-                self._network.parameters(),
-                lr=self.learning_rate,
-                weight_decay=_WEIGHT_DECAY,
+        params = self._network.parameters()
+        rate, decay = self.learning_rate, self.weight_decay
+        if self.solver == "sgd":
+            optimizer = torch.optim.SGD(
+                params, lr=rate, momentum=0.9, nesterov=True, weight_decay=decay
             )
-        ]
+        elif self.solver == "adagrad":
+            optimizer = torch.optim.Adagrad(params, lr=rate, weight_decay=decay)
+        else:
+            optimizer = torch.optim.AdamW(params, lr=rate, weight_decay=decay)
+        return [optimizer]
 
     def _sequences(
         self,
