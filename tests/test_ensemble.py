@@ -26,12 +26,11 @@ def task(n: int = 120, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
 def held_out_risk(
     model: Any, X: np.ndarray, y: np.ndarray, steps: np.ndarray
 ) -> list[float]:
-    """Each stage's mean over steps of the step's mean log loss."""
+    """Each stage's mean over steps of the step's error rate."""
     _, position = np.unique(steps, return_inverse=True)
     risks = []
     for proba in model.staged_predict_proba(X):
-        p = proba[np.arange(y.size), np.searchsorted(model.classes_, y)]
-        loss = -np.log(np.clip(p, 1e-15, 1))
+        loss = (model.classes_[proba.argmax(axis=1)] != y).astype(np.float64)
         risks.append((np.bincount(position, loss) / np.bincount(position)).mean())
     return risks
 

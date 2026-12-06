@@ -4,7 +4,7 @@ A context learner predicts a query's label from the latest samples, its
 context, as :class:`prolearn.nn.TorchTransformerClassifier` and
 :class:`prolearn.nn.TorchGRUClassifier` do. They share how the context is
 kept, how training pairs are drawn, the batch and online updates, the
-held-out loss and the interface. Each subclass supplies its network.
+held-out error and the interface. Each subclass supplies its network.
 """
 
 from __future__ import annotations
@@ -468,7 +468,7 @@ class _ContextClassifier:
     ) -> tuple[int, int] | None:
         """Train on the earlier steps, and score the held-out steps each epoch.
 
-        Returns the epoch count with the least held-out loss, and the number
+        Returns the epoch count with the least held-out error, and the number
         of gradient steps the search took. Returns None, before any training,
         when no held-out sample lies within the horizon with positive weight.
         """
@@ -490,7 +490,7 @@ class _ContextClassifier:
             if self._epoch(X[:end], labels[:end], steps[:end], train_last) is None:
                 break
             self.n_iter_ += 1
-            losses = self._held_out_losses(X, labels, steps, end, held)
+            losses = self._held_out_errors(X, labels, steps, end, held)
             _, position = np.unique(offsets, return_inverse=True)
             per_step = np.bincount(position, weights=losses) / np.bincount(position)
             weight = w[np.unique(offsets) - 1]
@@ -500,7 +500,7 @@ class _ContextClassifier:
                 best, chosen = loss, self.n_iter_
         return chosen, self.n_updates_
 
-    def _held_out_losses(
+    def _held_out_errors(
         self,
         X: NDArray[np.float64],
         labels: NDArray[np.int64],
@@ -508,16 +508,15 @@ class _ContextClassifier:
         end: int,
         held: NDArray[np.int64],
     ) -> NDArray[np.float64]:
+        """Each held-out row's 0-1 error: 1 where the most probable class is wrong."""
         torch = self._import_torch()
         self._network.eval()
         with torch.no_grad():
             logits = self._held_out_logits(X, labels, steps, end, held)
-            losses = torch.nn.functional.cross_entropy(
-                logits,
-                torch.from_numpy(labels[held]).to(logits.device),
-                reduction="none",
+            wrong = logits.argmax(dim=1) != torch.from_numpy(labels[held]).to(
+                logits.device
             )
-        return losses.cpu().numpy().astype(np.float64)
+        return wrong.cpu().numpy().astype(np.float64)
 
     def _held_out_logits(
         self,
