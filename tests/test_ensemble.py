@@ -181,7 +181,7 @@ def test_fit_scores_its_validation_loss(validation_loss: str) -> None:
 
     model._choose_iterations = spy  # type: ignore[method-assign]
     model.fit(X, y)
-    assert kept == [{"validation_loss": validation_loss}]
+    assert [k["validation_loss"] for k in kept] == [validation_loss]
 
 
 def test_pickles_without_the_pending_count() -> None:
@@ -203,6 +203,8 @@ def test_pickles_without_the_pending_count() -> None:
         ({"early_stopping": True, "validation_fraction": 1.0}, "validation_fraction"),
         ({"early_stopping": "latest"}, "early_stopping"),
         ({"early_stopping": True, "validation_loss": "accuracy"}, "validation_loss"),
+        ({"early_stopping": True, "n_iter_no_change": 0}, "n_iter_no_change"),
+        ({"early_stopping": True, "n_iter_no_change": True}, "n_iter_no_change"),
     ],
 )
 def test_invalid_arguments(kwargs: dict[str, Any], match: str) -> None:
@@ -507,3 +509,89 @@ def test_invalid_refit(refit: Any) -> None:
     model = HistGradientBoostingClassifier(early_stopping=True, refit=refit)
     with pytest.raises(ValueError, match="refit"):
         model.fit(*task(50))
+
+
+class ScriptedSearch:
+    """A search fit whose stages get scripted counts of 100 held-out
+    samples wrong, all labeled 0, one step each."""
+
+    classes_ = np.array([0, 1])
+
+    def __init__(self, wrong: list[int]) -> None:
+        self.wrong = wrong
+
+    def staged_predict_proba(self, X: Any) -> Any:
+        """Yield each stage's probabilities: the first ``wrong`` favor 1."""
+        for wrong in self.wrong:
+            favors_one = np.arange(100) < wrong
+            yield np.where(favors_one[:, None], [0.4, 0.6], [0.6, 0.4])
+
+
+def chosen(wrong: list[int], **kwargs: Any) -> int:
+    """The count `_choose_iterations` keeps for scripted held-out 0-1 losses."""
+    held_X, held_y = np.zeros((100, 1)), np.zeros(100, np.int64)
+    return HistGradientBoostingClassifier._choose_iterations(
+        ScriptedSearch(wrong),
+        held_X,
+        held_y,
+        np.arange(100),
+        validation_loss="zero_one_loss",
+        **kwargs,
+    )
+
+
+@given(
+    wrong=st.lists(st.integers(0, 100), min_size=1, max_size=30),
+    patience=st.integers(1, 6),
+)
+@settings(max_examples=60, deadline=None)
+def test_patience_keeps_the_best_iteration_before_the_stop(
+    wrong: list[int], patience: int
+) -> None:
+    """Step batch.choose_iterations with patience Q: the search ends at the
+    first iteration ending Q in a row that do not beat the best so far by
+    tol, and keeps the earliest least loss up to it, as the MLP does."""
+    losses = [w / 100 for w in wrong]
+    best, stale, stop = np.inf, 0, len(losses)
+    for i, loss in enumerate(losses):
+        stale = 0 if loss <= best - 1e-4 else stale + 1
+        best = min(best, loss)
+        if stale >= patience:
+            stop = i + 1
+            break
+    expected = int(np.argmin(losses[:stop])) + 1
+    assert chosen(wrong, patience=patience) == expected
+    assert chosen(wrong) == int(np.argmin(losses)) + 1
+
+
+def test_patience_misses_a_later_minimum() -> None:
+    """With patience 2, the search stops before a late drop that the full
+    search finds."""
+    wrong = [50, 40, 45, 42, 10]
+    assert chosen(wrong, patience=2) == 2
+    assert chosen(wrong) == 5
+
+
+def test_tol_sets_what_counts_as_an_improvement() -> None:
+    """A fall smaller than tol is stale, though it still sets the best."""
+    wrong = [50, 49, 48, 47, 46]
+    assert chosen(wrong, patience=2, tol=0.015) == 3
+    assert chosen(wrong, patience=2, tol=0.0) == 5
+
+
+def test_fit_passes_its_patience_to_the_search() -> None:
+    """``fit`` searches with its own patience and tol, and records them."""
+    X, y = task(200, seed=1)
+    seen: dict[str, Any] = {}
+    original = HistGradientBoostingClassifier._choose_iterations
+
+    def spy(*args: Any, **kwargs: Any) -> int:
+        seen.update(kwargs)
+        return original(*args, **kwargs)
+
+    model = HistGradientBoostingClassifier(
+        early_stopping=True, max_iter=40, n_iter_no_change=7, tol=0.01
+    )
+    model._choose_iterations = spy  # type: ignore[method-assign]
+    model.fit(X, y)
+    assert seen == {"validation_loss": "zero_one_loss", "patience": 7, "tol": 0.01}
