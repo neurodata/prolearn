@@ -150,6 +150,8 @@ def test_pickles_without_the_pending_count() -> None:
         ({"flops": "most"}, "flops"),
         ({"early_stopping": True, "validation_fraction": 1.0}, "validation_fraction"),
         ({"early_stopping": "latest"}, "early_stopping"),
+        ({"early_stopping": True, "n_iter_no_change": 0}, "n_iter_no_change"),
+        ({"early_stopping": True, "n_iter_no_change": True}, "n_iter_no_change"),
     ],
 )
 def test_invalid_arguments(kwargs: dict[str, Any], match: str) -> None:
@@ -337,9 +339,11 @@ def test_keep_best_keeps_the_search_fits_first_trees() -> None:
     kept: list[Any] = []
     original = model._choose_iterations
 
-    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+    def spy(
+        search: Any, held_X: Any, held_y: Any, held_steps: Any, **kwargs: Any
+    ) -> int:
         kept.append((search, held_X, held_y, held_steps))
-        return original(search, held_X, held_y, held_steps)
+        return original(search, held_X, held_y, held_steps, **kwargs)
 
     model._choose_iterations = spy  # type: ignore[method-assign]
     model.fit(X, y)
@@ -381,9 +385,11 @@ def test_classical_refit_boosts_the_chosen_iterations_on_every_sample() -> None:
     kept: list[Any] = []
     original = model._choose_iterations
 
-    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+    def spy(
+        search: Any, held_X: Any, held_y: Any, held_steps: Any, **kwargs: Any
+    ) -> int:
         kept.append((search, held_X, held_y, held_steps))
-        return original(search, held_X, held_y, held_steps)
+        return original(search, held_X, held_y, held_steps, **kwargs)
 
     model._choose_iterations = spy  # type: ignore[method-assign]
     model.fit(X, y)
@@ -408,9 +414,11 @@ def test_prospective_keep_keeps_the_search_fits_first_trees() -> None:
     kept: list[Any] = []
     original = model._choose_iterations
 
-    def spy(search: Any, held_X: Any, held_y: Any, held_steps: Any) -> int:
+    def spy(
+        search: Any, held_X: Any, held_y: Any, held_steps: Any, **kwargs: Any
+    ) -> int:
         kept.append((search, held_X, held_y, held_steps))
-        return original(search, held_X, held_y, held_steps)
+        return original(search, held_X, held_y, held_steps, **kwargs)
 
     model._choose_iterations = spy  # type: ignore[method-assign]
     model.fit(X, y)
@@ -448,3 +456,81 @@ def test_invalid_refit(refit: Any) -> None:
     model = HistGradientBoostingClassifier(early_stopping=True, refit=refit)
     with pytest.raises(ValueError, match="refit"):
         model.fit(*task(50))
+
+
+class ScriptedSearch:
+    """A search fit whose stages err on scripted shares of 100 held-out
+    samples, all labeled 0, one step each."""
+
+    def __init__(self, errors: list[int]) -> None:
+        self.errors = errors
+
+    def staged_predict(self, X: Any) -> Any:
+        """Yield each stage's predictions."""
+        for wrong in self.errors:
+            yield (np.arange(100) < wrong).astype(np.int64)
+
+
+def chosen(errors: list[int], **kwargs: Any) -> int:
+    """The count `_choose_iterations` keeps for scripted held-out errors."""
+    held_X, held_y = np.zeros((100, 1)), np.zeros(100, np.int64)
+    return HistGradientBoostingClassifier._choose_iterations(
+        ScriptedSearch(errors), held_X, held_y, np.arange(100), **kwargs
+    )
+
+
+@given(
+    errors=st.lists(st.integers(0, 100), min_size=1, max_size=30),
+    patience=st.integers(1, 6),
+)
+@settings(max_examples=60, deadline=None)
+def test_patience_keeps_the_best_iteration_before_the_stop(
+    errors: list[int], patience: int
+) -> None:
+    """Step batch.choose_iterations with patience Q: the search ends at the
+    first iteration ending Q in a row that do not beat the best so far by
+    tol, and keeps the earliest least error up to it, as the MLP does."""
+    losses = [e / 100 for e in errors]
+    best, stale, stop = np.inf, 0, len(losses)
+    for i, loss in enumerate(losses):
+        stale = 0 if loss <= best - 1e-4 else stale + 1
+        best = min(best, loss)
+        if stale >= patience:
+            stop = i + 1
+            break
+    expected = int(np.argmin(losses[:stop])) + 1
+    assert chosen(errors, patience=patience) == expected
+    assert chosen(errors) == int(np.argmin(losses)) + 1
+
+
+def test_patience_misses_a_later_minimum() -> None:
+    """With patience 2, the search stops before a late drop that the full
+    search finds."""
+    errors = [50, 40, 45, 42, 10]
+    assert chosen(errors, patience=2) == 2
+    assert chosen(errors) == 5
+
+
+def test_tol_sets_what_counts_as_an_improvement() -> None:
+    """A fall smaller than tol is stale, though it still sets the best."""
+    errors = [50, 49, 48, 47, 46]
+    assert chosen(errors, patience=2, tol=0.015) == 3
+    assert chosen(errors, patience=2, tol=0.0) == 5
+
+
+def test_fit_passes_its_patience_to_the_search() -> None:
+    """``fit`` searches with its own patience and tol, and records them."""
+    X, y = task(200, seed=1)
+    seen: dict[str, Any] = {}
+    original = HistGradientBoostingClassifier._choose_iterations
+
+    def spy(*args: Any, **kwargs: Any) -> int:
+        seen.update(kwargs)
+        return original(*args, **kwargs)
+
+    model = HistGradientBoostingClassifier(
+        early_stopping=True, max_iter=40, n_iter_no_change=7, tol=0.01
+    )
+    model._choose_iterations = spy  # type: ignore[method-assign]
+    model.fit(X, y)
+    assert seen == {"patience": 7, "tol": 0.01}
