@@ -16,6 +16,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn import _tree_flops, _tree_size
+from prolearn._validation import check_validation_loss, validation_losses
 
 __all__ = ["HistGradientBoostingClassifier"]
 
@@ -50,15 +51,19 @@ class HistGradientBoostingClassifier:
         the steps: the latest steps under ``"prospective"``, steps drawn at
         random under ``"classical"``. It boosts ``max_iter`` trees on the
         rest, and scores the held-out steps after each iteration: the mean
-        over held-out steps of each step's error rate, where an error is a
-        predicted class, the most probable, that differs from the label. The
-        iteration count
-        that scored least, the fewest on a tie, is kept. With the default
-        ``refit=True`` it then refits that many trees on every sample, under
-        either rule. With too few steps to hold any out, it boosts
-        ``max_iter`` trees on every sample.
+        over held-out steps of each step's mean ``validation_loss``. The
+        iteration count that scored least, the fewest on a tie, is kept.
+        With the default ``refit=True`` it then refits that many trees on
+        every sample, under either rule. With too few steps to hold any out,
+        it boosts ``max_iter`` trees on every sample.
     validation_fraction : float, default=0.2
         The share of steps held out when ``early_stopping`` is set.
+    validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
+        The loss ``early_stopping`` scores on the held-out steps, named as in
+        ``sklearn.metrics``. ``"zero_one_loss"`` counts a sample whose most
+        probable class is not its label. ``"log_loss"`` is the cross-entropy,
+        the loss the trees boost. A held-out label the search fit never saw
+        has probability 0.
     refit : bool, default=True
         How :meth:`fit` finishes when ``early_stopping`` is set, named after
         scikit-learn's ``GridSearchCV(refit=True)``. ``True`` refits the
@@ -119,6 +124,7 @@ class HistGradientBoostingClassifier:
         max_bins: int = 255,
         early_stopping: bool | str = False,
         validation_fraction: float = 0.2,
+        validation_loss: str = "zero_one_loss",
         refit: bool = True,
         flops: Literal["approximate", "exact"] = "approximate",
         random_state: int | None = None,
@@ -132,6 +138,7 @@ class HistGradientBoostingClassifier:
         self.max_bins = max_bins
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
+        self.validation_loss = validation_loss
         self.refit = refit
         self.flops = flops
         self.random_state = random_state
@@ -288,7 +295,11 @@ class HistGradientBoostingClassifier:
             1
             if search is None
             else self._choose_iterations(
-                search, features[held], labels[held], order[held]
+                search,
+                features[held],
+                labels[held],
+                order[held],
+                validation_loss=self.validation_loss,
             )
         )
         if not self.refit:
@@ -330,6 +341,7 @@ class HistGradientBoostingClassifier:
             )
         if not 0 < self.validation_fraction < 1:
             raise ValueError("validation_fraction must lie strictly between 0 and 1")
+        check_validation_loss(self.validation_loss)
         if not isinstance(self.refit, bool):
             raise ValueError(f"refit must be True or False, not {self.refit!r}")
         return str(rule)
@@ -357,17 +369,24 @@ class HistGradientBoostingClassifier:
         held_X: NDArray[np.float64],
         held_y: NDArray[Any],
         held_steps: NDArray[Any],
+        *,
+        validation_loss: str,
     ) -> int:
-        """The iteration count with the least held-out error rate.
+        """The iteration count with the least held-out loss.
 
-        Each held-out step's error rate, then their mean over steps: the
-        prospective 0-1 risk of the search fit with uniform weights. A
-        held-out label the search never saw is always an error.
+        Each held-out step's mean ``validation_loss``, then their mean over
+        steps: the prospective risk of the search fit with uniform weights.
+        A held-out label the search never saw has probability 0.
         """
         _, position = np.unique(held_steps, return_inverse=True)
+        column = np.searchsorted(search.classes_, held_y)
+        known = np.isin(held_y, search.classes_)
+        column = np.where(known, column, -1)
         losses = []
-        for predicted in search.staged_predict(held_X):
-            loss = (predicted != held_y).astype(np.float64)
+        for proba in search.staged_predict_proba(held_X):
+            with np.errstate(divide="ignore"):
+                log_proba = np.log(proba)
+            loss = validation_losses(log_proba, column, validation_loss)
             per_step = np.bincount(position, weights=loss) / np.bincount(position)
             losses.append(float(per_step.mean()))
         # Ties go to the fewest iterations: argmin returns the first.

@@ -404,7 +404,7 @@ SMALL_TRANSFORMER_ARMS = (
 # to tell the context apart from the size (#180). With one sample per step, a
 # context of 8 spans fewer steps than the 10 between the periodic task's
 # switches, and one of 64 spans several switches.
-SMALL_TRANSFORMER_SETTINGS: dict[str, dict[str, int]] = {
+SMALL_TRANSFORMER_SETTINGS: dict[str, dict[str, Any]] = {
     **dict.fromkeys(SMALL_TRANSFORMER_ARMS, SMALL_TRANSFORMER),
     "batch-transformer-small-rotary-context64": {
         **SMALL_TRANSFORMER,
@@ -730,6 +730,7 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
             "buffer_size": BUFFER_SIZE,
             "early_stopping": model.early_stopping,
             "validation_fraction": model.validation_fraction,
+            "validation_loss": model.validation_loss,
             "max_partial_fit_steps": model.max_partial_fit_steps,
             "solver": model.solver,
             "learning_rate": "constant",
@@ -743,6 +744,7 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
         "n_iter_no_change": model.n_iter_no_change,
         "early_stopping": model.early_stopping,
         "validation_fraction": model.validation_fraction,
+        "validation_loss": model.validation_loss,
         "solver": model.solver,
         "learning_rate": "constant",
         "learning_rate_init": model.learning_rate_init,
@@ -798,6 +800,7 @@ def transformer_params(
         "n_iter_no_change": model.n_iter_no_change,
         "early_stopping": "prospective",
         "validation_fraction": model.validation_fraction,
+        "validation_loss": model.validation_loss,
     }
 
 
@@ -824,6 +827,7 @@ def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, 
         "n_iter_no_change": model.n_iter_no_change,
         "early_stopping": "prospective",
         "validation_fraction": model.validation_fraction,
+        "validation_loss": model.validation_loss,
     }
 
 
@@ -833,6 +837,7 @@ def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
         "max_iter": model.max_iter,
         "early_stopping": model.early_stopping,
         "validation_fraction": model.validation_fraction,
+        "validation_loss": model.validation_loss,
         "learning_rate": model.learning_rate,
         "max_leaf_nodes": model.max_leaf_nodes,
         "min_samples_leaf": model.min_samples_leaf,
