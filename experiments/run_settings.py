@@ -103,7 +103,7 @@ from prolearn.baselines import (
     QwenClassifier,
     WorkerClassifier,
 )
-from prolearn.datasets import make_linear_drift, make_periodic
+from prolearn.datasets import make_linear_drift, make_periodic, make_xor_trunk
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import (
@@ -272,6 +272,29 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-gemma",
         ],
     },
+    # Rotated XOR Trunk, on which each family's recipe is tuned (#281, #286).
+    # Samples are i.i.d. across steps, so the risk at t = T averages
+    # K x H = 20,000 fresh samples. Every linear rule scores chance. The Bayes
+    # risk has no closed form: 0.1304 is the Bayes rule's error on 2 million
+    # draws. Runs here stop after 30 epochs without a better held-out error.
+    "xor-trunk": {
+        "generator": make_xor_trunk,
+        "params": {
+            "n_features": 51,
+            "mean_scale": 0.5,
+            "noise_scale": 1.0,
+            "rotation_state": 999,
+        },
+        "n_steps": 500,
+        "samples_per_step": 1,
+        "horizon": 200,
+        "bayes": 0.1304,
+        "patience": 30,
+        "arms": [
+            "batch-mlp-adagrad-0.03",
+            "batch-transformer-small-muon-1",
+        ],
+    },
 }
 # Each arm's name, model, mode and time features. A Transformer's "rotary"
 # rotates attention by each token's step, and its "harmonic" adds the harmonic
@@ -357,6 +380,15 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "online",
         "polynomial",
     ),
+    # The tuned recipes on XOR Trunk (#281): an arm names its optimizer and
+    # rate, which ARM_OPTIONS sets.
+    "batch-mlp-adagrad-0.03": ("MLP (AdaGrad 0.03)", "MLP", "batch", None),
+    "batch-transformer-small-muon-1": (
+        "TF (small, Muon 1x)",
+        "Transformer",
+        "batch",
+        None,
+    ),
     # Both bases at once, each scaled by one over the root of its width (#234).
     "batch-mlp-fourier-monomial-ahead": (
         "Pro-MLP (Fourier + monomial)",
@@ -393,6 +425,13 @@ SMALL_TRANSFORMER_SETTINGS: dict[str, dict[str, Any]] = {
         **SMALL_TRANSFORMER,
         "context_length": 64,
     },
+    # The size the XOR Trunk sweep tuned, with 2,946 parameters at 51 inputs.
+    "batch-transformer-small-muon-1": {**SMALL_TRANSFORMER, "context_length": 64},
+}
+# Each tuned arm's optimizer and rate, in place of the defaults.
+ARM_OPTIONS: dict[str, dict[str, Any]] = {
+    "batch-mlp-adagrad-0.03": {"solver": "adagrad", "learning_rate_init": 0.03},
+    "batch-transformer-small-muon-1": {"learning_rate_scale": 1.0},
 }
 # Each polynomial arm's basis. Every polynomial arm reads its features on a
 # window from step 1 to H steps past the latest checkpoint or update.
@@ -595,6 +634,8 @@ EARLY_STOPPING = {
     "Pro-OMLP (Legendre)": "prospective",
     "Pro-Forest (monomial)": "prospective",
     "Pro-MLP (Fourier + monomial)": "prospective",
+    # The XOR Trunk tuning stopped every learner on the latest 20% (#281).
+    "MLP (AdaGrad 0.03)": "prospective",
 }
 
 
@@ -945,6 +986,11 @@ def run(
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
     horizon = setting["horizon"]
+    options = ARM_OPTIONS.get(slug, {})
+    # A setting's patience, if it sets one, replaces each learner's default.
+    patience = (
+        {"n_iter_no_change": setting["patience"]} if "patience" in setting else {}
+    )
     X, y, t, futures = split_stream(setting, seed)
     grid = checkpoints(setting)
     if slug in POLYNOMIAL:
@@ -967,18 +1013,21 @@ def run(
         params = gbt_params(model)
     elif kind == "Transformer":
         torch_device = transformer_device(device)
-        model = TorchTransformerClassifier(
-            positions="step" if feature_kind == "rotary" else "index",
-            time_features=time_features(slug, setting),
-            weights=UniformWeights(horizon),
-            solver="muon",
-            learning_rate_scale=TRANSFORMER_RATE_SCALE,
-            n_queries=ONLINE_QUERIES if mode == "online" else 8,
-            early_stopping=mode == "batch",
-            random_state=seed,
-            device=torch_device,
+        arguments: dict[str, Any] = {
+            "positions": "step" if feature_kind == "rotary" else "index",
+            "time_features": time_features(slug, setting),
+            "weights": UniformWeights(horizon),
+            "solver": "muon",
+            "learning_rate_scale": TRANSFORMER_RATE_SCALE,
+            "n_queries": ONLINE_QUERIES if mode == "online" else 8,
+            "early_stopping": mode == "batch",
+            "random_state": seed,
+            "device": torch_device,
             **SMALL_TRANSFORMER_SETTINGS.get(slug, {}),
-        )
+            **patience,
+            **options,
+        }
+        model = TorchTransformerClassifier(**arguments)
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
         model = TorchGRUClassifier(
@@ -1031,11 +1080,16 @@ def run(
         model = ARFClassifier(random_state=seed)
         params = arf_params(model)
     else:
+        recipe: dict[str, Any] = {
+            "solver": "sgd" if mode == "batch" else ONLINE_SOLVER,
+            "learning_rate_init": LEARNING_RATE if mode == "batch" else ONLINE_RATE,
+            **options,
+        }
         model = TorchMLPClassifier(
-            solver="sgd" if mode == "batch" else ONLINE_SOLVER,
-            learning_rate_init=LEARNING_RATE if mode == "batch" else ONLINE_RATE,
+            **recipe,
             early_stopping=EARLY_STOPPING[algorithm],
             random_state=seed,
+            **patience,
         )
         params = mlp_params(model, mode)
     # The Transformer, the GRU, the forecasters and the language models read
@@ -1444,7 +1498,7 @@ def main() -> None:
             },
         },
         "reference": {
-            "bayes": {"value": 0.0},
+            "bayes": {"value": setting.get("bayes", 0.0)},
             "chance": {"value": 0.5},
         },
         "resources": resources,

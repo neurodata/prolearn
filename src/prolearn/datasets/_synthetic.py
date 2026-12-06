@@ -450,3 +450,171 @@ def make_linear_drift(
         "future": future,
     }
     return X, y, t, futures
+
+
+def _haar_rotation(n_features: int, rotation_state: int) -> NDArray[np.float64]:
+    """A Haar-random orthogonal matrix, from the QR of a Gaussian matrix.
+
+    Scaling each column of Q by the sign of R's diagonal makes the
+    factorization unique, so Q is Haar-distributed (Mezzadri 2007,
+    arXiv math-ph/0609050).
+    """
+    rng = np.random.default_rng(rotation_state)
+    q, r = np.linalg.qr(rng.standard_normal((n_features, n_features)))
+    return q * np.sign(np.diag(r))
+
+
+def _xor_trunk_moments(
+    n_features: int, mean_scale: float, noise_scale: float
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+    """Trunk's mean, its copy with odd coordinates flipped, and the variances."""
+    i = np.arange(n_features)
+    mean = mean_scale / np.sqrt(2 * i + 1)
+    flipped = np.where(i % 2 == 0, mean, -mean)
+    variance = noise_scale**2 / np.sqrt(n_features - i)
+    return mean, flipped, variance
+
+
+@overload
+def make_xor_trunk(
+    n_steps: int,
+    n_features: int = ...,
+    *,
+    mean_scale: float = ...,
+    noise_scale: float = ...,
+    rotation_state: int = ...,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: None = ...,
+    horizon: None = ...,
+    n_futures: None = ...,
+    random_state: int | np.random.Generator | None = ...,
+) -> Stream: ...
+
+
+@overload
+def make_xor_trunk(
+    n_steps: int,
+    n_features: int = ...,
+    *,
+    mean_scale: float = ...,
+    noise_scale: float = ...,
+    rotation_state: int = ...,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: Sequence[int],
+    horizon: int,
+    n_futures: int,
+    random_state: int | np.random.Generator | None = ...,
+) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]: ...
+
+
+def make_xor_trunk(
+    n_steps: int,
+    n_features: int = 51,
+    *,
+    mean_scale: float = 0.5,
+    noise_scale: float = 1.0,
+    rotation_state: int = 999,
+    samples_per_step: SamplesPerStep = 1,
+    checkpoints: Sequence[int] | None = None,
+    horizon: int | None = None,
+    n_futures: int | None = None,
+    random_state: int | np.random.Generator | None = None,
+) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
+    r"""Draw a stream of rotated XOR Trunk samples, the same at every step.
+
+    Trunk (Trunk 1979, IEEE TPAMI) has means :math:`\mu_i = b / \sqrt{2i + 1}`
+    and a diagonal covariance :math:`\Sigma_{ii} = \sigma^2 / \sqrt{d - i}`,
+    for :math:`i = 0, \dots, d - 1`. Let :math:`\tilde\mu` be :math:`\mu` with
+    its odd coordinates negated. Class 0 is the equal mixture of
+    :math:`N(\mu, \Sigma)` and :math:`N(-\mu, \Sigma)`, and class 1 that of
+    :math:`N(\tilde\mu, \Sigma)` and :math:`N(-\tilde\mu, \Sigma)`, with equal
+    priors. Each sample :math:`z` is rotated to :math:`x = Q z` by one
+    Haar-random orthogonal :math:`Q`, drawn from ``rotation_state``, so every
+    ``random_state`` shares it. Both classes are symmetric about 0, so every
+    linear rule is right half the time. The Bayes rule labels :math:`x` as 1
+    when :math:`|\tilde\mu^\top \Sigma^{-1} Q^\top x| > |\mu^\top \Sigma^{-1}
+    Q^\top x|`, and its risk has no closed form. The samples do not depend on
+    the step, so the Bayes risk is the same for any weights over the future.
+
+    Parameters
+    ----------
+    n_steps : int
+        The number of steps :math:`T`.
+    n_features : int, default=51
+        The dimension :math:`d`.
+    mean_scale : float, default=0.5
+        The scale :math:`b` of the means.
+    noise_scale : float, default=1.0
+        The scale :math:`\sigma` of the standard deviations.
+    rotation_state : int, default=999
+        The seed of the rotation :math:`Q`.
+    samples_per_step : int or distribution, default=1
+        The number of samples at each step: an int fixes it, and a frozen
+        discrete distribution from :mod:`scipy.stats`, such as
+        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
+        may have none. Futures are drawn the same way.
+    checkpoints : sequence of int, optional
+        The steps from which to draw futures, increasing, in ``0..n_steps``.
+        Futures from step 0 start at step 1, before any data.
+    horizon : int, optional
+        The number of future steps :math:`H` in each future.
+    n_futures : int, optional
+        The number of futures :math:`K` drawn from each checkpoint.
+    random_state : int, numpy.random.Generator or None, default=None
+        The seed of the samples. The stream is drawn before the futures, so it
+        does not depend on whether futures are asked for.
+
+    Returns
+    -------
+    X : ndarray of shape (n_samples, n_features)
+        The inputs, one row per sample.
+    y : ndarray of shape (n_samples,)
+        The labels, 0 or 1.
+    t : ndarray of shape (n_samples,)
+        The step of each sample, in ``1..n_steps``, nondecreasing.
+    futures : dict
+        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
+        given. Flat arrays with one row per future sample, ordered by
+        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
+        sample's step, which runs past ``n_steps`` near the end,
+        ``"checkpoint"``, the step it continues from, and ``"future"``, its
+        index in ``0..n_futures - 1``.
+    """
+    n_steps = _check_count("n_steps", n_steps)
+    n_features = _check_count("n_features", n_features)
+    for name, value in (("mean_scale", mean_scale), ("noise_scale", noise_scale)):
+        if isinstance(value, bool) or not np.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be a finite positive number, not {value!r}")
+    samples_per_step = _check_samples_per_step(samples_per_step)
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
+    rotation = _haar_rotation(n_features, rotation_state)
+    mean, flipped, variance = _xor_trunk_moments(n_features, mean_scale, noise_scale)
+    rng = np.random.default_rng(random_state)
+
+    def draw(
+        steps: NDArray[np.int64],
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+        n = steps.size
+        y = rng.integers(0, 2, n)
+        sign = np.where(rng.random(n) < 0.5, -1.0, 1.0)
+        centers = np.where(y[:, None] == 0, mean, flipped) * sign[:, None]
+        z = centers + rng.standard_normal((n, n_features)) * np.sqrt(variance)
+        return z @ rotation.T, y.astype(np.int64)
+
+    (t,) = _repeat_by_count(
+        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
+    )
+    X, y = draw(t)
+    if index is None:
+        return X, y, t
+
+    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
+    future_X, future_y = draw(future_t)
+    futures: Futures = {
+        "X": future_X,
+        "y": future_y,
+        "t": future_t,
+        "checkpoint": checkpoint,
+        "future": future,
+    }
+    return X, y, t, futures
