@@ -1,0 +1,1 @@
+Early stopping now picks the epoch, step count or tree count with the least held-out 0-1 error, not the least held-out loss, in every learner: the batch and online MLPs, the boosted trees, the Transformer and the GRU. Training still minimizes the cross-entropy. (#281)

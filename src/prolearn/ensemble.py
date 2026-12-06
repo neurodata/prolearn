@@ -19,8 +19,6 @@ from prolearn import _tree_flops, _tree_size
 
 __all__ = ["HistGradientBoostingClassifier"]
 
-_EPS = 1e-15  # as scikit-learn's log_loss clips probabilities
-
 
 class HistGradientBoostingClassifier:
     """Histogram gradient-boosted trees on inputs and time features.
@@ -52,7 +50,9 @@ class HistGradientBoostingClassifier:
         the steps: the latest steps under ``"prospective"``, steps drawn at
         random under ``"classical"``. It boosts ``max_iter`` trees on the
         rest, and scores the held-out steps after each iteration: the mean
-        over held-out steps of each step's mean log loss. The iteration count
+        over held-out steps of each step's error rate, where an error is a
+        predicted class, the most probable, that differs from the label. The
+        iteration count
         that scored least, the fewest on a tie, is kept. With the default
         ``refit=True`` it then refits that many trees on every sample, under
         either rule. With too few steps to hold any out, it boosts
@@ -358,21 +358,16 @@ class HistGradientBoostingClassifier:
         held_y: NDArray[Any],
         held_steps: NDArray[Any],
     ) -> int:
-        """The iteration count with the least held-out loss.
+        """The iteration count with the least held-out error rate.
 
-        Each held-out step's mean log loss, then their mean over steps: the
-        prospective risk of the search fit with uniform weights. A held-out
-        label the search never saw has probability 0, clipped as
-        scikit-learn's ``log_loss`` clips.
+        Each held-out step's error rate, then their mean over steps: the
+        prospective 0-1 risk of the search fit with uniform weights. A
+        held-out label the search never saw is always an error.
         """
         _, position = np.unique(held_steps, return_inverse=True)
-        column = np.searchsorted(search.classes_, held_y)
-        known = np.isin(held_y, search.classes_)
-        column = np.where(known, np.minimum(column, search.classes_.size - 1), 0)
         losses = []
-        for proba in search.staged_predict_proba(held_X):
-            p = np.where(known, proba[np.arange(held_y.size), column], 0.0)
-            loss = -np.log(np.clip(p, _EPS, 1.0))
+        for predicted in search.staged_predict(held_X):
+            loss = (predicted != held_y).astype(np.float64)
             per_step = np.bincount(position, weights=loss) / np.bincount(position)
             losses.append(float(per_step.mean()))
         # Ties go to the fewest iterations: argmin returns the first.

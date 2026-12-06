@@ -79,7 +79,7 @@ The learn ($g$) step of both learners.
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
 >         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{update}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch. Boosted trees: one more tree`
->         - $L_{i} \gets \frac{1}{r}$ $\sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\ell(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# batch: L_0 is infinite`
+>         - $L_{i} \gets \frac{1}{r}$ $\sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\mathbf 1\lbrace \arg\max_{y'} f(y' \mid \phi, x; \theta^{(i)}) \ne y\rbrace$ `# the held-out error. Batch: L_0 is infinite`
 >         - $m_{i} \gets \min_{i' \le i} L_{i'}$
 >         - **if** $i \ge Q$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - Q + 1, \ldots, i$ **then break**
 >     - **end for**, with $\bar I$ the last $i$ the loop ran

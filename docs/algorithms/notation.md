@@ -50,8 +50,8 @@ The pseudocode pages use these symbols.
 | $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}}$ | the held-in and held-out samples of a fit |
 | $r \in \mathbb Z_{>0}$ | the number of held-out samples |
 | $\mathrm{update}(\theta, \mathcal S) \in \Theta$ | the parameters one iteration on from $\theta$, on samples $\mathcal S$ |
-| $L_{i} \in [0, \infty]$ | held-out loss after iteration $i$. A batch fit sets $L_{0} = \infty$ |
-| $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$ |
+| $L_{i} \in [0, 1] \cup \lbrace \infty \rbrace$ | held-out error after iteration $i$, the share of held-out samples whose most probable label is wrong. A batch fit sets $L_{0} = \infty$ |
+| $m_{i} \in [0, 1] \cup \lbrace \infty \rbrace$ | the least held-out error through iteration $i$ |
 | $\bar I \in \lbrace 0, \ldots, I\rbrace$ | the last iteration the early stop ran |
 | $i^{\ast} \in \lbrace 0, \ldots, I\rbrace$ | the iteration with the least $L_{i}$ |
 | $Q \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$ | patience. $Q = \infty$ searches all $I$ iterations |

@@ -391,9 +391,10 @@ class TorchTransformerClassifier(_ContextClassifier):
         training loss. :meth:`fit` holds out the latest
         ``validation_fraction`` of steps, trains on the rest, and after each
         epoch scores each held-out sample as a query against the context
-        that ends where training ends. Each held-out step's mean loss is
-        weighted by ``weights`` at its offset, renormalized over the
-        held-out offsets. It then refits from new weights on every sample for
+        that ends where training ends. An error is a predicted class, the
+        most probable, that differs from the label. Each held-out step's
+        error rate is weighted by ``weights`` at its offset, renormalized
+        over the held-out offsets. It then refits from new weights on every sample for
         the epoch count that scored best. With too few steps to train on, it
         falls back to the training-loss rule.
     validation_fraction : float, default=0.2
