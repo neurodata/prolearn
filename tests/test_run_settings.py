@@ -1150,6 +1150,27 @@ def test_transformer_runs_record_their_device(script: ModuleType) -> None:
     assert script.transformer_device("cpu") == "cpu"
 
 
+def test_transformer_runs_record_their_solver(script: ModuleType) -> None:
+    """A Transformer run records the Muon recipe's scale, or a single
+    solver's name and rate in its place."""
+    muon = script.transformer_params(
+        script.TorchTransformerClassifier(learning_rate_scale=3.0), "batch", 200
+    )
+    assert muon["learning_rate_scale"] == 3.0
+    assert muon["optimizer"] == "Muon and AdamW, at nanochat's rates"
+    assert "solver" not in muon
+    assert "learning_rate_init" not in muon
+    single = script.transformer_params(
+        script.TorchTransformerClassifier(solver="adamw", learning_rate_init=0.01),
+        "batch",
+        200,
+    )
+    assert single["solver"] == "adamw"
+    assert single["learning_rate_init"] == 0.01
+    assert single["optimizer"] == "adamw, weight decay 1e-5"
+    assert "learning_rate_scale" not in single
+
+
 def test_the_sweep_records_its_workers_thread_count(
     sweep: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

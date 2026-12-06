@@ -978,3 +978,57 @@ def test_held_out_losses_score_the_log_loss(end: int) -> None:
         ).numpy()
     losses = fitted._held_out_losses(X, y, steps, end, held)
     np.testing.assert_allclose(losses, expected, rtol=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("solver", "kind"),
+    [
+        ("sgd", "SGD"),
+        ("adagrad", "Adagrad"),
+        ("adamw", "AdamW"),
+    ],
+)
+def test_a_single_solver_trains_every_parameter(solver: str, kind: str) -> None:
+    """Learn: a single solver holds every parameter, at its one rate and the
+    MLP's weight decay."""
+    X, y, t = stream(20)
+    fitted = model(solver=solver, learning_rate_init=0.05, max_iter=1).fit(X, y, t=t)
+    (optimizer,) = fitted._optimizers
+    assert type(optimizer).__name__ == kind
+    held = {id(p) for group in optimizer.param_groups for p in group["params"]}
+    assert held == {id(p) for p in fitted._network.parameters()}
+    for group in optimizer.param_groups:
+        assert group["lr"] == 0.05
+        assert group["weight_decay"] == 1e-5
+    if solver == "sgd":
+        assert optimizer.param_groups[0]["momentum"] == 0.9
+        assert optimizer.param_groups[0]["nesterov"]
+
+
+def test_muon_is_the_default_recipe() -> None:
+    """Learn: by default, Muon holds the blocks' matrices and AdamW the rest,
+    and learning_rate_init changes nothing."""
+    X, y, t = stream(20)
+    a = model(max_iter=1).fit(X, y, t=t)
+    b = model(max_iter=1, learning_rate_init=0.5).fit(X, y, t=t)
+    assert [type(o).__name__ for o in a._optimizers] == ["Muon", "AdamW"]
+    np.testing.assert_array_equal(
+        a.predict_proba(X[:3], t=[21, 22, 23]), b.predict_proba(X[:3], t=[21, 22, 23])
+    )
+
+
+def test_a_single_solver_ignores_the_rate_scale() -> None:
+    """Learn: learning_rate_scale changes nothing under a single solver."""
+    X, y, t = stream(20)
+    a = model(solver="adamw", max_iter=1).fit(X, y, t=t)
+    b = model(solver="adamw", max_iter=1, learning_rate_scale=7.0).fit(X, y, t=t)
+    np.testing.assert_array_equal(
+        a.predict_proba(X[:3], t=[21, 22, 23]), b.predict_proba(X[:3], t=[21, 22, 23])
+    )
+
+
+def test_an_unknown_solver_is_refused() -> None:
+    """Learn: a solver outside the four is refused."""
+    X, y, t = stream(20)
+    with pytest.raises(ValueError, match="solver"):
+        model(solver="lbfgs").fit(X, y, t=t)

@@ -784,9 +784,16 @@ def transformer_params(
         "n_queries": model.n_queries,
         "positions": model.positions,
         "rope_base": model.rope_base,
-        "learning_rate_scale": model.learning_rate_scale,
-        "optimizer": "Muon and AdamW, at nanochat's rates",
     }
+    # The Muon recipe records what its runs always have. A single solver
+    # records its own name and rate in place of the recipe's (#281).
+    if model.solver == "muon":
+        params["learning_rate_scale"] = model.learning_rate_scale
+        params["optimizer"] = "Muon and AdamW, at nanochat's rates"
+    else:
+        params["solver"] = model.solver
+        params["learning_rate_init"] = model.learning_rate_init
+        params["optimizer"] = f"{model.solver}, weight decay 1e-5"
     if mode == "online":
         return {
             **params,
@@ -982,6 +989,7 @@ def run(
             positions="step" if feature_kind == "rotary" else "index",
             time_features=time_features(slug, setting),
             weights=UniformWeights(horizon),
+            solver="muon",
             learning_rate_scale=TRANSFORMER_RATE_SCALE,
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",

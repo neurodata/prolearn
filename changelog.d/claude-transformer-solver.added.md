@@ -1,0 +1,1 @@
+`TorchTransformerClassifier` takes a `solver`: `"muon"`, the default and nanochat's recipe, or `"sgd"`, `"adagrad"` or `"adamw"`, which train every parameter with one optimizer at the new `learning_rate_init` and weight decay 1e-5, as the MLP does (#281).

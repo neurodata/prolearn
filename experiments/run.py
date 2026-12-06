@@ -60,7 +60,9 @@ snapshot commit of the working tree, tracked and untracked files alike,
 without touching the branch or the index, and pushes it to
 ``refs/scratch/<sha>``, so each scratch run records a commit it can be rerun
 from. The same working tree always makes the same snapshot. Seeds default to
-``0``. On the Mac each job runs in the pueue group ``scratch`` and writes
+``0``, and each run is scored at t = T alone, as ``--last-only`` scores it,
+unless ``--curve`` asks for every checkpoint. On the Mac each job runs in
+the pueue group ``scratch`` and writes
 under ``$PROLEARN_SCRATCH/<topic>``, by default ``$PROLEARN_CODE/scratch``:
 its runs in ``runs/``, as ``--export`` writes them, its result file in
 ``out/``, and its checkpoints in ``checkpoints/<sha>/``, so changed code never
@@ -690,6 +692,11 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
         metavar="TOPIC",
         help="prototype: run the working tree, with no review, outside runs/",
     )
+    parser.add_argument(
+        "--curve",
+        action="store_true",
+        help="with --scratch, score every checkpoint, not t = T alone",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     if args.scratch is not None:
@@ -697,6 +704,11 @@ def main(argv: Sequence[str] | None = None, shell: Shell | None = None) -> int:
             parser.error("--scratch takes a topic of a-z, 0-9 and -, such as drift-lr")
         if args.show or args.drop is not None:
             parser.error("--scratch runs arms, and cannot show or drop them")
+        if args.curve and args.last_only:
+            parser.error("--curve and --last-only exclude each other")
+        args.last_only = not args.curve
+    elif args.curve:
+        parser.error("--curve needs --scratch: other runs score every checkpoint")
     if args.seeds is None:
         args.seeds = "0" if args.scratch else "0-4"
     if args.show and args.drop is not None:
