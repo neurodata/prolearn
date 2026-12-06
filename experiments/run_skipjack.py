@@ -61,7 +61,7 @@ JOBS = "jobs:"
 # build. The two conflict, so a GPU sweep keeps its own environment beside the
 # checkout's .venv, which the pusher uses.
 CUDA_ENV = ".venv-cuda"
-CUDA_EXTRAS = "--extra torch-cuda --extra plot --extra benchmarks"
+CUDA_EXTRAS = "--extra torch-cuda --extra plot --extra baselines"
 # Fails a GPU task whose torch sees no GPU, which --device auto would
 # otherwise run on the CPU while the GPU sits idle.
 CUDA_CHECK = (
@@ -272,7 +272,7 @@ def _setup(sweep: Sweep, code: str, env: str, logs: str, ref: str | None = None)
         f"git -C {REPO} fetch -q {FETCH_URL} {ref}\n"
         f"[ -d {code} ] || git -C {REPO} worktree add -q --detach {code} {sweep.sha}\n"
         f"(cd {code} && {UV} sync -q --locked "
-        "--extra torch --extra plot --extra benchmarks)\n"
+        "--extra torch --extra plot --extra baselines)\n"
         + (
             f"(cd {code} && UV_PROJECT_ENVIRONMENT={code}/{CUDA_ENV} "
             f"{UV} sync -q --locked {CUDA_EXTRAS})\n"

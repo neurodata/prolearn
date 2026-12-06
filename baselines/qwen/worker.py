@@ -1,7 +1,7 @@
 """Qwen3.5-0.8B, labeling each future in context, as a prolearn worker.
 
 :mod:`qwen_model` holds the model, which shares Astra's prompt, reply
-format and retry rule from ``benchmarks/astra/astra_model.py``. This script
+format and retry rule from ``baselines/astra/astra_model.py``. This script
 claims standard output for the protocol, puts Astra's folder on the import
 path, builds the model from the JSON object on its command line and serves
 it.

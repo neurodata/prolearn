@@ -129,7 +129,7 @@ def test_a_cpu_sweep_asks_for_no_gpu_and_syncs_no_worker() -> None:
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 def test_a_gpu_sweep_is_valid_bash() -> None:
     """With GPUs and a worker to sync, Bash still parses the script."""
-    text = script(sweep(gpus=1, partition="a100", sync=["benchmarks/qwen"]))
+    text = script(sweep(gpus=1, partition="a100", sync=["baselines/qwen"]))
     assert "--gres=gpu:1" in text
     assert "--device auto" in text
     subprocess.run(["bash", "-n"], input=text, text=True, check=True)
@@ -142,7 +142,7 @@ def test_a_gpu_sweep_runs_in_its_cuda_environment() -> None:
     text = script(sweep(gpus=1, partition="l40s"))
     cuda = f"/weka/scratch/jhu/jvogels3/prolearn-code/{SHA}/.venv-cuda"
     sync = f"UV_PROJECT_ENVIRONMENT={cuda} $HOME/.local/bin/uv sync -q --locked"
-    assert f"{sync} --extra torch-cuda --extra plot --extra benchmarks" in text
+    assert f"{sync} --extra torch-cuda --extra plot --extra baselines" in text
     # The checkout's own environment, which the pusher uses, stays as it was.
     assert "sync -q --locked --extra torch --extra plot" in text
     task = text[text.index("ARMS=(") :]
@@ -191,6 +191,6 @@ def test_a_scratch_sweep_needs_a_topic() -> None:
 def test_a_scratch_script_is_valid_bash() -> None:
     """Bash parses a scratch script, on the CPU and on a GPU."""
     none: list[str] = []
-    for gpus, sync in ((0, none), (1, ["benchmarks/qwen"])):
+    for gpus, sync in ((0, none), (1, ["baselines/qwen"])):
         text = scratch_script(sweep(scratch="lr", last_only=True, gpus=gpus, sync=sync))
         subprocess.run(["bash", "-n"], input=text, text=True, check=True)

@@ -636,7 +636,7 @@ class ResourceMeter:
             pickle. That covers its parameters, its retained data and any
             optimizer state. A learner, or the ``estimator_`` it wraps, that
             has a ``state_bytes_`` attribute reports its own size and is not
-            pickled, as :class:`prolearn.benchmarks.WorkerClassifier` reports
+            pickled, as :class:`prolearn.baselines.WorkerClassifier` reports
             its worker's model. A ``worker_peak_memory_bytes_`` attribute
             gives the worker's peak memory, and a
             ``worker_device_peak_memory_bytes_`` attribute adds the worker's
@@ -658,7 +658,7 @@ class ResourceMeter:
             ``state_bytes``, ``parameters`` and ``model_bytes``.
             ``peak_memory_bytes`` is this process's own.
             A learner with a ``usage_`` dict, such as
-            :class:`prolearn.benchmarks.AstraClassifier`, adds one reading
+            :class:`prolearn.baselines.AstraClassifier`, adds one reading
             per count, of how much it grew since the last snapshot.
             ``worker_peak_memory_bytes`` is the peak a worker process
             reported, and absent for a learner without one.

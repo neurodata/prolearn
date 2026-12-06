@@ -30,7 +30,7 @@ A Pro- arm that stops early holds out its latest data instead of a random draw: 
 | Class | Learner |
 | --- | --- |
 | MLP | A multilayer perceptron, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units. In batch it trains by SGD with momentum at a constant rate of 0.3, and its early stopping holds out a random 20% of steps. Online, its buffer holds its latest 8 samples. It holds out 2 at random, searches up to 10 AdaGrad steps on the other 6, then takes the best step count, possibly none, on all 8. AdaGrad steps at a constant rate of 0.1 |
-| Forest | In batch, gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`. At each checkpoint it boosts up to 100 new trees on the samples so far, with at least 20 samples per leaf. Online, OForest is an adaptive random forest of 100 Hoeffding trees (Gomes et al. 2017), {class}`prolearn.benchmarks.ARFClassifier`, from River. It learns each sample once, as it arrives, and replaces a tree whose errors drift |
+| Forest | In batch, gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`. At each checkpoint it boosts up to 100 new trees on the samples so far, with at least 20 samples per leaf. Online, OForest is an adaptive random forest of 100 Hoeffding trees (Gomes et al. 2017), {class}`prolearn.baselines.ARFClassifier`, from River. It learns each sample once, as it arrives, and replaces a tree whose errors drift |
 
 **Context learners.** Each reads a context of recent samples, with their labels, and predicts a query.
 
@@ -43,14 +43,14 @@ A Pro- arm that stops early holds out its latest data instead of a random draw: 
 
 | Class | Learner |
 | --- | --- |
-| DeepAR | An autoregressive recurrent forecaster (Salinas et al. 2020), {class}`prolearn.benchmarks.DeepARClassifier`, from `neuralforecast`. At each checkpoint it trains from new parameters on the whole history, with $x$ as a known input, and forecasts each step's median |
-| Chronos-2 | A forecaster pretrained on time series, {class}`prolearn.benchmarks.Chronos2Classifier`. At each checkpoint it reads the whole history in context, and each future's inputs as known covariates. It trains on nothing |
+| DeepAR | An autoregressive recurrent forecaster (Salinas et al. 2020), {class}`prolearn.baselines.DeepARClassifier`, from `neuralforecast`. At each checkpoint it trains from new parameters on the whole history, with $x$ as a known input, and forecasts each step's median |
+| Chronos-2 | A forecaster pretrained on time series, {class}`prolearn.baselines.Chronos2Classifier`. At each checkpoint it reads the whole history in context, and each future's inputs as known covariates. It trains on nothing |
 
 **Language models.** Each is pretrained, trains on nothing, and reads the whole history at each checkpoint.
 
 | Class | Learner |
 | --- | --- |
-| LLM | A language model that reads the history as text, rows of $t$, $x$ and $y$, and labels each future's rows, following [the in-context pseudocode](in-context.md). Astra is OpenAI's GPT-6.2 Astra at low reasoning effort, {class}`prolearn.benchmarks.AstraClassifier`, whose FLOPs are unknown. Qwen, {class}`prolearn.benchmarks.QwenClassifier`, and Gemma, {class}`prolearn.benchmarks.GemmaClassifier`, are open-weight models on a GPU |
+| LLM | A language model that reads the history as text, rows of $t$, $x$ and $y$, and labels each future's rows, following [the in-context pseudocode](in-context.md). Astra is OpenAI's GPT-6.2 Astra at low reasoning effort, {class}`prolearn.baselines.AstraClassifier`, whose FLOPs are unknown. Qwen, {class}`prolearn.baselines.QwenClassifier`, and Gemma, {class}`prolearn.baselines.GemmaClassifier`, are open-weight models on a GPU |
 
 **Training FLOPs.** The MLPs', Transformers' and GRUs' training FLOPs are measured by torch's FLOP counter. The trees' are estimated: the Forest's from its node counts, and the OForest's from River's source and each tree's node snapshot. DeepAR's are estimated by torch's FLOP counter, with oneDNN off so the counter sees the recurrent layer's matrix products.
 

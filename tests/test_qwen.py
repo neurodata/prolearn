@@ -31,7 +31,7 @@ from hypothesis import strategies as st
 from prolearn_worker import read_message, serve, write_message
 from qwen_model import QwenModel, count_rows, read_chat
 
-from prolearn.benchmarks import QwenClassifier
+from prolearn.baselines import QwenClassifier
 from prolearn.resources import ResourceMeter
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -278,9 +278,9 @@ def fake_vllm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         str(ROOT / folder)
         for folder in (
             "tests",
-            "benchmarks/worker",
-            "benchmarks/astra",
-            "benchmarks/qwen",
+            "baselines/worker",
+            "baselines/astra",
+            "baselines/qwen",
         )
     ]
     script.write_text(FAKE_SERVE.format(paths=paths))
@@ -333,7 +333,7 @@ def test_a_server_that_dies_while_starting_raises(
 
 
 def test_the_classifier_names_its_worker() -> None:
-    """The classifier runs benchmarks/qwen/ with its own settings."""
+    """The classifier runs baselines/qwen/ with its own settings."""
     clf = QwenClassifier(seed=3, thinking_budget=512)
     assert clf.worker_name == "qwen"
     params = clf._worker_params()
@@ -348,7 +348,7 @@ def test_the_classifier_names_its_worker() -> None:
 
 def test_worker_environment_is_locked_to_linux() -> None:
     """The lock file is committed, and pins vLLM for Linux only."""
-    folder = ROOT / "benchmarks" / "qwen"
+    folder = ROOT / "baselines" / "qwen"
     assert (folder / "uv.lock").is_file()
     assert os.access(folder / "worker.py", os.R_OK)
     text = (folder / "pyproject.toml").read_text()
@@ -360,7 +360,7 @@ def test_worker_environment_is_locked_to_linux() -> None:
 def test_the_worker_imports_astra_model() -> None:
     """The worker script finds astra_model in Astra's folder, as on the cluster,
     with only the worker package on the path."""
-    worker = ROOT / "benchmarks" / "qwen" / "worker.py"
+    worker = ROOT / "baselines" / "qwen" / "worker.py"
     code = (
         "import runpy, sys; "
         f"names = runpy.run_path({str(worker)!r}, run_name='check'); "
@@ -371,8 +371,8 @@ def test_the_worker_imports_astra_model() -> None:
         capture_output=True,
         text=True,
         check=True,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "benchmarks" / "worker")},
-        cwd=ROOT / "benchmarks" / "qwen",
+        env={**os.environ, "PYTHONPATH": str(ROOT / "baselines" / "worker")},
+        cwd=ROOT / "baselines" / "qwen",
     )
     assert done.stderr.endswith("QwenModel")
 
