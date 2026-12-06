@@ -30,6 +30,8 @@ The pseudocode pages use these symbols.
 | $\theta_{t} \in \Theta$ | parameters after step $t$ |
 | $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ | predictive distribution of the label, written $f(\cdot \mid \phi(t), x; \theta)$ |
 | $\ell : \mathcal P(\mathcal Y) \times \mathcal Y \to [0, \infty)$ | training loss, such as cross-entropy |
+| $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y \to [0, \infty)$ | validation loss, the loss early stopping scores on the held-out samples: $\ell_{0\text{-}1}$ by default, or the cross-entropy |
+| $\ell_{0\text{-}1}(p, y) \in \lbrace 0, 1\rbrace$ | 0-1 loss: $1$ when $\arg\max_{y'} p(y') \ne y$, else $0$ |
 | $\mathrm{predict} : \Theta \times \Phi \times \mathcal X \to \mathcal Y$ | the predict ($f$) step: $\arg\max_{y} f(y \mid \phi(s), x; \theta)$ |
 | $\mathrm{fit} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^* \to \Theta$ | training from starting parameters, with early stopping |
 | $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$ | checkpoints, the steps at which the learner is evaluated. Checkpoint 0 evaluates $\theta_{0}$, before any data |
@@ -50,8 +52,8 @@ The pseudocode pages use these symbols.
 | $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}}$ | the held-in and held-out samples of a fit |
 | $r \in \mathbb Z_{>0}$ | the number of held-out samples |
 | $\mathrm{update}(\theta, \mathcal S) \in \Theta$ | the parameters one iteration on from $\theta$, on samples $\mathcal S$ |
-| $L_{i} \in [0, 1] \cup \lbrace \infty \rbrace$ | held-out error after iteration $i$, the share of held-out samples whose most probable label is wrong. A batch fit sets $L_{0} = \infty$ |
-| $m_{i} \in [0, 1] \cup \lbrace \infty \rbrace$ | the least held-out error through iteration $i$ |
+| $L_{i} \in [0, \infty]$ | held-out loss after iteration $i$, the mean of $\ell^{\mathrm o}$ over the held-out samples. A batch fit sets $L_{0} = \infty$ |
+| $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$ |
 | $\bar I \in \lbrace 0, \ldots, I\rbrace$ | the last iteration the early stop ran |
 | $i^{\ast} \in \lbrace 0, \ldots, I\rbrace$ | the iteration with the least $L_{i}$ |
 | $Q \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$ | patience. $Q = \infty$ searches all $I$ iterations |

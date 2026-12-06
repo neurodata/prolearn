@@ -410,13 +410,13 @@ def test_early_stopping_scales_by_the_training_steps(
     X, y, t = stream(60)
     X[48:] += 10.0
     seen: list[tuple[int, float, float]] = []
-    score = TorchTransformerClassifier._held_out_errors
+    score = TorchTransformerClassifier._held_out_losses
 
     def spy(self: TorchTransformerClassifier, *args: Any) -> np.ndarray:
         seen.append((self._count, float(self._mean[0]), float(self._m2[0])))
         return score(self, *args)
 
-    monkeypatch.setattr(TorchTransformerClassifier, "_held_out_errors", spy)
+    monkeypatch.setattr(TorchTransformerClassifier, "_held_out_losses", spy)
     model(early_stopping=True, max_iter=2).fit(X, y, t=t)
     assert seen
     train = X[:48, 0]
@@ -468,6 +468,12 @@ def bad_input_cases() -> list[tuple[str, Any]]:
         (
             "validation_fraction",
             lambda: model(early_stopping=True, validation_fraction=1.0).fit(X, y, t=t),
+        ),
+        (
+            "validation_loss",
+            lambda: model(early_stopping=True, validation_loss="accuracy").fit(
+                X, y, t=t
+            ),
         ),
         ("first call", lambda: model().partial_fit(X, y, t=t)),
         (
@@ -945,14 +951,30 @@ def test_fit_fits_the_time_features_to_the_span() -> None:
 
 
 @pytest.mark.parametrize("end", [0, 16])
-def test_held_out_errors_count_wrong_most_probable_classes(end: int) -> None:
-    """batch_transformer.learn: each held-out row scores the 0-1 error."""
+def test_held_out_losses_score_the_zero_one_loss(end: int) -> None:
+    """batch_transformer.learn: each held-out row scores the 0-1 loss."""
     fitted = _fitted_arm("TF", "batch")
     X, y, steps, held = _held_out_rows(end)
     y = fitted._labels(10 + 10 * y)
     with torch.no_grad():
         logits = fitted._held_out_logits(X, y, steps, end, held)
     expected = (logits.argmax(dim=1).numpy() != y[held]).astype(np.float64)
-    errors = fitted._held_out_errors(X, y, steps, end, held)
-    np.testing.assert_array_equal(errors, expected)
-    assert set(np.unique(errors)) <= {0.0, 1.0}
+    losses = fitted._held_out_losses(X, y, steps, end, held)
+    np.testing.assert_array_equal(losses, expected)
+    assert set(np.unique(losses)) <= {0.0, 1.0}
+
+
+@pytest.mark.parametrize("end", [0, 16])
+def test_held_out_losses_score_the_log_loss(end: int) -> None:
+    """batch_transformer.learn: under log_loss, each row scores the cross-entropy."""
+    fitted = _fitted_arm("TF", "batch")
+    fitted.validation_loss = "log_loss"
+    X, y, steps, held = _held_out_rows(end)
+    y = fitted._labels(10 + 10 * y)
+    with torch.no_grad():
+        logits = fitted._held_out_logits(X, y, steps, end, held)
+        expected = torch.nn.functional.cross_entropy(
+            logits.double(), torch.from_numpy(y[held]), reduction="none"
+        ).numpy()
+    losses = fitted._held_out_losses(X, y, steps, end, held)
+    np.testing.assert_allclose(losses, expected, rtol=1e-6)

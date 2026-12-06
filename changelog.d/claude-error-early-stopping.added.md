@@ -1,0 +1,1 @@
+Every learner with early stopping takes `validation_loss`, the loss early stopping scores on the held-out samples: `"zero_one_loss"`, the default, or `"log_loss"`, the cross-entropy. One shared function computes it for all of them. (#281)
