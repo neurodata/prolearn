@@ -2144,3 +2144,109 @@ def test_fourier_monomial_step_4_fits_on_54_time_columns(
     assert learner.estimator_.n_time_features_ == 54
     assert learner.time_features_.polynomial_.window_ == (1.0, 70.0)
     assert learner.predict(X[:3], t=np.full(3, 70)).shape == (3,)
+
+
+def test_xor_trunk_stream_has_one_sample_of_d_inputs_per_step(
+    script: ModuleType,
+) -> None:
+    """XOR Trunk holds one 51-dimensional sample per step, and each future
+    from t = T holds H fresh samples."""
+    setting = script.SETTINGS["xor-trunk"]
+    X, _, t, futures = script.split_stream(setting, seed=0)
+    assert X.shape == (500, 51)
+    np.testing.assert_array_equal(t, np.arange(1, 501))
+    last = futures["checkpoint"] == 500
+    assert futures["X"].shape[1] == 51
+    assert last.sum() == script.N_FUTURES * setting["horizon"]
+
+
+@pytest.mark.parametrize(
+    ("slug", "expected"),
+    [
+        (
+            "batch-mlp-adagrad-0.03",
+            {
+                "solver": "adagrad",
+                "learning_rate_init": 0.03,
+                "n_iter_no_change": 30,
+                "early_stopping": "prospective",
+            },
+        ),
+        (
+            "batch-transformer-small-muon-1",
+            {
+                "learning_rate_scale": 1.0,
+                "n_iter_no_change": 30,
+                "context_length": 64,
+                "d_model": 16,
+                "positions": "index",
+            },
+        ),
+    ],
+)
+def test_xor_trunk_arms_run_their_recipes(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    slug: str,
+    expected: dict[str, Any],
+) -> None:
+    """Each XOR Trunk arm trains with its optimizer, rate and the setting's
+    patience, and records them."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = getattr(model, "estimator", model)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    run = script.run(script.SETTINGS["xor-trunk"], slug, 0, git, device="cpu")
+    for name, value in expected.items():
+        assert run[name] == value, name
+        assert getattr(seen["model"], name) == value, name
+
+
+def test_only_settings_with_patience_change_it(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A setting without its own patience keeps each learner's default."""
+    pytest.importorskip("torch")
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    run = script.run(script.SETTINGS["periodic-single"], "batch-mlp", 0, git)
+    assert run["n_iter_no_change"] == script.TorchMLPClassifier().n_iter_no_change
+    assert run["solver"] == "sgd"
+
+
+def test_xor_trunk_file_holds_its_bayes_risk(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A setting with a Bayes risk writes it as the file's Bayes level, and
+    the others keep 0."""
+    written: dict[str, Any] = {}
+
+    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
+        written[new["setting"]["name"]] = new
+        return str(path)
+
+    def fake_run(setting: Any, slug: str, seed: int, *a: Any, **k: Any) -> Any:
+        return {"seed": seed}
+
+    monkeypatch.setattr(script, "run", fake_run)
+    monkeypatch.setattr(script, "add_runs", add_runs)
+    for name in ("xor-trunk", "periodic-single"):
+        argv = ["run_settings.py", name, str(tmp_path), "--arms", "batch-mlp"]
+        if name == "xor-trunk":
+            argv[-1] = "batch-mlp-adagrad-0.03"
+        monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "0"])
+        script.main()
+    assert written["xor-trunk"]["reference"]["bayes"] == {"value": 0.1304}
+    assert written["periodic-single"]["reference"]["bayes"] == {"value": 0.0}
+    params = written["xor-trunk"]["setting"]["params"]
+    assert params["n_features"] == 51
+    assert params["rotation_state"] == 999

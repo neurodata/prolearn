@@ -11,6 +11,7 @@ from prolearn.datasets._synthetic import (
     make_bernoulli,
     make_linear_drift,
     make_periodic,
+    make_xor_trunk,
 )
 
-__all__ = ["make_bernoulli", "make_linear_drift", "make_periodic"]
+__all__ = ["make_bernoulli", "make_linear_drift", "make_periodic", "make_xor_trunk"]
