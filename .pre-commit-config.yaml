@@ -1,7 +1,6 @@
-# Machines write runs/ and results/: the run scripts and pushers write runs/,
-# and runboard publish writes results/. Each can land on main without a pull
-# request, so no hook rewrites or checks them.
-exclude: ^(runs|results)/
+# runboard publish writes results/ by machine, as the runs wrote them, so no
+# hook rewrites or checks it. The Runs data workflow checks it.
+exclude: ^results/
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0

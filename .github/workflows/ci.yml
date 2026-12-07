@@ -3,9 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
-    # The pushers commit runs/ to main straight from the jobs, about once a
-    # minute. Those pushes change no code, so they skip CI.
-    paths-ignore: ["runs/**"]
+    # A merge that changes only results/, the runs runboard publish copies in,
+    # changes no code, so it skips CI. The Runs data workflow checks it.
+    paths-ignore: ["results/**"]
   pull_request:
 
 permissions:
@@ -107,8 +107,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --extra plot --extra torch --extra energy --extra baselines
-      # The Runs data workflow checks the committed runs, which the pushers
-      # change without a pull request. The plotting job checks the figures.
+      # The Runs data workflow checks the published runs in results/. The
+      # plotting job checks the figures.
       - run: >-
           uv run pytest --runslow -m "not runs_data and not plotting"
           --cov --cov-report=xml

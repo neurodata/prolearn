@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from result_folders import finished
 from run_output import RunOutput
 
 from prolearn.model_selection import _prospective_risk
@@ -147,6 +148,40 @@ def test_a_start_keeps_only_the_restored_checkpoints(tmp_path: Path) -> None:
     output.start({"checkpoints": [0, 5, 10]}, [])
     assert (output.path / "metrics.jsonl").read_text() == ""
     assert (output.path / "predictions.jsonl").read_text() == ""
+
+
+def test_a_failed_run_names_its_error_until_it_starts_again(tmp_path: Path) -> None:
+    """A run that raises writes failed.json with the error, and a later start
+    removes it, so a rerun that finishes is not counted as failed."""
+    output = RunOutput(tmp_path, HEADER, "arm", 1)
+    output.start({"checkpoints": [0, 5]}, [])
+    try:
+        raise ValueError("diverged")
+    except ValueError as error:
+        output.fail(error)
+    failed = json.loads((output.path / "failed.json").read_text())
+    assert failed["error"] == "ValueError: diverged"
+    assert "diverged" in failed["traceback"]
+    output.start({"checkpoints": [0, 5]}, [])
+    assert not (output.path / "failed.json").exists()
+
+
+def test_a_crash_keeps_its_checkpoints_and_names_the_failure(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    """A run that raises keeps the lines it wrote, names the error and the
+    host, and is not finished."""
+    setting = {**TINY, "generator": script.make_periodic}
+    output = RunOutput(tmp_path, HEADER, "batch-gbt", 0)
+    with pytest.raises(Stop):
+        script.run(
+            setting, "batch-gbt", 0, GIT, on_checkpoint=stop_after(3), output=output
+        )
+    assert len(lines(output.path / "metrics.jsonl")) == 3
+    failure = json.loads((output.path / "failed.json").read_text())
+    assert failure["error"] == "Stop: stopped"
+    assert "host" in failure
+    assert not finished(output.path)
 
 
 def test_a_resumed_run_keeps_the_first_attempts_provenance(

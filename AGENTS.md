@@ -21,20 +21,19 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 ## Running experiments
 
-- Run arms only with `experiments/run.py`: `uv run python experiments/run.py SETTING ARM... --seeds 0-4 --skipjack`. With `--skipjack` it submits a Slurm array on Skipjack. Without it, it queues pueue jobs on the Mac. No issue or pull request is needed before a run.
-- Run on Skipjack by default. Run on the Mac only when the maintainer says to run locally. Skipjack's login needs the maintainer's MFA, and its shared socket often drops: check `ssh -O check skipjack` before each Skipjack step. If it is down, ask the maintainer to log in. Do not fall back to the Mac.
+- Run arms only through `runboard launch`, with neurodata/prolearn-dev's `experiments/launch.py`: `uv run --no-project ~/github/prolearn-dev/experiments/launch.py SETTING ARM... --seeds 0-4 --host skipjack`. It runs a snapshot of the checkout's working tree. No commit, review, issue or pull request is needed before a run.
+- Run on Skipjack by default. Run on the Mac, `--host mac`, only when the maintainer says to run locally. Skipjack's login needs the maintainer's MFA, and its shared socket often drops: check `ssh -O check skipjack` before each Skipjack step. If it is down, ask the maintainer to log in. Do not fall back to the Mac.
 - Each arm gets five seeds, `--seeds 0-4`, and counts as complete only when all five finish.
-- After a Skipjack sweep, check `sacct` before assuming its runs landed.
-- `run.py` runs a commit, never a working tree, and refuses files changed since it. A commit off `main` is pushed, tagged `run/<sha>`, and reviewed by a model from another lab with `commit-review`. Its jobs run only if the review passes. A commit on `main` was reviewed with its pull request.
-- Each checkpoint lands in `runs/<setting>/<arm>/seed<N>/` on `main` within seconds. Each machine's pusher commits it with a deploy key, with no pull request. Only the run scripts and `run.py` write `runs/`.
-- `run.py SETTING ARM --show` marks an arm shown, and the next docs build draws it. The site builds only when the maintainer asks, with `gh workflow run docs.yml`. `--show` refuses an arm with a seed unfinished, run on code not committed, or run from a commit with no passed review. `run.py SETTING ARM --drop "reason"` marks an arm dropped. An arm marked neither is undecided. The docs never show a dropped arm.
+- After a Skipjack sweep, check `sacct` before assuming its runs finished.
+- Each run writes its folder on the host, under `$RUNBOARD_RUNS/prolearn/folders/<snapshot>/<setting>/<arm>/seed<N>/`, with its checkpoints, so a stopped run resumes when the same snapshot runs it again.
+- `runboard keep` copies runs into neurodata/prolearn-dev's `runs/<snapshot>/`. Runs from any code may be kept there.
+- A figure draws only runs whose prolearn code tree is the tree of a commit on `main`. `runboard publish` copies kept runs into `results/` and refuses any other run. A publish lands through a pull request.
+- An arm is shown or dropped in `results/<setting>/status.toml`, changed by a pull request. The next docs build draws a shown arm. The site builds only when the maintainer asks, with `gh workflow run docs.yml`. Show an arm only when every seed has finished. An arm marked neither is undecided. The docs never show a dropped arm.
 - Check a finding that looks too good to trust before showing its arm.
-- When an arm's seeds finish, draw its setting from the results clone, with `uv run --extra plot python experiments/draw_settings.py SETTING --runs ~/github/prolearn-results --unfinished --out DIR` and `DIR` in your scratch space, and show the maintainer the figure.
+- When an arm's seeds finish, draw its setting with `uv run --extra plot python experiments/draw_settings.py SETTING --unfinished --out DIR`, from a checkout whose `results/` holds the runs and with `DIR` in your scratch space, and show the maintainer the figure.
 - An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
-- Checkpoints go to `$PROLEARN_RUNS`, outside every worktree, so a stopped run resumes after its worktree is removed.
-- When the maintainer asks to prototype, run `run.py SETTING ARM... --scratch TOPIC`, with `--skipjack` or on the Mac as the maintainer says. It runs a snapshot of the working tree, with no commit on the branch, no review, no issue and no pull request. It writes under `$PROLEARN_SCRATCH/<topic>` on the Mac and `$PROLEARN_SCRATCH_EXPORT/<topic>` on Skipjack, never in `runs/`. The board shows scratch runs in their own block.
-- A scratch run is scored at t = T alone. Add `--curve` only when the maintainer asks for every checkpoint.
-- Scratch runs never back a figure, page or claim. To keep a result, merge its code through a pull request, and run the arm again without `--scratch`.
+- When the maintainer asks to prototype, launch from the working tree with `--last-only`, which scores each run at t = T alone. Drop `--last-only` only when the maintainer asks for every checkpoint.
+- A prototype's runs never back a figure, page or claim. To keep a result, merge its code through a pull request, and launch the arm again from `main`.
 
 ## Workflow
 
@@ -54,10 +53,10 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 ## Results and figures
 
-- Every run's `run.json` has a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
-- Each experiment page makes one claim. Each figure makes one point that no other figure on its page makes. Draw no panel that repeats another. `PAGES` in `experiments/draw_pages.py` maps each page to its figures and each figure to its settings and arms. The page's figures, its captions' seed counts and its `run.py` commands all come from that map, so a page never lists an arm it does not draw.
-- Draw figures from the finished runs in `runs/`, never from a live run. The docs draw only the arms `runs/<setting>/status.toml` marks shown.
-- Experiment pages describe the shape of the curves: when an arm leaves chance, how it falls, where it levels off, and how far apart curves sit on a log axis. They quote no result numbers, such as risks, means over seeds or FLOPs ratios, and hold no tables of them. `runs/` keeps the numbers. Numbers that define a setting or a learner stay.
+- Every run's `config.json` has a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
+- Each experiment page makes one claim. Each figure makes one point that no other figure on its page makes. Draw no panel that repeats another. `PAGES` in `experiments/draw_pages.py` maps each page to its figures and each figure to its settings and arms. The page's figures, its captions' seed counts and its `run_settings.py` commands all come from that map, so a page never lists an arm it does not draw.
+- Draw figures from the finished runs in `results/`, never from a live run. The docs draw only the arms `results/<setting>/status.toml` marks shown.
+- Experiment pages describe the shape of the curves: when an arm leaves chance, how it falls, where it levels off, and how far apart curves sit on a log axis. They quote no result numbers, such as risks, means over seeds or FLOPs ratios, and hold no tables of them. `results/` keeps the numbers. Numbers that define a setting or a learner stay.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
 - Each figure draws the fewest arms that make its point. The Generality table holds the rest.
 - Color marks the model, such as the MLPs, the trees or the Transformers, the same in every figure and in every mode, with no shades.
