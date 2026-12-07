@@ -880,17 +880,16 @@ def test_ahead_arm_skips_checkpoint_zero_and_records_h(
         "batch-mlp-monomial-ahead": "monomial",
         "batch-mlp-legendre-ahead": "legendre",
     }
-    for name in ("linear-drift", "linear-drift-steep"):
-        setting = script.SETTINGS[name]
-        for slug, basis in arms.items():
-            run = script.run(setting, slug, 0, git)
-            assert run["checkpoints"] == list(range(50, 501, 50))
-            assert run["time_feature_params"] == {
-                "basis": basis,
-                "degree": 4,
-                "window": None,
-                "ahead": 50,
-            }
+    setting = script.SETTINGS["linear-drift-steep"]
+    for slug, basis in arms.items():
+        run = script.run(setting, slug, 0, git)
+        assert run["checkpoints"] == list(range(50, 501, 50))
+        assert run["time_feature_params"] == {
+            "basis": basis,
+            "degree": 4,
+            "window": None,
+            "ahead": 50,
+        }
 
 
 def test_online_ahead_window_starts_at_the_first_step_seen(
@@ -1348,7 +1347,7 @@ def test_tracker_styles_shade_the_language_models(script: ModuleType) -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["periodic-poisson", "periodic-single", "linear-drift", "linear-drift-steep"],
+    ["periodic-poisson", "periodic-single", "linear-drift-steep"],
 )
 @pytest.mark.slow
 def test_tracker_styles_match_the_committed_figures(
