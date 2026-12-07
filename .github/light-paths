@@ -5,6 +5,5 @@
 # One extended regular expression per line, matched against each path.
 ^docs/
 ^changelog\.d/
-^experiments/plan\.toml$
 ^[^/]*\.md$
 ^LICENSE$

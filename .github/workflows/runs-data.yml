@@ -20,8 +20,6 @@ on:
       # conftest marks runs_data in any test module, and the pull request
       # jobs leave those tests out, so a changed test runs here.
       - "tests/**"
-      - "experiments/board.py"
-      - "experiments/plan.toml"
       - "experiments/draw_settings.py"
       - "src/prolearn/plotting.py"
       - "src/prolearn/_draw.py"

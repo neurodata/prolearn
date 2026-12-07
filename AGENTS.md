@@ -28,7 +28,6 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - `run.py` runs a commit, never a working tree, and refuses files changed since it. A commit off `main` is pushed, tagged `run/<sha>`, and reviewed by a model from another lab with `commit-review`. Its jobs run only if the review passes. A commit on `main` was reviewed with its pull request.
 - Each checkpoint lands in `runs/<setting>/<arm>/seed<N>/` on `main` within seconds. Each machine's pusher commits it with a deploy key, with no pull request. Only the run scripts and `run.py` write `runs/`.
 - `run.py SETTING ARM --show` marks an arm shown, and the next docs build draws it. The site builds only when the maintainer asks, with `gh workflow run docs.yml`. `--show` refuses an arm with a seed unfinished, run on code not committed, or run from a commit with no passed review. `run.py SETTING ARM --drop "reason"` marks an arm dropped. An arm marked neither is undecided. The docs never show a dropped arm.
-- `experiments/plan.toml` names the arms each setting should run. Plan an arm by editing it in a pull request. `experiments/board.py` writes the board of where each planned arm stands, from the plan, `runs/` and pueue.
 - Check a finding that looks too good to trust before showing its arm.
 - When an arm's seeds finish, draw its setting from the results clone, with `uv run --extra plot python experiments/draw_settings.py SETTING --runs ~/github/prolearn-results --unfinished --out DIR` and `DIR` in your scratch space, and show the maintainer the figure.
 - An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
@@ -49,7 +48,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Keep each pull request to one purpose. Add its user-facing changes as files in `changelog.d/`, named as `changelog.d/README.md` says, and leave `CHANGELOG.md` alone.
 - Before asking to merge, rerun the checks. The pushers move `main` every few minutes, so a branch need not be up to date with it to merge.
 - A pull request merges after CI passes and a model from a different lab reviews it. The maintainer merges.
-- A light pull request changes only paths that `.github/light-paths` lists, such as `docs/`, `changelog.d/` and `experiments/plan.toml`. It needs no second-lab review. Its author turns on auto-merge with `gh pr merge --auto --merge`, and it merges once CI passes. Planning an arm is a light pull request.
+- A light pull request changes only paths that `.github/light-paths` lists, such as `docs/` and `changelog.d/`. It needs no second-lab review. Its author turns on auto-merge with `gh pr merge --auto --merge`, and it merges once CI passes.
 - Keep runtime state (caches, databases) inside your worktree. Run any server on a free port.
 - Remove your worktree after its pull request merges or closes.
 
