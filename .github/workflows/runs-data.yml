@@ -1,7 +1,7 @@
 name: Runs data
 
 # Checks the committed runs: each shown arm has a finished seed and no failed
-# one, the finished runs are valid, and the plan lists every arm with runs.
+# one, and the finished runs are valid.
 # It also runs the figure tests, since a newly shown arm changes what the
 # figures draw. The pushers change runs/ on main
 # without a pull request, so a bad run shows here, on main, and blocks no
