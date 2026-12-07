@@ -1,8 +1,9 @@
 name: Runs guard
 
-# The pushers push runs/ to main with a deploy key that bypasses the pull
-# request rule. This fails any push to main that no pull request merged and
-# that touches a file outside runs/, so a misuse of that key shows at once.
+# The pushers push runs/, and runboard publish pushes results/, to main with a
+# deploy key that bypasses the pull request rule. This fails any push to main
+# that no pull request merged and that touches a file outside runs/ and
+# results/, so a misuse of that key shows at once.
 
 on:
   push:
@@ -20,7 +21,7 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
-      - name: Check that a push without a pull request touches only runs/
+      - name: Check that a push without a pull request touches only runs/ and results/
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
@@ -36,10 +37,10 @@ jobs:
             echo "::error::A push with no earlier commit, ${AFTER}, cannot be checked."
             exit 1
           fi
-          outside=$(git diff --name-only "$BEFORE" "$AFTER" -- . ':!runs/')
+          outside=$(git diff --name-only "$BEFORE" "$AFTER" -- . ':!runs/' ':!results/')
           if [ -n "$outside" ]; then
-            echo "::error::This push merged no pull request and changes files outside runs/:"
+            echo "::error::This push merged no pull request and changes files outside runs/ and results/:"
             echo "$outside"
             exit 1
           fi
-          echo "This push changes only runs/."
+          echo "This push changes only runs/ and results/."

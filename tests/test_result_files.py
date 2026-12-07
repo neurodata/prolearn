@@ -6,13 +6,14 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from run_files import FAILED_NAME, finished, read_runs, shown
+from result_folders import FAILED_NAME, FOLDER, finished, read_runs, shown
 
 from prolearn.results import _validate
 
 ROOT = Path(__file__).resolve().parents[1]
-SETTINGS = sorted(p.name for p in (ROOT / "runs").iterdir() if p.is_dir()
-                  and not p.name.startswith("_"))  # fmt: skip
+BASE = ROOT / FOLDER
+SETTINGS = sorted(p.name for p in BASE.iterdir() if p.is_dir()
+                  and not p.name.startswith("_")) if BASE.is_dir() else []  # fmt: skip
 
 
 @pytest.mark.parametrize("setting", SETTINGS)
@@ -22,11 +23,10 @@ def test_committed_runs(setting: str) -> None:
     """Each shown arm has a finished seed and no failed one, and the finished
     runs are valid.
 
-    The pushers commit runs as they go, so a run may be unfinished while it
-    runs. That holds for a new seed of a shown arm too, such as a seed added
-    after the arm was shown, and the docs draw only its finished seeds.
+    The docs draw only finished seeds, so a published arm may also hold an
+    unfinished one.
     """
-    base = ROOT / "runs" / setting
+    base = BASE / setting
     assert sorted(base.glob("*/seed*"))
     for arm in shown(ROOT, setting):
         seeds = sorted((base / arm).glob("seed*"))
