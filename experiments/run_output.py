@@ -9,7 +9,9 @@ the package. A run's folder is ``<root>/<setting>/<arm>/seed<N>/``:
   ``setting`` holds the setting's name and parameters, the
   environment, and ``tree``, the git tree of the prolearn code that ran, from
   ``$RUNBOARD_TREE``. It is written when the run starts, and again when it
-  ends.
+  ends. A resumed run keeps the tree, resources and environment of the
+  attempt that wrote its first lines, and lists the trees of later attempts
+  that differ as ``resumed_tree``.
 - ``metrics.jsonl`` holds one line per checkpoint, the checkpoint's record as
   the entry's ``series`` holds it.
 - ``predictions.jsonl`` holds one line per checkpoint, ``{"t": ...,
@@ -117,6 +119,7 @@ class RunOutput:
         self.slug = slug
         self.seed = seed
         self.extra = extra or {}
+        self._config_now: dict[str, Any] | None = None
 
     @property
     def checkpoints(self) -> Path:
@@ -144,7 +147,24 @@ class RunOutput:
             The records of the checkpoints the run resumes from.
         """
         self.path.mkdir(parents=True, exist_ok=True)
-        _write(self.path / CONFIG_NAME, self._config(run))
+        config = self._config(run)
+        stored = self.path / CONFIG_NAME
+        if restored and stored.exists():
+            # The restored lines came from an earlier attempt, so the config
+            # keeps that attempt's tree, resources and environment, and lists
+            # the trees of later attempts that differ.
+            first = json.loads(stored.read_text())
+            for key in ("tree", "resources", *self.extra):
+                if key in first:
+                    config[key] = first[key]
+            trees = list(first.get("resumed_tree", []))
+            now = os.environ.get(TREE_ENV) or None
+            if now != first.get("tree") and now not in trees:
+                trees.append(now)
+            if trees:
+                config["resumed_tree"] = trees
+        self._config_now = config
+        _write(stored, config)
         _rewrite(self.path / METRICS_NAME, restored)
         kept = {int(record["t"]) for record in restored}
         latest: dict[int, dict[str, Any]] = {}
@@ -164,5 +184,6 @@ class RunOutput:
 
     def finish(self, run: dict[str, Any]) -> None:
         """Write the config again, with what the run learned as it ran, such
-        as ``resumed_git``."""
-        _write(self.path / CONFIG_NAME, self._config(run))
+        as ``resumed_git``. It keeps the provenance :meth:`start` wrote."""
+        config = self._config_now or self._config(run)
+        _write(self.path / CONFIG_NAME, {**config, "run": run})

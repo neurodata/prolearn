@@ -1812,7 +1812,11 @@ def test_main_with_folders_saves_in_each_run_folder_and_keeps_it(
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
     monkeypatch.setattr(script, "run", fake_run)
-    monkeypatch.setattr(script, "add_runs", lambda path, *a, **k: str(path))
+
+    def add_runs(path: Path, *args: Any, **kwargs: Any) -> str:
+        return str(path)
+
+    monkeypatch.setattr(script, "add_runs", add_runs)
     folders = tmp_path / "folders"
     argv = ["run_settings.py", "periodic-single", str(tmp_path / "out")]
     flags = ["--arms", "batch-mlp", "--seeds", "0,1", "--folders", str(folders)]

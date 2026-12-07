@@ -610,9 +610,10 @@ def test_on_predictions_recovers_each_risk(
         order.append("predictions")
         labels.append(item)
 
-    series = evaluate(
-        on_predictions=predictions, on_checkpoint=lambda _: order.append("record")
-    )
+    def record(_: dict[str, Any]) -> None:
+        order.append("record")
+
+    series = evaluate(on_predictions=predictions, on_checkpoint=record)
 
     def risks(records: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
         keys = ("t", "prospective_risk", "instantaneous_risk")

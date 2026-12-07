@@ -147,3 +147,33 @@ def test_a_start_keeps_only_the_restored_checkpoints(tmp_path: Path) -> None:
     output.start({"checkpoints": [0, 5, 10]}, [])
     assert (output.path / "metrics.jsonl").read_text() == ""
     assert (output.path / "predictions.jsonl").read_text() == ""
+
+
+def test_a_resumed_run_keeps_the_first_attempts_provenance(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run stopped under one tree and resumed under another keeps the first
+    tree, resources and environment, and lists the second as resumed_tree."""
+    setting = {**TINY, "generator": script.make_periodic}
+    first_header = {**HEADER, "resources": {"git": {"sha": "a", "dirty": False}}}
+    second_header = {**HEADER, "resources": {"git": {"sha": "b", "dirty": True}}}
+    monkeypatch.setenv("RUNBOARD_TREE", "tree-a")
+    first = RunOutput(tmp_path, first_header, "batch-gbt", 0, {"environment": "A"})
+    with pytest.raises(Stop):
+        script.run(
+            setting, "batch-gbt", 0, GIT, on_checkpoint=stop_after(4),
+            folder=first.checkpoints, output=first,
+        )  # fmt: skip
+    monkeypatch.setenv("RUNBOARD_TREE", "tree-b")
+    again = RunOutput(tmp_path, second_header, "batch-gbt", 0, {"environment": "B"})
+    script.run(setting, "batch-gbt", 0, GIT, folder=again.checkpoints, output=again)
+    config = json.loads((again.path / "config.json").read_text())
+    assert config["tree"] == "tree-a"
+    assert config["resumed_tree"] == ["tree-b"]
+    assert config["resources"] == first_header["resources"]
+    assert config["environment"] == "A"
+    fresh = RunOutput(tmp_path, second_header, "batch-gbt", 0, {"environment": "B"})
+    fresh.start({"checkpoints": [0]}, [])
+    config = json.loads((fresh.path / "config.json").read_text())
+    assert (config["tree"], config["environment"]) == ("tree-b", "B")
+    assert "resumed_tree" not in config
