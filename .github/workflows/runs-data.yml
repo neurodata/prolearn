@@ -15,6 +15,7 @@ on:
   pull_request:
     paths:
       - "experiments/run_files.py"
+      - "experiments/result_folders.py"
       - "src/prolearn/results.py"
       - "src/prolearn/result.schema.json"
       # conftest marks runs_data in any test module, and the pull request

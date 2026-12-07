@@ -9,7 +9,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from run_files import export_result, write_status
+from result_folders import export_result, write_status
 
 NOTHING: dict[str, Any] = {}
 HEADER: dict[str, Any] = {
