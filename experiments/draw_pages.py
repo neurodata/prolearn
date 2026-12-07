@@ -1152,13 +1152,14 @@ def figure_block(
 def reproduce(drawn: Mapping[str, Sequence[str]]) -> str:
     """The ``run_settings.py`` commands that rerun the arms a page draws.
 
-    Each runs every seed of its arms and writes them under ``results/``, where
-    the figures read them.
+    Each runs every seed of its arms and writes them under ``reproduced/``,
+    which git ignores, in the layout of ``results/``. Only ``runboard
+    publish`` writes ``results/``.
     """
     lines = [
         f"uv run --extra torch --extra plot --extra baselines python "
         f"experiments/run_settings.py {setting} --arms {','.join(arms)} "
-        f"--folders results"
+        f"--folders reproduced"
         for setting, arms in drawn.items()
         if arms
     ]

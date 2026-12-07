@@ -151,9 +151,8 @@ def test_a_page_lists_only_the_arms_it_draws(
     assert drawn == ["batch-mlp"]
     assert [r["algorithm"] for r in result["runs"]] == ["MLP"]
     commands = pages.reproduce({"periodic-single": drawn, "periodic-poisson": []})
-    assert (
-        "run_settings.py periodic-single --arms batch-mlp --folders results" in commands
-    )
+    expected = "run_settings.py periodic-single --arms batch-mlp --folders reproduced"
+    assert expected in commands
     assert "batch-mlp-harmonic" not in commands
     assert "periodic-poisson" not in commands
 
