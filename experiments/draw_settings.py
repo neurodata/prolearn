@@ -14,9 +14,9 @@ repo root after ``run_settings.py``, naming the setting:
     uv run --extra plot python experiments/draw_settings.py linear-drift
     uv run --extra plot python experiments/draw_settings.py periodic-single
 
-The figures draw the finished runs under ``runs/<setting>/`` of the arms that
-``runs/<setting>/status.toml`` marks shown. ``--all`` draws every setting
-with a shown arm, as the docs build does. ``--runs`` reads ``runs/`` from
+The figures draw the finished runs under ``results/<setting>/`` of the arms that
+``results/<setting>/status.toml`` marks shown. ``--all`` draws every setting
+with a shown arm, as the docs build does. ``--runs`` reads ``results/`` from
 another clone, such as the results clone. ``--result`` and ``--out`` draw a
 result file into another folder.
 
@@ -51,7 +51,7 @@ import run_settings
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from run_files import read_runs, read_status, shown
+from result_folders import read_runs, read_status, shown
 from run_settings import ARMS, PALETTES, SETTINGS, with_running
 from scipy import stats
 
@@ -735,7 +735,7 @@ def so_far(
     ValueError
         If the setting has no run with a checkpoint.
     """
-    base = Path(root) / "runs" / name
+    base = Path(root) / "results" / name
     status = read_status(root, name)
     dropped = {
         arm for arm, v in status.items() if v.partition(":")[0].strip() == "dropped"
@@ -833,7 +833,7 @@ def main() -> None:
         "--all", action="store_true", help="draw every setting with a shown arm"
     )
     parser.add_argument(
-        "--runs", type=Path, default=ROOT, help="the clone whose runs/ to draw"
+        "--runs", type=Path, default=ROOT, help="the clone whose results/ to draw"
     )
     parser.add_argument("--result", type=Path, help="the result file to draw")
     parser.add_argument("--out", type=Path, default=DOCS / "figures")
@@ -849,7 +849,7 @@ def main() -> None:
         # Each setting is drawn on its own, so the runs of one cannot stop
         # the others' figures, or the docs that show them.
         failed = []
-        for status in sorted((args.runs / "runs").glob("*/status.toml")):
+        for status in sorted((args.runs / "results").glob("*/status.toml")):
             name = status.parent.name
             if not shown(args.runs, name):
                 continue

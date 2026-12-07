@@ -1,0 +1,1 @@
+The figure scripts and the docs build read the published runs under `results/<setting>/<arm>/seed<N>/`, which `runboard publish` writes, through `experiments/result_folders.py`, in place of `runs/` (#291).

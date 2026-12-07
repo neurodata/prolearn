@@ -5,7 +5,7 @@ maps each page to its figures, and each figure to its panels, one setting
 and the arms it draws. Everything a page shows comes from that map: its
 figures, their captions, and the ``experiments/run.py`` commands that rerun
 its arms. A panel draws only the arms of the map that
-``runs/<setting>/status.toml`` marks shown and that have a finished seed, and
+``results/<setting>/status.toml`` marks shown and that have a finished seed, and
 the commands list only those, so a page never lists an arm it does not draw.
 
 The script writes, into ``docs/experiments/figures/``:
@@ -56,7 +56,7 @@ import numpy as np
 from draw_settings import RISK_TOP, beats_chance, late_risk, so_far
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
-from run_files import finished, read_runs, shown
+from result_folders import finished, read_runs, shown
 from run_settings import ARMS
 
 from prolearn import _draw
@@ -1171,7 +1171,7 @@ def arm_seeds(
     if result is None:
         return None
     seeds = sorted({run["seed"] for run in result["runs"]})
-    folder = Path(root) / "runs" / setting / arm
+    folder = Path(root) / "results" / setting / arm
     return {
         "seeds": seeds,
         "finished": [s for s in seeds if finished(folder / f"seed{s}")],
@@ -1395,7 +1395,7 @@ def unplaced(root: Path) -> dict[str, dict[str, Any]]:
     named = {(setting, arm) for _, setting, arm in pages_and_arms()}
     found: dict[str, dict[str, Any]] = {}
     for setting in SETTING_TITLES:
-        base = Path(root) / "runs" / setting
+        base = Path(root) / "results" / setting
         if not base.is_dir():
             continue
         for folder in sorted(p for p in base.iterdir() if p.is_dir()):
@@ -1448,7 +1448,7 @@ def main() -> None:
     """Draw the result pages' figures, table and commands."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--runs", type=Path, default=ROOT, help="the clone whose runs/ to draw"
+        "--runs", type=Path, default=ROOT, help="the clone whose results/ to draw"
     )
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument(

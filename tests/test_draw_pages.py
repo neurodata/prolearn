@@ -123,13 +123,13 @@ def test_weight_counts_match_every_recorded_count(pages: ModuleType) -> None:
     """Wherever a committed network run recorded its weights, the count from
     its architecture agrees."""
     checked = 0
-    for stored in sorted((ROOT / "runs").glob("*/*/seed*/run.json")):
-        steps = sorted(stored.parent.glob("step-*.json"))
-        if not steps:
+    for stored in sorted((ROOT / "results").glob("*/*/seed*/config.json")):
+        metrics = stored.parent / "metrics.jsonl"
+        lines = metrics.read_text().splitlines() if metrics.exists() else []
+        if not lines:
             continue
-        recorded = (json.loads(steps[-1].read_text()).get("parameters") or {}).get(
-            "value"
-        )
+        last = max((json.loads(line) for line in lines), key=lambda r: r["t"])
+        recorded = (last.get("parameters") or {}).get("value")
         entry = json.loads(stored.read_text())["run"]
         count = pages.weight_count(entry)
         if recorded is None or count is None:
@@ -324,7 +324,7 @@ def test_a_candidate_draws_arms_not_dropped_with_seeds_so_far(
     """The published draw takes shown arms' finished seeds. The candidate
     takes every arm not dropped, unfinished seeds too, cut to the checkpoints
     all its seeds reached, and lists which seeds finished."""
-    from run_files import export_result, write_status
+    from result_folders import export_result, write_status
 
     nothing: dict[str, Any] = {}
     header = {

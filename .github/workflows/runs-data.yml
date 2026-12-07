@@ -1,9 +1,9 @@
 name: Runs data
 
-# Checks the committed runs: each shown arm has a finished seed and no failed
-# one, and the finished runs are valid.
+# Checks the published runs in results/: each shown arm has a finished seed and
+# no failed one, and the finished runs are valid.
 # It also runs the figure tests, since a newly shown arm changes what the
-# figures draw. The pushers change runs/ on main
+# figures draw. runboard publish changes results/ on main
 # without a pull request, so a bad run shows here, on main, and blocks no
 # pull request. A pull request runs it only when it changes the code that
 # reads, checks or draws the runs. It is not a required check.
@@ -11,10 +11,11 @@ name: Runs data
 on:
   push:
     branches: [main]
-    paths: ["runs/**"]
+    paths: ["results/**"]
   pull_request:
     paths:
       - "experiments/run_files.py"
+      - "experiments/result_folders.py"
       - "src/prolearn/results.py"
       - "src/prolearn/result.schema.json"
       # conftest marks runs_data in any test module, and the pull request
