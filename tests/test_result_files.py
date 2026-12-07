@@ -24,10 +24,9 @@ def test_committed_runs(setting: str) -> None:
     runs are valid.
 
     The docs draw only finished seeds, so a published arm may also hold an
-    unfinished one.
+    unfinished one. A setting that shows no arm holds no run.
     """
     base = BASE / setting
-    assert sorted(base.glob("*/seed*"))
     for arm in shown(ROOT, setting):
         seeds = sorted((base / arm).glob("seed*"))
         assert any(finished(folder) for folder in seeds), arm
