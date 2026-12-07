@@ -1797,6 +1797,32 @@ def test_main_saves_runs_in_folders_and_removes_them_after(
     )
 
 
+def test_main_with_folders_saves_in_each_run_folder_and_keeps_it(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """With --folders, each run writes <setting>/<arm>/seed<N>/ there, saves
+    its checkpoints in that folder's checkpoints/, and keeps them."""
+    seen: list[tuple[Path, Path]] = []
+
+    def fake_run(
+        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
+    ) -> Any:
+        kwargs["folder"].mkdir(parents=True)
+        seen.append((kwargs["output"].path, kwargs["folder"]))
+        return {"algorithm": script.ARMS[slug][0], "seed": seed}
+
+    monkeypatch.setattr(script, "run", fake_run)
+    monkeypatch.setattr(script, "add_runs", lambda path, *a, **k: str(path))
+    folders = tmp_path / "folders"
+    argv = ["run_settings.py", "periodic-single", str(tmp_path / "out")]
+    flags = ["--arms", "batch-mlp", "--seeds", "0,1", "--folders", str(folders)]
+    monkeypatch.setattr(sys, "argv", [*argv, *flags])
+    script.main()
+    paths = [folders / "periodic-single" / "batch-mlp" / f"seed{n}" for n in (0, 1)]
+    assert seen == [(path, path / "checkpoints") for path in paths]
+    assert all((path / "checkpoints").exists() for path in paths)
+
+
 @pytest.mark.parametrize("name", ["periodic-single", "linear-drift-steep"])
 @pytest.mark.slow
 def test_small_transformers_have_figures_of_their_own(name: str) -> None:
