@@ -15,9 +15,9 @@ coverage.xml
 docs/sg_execution_times.rst
 *.json.lock
 checkpoints/
-# Files the run scripts write under runs/ before moving them into place.
-runs/**/.*.tmp
-# The docs build draws these from runs/, with draw_settings.py --all.
+# Files the run scripts write under results/ before moving them into place.
+results/**/.*.tmp
+# The docs build draws these from results/, with draw_settings.py --all.
 docs/experiments/figures/*.svg
 !docs/experiments/figures/periodic-poisson-optimizers-risk.svg
 docs/experiments/figures/*-figures.json
@@ -25,5 +25,5 @@ docs/experiments/figures/pages.json
 
 # pytest-testmon's record of which tests read which code
 .testmondata*
-# The docs build writes these from runs/, with draw_pages.py.
+# The docs build writes these from results/, with draw_pages.py.
 docs/experiments/figures/*.inc

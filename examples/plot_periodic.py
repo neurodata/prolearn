@@ -5,8 +5,8 @@ Prospective risk on a task that flips
 Draw the first figure of the ``periodic-poisson`` experiment from its committed
 runs. The label is the sign of x, flipped every 10 steps, and each step
 holds a Poisson(1) number of samples. The learners ran once, with
-``experiments/run_settings.py``, which wrote each run under
-``runs/periodic-poisson/``. Here ``experiments/draw_settings.py`` reads the
+``experiments/run_settings.py``, and ``runboard publish`` copied each run
+into ``results/periodic-poisson/``. Here ``experiments/draw_settings.py`` reads the
 runs of the arms marked shown and draws the figure with
 :func:`prolearn.plotting.plot_risk`, as it does for the experiments page.
 This figure therefore changes whenever that page's does.

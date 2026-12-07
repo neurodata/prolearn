@@ -3,10 +3,9 @@ name: Runs data
 # Checks the published runs in results/: each shown arm has a finished seed and
 # no failed one, and the finished runs are valid.
 # It also runs the figure tests, since a newly shown arm changes what the
-# figures draw. runboard publish changes results/ on main
-# without a pull request, so a bad run shows here, on main, and blocks no
-# pull request. A pull request runs it only when it changes the code that
-# reads, checks or draws the runs. It is not a required check.
+# figures draw. A pull request runs it when it changes results/, as a publish
+# does, or the code that reads, checks or draws the runs. It is not a required
+# check.
 
 on:
   push:
@@ -14,7 +13,7 @@ on:
     paths: ["results/**"]
   pull_request:
     paths:
-      - "experiments/run_files.py"
+      - "results/**"
       - "experiments/result_folders.py"
       - "src/prolearn/results.py"
       - "src/prolearn/result.schema.json"

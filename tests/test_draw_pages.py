@@ -151,7 +151,9 @@ def test_a_page_lists_only_the_arms_it_draws(
     assert drawn == ["batch-mlp"]
     assert [r["algorithm"] for r in result["runs"]] == ["MLP"]
     commands = pages.reproduce({"periodic-single": drawn, "periodic-poisson": []})
-    assert "experiments/run.py periodic-single batch-mlp --seeds 0-4" in commands
+    assert (
+        "run_settings.py periodic-single --arms batch-mlp --folders results" in commands
+    )
     assert "batch-mlp-harmonic" not in commands
     assert "periodic-poisson" not in commands
 
@@ -213,7 +215,7 @@ def test_generality_cells(pages: ModuleType, monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_the_map_names_known_arms_and_settings(pages: ModuleType) -> None:
-    """Every arm of the map is one run.py knows, on a setting with a title,
+    """Every arm of the map is one run_settings.py knows, on a setting with a title,
     and the one-sample settings agree with the run script's."""
     from run_settings import ARMS, SETTINGS
 

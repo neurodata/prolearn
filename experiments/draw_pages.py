@@ -3,7 +3,7 @@
 Each result page under ``docs/experiments/`` makes one claim. :data:`PAGES`
 maps each page to its figures, and each figure to its panels, one setting
 and the arms it draws. Everything a page shows comes from that map: its
-figures, their captions, and the ``experiments/run.py`` commands that rerun
+figures, their captions, and the ``experiments/run_settings.py`` commands that rerun
 its arms. A panel draws only the arms of the map that
 ``results/<setting>/status.toml`` marks shown and that have a finished seed, and
 the commands list only those, so a page never lists an arm it does not draw.
@@ -13,7 +13,7 @@ The script writes, into ``docs/experiments/figures/``:
 - ``<stem>.svg`` for each figure, and ``<stem>.inc``, the figure and its
   caption as Markdown, which the page includes. The caption ends with how
   many seeds the figure draws, so it stays true as seeds land.
-- ``<page>-reproduce.inc``, the page's ``run.py`` commands.
+- ``<page>-reproduce.inc``, the page's ``run_settings.py`` commands.
 - ``generality.inc``, the table of where each learner works.
 
 A figure with nothing to draw writes an ``.inc`` that says so, so a page
@@ -65,7 +65,6 @@ from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeature
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "experiments" / "figures"
-SEEDS = "0-4"
 
 # Each setting's name in panel titles and tables.
 SETTING_TITLES = {
@@ -101,7 +100,7 @@ MIDWAY_LABEL = "Boundary fitted midway"
 
 @dataclass(frozen=True)
 class Panel:
-    """One panel: a setting and the arms it draws, by run.py's arm names."""
+    """One panel: a setting and the arms it draws, by run_settings.py's arm names."""
 
     setting: str
     arms: tuple[str, ...]
@@ -1151,9 +1150,15 @@ def figure_block(
 
 
 def reproduce(drawn: Mapping[str, Sequence[str]]) -> str:
-    """The ``run.py`` commands that rerun the arms a page draws."""
+    """The ``run_settings.py`` commands that rerun the arms a page draws.
+
+    Each runs every seed of its arms and writes them under ``results/``, where
+    the figures read them.
+    """
     lines = [
-        f"uv run python experiments/run.py {setting} {' '.join(arms)} --seeds {SEEDS}"
+        f"uv run --extra torch --extra plot --extra baselines python "
+        f"experiments/run_settings.py {setting} --arms {','.join(arms)} "
+        f"--folders results"
         for setting, arms in drawn.items()
         if arms
     ]

@@ -1,8 +1,7 @@
 name: Docs
 
 # The site rebuilds only when the maintainer asks, with
-# `gh workflow run docs.yml`. Pushes to main, such as the pushers' run files
-# every few seconds during a sweep, start no build.
+# `gh workflow run docs.yml`. Pushes to main start no build.
 on:
   workflow_dispatch:
 
@@ -27,7 +26,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       # The gallery examples train torch learners, the CPU build on Linux (#236).
       - run: uv sync --locked --extra torch
-      # The figures draw the shown arms' finished runs in runs/. The site
+      # The figures draw the shown arms' finished runs in results/. The site
       # deploys even when a figure fails to draw or a page warns: runs, code
       # and docs never block each other. The log names what failed.
       - id: draw

@@ -15,7 +15,7 @@ Each forecaster reads the labels as a series, with the input $x$ as a covariate.
 
 ## Reproduce
 
-DeepAR and Chronos-2 run in worker environments of their own, which `experiments/run.py` sets up.
+DeepAR and Chronos-2 run in worker environments of their own, which `uv` builds from `baselines/` on first use.
 
 ```{include} figures/forecasters-reproduce.inc
 ```

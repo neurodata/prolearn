@@ -22,6 +22,8 @@ the package. A run's folder is ``<root>/<setting>/<arm>/seed<N>/``:
   metric can be computed again without a rerun.
 - ``checkpoints/`` is the run's `run_folder.RunFolder`, which saves each
   checkpoint so a stopped run can resume.
+- ``failed.json``, written only when the run raises, names the error and the
+  host. A run that starts again removes it.
 
 A run is finished when ``metrics.jsonl`` has a line for every checkpoint in
 ``config.json``. A run that starts keeps the lines of the checkpoints it
@@ -34,6 +36,8 @@ from __future__ import annotations
 
 import json
 import os
+import socket
+import traceback
 import uuid
 from pathlib import Path
 from typing import Any
@@ -46,6 +50,7 @@ CONFIG_NAME = "config.json"
 METRICS_NAME = "metrics.jsonl"
 PREDICTIONS_NAME = "predictions.jsonl"
 CHECKPOINTS_NAME = "checkpoints"
+FAILED_NAME = "failed.json"
 TREE_ENV = "RUNBOARD_TREE"
 """Set by ``runboard launch`` to the git tree of the code a job runs."""
 
@@ -165,6 +170,7 @@ class RunOutput:
                 config["resumed_tree"] = trees
         self._config_now = config
         _write(stored, config)
+        (self.path / FAILED_NAME).unlink(missing_ok=True)
         _rewrite(self.path / METRICS_NAME, restored)
         kept = {int(record["t"]) for record in restored}
         latest: dict[int, dict[str, Any]] = {}
@@ -181,6 +187,17 @@ class RunOutput:
     def checkpoint(self, record: dict[str, Any]) -> None:
         """Append one checkpoint's record."""
         _append(self.path / METRICS_NAME, record)
+
+    def fail(self, error: BaseException) -> None:
+        """Write ``failed.json``, naming the error and the host."""
+        _write(
+            self.path / FAILED_NAME,
+            {
+                "error": f"{type(error).__name__}: {error}",
+                "traceback": "".join(traceback.format_exception(error)),
+                "host": socket.gethostname(),
+            },
+        )
 
     def finish(self, run: dict[str, Any]) -> None:
         """Write the config again, with what the run learned as it ran, such
