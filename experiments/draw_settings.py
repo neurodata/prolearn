@@ -11,7 +11,7 @@ checkpoint. Run from the
 repo root after ``run_settings.py``, naming the setting:
 
     uv run --extra plot python experiments/draw_settings.py periodic-poisson
-    uv run --extra plot python experiments/draw_settings.py linear-drift
+    uv run --extra plot python experiments/draw_settings.py linear-drift-steep
     uv run --extra plot python experiments/draw_settings.py periodic-single
 
 The figures draw the finished runs under ``results/<setting>/`` of the arms that
@@ -327,7 +327,8 @@ DRIFT_LABELS = {
 # Both drift settings share one palette, from the run script, under the
 # drift labels.
 DRIFT_COLORS = {
-    DRIFT_LABELS.get(arm, arm): color for arm, color in PALETTES["linear-drift"].items()
+    DRIFT_LABELS.get(arm, arm): color
+    for arm, color in PALETTES["linear-drift-steep"].items()
 }
 
 
