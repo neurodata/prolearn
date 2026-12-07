@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   # Sorts a pull request's changed files, so a pull request that changes only
-  # prose or the plan skips the jobs those files cannot affect. A skipped job
+  # prose skips the jobs those files cannot affect. A skipped job
   # counts as passed for the required checks. A push to main runs every job.
   changes:
     runs-on: ubuntu-latest
@@ -41,13 +41,13 @@ jobs:
           fi
           files=$(git diff --name-only "$(git merge-base "$BASE" HEAD)" HEAD)
           echo "$files"
-          # Prose and the plan, as the base branch's .github/light-paths lists
+          # Prose, as the base branch's .github/light-paths lists
           # them. Only the quick tests read them, and the wheel holds none.
           # With no list, every path counts as code.
           light=$(git show "$BASE:.github/light-paths" 2>/dev/null | grep -vE '^(#|$)' || true)
           [ -n "$light" ] || light='^$'
           # Files the docs build reads none of.
-          no_docs='^(changelog\.d/|experiments/plan\.toml$|AGENTS\.md$|CLAUDE\.md$|CHANGELOG\.md$)'
+          no_docs='^(changelog\.d/|AGENTS\.md$|CLAUDE\.md$|CHANGELOG\.md$)'
           if echo "$files" | grep -qvE -e "$light"; then code=true; else code=false; fi
           if echo "$files" | grep -qvE "$no_docs"; then docs=true; else docs=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -73,7 +73,7 @@ jobs:
       - if: github.event_name != 'pull_request'
         run: uv run pre-commit run --all-files --show-diff-on-failure
 
-  # The tests that read prose or the plan, for a pull request that changes
+  # The tests that read prose, for a pull request that changes
   # only those.
   quick:
     needs: changes
@@ -86,7 +86,7 @@ jobs:
       - run: >-
           uv run pytest --runslow --numprocesses=0
           -m "not runs_data and not plotting"
-          tests/test_board.py tests/test_step_tags.py tests/test_api_pages.py
+          tests/test_step_tags.py tests/test_api_pages.py
 
   test:
     needs: changes

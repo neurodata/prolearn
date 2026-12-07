@@ -1,0 +1,1 @@
+`experiments/board.py`, `experiments/plan.toml` and their tests are gone. The plan of arms and the board of arm states now live with the maintainer's run tooling, which reads this repo's `ARMS`, `SETTINGS` and `runs/` (#291).
