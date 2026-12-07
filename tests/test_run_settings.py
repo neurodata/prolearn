@@ -710,7 +710,7 @@ def test_a_forecaster_records_its_weights_and_point_forecast(
 def test_linear_drift_stream(script: ModuleType) -> None:
     """A linear-drift stream holds 20 samples per step, and its futures run H
     steps from every checkpoint, the stream's own first."""
-    setting = script.SETTINGS["linear-drift"]
+    setting = script.SETTINGS["linear-drift-steep"]
     _, _, t, futures = script.split_stream(setting, seed=0)
     assert np.array_equal(t, np.repeat(np.arange(1, setting["n_steps"] + 1), 20))
     grid = script.checkpoints(setting)
@@ -733,7 +733,7 @@ def test_fitted_window_arm_skips_checkpoint_zero(
         return [{"t": 0}]
 
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
-    setting = script.SETTINGS["linear-drift"]
+    setting = script.SETTINGS["linear-drift-steep"]
     git: dict[str, Any] = {"sha": None, "dirty": None}
     fitted = script.run(setting, "batch-mlp-monomial-ahead", 0, git)
     fixed = script.run(setting, "batch-mlp", 0, git)
@@ -880,17 +880,16 @@ def test_ahead_arm_skips_checkpoint_zero_and_records_h(
         "batch-mlp-monomial-ahead": "monomial",
         "batch-mlp-legendre-ahead": "legendre",
     }
-    for name in ("linear-drift", "linear-drift-steep"):
-        setting = script.SETTINGS[name]
-        for slug, basis in arms.items():
-            run = script.run(setting, slug, 0, git)
-            assert run["checkpoints"] == list(range(50, 501, 50))
-            assert run["time_feature_params"] == {
-                "basis": basis,
-                "degree": 4,
-                "window": None,
-                "ahead": 50,
-            }
+    setting = script.SETTINGS["linear-drift-steep"]
+    for slug, basis in arms.items():
+        run = script.run(setting, slug, 0, git)
+        assert run["checkpoints"] == list(range(50, 501, 50))
+        assert run["time_feature_params"] == {
+            "basis": basis,
+            "degree": 4,
+            "window": None,
+            "ahead": 50,
+        }
 
 
 def test_online_ahead_window_starts_at_the_first_step_seen(
@@ -949,15 +948,23 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the same arms as the slope-0.1 setting, plus the online arms with
-    the window fit H ahead in both bases, three more Transformers (TF, Pro-TF
-    and Pro-TF with that window), the trees, online Transformers and GRUs of the
-    periodic settings, the online Transformer with the window fit H ahead, the
-    four small Transformers, and Qwen.
+    It runs the MLP arms and RoPE-TF of the slope-0.1 setting it replaced,
+    plus the online arms with the window fit H ahead in both bases, three more
+    Transformers (TF, Pro-TF and Pro-TF with that window), the trees, online
+    Transformers and GRUs of the periodic settings, the online Transformer with
+    the window fit H ahead, the four small Transformers, and Qwen.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
-    gentle = set(script.SETTINGS["linear-drift"]["arms"])
+    gentle = {
+        "batch-mlp-harmonic",
+        "batch-mlp",
+        "online-mlp-harmonic",
+        "online-mlp",
+        "batch-mlp-monomial-ahead",
+        "batch-mlp-legendre-ahead",
+        "batch-transformer-rotary",
+    }
     assert set(setting["arms"]) == gentle | {
         "batch-transformer",
         "batch-transformer-harmonic",
@@ -1251,8 +1258,8 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     result: dict[str, Any] = {"runs": [], "reference": {"chance": {"value": 0.5},
               "bayes": {"value": None, "reason": "unknown"}}}  # fmt: skip
     slugs = ["batch-mlp-harmonic", "online-mlp", "batch-transformer-rotary"]
-    styles = script.tracker_styles("linear-drift", result, slugs)
-    palette = script.PALETTES["linear-drift"]
+    styles = script.tracker_styles("linear-drift-steep", result, slugs)
+    palette = script.PALETTES["linear-drift-steep"]
     assert styles["batch-mlp-harmonic"] == {
         "color": palette["Pro-MLP"], "dash": "-", "marker": "", "label": "Pro-MLP"
     }  # fmt: skip
@@ -1340,7 +1347,7 @@ def test_tracker_styles_shade_the_language_models(script: ModuleType) -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["periodic-poisson", "periodic-single", "linear-drift", "linear-drift-steep"],
+    ["periodic-poisson", "periodic-single", "linear-drift-steep"],
 )
 @pytest.mark.slow
 def test_tracker_styles_match_the_committed_figures(
@@ -1552,7 +1559,7 @@ def test_late_risk_averages_the_last_quarter() -> None:
     assert draw_settings.late_risk({"series": empty}) is None
 
 
-@pytest.mark.parametrize("name", ["linear-drift", "periodic-poisson"])
+@pytest.mark.parametrize("name", ["linear-drift-steep", "periodic-poisson"])
 def test_figures_leave_out_flops_before_any_training(name: str) -> None:
     """At t = 0 no run has trained, so only the risk figures are drawn.
 

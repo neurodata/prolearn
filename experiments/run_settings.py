@@ -1,17 +1,16 @@
 """Run the MLPs, the trees, the Transformers and the GRUs, with and without
 time, on a task that changes over time.
 
-Five settings, after Bai et al. (AGI 2025):
+Four settings, after Bai et al. (AGI 2025):
 
 - ``periodic-poisson``, Fig. 2: the label is the sign of x, flipped in every
   second block of P = 10 steps, with a Poisson(1) number of samples per step.
 - ``periodic-single``: the same task, with one sample per step.
-- ``linear-drift``, Fig. 3: two classes whose intervals drift by 0.1 per
-  step and never return, with 20 samples per step. It adds MLP arms with
-  polynomial time features, which can extend a trend.
-- ``linear-drift-steep``: the same task with a slope of 0.4. It runs every
-  learner arm of the periodic settings as well. The forecasters read one
-  value per step, so they do not run on it.
+- ``linear-drift-steep``, Fig. 3 at a slope of 0.4: two classes whose
+  intervals drift by 0.4 per step and never return, with 20 samples per
+  step. It adds MLP arms with polynomial time features, which can extend a
+  trend, and runs every learner arm of the periodic settings as well. The
+  forecasters read one value per step, so they do not run on it.
 - ``linear-drift-steep-single``: steep drift with one sample per step, so
   the forecasters run on drift, beside the batch and online MLPs.
 
@@ -35,9 +34,9 @@ and K - 1 drawn fresh. Run from the repo root, naming the setting:
     uv run --extra torch --extra plot python experiments/run_settings.py \
         periodic-poisson --arms batch-mlp,online-mlp --replace
     uv run --extra torch --extra plot python experiments/run_settings.py \
-        linear-drift
+        linear-drift-steep
     uv run --extra torch --extra plot python experiments/run_settings.py \
-        linear-drift --arms batch-mlp --seeds 0
+        linear-drift-steep --arms batch-mlp --seeds 0
     uv run --extra torch --extra baselines --extra plot \
         python experiments/run_settings.py periodic-poisson \
         --arms online-arf-harmonic,online-arf
@@ -187,23 +186,6 @@ SETTINGS: dict[str, dict[str, Any]] = {
             "batch-transformer-small-monomial-ahead",
             "batch-transformer-small-rotary",
             "batch-mlp-fourier-monomial-ahead",
-        ],
-    },
-    "linear-drift": {
-        "generator": make_linear_drift,
-        "params": {"slope": 0.1},
-        "n_steps": 500,
-        "samples_per_step": 20,
-        "horizon": 50,
-        "arms": [
-            "batch-mlp-harmonic",
-            "batch-mlp",
-            "online-mlp-harmonic",
-            "online-mlp",
-            "batch-mlp-monomial-ahead",
-            "batch-mlp-legendre-ahead",
-            # Rotary steps give relative position without a trend feature.
-            "batch-transformer-rotary",
         ],
     },
     "linear-drift-steep": {
@@ -602,7 +584,6 @@ DRIFT_COLORS = {
     "Pro-MLP (Fourier + monomial)": "#F0E442",
 }
 PALETTES: dict[str, dict[str, str]] = {
-    "linear-drift": DRIFT_COLORS,
     "linear-drift-steep": DRIFT_COLORS,
     "linear-drift-steep-single": DRIFT_COLORS,
 }
