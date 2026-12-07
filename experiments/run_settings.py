@@ -71,6 +71,13 @@ one file per checkpoint, under ``runs/<setting>/<arm>/seed<N>/``, in the
 format ``run_files.py`` describes. A rerun of an arm and seed replaces its
 folder. ``push_runs.py`` pushes the new files from the clone, and a dashboard
 that watches the clone redraws the figures from them.
+
+``--folders`` names a folder to write each run in as one folder,
+``<setting>/<arm>/seed<N>/``, in the format ``run_output.py`` describes:
+``config.json``, ``metrics.jsonl``, ``predictions.jsonl`` with the predicted
+label of every evaluated sample, and ``checkpoints/``. The run saves its
+checkpoints there in place of ``--runs``, resumes from them, and keeps them
+when it ends.
 """
 
 from __future__ import annotations
@@ -91,6 +98,7 @@ from typing import Any, Literal
 import numpy as np
 from run_files import RunFiles
 from run_folder import RunFolder
+from run_output import RunOutput
 from scipy.stats import poisson
 
 from prolearn.baselines import (
@@ -933,6 +941,7 @@ def run(
     fresh: bool = False,
     files: RunFiles | None = None,
     last_only: bool = False,
+    output: RunOutput | None = None,
 ) -> dict[str, Any]:
     """Run one arm on one seed, and return its run for the setting's file.
 
@@ -952,6 +961,9 @@ def run(
     ``files``, if given, writes the run as files for a results clone: its
     entry when it starts, each checkpoint's record, its entry again when it
     ends, and ``failed.json`` if it raises an `Exception`.
+
+    ``output``, if given, writes the run as one folder: its config when it
+    starts and ends, and each checkpoint's record and predicted labels.
 
     ``last_only`` scores the arm at the last checkpoint, t = T, alone, as a
     pilot does. Its risks there pair by seed with the full runs'.
@@ -1116,6 +1128,8 @@ def run(
             meter.load_state_dict(restored[-1]["meter"])
         if files is not None:
             files.start(run_, series_so_far)
+        if output is not None:
+            output.start(run_, series_so_far)
 
         def checkpoint(record: dict[str, Any]) -> None:
             if saved is not None:
@@ -1129,6 +1143,8 @@ def run(
                 saved.save(record["t"], entry, learner_files)
             if files is not None:
                 files.checkpoint(record)
+            if output is not None:
+                output.checkpoint(record)
             series_so_far.append(record)
             if on_checkpoint is not None:
                 done = len(series_so_far)
@@ -1148,6 +1164,7 @@ def run(
                 meter=meter,
                 callback=callback,
                 on_checkpoint=checkpoint,
+                on_predictions=None if output is None else output.predictions,
                 resume=series_so_far[:],
             )
         except Exception as error:
@@ -1163,6 +1180,8 @@ def run(
                 run_ = {**run_, "resumed_git": others}
     if files is not None:
         files.finish(run_)
+    if output is not None:
+        output.finish(run_)
     return {**run_, "series": series}
 
 
@@ -1383,6 +1402,14 @@ def main() -> None:
         "checkpoint, under runs/<setting>/<arm>/seed<N>/",
     )
     parser.add_argument(
+        "--folders",
+        type=Path,
+        help="a folder to write each run in as one folder, "
+        "<setting>/<arm>/seed<N>/, with config.json, metrics.jsonl, "
+        "predictions.jsonl and checkpoints/. The run saves its checkpoints "
+        "there in place of --runs, and keeps them when it ends",
+    )
+    parser.add_argument(
         "--push",
         action="store_true",
         help="with --export, start a push of the results clone after each write",
@@ -1441,6 +1468,7 @@ def main() -> None:
                 "--last-only would replace these full runs in the results "
                 f"clone: {', '.join(full)}"
             )
+    outputs: dict[tuple[str, int], RunOutput] = {}
     folders = {
         (slug, seed): run_folder(args.runs, name, path, slug, seed)
         for slug, seed in plan
@@ -1495,6 +1523,12 @@ def main() -> None:
         "reference": new["reference"],
         "resources": {k: v for k, v in resources.items() if k != "environment"},
     }
+    if args.folders is not None:
+        for slug, seed in plan:
+            outputs[slug, seed] = RunOutput(
+                args.folders, header, slug, seed, extra={"environment": environment}
+            )
+            folders[slug, seed] = outputs[slug, seed].checkpoints
     runs: list[dict[str, Any]] = []
     shown = {**new, "runs": list(before)}
     # Every run's writer is made before the first run starts, so a tracker
@@ -1551,6 +1585,7 @@ def main() -> None:
                         extra={"environment": environment},
                         push=args.push,
                     ),
+                    output=outputs.get((slug, seed)),
                 )
                 # Each run records its environment, as it does its commit,
                 # since runs appended to a file may come from another one.
@@ -1562,9 +1597,10 @@ def main() -> None:
             close_unrun(writer)
         raise
     print(add_runs(path, runs, new, drop=replace, restart=not adding))
-    # The runs are in the result file now, so their checkpoints are not needed.
-    for folder in folders.values():
-        if folder.exists():
+    # The runs are in the result file now, so their checkpoints are not
+    # needed, except in a run's own folder, which keeps them.
+    for key, folder in folders.items():
+        if key not in outputs and folder.exists():
             shutil.rmtree(folder)
 
 

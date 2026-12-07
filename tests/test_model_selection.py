@@ -20,7 +20,7 @@ from hypothesis import strategies as st
 from reference.online import ParityMemory, reference_evaluate
 
 from prolearn.datasets import make_bernoulli
-from prolearn.model_selection import evaluate_over_time
+from prolearn.model_selection import _prospective_risk, evaluate_over_time
 from prolearn.resources import ResourceMeter
 from prolearn.results import write_result
 from prolearn.weights import UniformWeights
@@ -577,6 +577,66 @@ def test_on_checkpoint_gets_each_record_as_returned(
     )
     assert records == series
     assert all(a is b for a, b in zip(records, series, strict=True))
+
+
+@settings(deadline=None, max_examples=50)
+@given(
+    problems(),
+    st.sampled_from(["online", "batch"]),
+    st.sampled_from([ParityMemory, CountingParity]),
+)
+def test_on_predictions_recovers_each_risk(
+    problem: dict[str, Any], mode: str, learner: type
+) -> None:
+    """The predicted labels on_predictions gets give back each checkpoint's
+    risks, and a run with it keeps the same records."""
+
+    def evaluate(**kwargs: Any) -> list[dict[str, Any]]:
+        return evaluate_over_time(
+            learner(),
+            *stream_from(problem["stream"]),
+            futures_from(problem["futures"]),
+            ArrayWeights(problem["weights"]),
+            mode=mode,  # type: ignore[arg-type]
+            buffer_size=problem["buffer_size"],
+            classes=[0, 1],
+            **kwargs,
+        )
+
+    order: list[str] = []
+    labels: list[dict[str, Any]] = []
+
+    def predictions(item: dict[str, Any]) -> None:
+        order.append("predictions")
+        labels.append(item)
+
+    def record(_: dict[str, Any]) -> None:
+        order.append("record")
+
+    series = evaluate(on_predictions=predictions, on_checkpoint=record)
+
+    def risks(records: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
+        keys = ("t", "prospective_risk", "instantaneous_risk")
+        return [tuple(r[k] for k in keys) for r in records]
+
+    assert risks(series) == risks(evaluate())
+    assert order == ["predictions", "record"] * len(series)
+    futures = futures_from(problem["futures"])
+    _, y, t = stream_from(problem["stream"])
+    weights = np.asarray(problem["weights"], dtype=np.float64)
+    for record, item in zip(series, labels, strict=True):
+        assert item["t"] == record["t"]
+        rows = futures["checkpoint"] == record["t"]
+        wrong = np.asarray(item["predictions"]) != futures["y"][rows]
+        offset = futures["t"][rows] - record["t"]
+        risk = _prospective_risk(wrong, offset, futures["future"][rows], weights)
+        assert risk == pytest.approx(record["prospective_risk"])
+        if record["instantaneous_risk"] is None:
+            assert item["instantaneous"] is None
+        else:
+            step = y[t == record["t"]]
+            share = float(np.mean(np.asarray(item["instantaneous"]) != step))
+            assert share == pytest.approx(record["instantaneous_risk"])
 
 
 @settings(deadline=None, max_examples=50)

@@ -1,0 +1,1 @@
+`evaluate_over_time` takes `on_predictions`, which gets each checkpoint's predicted labels. `run_settings.py --folders` writes each run as one folder, `<setting>/<arm>/seed<N>/`, with `config.json`, `metrics.jsonl`, `predictions.jsonl` and its checkpoints (#291).

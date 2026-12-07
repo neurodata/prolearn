@@ -70,6 +70,7 @@ def evaluate_over_time(
     meter: ResourceMeter | None = None,
     callback: Callable[[dict[str, Any]], object] | None = None,
     on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
+    on_predictions: Callable[[dict[str, Any]], object] | None = None,
     resume: Sequence[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     r"""Run a learner through a stream, and evaluate it at checkpoints.
@@ -146,6 +147,13 @@ def evaluate_over_time(
         returned list holds it, so a caller can save the series so far. It
         runs outside every metered call, as ``callback`` does. Its return
         value is ignored.
+    on_predictions : callable, optional
+        Called after each checkpoint, before ``on_checkpoint``, with a dict
+        of that checkpoint's predicted labels: ``t``; ``predictions``, one
+        per future drawn from :math:`t`, in the order of the futures' rows;
+        and ``instantaneous``, one per sample of step :math:`t`, or ``None``
+        when there is no instantaneous risk. Each is a list. It runs outside
+        every metered call. Its return value is ignored.
     resume : sequence of dict, optional
         The records of the first checkpoints, which a stopped run finished,
         as ``on_checkpoint`` got them. The run picks up after the last of
@@ -296,6 +304,7 @@ def evaluate_over_time(
         new = np.arange(starts[s - 1] if s else 0, starts[s] if s else 0)
         evaluated = bool(np.isin(s, checkpoints))
         instantaneous = None
+        guess = None
         if evaluated and new.size and (fitted or not batch):
             # step: evaluate.instantaneous
             with meter.measure("predict", n_samples=new.size):
@@ -358,6 +367,16 @@ def evaluate_over_time(
             **({"epochs": epochs} if batch else {}),
         }
         series.append(record)
+        if on_predictions is not None:
+            on_predictions(
+                {
+                    "t": s,
+                    "predictions": np.asarray(predicted).tolist(),
+                    "instantaneous": None
+                    if guess is None
+                    else np.asarray(guess).tolist(),
+                }
+            )
         if on_checkpoint is not None:
             on_checkpoint(record)
         report(s, risk, instantaneous)
