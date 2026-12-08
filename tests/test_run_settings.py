@@ -1845,3 +1845,33 @@ def test_xor_trunk_grids_are_complete(script: ModuleType) -> None:
     }
     assert len(grus) == 15
     assert len({script.ARMS[a][0] for a in arms}) == len(arms)
+
+
+def test_setting_arms_match_the_settings(script: ModuleType) -> None:
+    """``arms.py`` names the same settings as ``SETTINGS``, and every arm it
+    lists, or runs only when named, is defined in ``ARMS``."""
+    import arms
+
+    assert set(arms.SETTING_ARMS) == set(script.SETTINGS)
+    for name, listed in arms.SETTING_ARMS.items():
+        assert set(listed) <= set(arms.ARMS), name
+        assert len(set(listed)) == len(listed), name
+        assert script.SETTINGS[name]["arms"] is listed
+    assert arms.NAMED_ONLY.issubset(arms.ARMS)
+
+
+def test_arms_imports_only_the_standard_library() -> None:
+    """prolearn-dev loads ``arms.py`` by its path, with none of prolearn's
+    dependencies installed, so it may import only the standard library."""
+    import ast
+
+    tree = ast.parse((ROOT / "experiments" / "arms.py").read_text())
+    imported = {
+        (node.module or "").split(".")[0]
+        if isinstance(node, ast.ImportFrom)
+        else alias.name.split(".")[0]
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import | ast.ImportFrom)
+        for alias in node.names
+    }
+    assert imported <= set(sys.stdlib_module_names) | {"__future__"}

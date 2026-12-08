@@ -28,6 +28,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Each run writes its folder on the host, under `$RUNBOARD_RUNS/prolearn/folders/<snapshot>/<setting>/<arm>/seed<N>/`, with its checkpoints, so a stopped run resumes when the same snapshot runs it again.
 - `runboard keep` copies runs into neurodata/prolearn-dev's `runs/<snapshot>/`. Runs from any code may be kept there.
 - A figure draws only runs whose prolearn code tree is the tree of a commit on `main`. `runboard publish` copies kept runs into `results/` and refuses any other run. A publish lands through a pull request.
+- `experiments/arms.py` defines every arm and each setting's arms, as plain literals that import only the standard library. `run_settings.py` builds its settings from it, and the maintainer's run tools load it by its path. Keep the path, and keep its imports to the standard library.
 - Every arm published under `results/<setting>/` is shown, and the next docs build draws it. Publishing an arm, or removing its folder, goes through a pull request. The site builds only when the maintainer asks, with `gh workflow run docs.yml`. Publish an arm only when every seed has finished.
 - Check a finding that looks too good to trust before showing its arm.
 - When an arm's seeds finish, draw its setting with `uv run --extra plot python experiments/draw_settings.py SETTING --unfinished --out DIR`, from a checkout whose `results/` holds the runs and with `DIR` in your scratch space, and show the maintainer the figure.
