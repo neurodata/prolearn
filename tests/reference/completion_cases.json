@@ -1,5 +1,5 @@
 {
-  "about": "When a checkpoint run folder is finished. Each case is a run folder, its files, and whether it is finished. A finished folder has a config.json whose run.checkpoints is a non-empty list of numbers, no failed.json, and a metrics.jsonl line whose t equals each planned checkpoint. Lines that are not a JSON object with a number t are skipped. Every reader of run folders tests itself against these cases, and each repository keeps an identical copy of this file.",
+  "about": "When a checkpoint run folder is finished. A folder with a summary.json and no valid checkpoints is another format, and these cases do not cover it. Each case is a run folder, its files, and whether it is finished. A finished folder has a config.json whose run.checkpoints is a non-empty list of finite numbers, not booleans, no failed.json, and a metrics.jsonl line whose t equals each planned checkpoint. Lines that are not a JSON object whose t is such a number are skipped. Every reader of run folders tests itself against these cases, and each repository keeps an identical copy of this file.",
   "cases": [
     {"name": "complete", "finished": true,
      "files": {"config.json": {"run": {"checkpoints": [0, 10]}},
@@ -59,6 +59,18 @@
                "metrics.jsonl": "{\"t\": 0}\n"}},
     {"name": "a config with an empty checkpoint list", "finished": false,
      "files": {"config.json": {"run": {"checkpoints": []}},
-               "metrics.jsonl": "{\"t\": 0}\n"}}
+               "metrics.jsonl": "{\"t\": 0}\n"}},
+    {"name": "a checkpoint that is a string", "finished": false,
+     "files": {"config.json": {"run": {"checkpoints": [0, "10"]}},
+               "metrics.jsonl": "{\"t\": 0}\n{\"t\": 10}\n"}},
+    {"name": "a checkpoint that is a boolean", "finished": false,
+     "files": {"config.json": {"run": {"checkpoints": [0, true]}},
+               "metrics.jsonl": "{\"t\": 0}\n{\"t\": 1}\n"}},
+    {"name": "a checkpoint that is not finite", "finished": false,
+     "files": {"config.json": "{\"run\": {\"checkpoints\": [0, NaN]}}",
+               "metrics.jsonl": "{\"t\": 0}\n{\"t\": NaN}\n"}},
+    {"name": "a t that is a boolean", "finished": false,
+     "files": {"config.json": {"run": {"checkpoints": [0, 1]}},
+               "metrics.jsonl": "{\"t\": 0}\n{\"t\": true}\n"}}
   ]
 }
