@@ -84,7 +84,7 @@ Used by {doc}`the tuning <tuning>`.
 | --- | --- |
 | $a$ | an architecture: a network's layers and widths, or the trees' leaves and count |
 | $P(a) \in \mathbb Z_{>0}$ | the size of architecture $a$: a network's parameters at the setting's input width, or the trees' nodes |
-| $P^{\ast} \in \mathbb Z_{>0}$ | the target size, Pro-MLP's parameter count |
+| $P^{\ast} \in \mathbb Z_{>0}$ | the target size |
 | $\varepsilon \in [0, 1)$ | the size tolerance, as a share of $P^{\ast}$ |
 | $\nu \in \mathbb Z_{>0}$ | leaves per tree |
 | $u \in \lbrace 1, 2\rbrace$ | the round of the search |

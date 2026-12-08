@@ -1,1 +1,1 @@
-A docs page, Tuning a learner family, gives how each family is tuned at a size matched to Pro-MLP, in pseudocode, and the recipes the tuning chose. (#318)
+A docs page, Tuning a learner family, gives in pseudocode how each family is tuned at a target parameter count, and the recipes the tuning chose. (#318)

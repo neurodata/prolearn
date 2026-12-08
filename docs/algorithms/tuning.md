@@ -2,16 +2,16 @@
 
 Each learner family is tuned once, at a matched size, on a tuning setting that no experiment uses. The tuned values become the family's recipe in every experiment. The search and its numbers are in neurodata/prolearn#281, questions Q31 to Q49.
 
-The tuning setting is `block-parity-2`, block parity at signal 2 (neurodata/prolearn#318). Its 51 inputs come in blocks of 2 to 9 coordinates, then 7 noise coordinates. Each block's sign product is the label, so every linear rule scores chance. The samples do not depend on the step, so it tunes learning, not prediction of change. Its 51 inputs match Pro-MLP's input width, $x$ plus 50 Fourier features, so an MLP of Pro-MLP's shape has Pro-MLP's 2,786 parameters there.
+The tuning setting is [block parity](../experiments/settings.md#block-parity). Its inputs come in blocks, and each block's sign product is the label, so every linear rule scores chance. The samples do not depend on the step, so it tunes learning, not prediction of change.
 
 ## Algorithm: tuning at a matched size
 
-Searches two rounds of grids over three axes, each cell at a parameter count near Pro-MLP's. Round 2 centers on round 1's best cell.
+Searches two rounds of grids over three axes, each cell at a parameter count near a target. Round 2 centers on round 1's best cell.
 
 **Input:**
 
 - a learner family, for example an MLP or gradient-boosted trees, with its parameter count $P(a)$ for each architecture $a$
-- $P^{\ast}$: the target count, Pro-MLP's 2,786
+- $P^{\ast}$: the target count
 - $\varepsilon$: the size tolerance
 - three axes, $j = 1, 2, 3$, with round 1's values $\Lambda_{j}^{(1)}$
 - $E_{1}$ and $E_{2}$: the seeds per cell in each round
@@ -42,7 +42,7 @@ Size matching fixes the size and leaves the shape to the search. The MLP's shape
 
 Every fit stops early as the [learner](learner.md) does. It holds out the latest 20% of steps, chooses the iteration count by 0-1 loss, and refits on every step.
 
-The grids used $\varepsilon < 0.075$, $E_{1} = 3$ and $E_{2} = 5$, with five rates and three values on each other axis in round 1, and three values per axis in round 2. That is 45 cells in round 1 and 27 in round 2.
+The grids used $P^{\ast} = 2786$, $\varepsilon < 0.075$, $E_{1} = 3$ and $E_{2} = 5$, with five rates and three values on each other axis in round 1, and three values per axis in round 2. That is 45 cells in round 1 and 27 in round 2.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs each cell, scored at its last checkpoint alone.
 
