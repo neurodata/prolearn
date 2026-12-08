@@ -50,10 +50,14 @@ def test_defaults_match_the_transformer_training() -> None:
     assert params == {
         "hidden_size": 64,
         "num_layers": 2,
+        "offset_width": 64,
+        "head_width": 64,
         "context_length": 64,
         "n_queries": 8,
         "weights": None,
+        "solver": "adamw",
         "learning_rate": 0.001,
+        "weight_decay": 0.01,
         "batch_size": 32,
         "max_iter": 100,
         "tol": 1e-4,
@@ -88,6 +92,41 @@ def test_network_sizes() -> None:
     hidden, out = fitted._network["head"][0], fitted._network["head"][2]
     assert (hidden.in_features, hidden.out_features) == (8 + 1 + 64, 64)
     assert out.out_features == 2
+
+
+def test_widths_set_the_offset_embedding_and_head() -> None:
+    """Predict: offset_width sets the embedding, head_width the hidden layer."""
+    X, y, t = stream(20)
+    fitted = model(offset_width=3, head_width=5, max_iter=1).fit(X, y, t=t)
+    assert fitted._network["offsets"].embedding_dim == 3
+    hidden, out = fitted._network["head"][0], fitted._network["head"][2]
+    assert (hidden.in_features, hidden.out_features) == (8 + 1 + 3, 5)
+    assert out.in_features == 5
+
+
+@pytest.mark.parametrize(
+    ("solver", "kind", "extra"),
+    [
+        ("sgd", "SGD", {"momentum": 0.9, "nesterov": True}),
+        ("adagrad", "Adagrad", {}),
+        ("adamw", "AdamW", {}),
+    ],
+)
+def test_learn_uses_the_solver(solver: str, kind: str, extra: dict[str, Any]) -> None:
+    """Learn: the solver trains every parameter at its rate and weight decay,
+    with the MLP's SGD momentum."""
+    X, y, t = stream(20)
+    fitted = model(
+        solver=solver, learning_rate=0.02, weight_decay=1e-5, max_iter=1
+    ).fit(X, y, t=t)
+    (optimizer,) = fitted._optimizers
+    assert isinstance(optimizer, getattr(torch.optim, kind))
+    (group,) = optimizer.param_groups
+    assert group["lr"] == 0.02
+    assert group["weight_decay"] == 1e-5
+    for name, value in extra.items():
+        assert group[name] == value
+    assert len(group["params"]) == len(list(fitted._network.parameters()))
 
 
 def test_infer_keeps_the_latest_samples() -> None:
@@ -285,11 +324,16 @@ def test_update_context_changes_predictions() -> None:
     [
         ({"hidden_size": 0}, "hidden_size"),
         ({"num_layers": 0}, "num_layers"),
+        ({"offset_width": 0}, "offset_width"),
+        ({"head_width": 0}, "head_width"),
+        ({"solver": "muon"}, "solver"),
+        ({"weight_decay": -1.0}, "weight_decay"),
         ({"weights": None}, "weights"),
     ],
 )
 def test_bad_params_are_refused(params: dict[str, Any], match: str) -> None:
-    """A model needs a positive size and weights over offsets."""
+    """A model needs positive sizes, a known solver, a weight decay of 0 or
+    more, and weights over offsets."""
     X, y, t = stream(20)
     with pytest.raises(ValueError, match=match):
         model(**params).fit(X, y, t=t)
