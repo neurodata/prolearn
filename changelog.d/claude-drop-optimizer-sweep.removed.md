@@ -1,0 +1,1 @@
+Remove the optimizer sweep of issue 97: `experiments/run_optimizers.py`, `experiments/draw_optimizers.py`, its result file and its figure. It wrote no run folders, so the run board could not follow it (#291)

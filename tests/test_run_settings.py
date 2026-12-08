@@ -338,23 +338,6 @@ def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
             assert np.array_equal(futures["t"][mask], np.arange(c + 1, c + horizon + 1))
 
 
-@pytest.fixture(scope="module")
-def sweep() -> ModuleType:
-    """The optimizer sweep, imported from its file next to run_settings.py."""
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        spec = importlib.util.spec_from_file_location(
-            "run_optimizers", ROOT / "experiments" / "run_optimizers.py"
-        )
-        assert spec is not None
-        assert spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-    return module
-
-
 def test_a_forecaster_needs_one_sample_per_step(script: ModuleType) -> None:
     """The forecaster arm refuses the Poisson setting before any worker starts."""
     with pytest.raises(ValueError, match="one sample per step"):
@@ -842,35 +825,6 @@ def test_transformer_runs_record_their_solver(script: ModuleType) -> None:
     assert single["learning_rate_init"] == 0.01
     assert single["optimizer"] == "adamw, weight decay 1e-5"
     assert "learning_rate_scale" not in single
-
-
-def test_the_sweep_records_its_workers_thread_count(
-    sweep: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """The sweep's resources are read on one thread, as each worker runs."""
-    torch = pytest.importorskip("torch")
-    seen: list[int] = []
-
-    class Meter:
-        def __enter__(self) -> Meter:
-            return self
-
-        def __exit__(self, *exc: object) -> None:
-            pass
-
-        def resources(self) -> Any:
-            seen.append(torch.get_num_threads())
-            raise SystemExit(0)
-
-    before = torch.get_num_threads()
-    monkeypatch.setattr(sweep, "ResourceMeter", Meter)
-    monkeypatch.setattr(sys, "argv", ["run_optimizers.py", str(tmp_path / "o.json")])
-    try:
-        with pytest.raises(SystemExit):
-            sweep.main()
-    finally:
-        torch.set_num_threads(before)
-    assert seen == [1]
 
 
 def test_a_trained_forecaster_records_no_weights_license(
