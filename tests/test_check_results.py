@@ -72,28 +72,52 @@ def test_a_complete_arm_of_code_on_main_passes(repo: Path) -> None:
     assert check(repo) == []
 
 
+def drop_seed(arm: Path) -> None:
+    """Remove the last seed."""
+    shutil.rmtree(arm / "seed4")
+
+
+def fail_seed(arm: Path) -> None:
+    """Mark the first seed failed."""
+    (arm / "seed0" / "failed.json").write_text("{}")
+
+
+def cut_seed(arm: Path) -> None:
+    """Keep only the first checkpoint of the second seed."""
+    metrics = arm / "seed1" / "metrics.jsonl"
+    metrics.write_text(metrics.read_text().splitlines()[0] + "\n")
+
+
+def break_seed(arm: Path) -> None:
+    """Make the third seed's config not JSON."""
+    (arm / "seed2" / "config.json").write_text("not json")
+
+
+def relabel_seed(arm: Path) -> None:
+    """Record seed 5 in the last seed's folder, so five folders hold four of
+    the five seeds."""
+    config = arm / "seed4" / "config.json"
+    data = json.loads(config.read_text())
+    data["seed"] = 5
+    data["run"]["seed"] = 5
+    config.write_text(json.dumps(data))
+
+
 @pytest.mark.parametrize(
     ("change", "why"),
     [
-        (lambda arm: shutil.rmtree(arm / "seed4"), "no seed 4"),
-        (lambda arm: (arm / "seed0" / "failed.json").write_text("{}"), "it failed"),
-        (
-            lambda arm: (arm / "seed1" / "metrics.jsonl").write_text(
-                (arm / "seed1" / "metrics.jsonl").read_text().splitlines()[0] + "\n"
-            ),
-            "seed1: no record at every planned checkpoint",
-        ),
-        (
-            lambda arm: (arm / "seed2" / "config.json").write_text("not json"),
-            "seed2: config.json or its metrics",
-        ),
+        (drop_seed, "no seed 4"),
+        (fail_seed, "it failed"),
+        (cut_seed, "seed1: no record at every planned checkpoint"),
+        (break_seed, "seed2: config.json or its metrics"),
+        (relabel_seed, "seed4: its run records seed [5, 5]"),
     ],
-    ids=["missing-seed", "failed", "unfinished", "malformed"],
+    ids=["missing-seed", "failed", "unfinished", "malformed", "relabeled"],
 )
 def test_an_incomplete_arm_fails(
     repo: Path, change: Callable[[Path], object], why: str
 ) -> None:
-    """A missing, failed, unfinished or malformed seed fails."""
+    """A missing, failed, unfinished, malformed or relabeled seed fails."""
     publish(repo, main_tree(repo))
     change(repo / ARM)
     commit(repo, "publish")

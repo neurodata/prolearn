@@ -4,7 +4,8 @@ Public figures draw from ``results/``, so a pull request that changes it must
 leave every arm it touches complete and of reviewed code. An arm it touches
 and leaves in place, ``results/<setting>/<arm>/``, must have:
 
-- a folder for every seed in ``run_settings.SEEDS``,
+- a folder for every seed in ``run_settings.SEEDS``, ``seed<N>``, whose
+  run records that seed,
 - every seed finished, with a record at every planned checkpoint, and no
   ``failed.json``,
 - each run's ``tree`` the tree of a commit in the target branch's history,
@@ -82,6 +83,13 @@ def problems(root: Path, base: str, seeds: Iterable[int] = SEEDS) -> list[str]:
                 found.append(f"{where}: it failed, with {FAILED_NAME}")
             elif not done:
                 found.append(f"{where}: no record at every planned checkpoint")
+            # The folder's seed must be the one its run records, at the top
+            # of config.json and in its run.
+            digits = run.name.removeprefix("seed")
+            expected = int(digits) if digits.isdigit() else None
+            recorded = [config.get("seed"), (config.get("run") or {}).get("seed")]
+            if expected is None or any(seed != expected for seed in recorded):
+                found.append(f"{where}: its run records seed {recorded}")
             tree = config.get("tree") if isinstance(config, dict) else None
             if tree not in trees:
                 found.append(f"{where}: tree {tree} is not on {base}")
