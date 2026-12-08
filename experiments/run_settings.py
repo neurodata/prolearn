@@ -14,17 +14,15 @@ Four settings, after Bai et al. (AGI 2025):
 - ``linear-drift-steep-single``: steep drift with one sample per step, so
   the forecasters run on drift, beside the batch and online MLPs.
 
-Writes one result file per setting, holding every arm and seed, as
-``checkpoints/results/<setting>.json``, or under the folder given as the
-second argument. The docs draw from ``results/``, which ``runboard publish``
-writes from the folders ``--folders`` writes.
-With ``--arms``, it runs only the named arms and appends their runs to the
-setting's file, or starts the file if it has none.
-``--seeds`` does the same for the named seeds, so one setting's runs can
-split across jobs that run at once. With ``--replace`` as well, it first
-drops the earlier runs of those arms and seeds from the file. Jobs that run
-at once on one setting each keep their runs, unless one runs without
-``--arms`` or ``--seeds``, which starts a new file in place of the setting's.
+Writes each run as one folder, ``<setting>/<arm>/seed<N>/``, under
+``--folders``, in the format ``run_output.py`` describes: ``config.json``,
+``metrics.jsonl``, ``predictions.jsonl`` with the predicted label of every
+evaluated sample, ``checkpoints/``, and ``failed.json`` if the run raises.
+``--folders`` is by default ``$PROLEARN_RUNS``, or ``checkpoints/folders/`` in
+the repo. The docs draw from ``results/``, which ``runboard publish`` writes
+from these folders.
+With ``--arms``, it runs only the named arms. ``--seeds`` does the same for
+the named seeds, so one setting's runs can split across jobs that run at once.
 Every run records the git commit it ran at. Each seed draws one stream of
 T + H steps, the same for every arm, so their risks pair by seed. At each
 checkpoint the arm is scored on K continuations: the stream's next H steps,
@@ -33,7 +31,7 @@ and K - 1 drawn fresh. Run from the repo root, naming the setting:
     uv run --extra torch --extra plot python experiments/run_settings.py \
         periodic-poisson --arms batch-gbt-harmonic,batch-gbt
     uv run --extra torch --extra plot python experiments/run_settings.py \
-        periodic-poisson --arms batch-mlp,online-mlp --replace
+        periodic-poisson --arms batch-mlp,online-mlp
     uv run --extra torch --extra plot python experiments/run_settings.py \
         linear-drift-steep
     uv run --extra torch --extra plot python experiments/run_settings.py \
@@ -54,35 +52,23 @@ For example, to track every run with a tracker installed on its own:
     uv run --extra torch --extra plot --with /path/to/tracker \
         python experiments/run_settings.py periodic-poisson
 
-Each run saves its checkpoints as it goes, in a run folder under ``--runs``,
-by default ``$PROLEARN_RUNS``, or ``checkpoints/`` in the repo. Point it outside the
-worktree, so a run outlives its worktree. Run the same command again after a
-stop, and each run picks up after its last saved checkpoint, and each
-finished run is not run again. A batch learner is refit to that checkpoint,
-and an online learner loads the state it saved there. ``--fresh`` starts
-every run over. The run folders are removed once their runs are in the
-result file.
+Each run saves its checkpoints as it goes, in its folder's ``checkpoints/``.
+Point ``--folders`` outside the worktree, so a run outlives its worktree. Run
+the same command again after a stop, and each run picks up after its last
+saved checkpoint, and each finished run is not run again. A batch learner is
+refit to that checkpoint, and an online learner loads the state it saved
+there. ``--fresh`` starts every run over.
 
 ``--track-as`` names the setting a progress writer files the runs under, in
 place of the setting's name, and its run names follow with ``/`` as ``-``.
-
-``--folders`` names a folder to write each run in as one folder,
-``<setting>/<arm>/seed<N>/``, in the format ``run_output.py`` describes:
-``config.json``, ``metrics.jsonl``, ``predictions.jsonl`` with the predicted
-label of every evaluated sample, ``checkpoints/``, and ``failed.json`` if the
-run raises. The run saves its
-checkpoints there in place of ``--runs``, resumes from them, and keeps them
-when it ends.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
-import hashlib
 import importlib
 import os
-import shutil
 import signal
 import subprocess
 from collections.abc import Callable
@@ -115,12 +101,8 @@ from prolearn.plotting import MARKERS, arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter, hardware
-from prolearn.results import add_runs, read_result
 from prolearn.weights import UniformWeights
 
-# Where result files go when no folder is named: gitignored, since the docs
-# draw from results/.
-RESULTS = Path(__file__).resolve().parents[1] / "checkpoints" / "results"
 N_FUTURES = 100
 BUFFER_SIZE = 8
 LEARNING_RATE = 0.3
@@ -128,9 +110,9 @@ ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
 SEEDS = range(5)
 PROGRESS_ENV = "PROLEARN_PROGRESS"
-RUNS_ENV = "PROLEARN_RUNS"
+FOLDERS_ENV = "PROLEARN_RUNS"
 # Where run folders go when $PROLEARN_RUNS is not set: gitignored.
-RUNS = Path(__file__).resolve().parents[1] / "checkpoints"
+FOLDERS = Path(__file__).resolve().parents[1] / "checkpoints" / "folders"
 # The parameters that set how a worker runs, not what it computes.
 LAUNCH_PARAMS = ("baselines_dir", "timeout", "log_file")
 # The factor on nanochat's rates for the Transformers: its rates, unscaled.
@@ -1470,17 +1452,6 @@ def run(
     return {**run_, "series": series}
 
 
-def run_folder(root: Path, name: str, result: Path, slug: str, seed: int) -> Path:
-    """The folder that saves a run's checkpoints.
-
-    It names the setting, the arm and the seed, and ends with a hash of the
-    result file's path, so jobs that write other result files, such as from
-    other worktrees, keep runs of their own.
-    """
-    digest = hashlib.sha256(str(result.resolve()).encode()).hexdigest()[:8]
-    return root / name / f"{slug}-seed{seed}-{digest}"
-
-
 def arm_fields(slug: str) -> dict[str, Any]:
     """The arm's algorithm, family, mode and time features, as its runs hold them."""
     algorithm, kind, mode, feature_kind = ARMS[slug]
@@ -1595,35 +1566,21 @@ def close_unrun(writer: Any) -> None:
 
 
 def main() -> None:
-    """Run the named setting's arms and seeds, then write or extend its file.
+    """Run the named setting's arms and seeds, each in its own run folder.
 
-    Every run finishes, and the git state is read, before the file is written,
-    so a new result file does not mark the checkout dirty. With ``--arms`` or
-    ``--seeds``, the new runs join the setting's file, or start it if there is
-    none. They join under a lock, after the file is read again, so jobs that
-    run at once on one setting each keep their runs. The file's earlier runs
-    keep their own git commit, which a run from before runs recorded one takes
-    from the file. Without either flag, the runs start a new file in place of
-    the setting's.
+    The git state is read once, before the first run starts, and every run
+    records it. ``--arms`` and ``--seeds`` select the runs. Each run writes
+    only its own folder, so jobs that run at once on one setting each keep
+    their runs.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "setting", nargs="?", default="periodic-poisson", choices=SETTINGS
     )
-    parser.add_argument("out", nargs="?", type=Path, default=RESULTS)
-    parser.add_argument(
-        "--arms", help="comma-separated arms to run and append to the file"
-    )
+    parser.add_argument("--arms", help="comma-separated arms to run")
     parser.add_argument(
         "--seeds",
-        help="comma-separated seeds to run and append to the file, "
-        f"from {SEEDS.start} to {SEEDS.stop - 1}",
-    )
-    parser.add_argument(
-        "--replace",
-        action="store_true",
-        help="with --arms or --seeds, drop the earlier runs of those arms and "
-        "seeds from the file first",
+        help=f"comma-separated seeds to run, from {SEEDS.start} to {SEEDS.stop - 1}",
     )
     parser.add_argument(
         "--device",
@@ -1641,20 +1598,14 @@ def main() -> None:
         "yet started are entered and left as interrupted",
     )
     parser.add_argument(
-        "--runs",
-        type=Path,
-        default=Path(os.environ.get(RUNS_ENV) or RUNS),
-        help="a folder for the run folders, which save each checkpoint so a "
-        f"stopped run can resume. By default ${RUNS_ENV}, or checkpoints/ in the "
-        "repo",
-    )
-    parser.add_argument(
         "--folders",
         type=Path,
+        default=Path(os.environ.get(FOLDERS_ENV) or FOLDERS),
         help="a folder to write each run in as one folder, "
         "<setting>/<arm>/seed<N>/, with config.json, metrics.jsonl, "
-        "predictions.jsonl and checkpoints/. The run saves its checkpoints "
-        "there in place of --runs, and keeps them when it ends",
+        "predictions.jsonl and checkpoints/, which save each checkpoint so a "
+        f"stopped run can resume. By default ${FOLDERS_ENV}, or "
+        "checkpoints/folders/ in the repo",
     )
     parser.add_argument(
         "--fresh",
@@ -1675,7 +1626,6 @@ def main() -> None:
     args = parser.parse_args()
     check_progress(parser, args.progress)
     name, setting = args.setting, SETTINGS[args.setting]
-    path = args.out / f"{name}.json"
     slugs = (
         args.arms.split(",")
         if args.arms
@@ -1697,37 +1647,7 @@ def main() -> None:
         outside = sorted({seed for seed in seeds if seed not in SEEDS})
         if outside:
             parser.error(f"seeds not in {name}: {', '.join(map(str, outside))}")
-    adding = bool(args.arms or args.seeds)
-    if args.replace and not adding:
-        parser.error("--replace needs --arms or --seeds")
     plan = [(slug, seed) for slug in slugs for seed in seeds]
-    outputs: dict[tuple[str, int], RunOutput] = {}
-    folders = {
-        (slug, seed): run_folder(args.runs, name, path, slug, seed)
-        for slug, seed in plan
-    }
-    planned = {(ARMS[slug][0], seed) for slug, seed in plan}
-
-    def drop(old: dict[str, Any]) -> bool:
-        return (old["algorithm"], old["seed"]) in planned
-
-    replace = drop if args.replace else None
-    # The file as it was when the job started, which a tracker's styles and
-    # levels come from.
-    before: list[dict[str, Any]] = []
-    if adding and path.exists():
-        before = read_result(path)["runs"]
-        if replace is not None:
-            before = [run for run in before if not replace(run)]
-    # The same check runs again when the runs are added. This one stops a
-    # job that repeats a run before any training.
-    present = {(run["algorithm"], run["seed"]) for run in before}
-    repeated = sorted(present & planned)
-    if repeated:
-        parser.error(
-            f"{path.name} already has "
-            + ", ".join(f"{algorithm} seed {seed}" for algorithm, seed in repeated)
-        )
     with ResourceMeter() as meter:
         resources = meter.resources()
     gpu = job_gpu(slugs, args.device)
@@ -1756,14 +1676,12 @@ def main() -> None:
         "reference": new["reference"],
         "resources": {k: v for k, v in resources.items() if k != "environment"},
     }
-    if args.folders is not None:
-        for slug, seed in plan:
-            outputs[slug, seed] = RunOutput(
-                args.folders, header, slug, seed, extra={"environment": environment}
-            )
-            folders[slug, seed] = outputs[slug, seed].checkpoints
-    runs: list[dict[str, Any]] = []
-    shown = {**new, "runs": list(before)}
+    outputs = {
+        (slug, seed): RunOutput(
+            args.folders, header, slug, seed, extra={"environment": environment}
+        )
+        for slug, seed in plan
+    }
     # Every run's writer is made before the first run starts, so a tracker
     # can show the runs still waiting.
     writers: list[Any] = []
@@ -1771,8 +1689,8 @@ def main() -> None:
     try:
         if args.progress:
             make = load_writer(args.progress)
-            styles = tracker_styles(name, shown, slugs)
-            levels = tracker_levels(shown)
+            styles = tracker_styles(name, new, slugs)
+            levels = tracker_levels(new)
             track = args.track_as or name
             for slug, seed in plan:
                 writers.append(
@@ -1798,33 +1716,24 @@ def main() -> None:
             writer = writers[i] if writers else contextlib.nullcontext()
             started = i + 1
             with writer as callback:
-                record = run(
+                run(
                     setting,
                     slug,
                     seed,
                     git,
                     callback,
                     device=args.device,
-                    folder=folders[slug, seed],
+                    folder=outputs[slug, seed].checkpoints,
                     fresh=args.fresh,
                     last_only=args.last_only,
-                    output=outputs.get((slug, seed)),
+                    output=outputs[slug, seed],
                 )
-                # Each run records its environment, as it does its commit,
-                # since runs appended to a file may come from another one.
-                runs.append({**record, "environment": environment})
     except BaseException:
         # The runs that never started are left as interrupted, so no tracker
         # shows them waiting for good.
         for writer in writers[started:]:
             close_unrun(writer)
         raise
-    print(add_runs(path, runs, new, drop=replace, restart=not adding))
-    # The runs are in the result file now, so their checkpoints are not
-    # needed, except in a run's own folder, which keeps them.
-    for key, folder in folders.items():
-        if key not in outputs and folder.exists():
-            shutil.rmtree(folder)
 
 
 def stop(signum: int, frame: object) -> None:
