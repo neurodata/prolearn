@@ -92,7 +92,11 @@ def test_all_with_no_results_draws_nothing(
 ) -> None:
     """--all on a clone with no results/ draws nothing and does not raise."""
     drawn: list[str] = []
-    monkeypatch.setattr(draw_settings, "draw", lambda name, *_: drawn.append(name))
+
+    def draw(name: str, result: dict[str, Any], out: Path) -> None:
+        drawn.append(name)
+
+    monkeypatch.setattr(draw_settings, "draw", draw)
     argv = ["draw_settings.py", "--all", "--runs", str(tmp_path)]
     monkeypatch.setattr(sys, "argv", argv)
     draw_settings.main()
