@@ -1032,3 +1032,23 @@ def test_held_out_losses_score_the_log_loss(end: int) -> None:
         ).numpy()
     losses = fitted._held_out_losses(X, y, steps, end, held)
     np.testing.assert_allclose(losses, expected, rtol=1e-6)
+
+
+@pytest.mark.parametrize("decay", [0.0, 0.05])
+def test_muon_takes_the_weight_decay(decay: float) -> None:
+    """Learn: weight_decay sets Muon's decay, and AdamW's stays as it was."""
+    X, y, t = stream(20)
+    fitted = model(max_iter=1, weight_decay=decay).fit(X, y, t=t)
+    muon, adamw = fitted._optimizers
+    assert {group["weight_decay"] for group in muon.param_groups} == {decay}
+    reference = model(max_iter=1).fit(X, y, t=t)._optimizers[1]
+    assert [g["weight_decay"] for g in adamw.param_groups] == [
+        g["weight_decay"] for g in reference.param_groups
+    ]
+
+
+def test_transformer_min_iter_above_max_iter_is_refused() -> None:
+    """min_iter may not exceed max_iter."""
+    X, y, t = stream(20)
+    with pytest.raises(ValueError, match="min_iter"):
+        model(max_iter=3, min_iter=4).fit(X, y, t=t)

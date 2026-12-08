@@ -72,6 +72,10 @@ class TorchGRUClassifier(_ContextClassifier):
     n_iter_no_change : int, default=10
         :meth:`fit` stops after this many epochs in a row without an
         improvement.
+    min_iter : int, default=0
+        Under ``early_stopping``, :meth:`fit` chooses no fewer epochs than
+        this, and the epochs before it do not count against
+        ``n_iter_no_change``. It must not exceed ``max_iter``.
     early_stopping : bool, default=False
         Stop :meth:`fit` by prospective risk on the latest steps, not by the
         training loss, as :class:`prolearn.nn.TorchTransformerClassifier`
@@ -118,6 +122,7 @@ class TorchGRUClassifier(_ContextClassifier):
         max_iter: int = 100,
         tol: float = 1e-4,
         n_iter_no_change: int = 10,
+        min_iter: int = 0,
         early_stopping: bool = False,
         validation_fraction: float = 0.2,
         validation_loss: str = "zero_one_loss",
@@ -137,6 +142,7 @@ class TorchGRUClassifier(_ContextClassifier):
         self.max_iter = max_iter
         self.tol = tol
         self.n_iter_no_change = n_iter_no_change
+        self.min_iter = min_iter
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
         self.validation_loss = validation_loss

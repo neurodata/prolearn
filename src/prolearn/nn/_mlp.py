@@ -93,6 +93,11 @@ class TorchMLPClassifier:
     n_iter_no_change : int, default=10
         :meth:`fit` stops after this many epochs in a row without an
         improvement. :meth:`partial_fit` ignores it and ``tol``.
+    min_iter : int, default=0
+        Under ``early_stopping``, :meth:`fit` chooses no fewer epochs than
+        this, and the epochs before it do not count against
+        ``n_iter_no_change``. It must not exceed ``max_iter``.
+        :meth:`partial_fit` ignores it.
     early_stopping : {False, "prospective", "classical"}, default=False
         How :meth:`fit` and :meth:`partial_fit` stop early. ``True`` means
         ``"prospective"``. With ``False``, :meth:`fit` stops by the training
@@ -181,6 +186,7 @@ class TorchMLPClassifier:
         max_iter: int = 100,
         tol: float = 1e-4,
         n_iter_no_change: int = 10,
+        min_iter: int = 0,
         early_stopping: bool | str = False,
         validation_fraction: float = 0.2,
         validation_loss: str = "zero_one_loss",
@@ -204,6 +210,7 @@ class TorchMLPClassifier:
         self.max_iter = max_iter
         self.tol = tol
         self.n_iter_no_change = n_iter_no_change
+        self.min_iter = min_iter
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
         self.validation_loss = validation_loss
@@ -586,6 +593,11 @@ class TorchMLPClassifier:
             This model.
         """
         torch = _import_torch()
+        if not 0 <= self.min_iter <= self.max_iter:
+            raise ValueError(
+                f"min_iter must be in 0..max_iter ({self.max_iter}), "
+                f"not {self.min_iter}"
+            )
         inputs, time = self._check(X, phi)
         labels = np.asarray(y)
         if labels.shape != (inputs.shape[0],):
@@ -679,6 +691,9 @@ class TorchMLPClassifier:
             # Each held-out step's mean loss, then their mean: uniform weights.
             per_step = np.bincount(position, weights=losses) / np.bincount(position)
             loss = float(per_step.mean())
+            # Epochs before min_iter can be neither chosen nor stale.
+            if self.n_iter_ < self.min_iter:
+                continue
             # Patience counts epochs that fall less than tol below the best.
             stale = 0 if loss <= best - self.tol else stale + 1
             # e* is the epoch with the least held-out loss, whatever tol.
