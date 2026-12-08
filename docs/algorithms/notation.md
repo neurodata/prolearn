@@ -75,3 +75,27 @@ Used by {doc}`the context learners <transformer>`. A context learner also uses $
 | $B \in \mathbb Z_{>0}$ | the number of queries in an online update |
 | $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online context learner's training query at step $s$ |
 ```
+
+## Tuning only
+
+Used by {doc}`the tuning <tuning>`.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $a$ | an architecture: a network's layers and widths, or the trees' leaves and count |
+| $P(a) \in \mathbb Z_{>0}$ | the size of architecture $a$: a network's parameters at the setting's input width, or the trees' nodes |
+| $P^{\ast} \in \mathbb Z_{>0}$ | the target size |
+| $\varepsilon \in [0, 1)$ | the size tolerance, as a share of $P^{\ast}$ |
+| $\nu \in \mathbb Z_{>0}$ | leaves per tree |
+| $u \in \lbrace 1, 2\rbrace$ | the round of the search |
+| $j \in \lbrace 1, 2, 3\rbrace$ | the axis of the grid |
+| $\Lambda_{j}^{(u)} \subset \mathbb R$ | the values of axis $j$ in round $u$ |
+| $\rho_{j} \in (1, \infty)$ | the ratio between neighboring values of $\Lambda_{j}^{(1)}$ |
+| $\mathcal G_{u}$ | the grid of round $u$, the product of its three axes' values |
+| $\lambda \in \mathcal G_{u}$ | a cell, one value on each axis |
+| $E_{u} \in \mathbb Z_{>0}$, $e \in \lbrace 1, \ldots, E_{u}\rbrace$ | the seeds per cell in round $u$, and the seed |
+| $\hat R(\lambda, e) \in [0, 1]$ | the risk of cell $\lambda$ with seed $e$, on fresh test samples |
+| $\bar R(\lambda) \in [0, 1]$ | the mean of $\hat R(\lambda, e)$ over seeds |
+| $\lambda^{(u)}$, $\lambda^{\ast}$ | the best cell of round $u$, and the recipe |
+```
