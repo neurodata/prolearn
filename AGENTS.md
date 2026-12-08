@@ -33,6 +33,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - When an arm's seeds finish, draw its setting with `uv run --extra plot python experiments/draw_settings.py SETTING --unfinished --out DIR`, from a checkout whose `results/` holds the runs and with `DIR` in your scratch space, and show the maintainer the figure.
 - An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
 - When the maintainer asks to prototype, launch from the working tree with `--last-only`, which scores each run at t = T alone. Drop `--last-only` only when the maintainer asks for every checkpoint.
+- When a prototype sweep finishes, draw its heat map with `uv run --extra plot python experiments/scratch_heat.py SETTING ROOT... --out STEM`, and show the maintainer the figure. Each `ROOT` holds a snapshot's run folders, such as a copy of `$RUNBOARD_RUNS/prolearn/folders/<snapshot>`. Put `STEM` in your scratch space.
 - A prototype's runs never back a figure, page or claim. To keep a result, merge its code through a pull request, and launch the arm again from `main`.
 
 ## Workflow
