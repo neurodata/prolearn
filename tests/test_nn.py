@@ -1000,3 +1000,39 @@ def test_invalid_validation_loss() -> None:
     model = TorchMLPClassifier(early_stopping=True, validation_loss="accuracy")
     with pytest.raises(ValueError, match="validation_loss"):
         model.fit(np.ones((10, 1)), np.arange(10) % 2)
+
+
+@pytest.mark.parametrize(
+    ("min_iter", "patience", "losses", "expected"),
+    [
+        (0, 2, [0.1, 0.5, 0.4, 0.6, 0.6], 1),
+        (2, 2, [0.1, 0.5, 0.4, 0.6, 0.6], 3),
+        # With patience 1, epoch 2 would stop the search, but it comes before
+        # min_iter, so it does not count as stale.
+        (3, 1, [0.1, 0.2, 0.5, 0.6, 0.6], 3),
+    ],
+)
+def test_choose_epochs_starts_at_min_iter(
+    monkeypatch: pytest.MonkeyPatch,
+    min_iter: int,
+    patience: int,
+    losses: list[float],
+    expected: int,
+) -> None:
+    """batch.choose_epochs: no epoch before min_iter is chosen or counts stale."""
+    scripted_losses(monkeypatch, [[loss] for loss in losses])
+    model = TorchMLPClassifier(
+        early_stopping=True,
+        n_iter_no_change=patience,
+        min_iter=min_iter,
+        random_state=0,
+    )
+    model.fit(np.ones((5, 1)), np.array([0, 1, 0, 1, 0]), classes=[0, 1])
+    assert model.n_iter_ == expected
+
+
+def test_min_iter_above_max_iter_is_refused() -> None:
+    """min_iter may not exceed max_iter."""
+    model = TorchMLPClassifier(max_iter=3, min_iter=4)
+    with pytest.raises(ValueError, match="min_iter"):
+        model.fit(np.ones((4, 1)), np.array([0, 1, 0, 1]))

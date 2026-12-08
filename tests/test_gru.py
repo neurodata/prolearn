@@ -62,6 +62,7 @@ def test_defaults_match_the_transformer_training() -> None:
         "max_iter": 100,
         "tol": 1e-4,
         "n_iter_no_change": 10,
+        "min_iter": 0,
         "early_stopping": False,
         "validation_fraction": 0.2,
         "validation_loss": "zero_one_loss",
@@ -363,3 +364,47 @@ def test_runs_in_evaluate_over_time(mode: Literal["batch", "online"]) -> None:
     )
     assert [point["t"] for point in series] == [10, 30]
     assert all(0 <= point["prospective_risk"] <= 1 for point in series)
+
+
+def scripted_held_out(monkeypatch: pytest.MonkeyPatch, losses: list[float]) -> None:
+    """Make each epoch's held-out loss the next scripted value."""
+    queue = iter(losses)
+
+    def fake(self: TorchGRUClassifier, *args: Any) -> np.ndarray:
+        held = args[-1]
+        return np.full(len(held), next(queue))
+
+    monkeypatch.setattr(TorchGRUClassifier, "_held_out_losses", fake)
+
+
+@pytest.mark.parametrize(
+    ("min_iter", "expected"),
+    [(0, 1), (2, 3)],
+)
+def test_min_iter_bars_the_first_epochs(
+    monkeypatch: pytest.MonkeyPatch, min_iter: int, expected: int
+) -> None:
+    """batch.choose_epochs: no epoch before min_iter is chosen or counts stale."""
+    scripted_held_out(monkeypatch, [0.1, 0.5, 0.4, 0.6, 0.6, 0.6])
+    chosen: list[int] = []
+    search = TorchGRUClassifier._choose_epochs
+
+    def spy(self: TorchGRUClassifier, *args: Any) -> tuple[int, int] | None:
+        found = search(self, *args)
+        assert found is not None
+        chosen.append(found[0])
+        return found
+
+    monkeypatch.setattr(TorchGRUClassifier, "_choose_epochs", spy)
+    X, y, t = stream(60)
+    model(early_stopping=True, max_iter=6, n_iter_no_change=2, min_iter=min_iter).fit(
+        X, y, t=t
+    )
+    assert chosen == [expected]
+
+
+def test_min_iter_above_max_iter_is_refused() -> None:
+    """min_iter may not exceed max_iter."""
+    X, y, t = stream(20)
+    with pytest.raises(ValueError, match="min_iter"):
+        model(max_iter=3, min_iter=4).fit(X, y, t=t)
