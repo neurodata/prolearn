@@ -1,0 +1,1 @@
+The `periodic-poisson` setting gains the MLP, Transformer and YDF oblique trees with their block parity recipes, as `batch-mlp-tuned-harmonic`, `batch-transformer-tuned-harmonic` and `batch-ydf-tuned-harmonic`. Runs record the networks' `min_iter` and the Transformer's `weight_decay`. (#281)

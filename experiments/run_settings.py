@@ -76,6 +76,7 @@ from prolearn.baselines import (
     GemmaClassifier,
     QwenClassifier,
     WorkerClassifier,
+    YDFObliqueClassifier,
 )
 from prolearn.datasets import (
     make_block_parity,
@@ -224,6 +225,34 @@ SMALL_GRU: dict[str, int] = {
 # Each tuned arm's optimizer and rate, in place of the defaults.
 ARM_OPTIONS: dict[str, dict[str, Any]] = {
     "batch-mlp-adagrad-0.03": {"solver": "adagrad", "learning_rate_init": 0.03},
+    # The block parity recipe (#281 Q49), stopped as the tuning stopped it.
+    "batch-mlp-tuned-harmonic": {
+        "solver": "adagrad",
+        "learning_rate_init": 0.3,
+        "weight_decay": 0.03,
+        "hidden_layer_sizes": (52,),
+        "n_iter_no_change": 10,
+        "min_iter": 5,
+    },
+    "batch-transformer-tuned-harmonic": {
+        "d_model": 20,
+        "nhead": 2,
+        "num_layers": 1,
+        "dim_feedforward": 4,
+        "context_length": 8,
+        "learning_rate_scale": 16.0,
+        "weight_decay": 0.1,
+        "n_iter_no_change": 10,
+        "min_iter": 5,
+    },
+    "batch-ydf-tuned-harmonic": {
+        "learning_rate": 0.05,
+        "max_leaf_nodes": 31,
+        "max_iter": 45,
+        "min_samples_leaf": 5,
+        "projection_density": 2.0,
+        "n_directions": 1000,
+    },
     "batch-transformer-small-muon-1": {"learning_rate_scale": 1.0},
     "batch-gbt-0.01-7leaves": {
         "learning_rate": 0.01,
@@ -576,6 +605,7 @@ PALETTES: dict[str, dict[str, str]] = {
 # features, and by data drawn at random without.
 EARLY_STOPPING = {
     "Pro-MLP": "prospective",
+    "Pro-MLP (tuned)": "prospective",
     "MLP": "classical",
     "Pro-OMLP": "prospective",
     "OMLP": "classical",
@@ -733,6 +763,7 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
         "max_iter": model.max_iter,
         "tol": model.tol,
         "n_iter_no_change": model.n_iter_no_change,
+        "min_iter": model.min_iter,
         "early_stopping": model.early_stopping,
         "validation_fraction": model.validation_fraction,
         "validation_loss": model.validation_loss,
@@ -796,6 +827,8 @@ def transformer_params(
         "max_iter": model.max_iter,
         "tol": model.tol,
         "n_iter_no_change": model.n_iter_no_change,
+        "min_iter": model.min_iter,
+        "weight_decay": model.weight_decay,
         "early_stopping": "prospective",
         "validation_fraction": model.validation_fraction,
         "validation_loss": model.validation_loss,
@@ -845,6 +878,22 @@ def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
         "max_leaf_nodes": model.max_leaf_nodes,
         "min_samples_leaf": model.min_samples_leaf,
         "flops": model.flops,
+    }
+
+
+def ydf_params(model: YDFObliqueClassifier) -> dict[str, Any]:
+    """The oblique trees' settings, as their run records them."""
+    return {
+        "learner": "YDF GradientBoostedTreesLearner, sparse oblique splits",
+        "max_iter": model.max_iter,
+        "early_stopping": "prospective",
+        "validation_fraction": model.validation_fraction,
+        "validation_loss": "zero_one_loss",
+        "learning_rate": model.learning_rate,
+        "max_leaf_nodes": model.max_leaf_nodes,
+        "min_samples_leaf": model.min_samples_leaf,
+        "projection_density": model.projection_density,
+        "n_directions": model.n_directions,
     }
 
 
@@ -979,7 +1028,10 @@ def run(
         grid = grid[-1:]
     model: Any
     torch_device: Literal["cpu", "cuda", "mps"] = "cpu"
-    if kind == "GBT":
+    if kind == "YDF":
+        model = YDFObliqueClassifier(random_state=seed, **options)
+        params = ydf_params(model)
+    elif kind == "GBT":
         model = HistGradientBoostingClassifier(
             early_stopping=EARLY_STOPPING[algorithm],
             random_state=seed,
@@ -1061,13 +1113,13 @@ def run(
         recipe: dict[str, Any] = {
             "solver": "sgd" if mode == "batch" else ONLINE_SOLVER,
             "learning_rate_init": LEARNING_RATE if mode == "batch" else ONLINE_RATE,
+            **patience,
             **options,
         }
         model = TorchMLPClassifier(
             **recipe,
             early_stopping=EARLY_STOPPING[algorithm],
             random_state=seed,
-            **patience,
         )
         params = mlp_params(model, mode)
     # The Transformer, the GRU, the forecasters and the language models read
