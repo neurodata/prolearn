@@ -20,13 +20,6 @@ with a shown arm, as the docs build does. ``--runs`` reads ``results/`` from
 another clone, such as the results clone. ``--result`` and ``--out`` draw a
 result file into another folder.
 
-``--unfinished`` draws every run so far, finished or not, of each arm, as a
-dashboard that watches the results clone does at each new checkpoint. An arm
-with an unfinished seed is cut to the checkpoints all its seeds reached, so
-its seeds share checkpoints. Runs that raised are left out. A setting with no
-published arm has nothing to draw: the script stops with an error and its
-last figures stay as they are.
-
 Each draw writes ``<setting>-figures.json`` beside the figures: when it drew,
 from how many runs, and each figure's file and caption, in page order. A
 figure the last draw made and this one does not is removed, so a folder
@@ -40,7 +33,7 @@ import json
 import os
 import sys
 import uuid
-from collections.abc import Collection, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -52,7 +45,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 from result_folders import read_runs, shown
-from run_settings import ARMS, PALETTES, SETTINGS, with_running
+from run_settings import ARMS, PALETTES, SETTINGS
 from scipy import stats
 
 from prolearn import _draw
@@ -720,43 +713,6 @@ def shown_runs(root: Path, name: str) -> dict[str, Any]:
     return in_order(name, result)
 
 
-def so_far(
-    root: Path, name: str, only: Collection[str] | None = None
-) -> dict[str, Any]:
-    """Every run so far of a setting's arms, as one figure shows them.
-    ``only`` keeps just the named arms.
-
-    Runs that raised are left out. An unfinished run keeps the checkpoints it
-    reached. It then joins its arm by `run_settings.with_running`, longest
-    first, so an arm with an unfinished seed is cut to the checkpoints all its
-    seeds reached.
-
-    Raises
-    ------
-    ValueError
-        If the setting has no run with a checkpoint.
-    """
-    base = Path(root) / "results" / name
-    arms = shown(root, name)
-    if only is not None:
-        arms &= set(only)
-    result = read_runs(root, name, only_finished=False, with_failed=False, arms=arms)
-    done: list[dict[str, Any]] = []
-    going: list[dict[str, Any]] = []
-    for run_ in result["runs"]:
-        reached = len(run_["series"])
-        if reached == len(run_["checkpoints"]):
-            done.append(run_)
-        elif reached:
-            going.append({**run_, "checkpoints": run_["checkpoints"][:reached]})
-    runs = done
-    for run_ in sorted(going, key=lambda r: -len(r["checkpoints"])):
-        runs = with_running(runs, run_)
-    if not runs:
-        raise ValueError(f"{base} has no run with a checkpoint")
-    return in_order(name, {**result, "runs": runs})
-
-
 def in_order(name: str, result: dict[str, Any]) -> dict[str, Any]:
     """The result with its runs in the order of the setting's arms, then seed.
 
@@ -834,14 +790,7 @@ def main() -> None:
     )
     parser.add_argument("--result", type=Path, help="the result file to draw")
     parser.add_argument("--out", type=Path, default=DOCS / "figures")
-    parser.add_argument(
-        "--unfinished",
-        action="store_true",
-        help="draw every run so far of each arm",
-    )
     args = parser.parse_args()
-    if args.unfinished and (args.all or args.result):
-        parser.error("--unfinished draws one setting from --runs")
     if args.all:
         # Each setting is drawn on its own, so the runs of one cannot stop
         # the others' figures, or the docs that show them.
@@ -860,12 +809,7 @@ def main() -> None:
             raise SystemExit(f"not drawn: {', '.join(failed)}")
         return
     name = args.setting
-    if args.result:
-        result = read_result(args.result)
-    elif args.unfinished:
-        result = so_far(args.runs, name)
-    else:
-        result = shown_runs(args.runs, name)
+    result = read_result(args.result) if args.result else shown_runs(args.runs, name)
     draw(name, result, args.out)
 
 

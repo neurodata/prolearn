@@ -1558,32 +1558,6 @@ def load_writer(spec: str) -> Callable[..., Any]:
     return getattr(importlib.import_module(module), name)
 
 
-def arm_key(run_: dict[str, Any]) -> tuple[Any, ...]:
-    """The fields that group runs into one arm in a figure."""
-    return tuple(run_[k] for k in ("algorithm", "family", "time_features", "mode"))
-
-
-def with_running(
-    runs: list[dict[str, Any]], running: dict[str, Any]
-) -> list[dict[str, Any]]:
-    """``runs`` and ``running``, with the runs of its arm cut to its checkpoints.
-
-    Every per-checkpoint value is in ``series``, so a cut run is the run as it
-    stood at the running run's last checkpoint. If a run of the arm does not
-    share those checkpoints, ``runs`` is returned as is.
-    """
-    n = len(running["checkpoints"])
-    joined = []
-    for run_ in runs:
-        if arm_key(run_) == arm_key(running):
-            if run_["checkpoints"][:n] != running["checkpoints"]:
-                return runs
-            checkpoints, series = run_["checkpoints"][:n], run_["series"][:n]
-            run_ = {**run_, "checkpoints": checkpoints, "series": series}
-        joined.append(run_)
-    return [*joined, running]
-
-
 def add_progress(parser: argparse.ArgumentParser, help: str) -> None:
     """Add ``--progress``, which defaults to ``$PROLEARN_PROGRESS``."""
     parser.add_argument(
