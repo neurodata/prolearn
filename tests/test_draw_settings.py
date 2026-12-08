@@ -87,6 +87,18 @@ def test_all_draws_each_setting_with_a_shown_arm(
     assert drawn == ["a"]
 
 
+def test_all_with_no_results_draws_nothing(
+    draw_settings: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--all on a clone with no results/ draws nothing and does not raise."""
+    drawn: list[str] = []
+    monkeypatch.setattr(draw_settings, "draw", lambda name, *_: drawn.append(name))
+    argv = ["draw_settings.py", "--all", "--runs", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", argv)
+    draw_settings.main()
+    assert drawn == []
+
+
 def partial(entry_: dict[str, Any], reached: int) -> dict[str, Any]:
     """An entry planned to four checkpoints that reached ``reached``."""
     return {

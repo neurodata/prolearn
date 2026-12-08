@@ -846,7 +846,8 @@ def main() -> None:
         # Each setting is drawn on its own, so the runs of one cannot stop
         # the others' figures, or the docs that show them.
         failed = []
-        for folder in sorted((args.runs / "results").iterdir()):
+        results = args.runs / "results"
+        for folder in sorted(results.iterdir() if results.is_dir() else []):
             name = folder.name
             if not shown(args.runs, name):
                 continue
