@@ -1469,9 +1469,9 @@ def tracker_styles(
     """Each planned arm's style for a progress tracker, keyed by slug.
 
     A tracker draws a setting's arms together, while the figures split them
-    by result, which a tracker cannot know ahead of time. So the setting's
-    arms are styled as one figure: the file's earlier arms first, then the
-    planned ones, in order, by :func:`prolearn.plotting.arm_styles`. No two
+    by result, which a tracker cannot know ahead of time. So the planned
+    arms are styled as one figure, in order, by
+    :func:`prolearn.plotting.arm_styles`. No two
     arms of a setting then share color, line style and marker, unless more
     arms share a color and line style than there are markers, as in a
     tuning grid. A tracker then takes the markers in turn again, where a
