@@ -21,7 +21,6 @@ reproduced/
 results/**/.*.tmp
 # The docs build draws these from results/, with draw_settings.py --all.
 docs/experiments/figures/*.svg
-!docs/experiments/figures/periodic-poisson-optimizers-risk.svg
 docs/experiments/figures/*-figures.json
 docs/experiments/figures/pages.json
 
