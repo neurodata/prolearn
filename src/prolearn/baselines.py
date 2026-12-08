@@ -7,6 +7,9 @@ learners in :mod:`prolearn.nn` and :mod:`prolearn.ensemble` do, so
 :func:`prolearn.model_selection.evaluate_over_time` run it unchanged. River
 installs with the ``baselines`` extra: ``pip install prolearn[baselines]``.
 
+:class:`YDFObliqueClassifier` wraps YDF's gradient-boosted trees on sparse
+oblique splits. It installs with the same extra.
+
 :class:`WorkerClassifier` runs a baseline that cannot share this package's
 environment, such as one with heavy dependencies or weights under their own
 license. The baseline runs as a worker process in its own pinned ``uv``
@@ -27,6 +30,7 @@ import contextlib
 import inspect
 import io
 import json
+import math
 import os
 import shutil
 import signal
@@ -39,7 +43,7 @@ from typing import IO, Any, ClassVar, Self
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from prolearn import _arf_flops, _tree_size
+from prolearn import _arf_flops, _tree_size, _ydf_trees
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
 from prolearn.resources import _run
@@ -53,6 +57,7 @@ __all__ = [
     "QwenClassifier",
     "WorkerClassifier",
     "WorkerError",
+    "YDFObliqueClassifier",
 ]
 
 
@@ -379,6 +384,417 @@ _CALLER_VARIABLES = (
 )
 # How long close waits for a worker to exit before it is killed.
 _CLOSE_SECONDS = 10.0
+
+
+def _import_ydf() -> Any:
+    try:
+        import ydf
+    except ImportError as error:  # pragma: no cover - depends on the install
+        raise ImportError(
+            "YDFObliqueClassifier needs YDF: pip install prolearn[baselines]"
+        ) from error
+    return ydf
+
+
+class YDFObliqueClassifier:
+    """Gradient-boosted trees on sparse oblique splits, from YDF.
+
+    Each tree is grown by YDF's ``GradientBoostedTreesLearner`` with
+    ``split_axis="SPARSE_OBLIQUE"`` (Tomita et al., JMLR 2020): each split
+    thresholds a sparse random projection of the inputs, the best of
+    ``n_directions`` tried at the node. Trees grow best first, so
+    ``max_leaf_nodes`` sets their leaves. Each direction's weights are
+    divided by each feature's range over the training samples, YDF's
+    ``MIN_MAX`` normalization. YDF's own early stopping is off, and it runs
+    on one thread. Trees read the inputs and the time features as they are.
+
+    :meth:`fit` holds out the latest ``validation_fraction`` of the steps,
+    grows ``max_iter`` trees on the rest, and scores the held-out steps after
+    each tree count: the mean over held-out steps of each step's mean 0-1
+    loss. It keeps the count that scored least, the fewest on a tie, and
+    refits that many trees on every sample. With too few steps to hold any
+    out, it grows ``max_iter`` trees on every sample.
+
+    Parameters
+    ----------
+    learning_rate : float, default=0.1
+        The shrinkage of each tree, YDF's ``shrinkage``.
+    max_iter : int, default=300
+        The most trees, YDF's ``num_trees``.
+    max_leaf_nodes : int, default=31
+        The most leaves per tree. YDF 0.17 caps leaves with
+        ``max_num_nodes``, so this passes as that.
+    min_samples_leaf : int, default=5
+        The fewest samples in a leaf, YDF's ``min_examples``.
+    projection_density : float, default=2.0
+        Each direction reads each feature with probability
+        ``projection_density / n_features``, YDF's
+        ``sparse_oblique_projection_density_factor``.
+    n_directions : int or None, default=None
+        The directions each node tries. ``None`` takes YDF's default, the
+        lesser of 6000 and the square of the number of features, rounded up.
+    validation_fraction : float, default=0.2
+        The share of the latest steps :meth:`fit` holds out.
+    random_state : int or None, default=None
+        The seed of YDF's random draws. ``None`` takes YDF's default seed.
+
+    Attributes
+    ----------
+    classes_ : ndarray of shape (n_classes,)
+        The labels, sorted.
+    n_iter_ : int
+        The trees of the fitted model.
+    n_updates_ : int
+        The trees grown in the last :meth:`fit`, in the search and the refit.
+    validation_losses_ : list of float
+        The held-out loss after each tree count, 1 to ``max_iter``, in the
+        last :meth:`fit`. Empty when it held nothing out.
+    flops_ : float
+        The FLOPs of the last call, counted on first read: estimated for
+        :meth:`fit`, exact for prediction.
+    flops_status_ : {"estimated", "measured"}
+        The label of ``flops_``.
+    parameters_ : int
+        The learned numbers prediction reads: per split its features'
+        indices, its weights and its threshold, per leaf its value, and the
+        initial prediction.
+    model_bytes_ : int
+        The bytes of those numbers, as YDF stores them.
+    """
+
+    def __init__(
+        self,
+        *,
+        learning_rate: float = 0.1,
+        max_iter: int = 300,
+        max_leaf_nodes: int = 31,
+        min_samples_leaf: int = 5,
+        projection_density: float = 2.0,
+        n_directions: int | None = None,
+        validation_fraction: float = 0.2,
+        random_state: int | None = None,
+    ) -> None:
+        self.learning_rate = learning_rate
+        self.max_iter = max_iter
+        self.max_leaf_nodes = max_leaf_nodes
+        self.min_samples_leaf = min_samples_leaf
+        self.projection_density = projection_density
+        self.n_directions = n_directions
+        self.validation_fraction = validation_fraction
+        self.random_state = random_state
+
+    def _directions(self, n_features: int) -> int:
+        if self.n_directions is None:
+            return min(6000, math.ceil(n_features**2))
+        return int(self.n_directions)
+
+    def _learner(self, num_trees: int, n_features: int) -> Any:
+        ydf = _import_ydf()
+        seed = {} if self.random_state is None else {"random_seed": self.random_state}
+        return ydf.GradientBoostedTreesLearner(
+            label="y",
+            task=ydf.Task.CLASSIFICATION,
+            num_trees=num_trees,
+            early_stopping="NONE",
+            validation_ratio=0.0,
+            shrinkage=self.learning_rate,
+            growing_strategy="BEST_FIRST_GLOBAL",
+            max_num_nodes=self.max_leaf_nodes,
+            max_depth=-1,
+            min_examples=self.min_samples_leaf,
+            split_axis="SPARSE_OBLIQUE",
+            sparse_oblique_normalization="MIN_MAX",
+            # The count is min(max, ceil(p ** exponent)), and p ** 3 reaches
+            # every count this takes, so the max sets it.
+            sparse_oblique_num_projections_exponent=3.0,
+            sparse_oblique_max_num_projections=self._directions(n_features),
+            sparse_oblique_projection_density_factor=self.projection_density,
+            num_threads=1,
+            **seed,
+        )
+
+    @staticmethod
+    def _columns(
+        features: NDArray[np.float64], labels: NDArray[Any] | None = None
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            f"x{j}": features[:, j] for j in range(features.shape[1])
+        }
+        if labels is not None:
+            data["y"] = labels.astype(str)
+        return data
+
+    def _features(self, X: ArrayLike, phi: ArrayLike | None) -> NDArray[np.float64]:
+        inputs = np.asarray(X, dtype=np.float64)
+        if inputs.ndim != 2:
+            raise ValueError("X must be two-dimensional")
+        if phi is None:
+            return inputs
+        time = np.asarray(phi, dtype=np.float64)
+        if time.ndim != 2 or time.shape[0] != inputs.shape[0]:
+            raise ValueError("phi must have one row per row of X")
+        return np.hstack([inputs, time])
+
+    def _grow(
+        self, features: NDArray[np.float64], labels: NDArray[Any], num_trees: int
+    ) -> tuple[Any, Any]:
+        """A model of ``num_trees`` trees, or None and the one label seen."""
+        if np.unique(labels).size == 1:
+            return None, labels[0]
+        model = self._learner(num_trees, features.shape[1]).train(
+            self._columns(features, labels), verbose=0
+        )
+        return model, None
+
+    def _proba(self, model: Any, features: NDArray[np.float64]) -> NDArray[np.float64]:
+        raw = np.asarray(model.predict(self._columns(features)), dtype=np.float64)
+        if raw.ndim == 1:
+            raw = np.column_stack([1.0 - raw, raw])
+        proba = np.zeros((features.shape[0], self.classes_.size))
+        names = [str(c) for c in self.classes_]
+        for column, name in enumerate(model.label_classes()):
+            proba[:, names.index(name)] = raw[:, column]
+        return proba
+
+    def _set_flops(self, count: Callable[[], float], exact: bool) -> None:
+        self._count = count
+        self._counted: float | None = None
+        self.flops_status_ = "measured" if exact else "estimated"
+
+    @property
+    def flops_(self) -> float:
+        """The FLOPs of the last call, counted on first read."""
+        if getattr(self, "_counted", None) is None and not hasattr(self, "_count"):
+            raise AttributeError("flops_ is set by the first call")
+        if self._counted is None:
+            self._counted = float(self._count())
+        return self._counted
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Pickle with the model as YDF serializes it, and no pending count.
+
+        The count holds the call's inputs until it is read, so it is left
+        out, and ``state_bytes`` measures the model.
+        """
+        state = self.__dict__.copy()
+        state.pop("_count", None)
+        state.pop("_trees", None)
+        if state.get("_model") is not None:
+            state["_model"] = state["_model"].serialize()
+        return state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        """Restore the model YDF serialized."""
+        if isinstance(state.get("_model"), bytes):
+            state["_model"] = _import_ydf().deserialize_model(state["_model"])
+        self.__dict__.update(state)
+
+    def _fitted_trees(self) -> list[_ydf_trees.Tree]:
+        trees = getattr(self, "_trees", None)
+        if trees is None:
+            trees = self._trees = _ydf_trees.trees(self._model)
+        return trees
+
+    def _size(self) -> tuple[int, int]:
+        if not hasattr(self, "_model"):
+            raise AttributeError("parameters_ and model_bytes_ are set by fit")
+        if self._model is None:
+            return 0, 0
+        initial = np.asarray(self._model.initial_predictions()).size
+        return _ydf_trees.size(self._fitted_trees(), initial)
+
+    @property
+    def parameters_(self) -> int:
+        """The learned numbers prediction reads, set by :meth:`fit`."""
+        return self._size()[0]
+
+    @property
+    def model_bytes_(self) -> int:
+        """The bytes of what prediction reads, set by :meth:`fit`."""
+        return self._size()[1]
+
+    def fit(
+        self,
+        X: ArrayLike,
+        y: ArrayLike,
+        *,
+        phi: ArrayLike | None = None,
+        classes: ArrayLike | None = None,
+        steps: ArrayLike | None = None,
+    ) -> YDFObliqueClassifier:
+        """Grow trees on the samples, from scratch.
+
+        With no samples, the call only sets up the classes, and the model
+        predicts each class with equal probability.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs, ordered by step.
+        y : array-like of shape (n_samples,)
+            The labels.
+        phi : array-like of shape (n_samples, n_time_features), optional
+            The time features of each sample.
+        classes : array-like of shape (n_classes,), optional
+            Every label. By default, the labels in ``y``.
+        steps : array-like of shape (n_samples,), optional
+            The step of each sample, nondecreasing, used to hold out whole
+            steps. By default each row is its own step.
+
+        Returns
+        -------
+        YDFObliqueClassifier
+            This model.
+        """
+        features = self._features(X, phi)
+        labels = np.asarray(y)
+        n = features.shape[0]
+        if labels.shape != (n,):
+            raise ValueError("y must have one label per row of X")
+        if classes is None:
+            if labels.size == 0:
+                raise ValueError("classes must be given when y is empty")
+            classes = labels
+        self.classes_ = np.unique(classes)
+        if self.classes_.size > 2:
+            raise ValueError("YDFObliqueClassifier takes two classes at most")
+        if not np.isin(labels, self.classes_).all():
+            raise ValueError("y holds a label that is not in classes")
+        order = np.arange(n) if steps is None else np.asarray(steps)
+        if order.shape != (n,):
+            raise ValueError("steps must have one step per row of X")
+        if np.any(np.diff(order) < 0):
+            raise ValueError("steps must never decrease")
+        self._model: Any = None
+        self._trees: list[_ydf_trees.Tree] | None = None
+        self._only: Any = None
+        self.n_iter_ = 0
+        self.n_updates_ = 0
+        self.validation_losses_: list[float] = []
+        if n == 0:
+            self._set_flops(lambda: 0.0, exact=True)
+            return self
+        directions = self._directions(features.shape[1])
+        settings = {
+            "directions": directions,
+            "density": self.projection_density,
+            "min_examples": self.min_samples_leaf,
+        }
+        distinct = np.unique(order)
+        r = math.ceil(self.validation_fraction * distinct.size)
+        if r == 0 or distinct.size - r < 1:
+            self._model, self._only = self._grow(features, labels, self.max_iter)
+            self.n_iter_ = self.n_updates_ = self._count_trees(self._model)
+            grown = self._fitted_trees() if self._model is not None else []
+            self._set_flops(
+                lambda: _ydf_trees.fit_flops(grown, features, **settings), exact=False
+            )
+            return self
+        # step: batch.hold_out
+        held = order >= distinct[-r]
+        # step: batch.choose_iterations
+        search, _ = self._grow(features[~held], labels[~held], self.max_iter)
+        searched: list[_ydf_trees.Tree] = []
+        chosen = 1
+        if search is not None:
+            searched = _ydf_trees.trees(search)
+            self.validation_losses_ = self._held_out_losses(
+                search, features[held], labels[held], order[held]
+            )
+            chosen = int(np.argmin(self.validation_losses_)) + 1
+        # step: batch.refit
+        self._model, self._only = self._grow(features, labels, chosen)
+        self.n_iter_ = self._count_trees(self._model)
+        self.n_updates_ = len(searched) + self.n_iter_
+        refit = self._fitted_trees() if self._model is not None else []
+        kept, held_X = features[~held], features[held]
+        n_classes = self.classes_.size
+
+        def count() -> float:
+            total = _ydf_trees.fit_flops(refit, features, **settings)
+            if searched:
+                total += _ydf_trees.fit_flops(searched, kept, **settings)
+                total += _ydf_trees.scoring_flops(searched, held_X, n_classes)
+            return total
+
+        self._set_flops(count, exact=False)
+        return self
+
+    @staticmethod
+    def _count_trees(model: Any) -> int:
+        return 0 if model is None else int(model.num_trees())
+
+    def _held_out_losses(
+        self,
+        search: Any,
+        features: NDArray[np.float64],
+        labels: NDArray[Any],
+        order: NDArray[Any],
+    ) -> list[float]:
+        """The held-out loss after each tree count, 1 to all.
+
+        Each count's loss is the mean over held-out steps of each step's
+        mean 0-1 loss. Trees are removed from the end, which leaves the model
+        a fit of fewer trees would give.
+        """
+        _, position = np.unique(order, return_inverse=True)
+        counts = np.bincount(position)
+        losses = []
+        for k in range(search.num_trees(), 0, -1):
+            guess = self.classes_[np.argmax(self._proba(search, features), axis=1)]
+            wrong = (guess != labels).astype(np.float64)
+            losses.append(float(np.mean(np.bincount(position, wrong) / counts)))
+            search.remove_tree(k - 1)
+        return losses[::-1]
+
+    def predict_proba(
+        self, X: ArrayLike, *, phi: ArrayLike | None = None
+    ) -> NDArray[np.float64]:
+        """Return the predicted probability of each class.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        phi : array-like of shape (n_samples, n_time_features), optional
+            The time features of each sample.
+
+        Returns
+        -------
+        ndarray of shape (n_samples, n_classes)
+            The probabilities, in the order of ``classes_``.
+        """
+        if not hasattr(self, "classes_"):
+            raise RuntimeError("call fit before predicting")
+        features = self._features(X, phi)
+        n = features.shape[0]
+        if self._model is None:
+            self._set_flops(lambda: 0.0, exact=True)
+            proba = np.full((n, self.classes_.size), 1.0 / self.classes_.size)
+            if self._only is not None:
+                proba = (self.classes_ == self._only)[None, :].repeat(n, axis=0)
+                return proba.astype(np.float64)
+            return proba
+        fitted = self._fitted_trees()
+        self._set_flops(lambda: _ydf_trees.predict_flops(fitted, features), exact=True)
+        return self._proba(self._model, features)
+
+    def predict(self, X: ArrayLike, *, phi: ArrayLike | None = None) -> NDArray[Any]:
+        """Return the most probable class of each sample, the first on ties.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        phi : array-like of shape (n_samples, n_time_features), optional
+            The time features of each sample.
+
+        Returns
+        -------
+        ndarray of shape (n_samples,)
+            The predicted labels.
+        """
+        return self.classes_[np.argmax(self.predict_proba(X, phi=phi), axis=1)]
 
 
 class WorkerError(RuntimeError):

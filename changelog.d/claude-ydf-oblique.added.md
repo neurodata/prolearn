@@ -1,0 +1,1 @@
+`prolearn.baselines.YDFObliqueClassifier` boosts YDF's sparse oblique trees, holds out the latest steps to choose the number of trees, and refits. Its training FLOPs are estimated from YDF's source and the fitted trees, and its prediction FLOPs are counted. It needs the `baselines` extra. (#281)
