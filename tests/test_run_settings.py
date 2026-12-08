@@ -1283,23 +1283,6 @@ def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
     assert script.tracker_levels(result) == {"chance": 0.5}
 
 
-def test_with_running_cuts_only_its_arm(script: ModuleType) -> None:
-    """Only the running run's arm is cut, and an arm off its grid is left out."""
-    grid = [10, 20, 30]
-
-    def made(algorithm: str, seed: int, n: int) -> dict[str, Any]:
-        return {"algorithm": algorithm, "family": "mlp", "time_features": None,
-                "mode": "batch", "seed": seed, "checkpoints": grid[:n],
-                "series": [{"t": t} for t in grid[:n]]}  # fmt: skip
-
-    same, other, running = made("a", 0, 3), made("b", 0, 3), made("a", 1, 1)
-    joined = script.with_running([same, other], running)
-    assert joined == [made("a", 0, 1), other, running]
-    assert same == made("a", 0, 3)
-    off = {**running, "checkpoints": [15], "series": [{"t": 15}]}
-    assert script.with_running([same, other], off) == [same, other]
-
-
 def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
     """A killed sweep unwinds, so its cleanup and last redraw run."""
     import signal

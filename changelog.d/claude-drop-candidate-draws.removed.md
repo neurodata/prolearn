@@ -1,0 +1,1 @@
+`draw_pages.py` loses `--candidate`, `--published` and the unplaced arms, and `draw_settings.py` loses `--unfinished`. They drew runs so far for the dashboard's candidate figures, which runboard no longer makes. `pages.json` no longer has a `candidate` key (#291).

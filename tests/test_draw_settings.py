@@ -103,56 +103,6 @@ def test_all_with_no_results_draws_nothing(
     assert drawn == []
 
 
-def partial(entry_: dict[str, Any], reached: int) -> dict[str, Any]:
-    """An entry planned to four checkpoints that reached ``reached``."""
-    return {
-        **entry_,
-        "family": entry_["algorithm"],
-        "checkpoints": [0, 1, 2, 3],
-        "series": [{"t": t} for t in range(reached)],
-    }
-
-
-def test_so_far_draws_unfinished_seeds(
-    draw_settings: ModuleType, tmp_path: Path
-) -> None:
-    """Unfinished seeds join their arm, cut to the checkpoints all reached.
-
-    A seed with no checkpoint yet is left out.
-    """
-    mlp = entry("MLP", "batch", None, 0)
-    runs = {
-        "batch-mlp": [partial(mlp, 4), partial({**mlp, "seed": 1}, 2)],
-        "batch-mlp-harmonic": [partial(entry("Pro-MLP", "batch", "harmonic", 0), 3)],
-        "batch-gbt": [partial(entry("Forest", "batch", None, 0), 4)],
-        "online-mlp": [partial(entry("OMLP", "online", None, 0), 0)],
-    }
-    for arm, entries in runs.items():
-        export_result({**HEADER, "runs": entries}, tmp_path, lambda run, a=arm: a)
-    drawn = draw_settings.so_far(tmp_path, "periodic-poisson")["runs"]
-    got = {(r["algorithm"], r["seed"]): r["checkpoints"] for r in drawn}
-    assert got == {
-        ("MLP", 0): [0, 1],
-        ("MLP", 1): [0, 1],
-        ("Pro-MLP", 0): [0, 1, 2],
-        ("Forest", 0): [0, 1, 2, 3],
-    }
-    assert all(len(r["series"]) == len(r["checkpoints"]) for r in drawn)
-
-
-def test_so_far_keeps_only_the_named_arms(
-    draw_settings: ModuleType, tmp_path: Path
-) -> None:
-    """``only`` keeps the named arms."""
-    for arm, algorithm in (("batch-mlp", "MLP"), ("batch-gbt", "Forest")):
-        result = {**HEADER, "runs": [entry(algorithm, "batch", None, 0)]}
-        export_result(result, tmp_path, lambda run, a=arm: a)
-    runs = draw_settings.so_far(tmp_path, "periodic-poisson", only={"batch-mlp"})
-    assert [r["algorithm"] for r in runs["runs"]] == ["MLP"]
-    with pytest.raises(ValueError, match="no run with a checkpoint"):
-        draw_settings.so_far(tmp_path, "periodic-poisson", only={"online-mlp"})
-
-
 def test_draw_lists_its_figures_and_removes_old_ones(
     draw_settings: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
