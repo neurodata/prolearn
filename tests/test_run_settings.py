@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib.util
 import subprocess
 import sys
-from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -14,28 +13,6 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def trimmed(result: dict[str, Any]) -> dict[str, Any]:
-    """``result`` with the first two seeds of each arm and the first four
-    checkpoints of each run, which is all most tests read, so that drawing
-    and checking it stay fast."""
-    runs = [
-        {**run, "checkpoints": run["checkpoints"][:4], "series": run["series"][:4]}
-        for run in result["runs"]
-        if run["seed"] < 2
-    ]
-    return {**result, "runs": runs}
-
-
-def committed(name: str, *, full: bool = False) -> dict[str, Any]:
-    """Every committed run of a setting, as a result file holds them, in the
-    order the figures draw them, :func:`trimmed` unless ``full``."""
-    from draw_settings import in_order
-    from result_folders import read_runs
-
-    result = in_order(name, read_runs(ROOT, name))
-    return result if full else trimmed(result)
 
 
 @pytest.fixture(autouse=True)
@@ -870,150 +847,25 @@ def test_one_sample_drift_runs_the_forecasters(script: ModuleType) -> None:
     assert script.PALETTES["linear-drift-steep-single"] is script.DRIFT_COLORS
 
 
-def drift_run(algorithm: str, late: float, seed: int) -> dict[str, Any]:
-    """A run of ``algorithm`` whose risk sits at ``late`` from the middle on."""
-    series = [
-        {"t": t, "prospective_risk": 0.5 if t < 50 else late} for t in range(0, 101, 10)
-    ]
-    return {
-        "algorithm": algorithm,
-        "family": "MLP",
-        "mode": "batch",
-        "time_features": "harmonic",
-        "seed": seed,
-        "series": series,
-    }
-
-
-def test_drift_parts_split_by_last_quarter() -> None:
-    """An arm well below chance over the last quarter goes in the main figure,
-    an arm at chance goes in ``-fails``, and the arms take their drift labels."""
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        import draw_settings
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-    runs = [drift_run("Pro-MLP", 0.1 + 0.01 * s, s) for s in range(3)]
-    runs += [drift_run("MLP", 0.5, s) for s in range(3)]
-    parts = draw_settings.drift_parts(
-        {"reference": {"chance": {"value": 0.5}}, "runs": runs}
-    )
-    assert {r["algorithm"] for r in parts[""]["runs"]} == {"Pro-MLP (Fourier)"}
-    assert {r["algorithm"] for r in parts["-fails"]["runs"]} == {"MLP"}
-    assert len(parts[""]["runs"]) == len(parts["-fails"]["runs"]) == 3
-
-
-def test_drift_figures_split_the_committed_runs() -> None:
-    """The committed drift runs split into the main figure and ``-fails``:
-    each run lands in one part, once, under its drift label, in the part
-    :func:`beats_chance` gives its arm.
-
-    The checks hold for any committed runs, so a new arm or seed cannot break
-    them.
-    """
-    pytest.importorskip("matplotlib")
-
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        import draw_settings
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-    result = draw_settings.keep(
-        committed("linear-drift-steep", full=True),
-        draw_settings.SMALL_TF,
-        drop=True,
-    )
-    assert result["runs"]
-    parts = draw_settings.drift_parts(result)
-    assert set(parts) == {"", "-fails"}
-    drawn = [r for p in parts.values() for r in p["runs"]]
-    assert len(drawn) == len(result["runs"])
-    labels = {
-        draw_settings.DRIFT_LABELS.get(r["algorithm"], r["algorithm"])
-        for r in result["runs"]
-    }
-    assert {r["algorithm"] for r in drawn} == labels
-    chance = result["reference"]["chance"]["value"]
-    keys = ("algorithm", "family", "mode", "time_features")
-    for suffix, part in parts.items():
-        arms: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
-        for run in part["runs"]:
-            arms.setdefault(tuple(run.get(k) for k in keys), []).append(run)
-        for arm_runs in arms.values():
-            assert draw_settings.beats_chance(arm_runs, chance) == (suffix == "")
-
-
-def no_figure(*_: Any, **__: Any) -> tuple[None, str]:
-    """Stand in for a function that draws one figure."""
-    return None, ""
-
-
-def no_figures(*_: Any) -> Iterator[Any]:
-    """Stand in for a function that draws figures."""
-    return iter(())
-
-
-def test_parameters_figure_waits_for_counts(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The parameters figure is left out of a result without parameter
-    counts, and drawn once runs carry them, with every arm.
-
-    Four runs are enough, and the other figures are stubbed, since only the
-    parameters figure is checked.
-    """
-    pytest.importorskip("matplotlib")
-    import matplotlib.pyplot as plt
-
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        import draw_settings
-
-        result = committed("periodic-single")
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-    result["runs"] = [r for r in result["runs"] if r["seed"] == 0][:4]
-    for stub in ("risk_figure", "drift_risk", "plot_risk"):
-        monkeypatch.setattr(draw_settings, stub, no_figure)
-    for stub in ("context", "small_tf", "forecasters"):
-        monkeypatch.setattr(draw_settings, stub, no_figures)
-    stems = [stem for stem, _, _ in draw_settings.figures("x", result)]
-    assert stems
-    assert "x-parameters" not in stems
-    # Only the last checkpoint holds a count, as in a run resumed after the
-    # meter counted parameters.
-    for i, run in enumerate(result["runs"]):
-        run["series"][-1]["parameters"] = {"value": 1000 + 10 * i, "status": "measured"}
-    result["runs"][0]["series"][-1]["parameters"] = {"value": None, "status": "absent"}
-    result["runs"][1]["series"][-1]["parameters"] = {"value": 0, "status": "measured"}
-    assert len(draw_settings.sized(result)["runs"]) == len(result["runs"]) - 2
-    drawn = {stem: (f, c) for stem, f, c in draw_settings.figures("x", result)}
-    assert list(drawn)[-1] == "x-parameters"
-    figure, caption = drawn["x-parameters"]
-    arms = {(r["algorithm"], r["mode"]) for r in draw_settings.sized(result)["runs"]}
-    assert len(figure.axes[0].get_yticklabels()) == len(arms)
-    assert figure.axes[0].get_xscale() == "log"
-    assert caption.startswith("Parameters, the learned numbers prediction reads")
-    plt.close("all")
-
-
 def test_beats_chance_needs_a_margin_and_a_test() -> None:
     """Seeds that agree closely just below chance do not beat it, one seed
     cannot, and a mean well below chance with consistent seeds does. Each
     seed reads its mean over the last quarter of its checkpoints."""
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_settings
+        import draw_pages
     finally:
         sys.path.remove(str(ROOT / "experiments"))
 
     def runs(*late: float | None) -> list[dict[str, Any]]:
         return [{"series": [{"t": 100, "prospective_risk": v}]} for v in late]
 
-    assert not draw_settings.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
-    assert not draw_settings.beats_chance(runs(0.0), 0.5)
-    assert not draw_settings.beats_chance(runs(0.46, 0.0, 0.5), 0.5)
-    assert not draw_settings.beats_chance(runs(0.1, None, 0.1), 0.5)
-    assert draw_settings.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
-    assert draw_settings.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
+    assert not draw_pages.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
+    assert not draw_pages.beats_chance(runs(0.0), 0.5)
+    assert not draw_pages.beats_chance(runs(0.46, 0.0, 0.5), 0.5)
+    assert not draw_pages.beats_chance(runs(0.1, None, 0.1), 0.5)
+    assert draw_pages.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
+    assert draw_pages.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
 
 
 def test_late_risk_averages_the_last_quarter() -> None:
@@ -1021,7 +873,7 @@ def test_late_risk_averages_the_last_quarter() -> None:
     quarter, and checkpoints before it are left out."""
     sys.path.insert(0, str(ROOT / "experiments"))
     try:
-        import draw_settings
+        import draw_pages
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     series = [
@@ -1035,39 +887,9 @@ def test_late_risk_averages_the_last_quarter() -> None:
             (500, 0.5),
         ]
     ]
-    assert draw_settings.late_risk({"series": series}) == pytest.approx(0.2)
+    assert draw_pages.late_risk({"series": series}) == pytest.approx(0.2)
     empty = [{"t": 0, "prospective_risk": 0.1}, {"t": 100, "prospective_risk": None}]
-    assert draw_settings.late_risk({"series": empty}) is None
-
-
-@pytest.mark.parametrize("name", ["linear-drift-steep", "periodic-poisson"])
-def test_figures_leave_out_flops_before_any_training(name: str) -> None:
-    """At t = 0 no run has trained, so only the risk figures are drawn.
-
-    A live sweep redraws at its first checkpoint, where every training FLOPs
-    count is 0 and a FLOPs figure has no run to draw.
-    """
-    pytest.importorskip("matplotlib")
-    import matplotlib.pyplot as plt
-
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        import draw_settings
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-    result = committed(name)
-    first = [
-        {**r, "checkpoints": r["checkpoints"][:1], "series": r["series"][:1]}
-        for r in result["runs"]
-        if r["checkpoints"][0] == 0
-    ]
-    assert first
-    stems = []
-    for stem, figure, _ in draw_settings.figures(name, {**result, "runs": first}):
-        stems.append(stem)
-        plt.close(figure)
-    assert stems
-    assert not [stem for stem in stems if "flops" in stem]
+    assert draw_pages.late_risk({"series": empty}) is None
 
 
 TINY = {
@@ -1300,53 +1122,6 @@ def test_main_with_folders_saves_in_each_run_folder_and_keeps_it(
     assert all((path / "checkpoints").exists() for path in paths)
 
 
-@pytest.mark.parametrize("name", ["periodic-single", "linear-drift-steep"])
-@pytest.mark.slow
-def test_small_transformers_have_figures_of_their_own(name: str) -> None:
-    """The small Transformers stay out of the setting's figures and are drawn
-    beside the MLPs and the default batch Transformers (#180)."""
-    pytest.importorskip("matplotlib")
-
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        import draw_settings
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-    result = committed(name)
-    stems = []
-    for stem, figure, _ in draw_settings.figures(name, result):
-        stems.append(stem)
-        if stem.endswith("-parameters"):
-            # The parameters figure labels its bars on the axis, with no legend.
-            draw_settings.plt.close(figure)
-            continue
-        names = {text.get_text() for text in figure.legends[0].get_texts()}
-        small = {n for n in names if "small" in n and "TF" in n}
-        if "small-tf" in stem:
-            drawn = {r["algorithm"] for r in result["runs"]}
-            assert small == {
-                draw_settings.DRIFT_LABELS.get(n, n) if name != "periodic-single" else n
-                for n in draw_settings.SMALL_TF
-                if n in drawn
-            }
-            assert "TF" in names
-            # Each arm has a color of its own.
-            from matplotlib.lines import Line2D
-
-            levels = ("Chance", "Bayes-optimal")
-            colors = {
-                h.get_color()
-                for h in figure.legends[0].legend_handles
-                if isinstance(h, Line2D) and h.get_label() not in levels
-            }
-            arms = [n for n in draw_settings.SMALL_TF_PEERS if n in drawn]
-            assert len(colors) == len(arms)
-        else:
-            assert not small
-        draw_settings.plt.close(figure)
-    assert {f"{name}-small-tf-risk", f"{name}-small-tf-flops"} <= set(stems)
-
-
 def test_small_rotary_transformer_runs_with_the_default_context(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1397,133 +1172,6 @@ def test_small_rotary_transformer_predicts_past_a_full_context(
     assert run["checkpoints"][-1] == 80
     risks = [r["prospective_risk"] for r in run["series"]]
     assert all(0 <= risk <= 1 for risk in risks)
-
-
-@pytest.mark.slow
-def test_drift_forecasters_sit_beside_the_online_and_monomial_mlps() -> None:
-    """On drift, the forecaster figure draws every MLP arm the steep single
-    setting runs, under the drift labels, each arm told apart by its color
-    and line style."""
-    pytest.importorskip("matplotlib")
-    from matplotlib.lines import Line2D
-
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        import draw_settings
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-    steep = trimmed(draw_settings.shown_runs(ROOT, "linear-drift-steep"))
-    mlp = next(r for r in steep["runs"] if r["algorithm"] == "MLP")
-    # Stand-ins for the forecasters, which do not run on linear-drift-steep.
-    stand_ins = [
-        {**mlp, "algorithm": arm, "family": f"batch {arm}"}
-        for arm in draw_settings.FORECASTERS
-    ]
-    result = {**steep, "runs": steep["runs"] + stand_ins}
-    name = "linear-drift-steep-single"
-    stems = []
-    for stem, figure, _ in draw_settings.forecasters(name, result):
-        stems.append(stem)
-        handles = [
-            h
-            for h in figure.legends[0].legend_handles
-            if isinstance(h, Line2D)
-            and h.get_label() not in ("Chance", "Bayes-optimal")
-        ]
-        names = {h.get_label() for h in handles}
-        if stem.endswith("-risk"):
-            assert names == {
-                draw_settings.DRIFT_LABELS.get(a, a)
-                for a in draw_settings.DRIFT_FORECASTER_ARMS
-            }
-        looks = {(h.get_color(), h.get_linestyle(), h.get_marker()) for h in handles}
-        assert len(looks) == len(handles)
-        draw_settings.plt.close(figure)
-    assert f"{name}-forecasters-risk" in stems
-
-
-@pytest.mark.parametrize(
-    ("name", "forecasters"),
-    [
-        ("periodic-poisson", False),
-        ("periodic-single", True),
-        ("linear-drift-steep", False),
-    ],
-)
-@pytest.mark.slow
-def test_context_learners_and_forecasters_have_figures_of_their_own(
-    name: str, forecasters: bool
-) -> None:
-    """A setting's own figures hold no context learner or forecaster. On the
-    context learners' settings, each mode's context learners are drawn
-    beside its MLPs, each arm in a color of its own, and the forecasters
-    beside the MLPs where they ran (#199)."""
-    pytest.importorskip("matplotlib")
-    from matplotlib.lines import Line2D
-
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        import draw_settings
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-    result = trimmed(draw_settings.shown_runs(ROOT, name))
-    context = {r["algorithm"] for r in result["runs"]} - {
-        r["algorithm"] for r in result["runs"] if draw_settings.in_setting_figures(r)
-    }
-    labels = {draw_settings.DRIFT_LABELS.get(a, a) for a in context} | context
-    levels = ("Chance", "Bayes-optimal")
-    stems = []
-    for stem, figure, _ in draw_settings.figures(name, result):
-        stems.append(stem)
-        if stem.endswith("-parameters"):
-            # The parameters figure labels its bars on the axis, with no legend.
-            draw_settings.plt.close(figure)
-            continue
-        handles = [
-            h
-            for h in figure.legends[0].legend_handles
-            if isinstance(h, Line2D) and h.get_label() not in levels
-        ]
-        names = {h.get_label() for h in handles}
-        if stem.startswith((f"{name}-risk", f"{name}-flops")):
-            assert not names & labels
-        elif "-context-" in stem or "-forecasters-" in stem:
-            if "-context-" in stem:
-                mode = stem.split("-context-")[1].split("-")[0]
-                arms = draw_settings.CONTEXT_ARMS[mode]
-            else:
-                arms = draw_settings.forecaster_arms(name)
-            # Every arm the setting ran is drawn, and no other. A FLOPs
-            # figure leaves out an arm that trains on nothing.
-            ran = {
-                r["algorithm"]
-                for r in result["runs"]
-                if r["algorithm"] in arms
-                and (
-                    stem.endswith("-risk")
-                    or any(c["train_flops"]["value"] for c in r["series"])
-                )
-            }
-            expected = {draw_settings.DRIFT_LABELS.get(a, a) for a in ran}
-            if name not in draw_settings.DRIFT_SETTINGS:
-                expected = ran
-            assert names == expected
-            assert {arms[0], draw_settings.DRIFT_LABELS.get(arms[0])} & names
-            # A batch arm and its online arm share a color, and the line
-            # style tells them apart. Arms that share both, such as the two
-            # DeepARs, take markers.
-            looks = {
-                (h.get_color(), h.get_linestyle(), h.get_marker()) for h in handles
-            }
-            assert len(looks) == len(handles)
-        draw_settings.plt.close(figure)
-    drawn = name in draw_settings.CONTEXT_SETTINGS
-    for mode in ("batch", "online"):
-        assert (f"{name}-context-{mode}-risk" in stems) == drawn
-        assert (f"{name}-context-{mode}-flops" in stems) == drawn
-    assert (f"{name}-forecasters-risk" in stems) == forecasters
-    if forecasters:
-        assert {"DeepAR", "Chronos-2"} <= {r["algorithm"] for r in result["runs"]}
 
 
 def test_the_small_deepar_arm_sets_its_lstm_sizes(script: ModuleType) -> None:

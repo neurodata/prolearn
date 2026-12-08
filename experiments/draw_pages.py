@@ -42,15 +42,63 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from draw_settings import RISK_TOP, beats_chance, late_risk
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from result_folders import finished, read_runs, shown
 from run_settings import ARMS
+from scipy import stats
 
 from prolearn import _draw
 from prolearn.plotting import MARKERS, save_svg
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
+
+# Risk above chance, 0.5, is worse than a coin, so the risk axes stop a little
+# above it. Single seeds above this are cut off at the top.
+RISK_TOP = 0.6
+
+# An arm beats chance when its prospective risk over the last quarter of its
+# run is below chance by a one-sided t-test over seeds at this level, and its
+# mean there is at least this margin below chance. Each seed gives its mean
+# over the checkpoints in that quarter, so one noisy checkpoint does not
+# decide. The margin keeps out arms at chance whose seeds happen to agree
+# closely, such as 0.497 to 0.498.
+ALPHA = 0.05
+MARGIN = 0.05
+LAST_SHARE = 0.25
+
+
+def late_risk(run: dict[str, Any]) -> float | None:
+    """A run's mean prospective risk over the last quarter of its checkpoints.
+
+    The quarter runs from three quarters of the run's last checkpoint step
+    on. Checkpoints with no reading are skipped. A run with no reading there
+    has none.
+    """
+    last = run["series"][-1]["t"]
+    values = [
+        r["prospective_risk"]
+        for r in run["series"]
+        if r["t"] >= (1 - LAST_SHARE) * last and r["prospective_risk"] is not None
+    ]
+    return float(np.mean(values)) if values else None
+
+
+def beats_chance(runs: list[dict[str, Any]], chance: float) -> bool:
+    """Whether one arm's seeds end significantly below chance.
+
+    Each run gives one reading, its :func:`late_risk`. An arm with fewer than
+    two seeds, or with a run that has no reading, does not beat chance.
+    """
+    readings = [late_risk(run) for run in runs]
+    late = [value for value in readings if value is not None]
+    if len(late) < 2 or len(late) < len(readings):
+        return False
+    if np.mean(late) > chance - MARGIN:
+        return False
+    if np.ptp(late) == 0:
+        return True
+    return bool(stats.ttest_1samp(late, chance, alternative="less").pvalue < ALPHA)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "experiments" / "figures"
@@ -1234,7 +1282,7 @@ def verdict(root: Path, setting: str, arms: Sequence[str]) -> str:
     "Cannot run" when the learner needs one sample per step and the setting
     has more. "Not run" when none of its arms is shown with a finished run.
     "Works" when an arm beats :func:`bar` by the pages' rule, as
-    :func:`draw_settings.beats_chance` decides it with the bar in place of
+    :func:`beats_chance` decides it with the bar in place of
     chance, naming the encodings that do. Otherwise "fails".
     """
     if set(arms) & FORECASTERS and not ONE_SAMPLE[setting]:

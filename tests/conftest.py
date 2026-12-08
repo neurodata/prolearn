@@ -38,12 +38,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
-PLOTTING_MODULES = ("test_plotting.py", "test_draw_settings.py")
+PLOTTING_MODULES = ("test_plotting.py",)
 """Test modules that check only figures."""
 
 PLOTTING_NAMES = (
     "matplotlib",
-    "draw_settings",
+    "import draw_pages",
     "prolearn.plotting",
     "import _draw",
 )

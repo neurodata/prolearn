@@ -1,0 +1,1 @@
+`experiments/draw_settings.py`, its per-setting figures and their tests are gone, with the gallery example "Prospective risk on a task that flips", which drew one of them. The results pages show the same runs. `draw_pages.py` now holds `RISK_TOP`, `beats_chance` and `late_risk`, and the `runs-data` workflow no longer draws every setting (#307).
