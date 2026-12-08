@@ -145,8 +145,8 @@ SETTINGS: dict[str, dict[str, Any]] = {
     # Rotated XOR Trunk, on which each family's recipe is tuned (#281, #286).
     # Samples are i.i.d. across steps, so the risk at t = T averages
     # K x H = 20,000 fresh samples. Every linear rule scores chance. The Bayes
-    # risk has no closed form: 0.1304 is the Bayes rule's error on 2 million
-    # draws. Runs here stop after 30 epochs without a better held-out error.
+    # risk is xor_trunk_bayes_risk's, to 6 places. Runs here stop after 30
+    # epochs without a better held-out error.
     "xor-trunk": {
         "generator": make_xor_trunk,
         "params": {
@@ -158,7 +158,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "n_steps": 500,
         "samples_per_step": 1,
         "horizon": 200,
-        "bayes": 0.1304,
+        "bayes": 0.130049,
         "patience": 30,
         "arms": SETTING_ARMS["xor-trunk"],
     },
