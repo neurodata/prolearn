@@ -1,8 +1,6 @@
 # Tuning a learner family
 
-Each learner family is tuned once, at a target size, on a tuning setting that no experiment uses. The tuned values become the family's recipe in every experiment.
-
-The tuning setting is [block parity](../experiments/settings.md#block-parity). Its inputs come in blocks, and each block's sign product is the label, so every linear rule scores chance. The samples do not depend on the step, so it tunes learning, not prediction of change.
+Each learner family is tuned once, at a target size, on a tuning setting that no experiment uses. The tuned values become the family's recipe in every experiment. {ref}`Settings <how-the-learners-are-tuned>` gives the tuning setting, the target and the recipes the experiments use.
 
 ## Algorithm: tuning at a target size
 
@@ -41,18 +39,4 @@ Size matching fixes the size and leaves the shape to the search. A network's arc
 
 Every fit stops early as the [learner](learner.md) does. It holds out the latest 20% of steps, chooses the iteration count by 0-1 loss, and refits on every step.
 
-Round 1 takes five rates and three values on each other axis, 45 cells, with $E_{1} = 3$. Round 2 takes three values per axis, 27 cells, with $E_{2} = 5$. The size tolerance is $\varepsilon = 0.075$.
-
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs each cell, and scores only its fit on all $T$ steps.
-
-## The axes and the recipes
-
-| Family | Rate | Second axis | Third axis | Recipe |
-| --- | --- | --- | --- | --- |
-| MLP | AdaGrad rate | weight decay | hidden layers, one to three deep | one layer of 52, rate 0.3, weight decay 0.03 |
-| GRU | AdaGrad rate | weight decay | hidden width, head width and layers | hidden 8, head 8, rate 0.3, weight decay 0.03 |
-| Transformer | Muon rate scale | weight decay | width, feedforward width and blocks | width 20, feedforward 4, scale 16, weight decay 0.1 |
-| Axis-aligned GBT | rate | least samples per leaf | leaves per tree, with the trees capped by step 1 | 7 leaves, 214 trees, rate 1, at least 10 samples per leaf |
-| Oblique GBT | rate | projection density | directions per node | 31 leaves, 45 trees, rate 0.05, density 2, 1000 directions |
-
-DeepAR is not tuned on block parity. It is a likelihood forecaster built for real-valued series, so a recipe that makes it learn parity says little about the series it is built for. It takes `neuralforecast`'s defaults: Adam at a rate of 0.001, no weight decay, 1000 steps and no early stopping. Its size is matched as step 1 matches a network, with two layers at the width closest to $P^{\ast}$.
