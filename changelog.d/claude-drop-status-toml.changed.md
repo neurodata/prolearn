@@ -1,0 +1,1 @@
+- Every arm published under `results/<setting>/` is shown. `results/<setting>/status.toml` and the dropped state are gone: to stop showing an arm, remove its folder.

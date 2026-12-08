@@ -9,7 +9,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from result_folders import export_result, write_status
+from result_folders import export_result
 
 NOTHING: dict[str, Any] = {}
 HEADER: dict[str, Any] = {
@@ -53,33 +53,28 @@ def test_runs_follow_the_settings_arm_order(draw_settings: ModuleType) -> None:
     assert names == [("Pro-MLP", 0), ("MLP", 0), ("MLP", 1), ("Unknown", 0)]
 
 
-def test_only_shown_arms_are_drawn(draw_settings: ModuleType, tmp_path: Path) -> None:
-    """Runs of arms not marked shown are left out."""
-    result = {**HEADER, "runs": [entry("MLP", "batch", None, 0)]}
-    export_result(result, tmp_path, lambda run: "batch-mlp")
-    pro = {**HEADER, "runs": [entry("Pro-MLP", "batch", "harmonic", 0)]}
-    export_result(pro, tmp_path, lambda run: "batch-mlp-harmonic")
-    write_status(tmp_path, "periodic-poisson", {"batch-mlp": "dropped: no"})
+def test_every_published_arm_is_drawn(
+    draw_settings: ModuleType, tmp_path: Path
+) -> None:
+    """Each arm under results/ is drawn, and a setting with none raises."""
     with pytest.raises(ValueError, match="no finished run to show"):
         draw_settings.shown_runs(tmp_path, "periodic-poisson")
-    write_status(tmp_path, "periodic-poisson", {"batch-mlp-harmonic": "shown"})
+    pro = {**HEADER, "runs": [entry("Pro-MLP", "batch", "harmonic", 0)]}
+    export_result(pro, tmp_path, lambda run: "batch-mlp-harmonic")
+    result = {**HEADER, "runs": [entry("MLP", "batch", None, 0)]}
+    export_result(result, tmp_path, lambda run: "batch-mlp")
     runs = draw_settings.shown_runs(tmp_path, "periodic-poisson")["runs"]
-    assert [r["algorithm"] for r in runs] == ["Pro-MLP"]
+    assert [r["algorithm"] for r in runs] == ["Pro-MLP", "MLP"]
 
 
 def test_all_draws_each_setting_with_a_shown_arm(
     draw_settings: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """--all draws the settings with a shown arm, and skips the rest."""
-    for name, value in (("a", "shown"), ("b", "dropped: no")):
-        setting = {"name": name, "params": NOTHING}
-        result = {
-            **HEADER,
-            "setting": setting,
-            "runs": [entry("MLP", "batch", None, 0)],
-        }
-        export_result(result, tmp_path, lambda run: "batch-mlp")
-        write_status(tmp_path, name, {"batch-mlp": value})
+    """--all draws the settings with a published arm, and skips the rest."""
+    setting = {"name": "a", "params": NOTHING}
+    result = {**HEADER, "setting": setting, "runs": [entry("MLP", "batch", None, 0)]}
+    export_result(result, tmp_path, lambda run: "batch-mlp")
+    (tmp_path / "results" / "b").mkdir()
     drawn: list[str] = []
 
     def draw(name: str, result: dict[str, Any], out: Path) -> None:
@@ -102,13 +97,12 @@ def partial(entry_: dict[str, Any], reached: int) -> dict[str, Any]:
     }
 
 
-def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(
+def test_so_far_draws_unfinished_seeds(
     draw_settings: ModuleType, tmp_path: Path
 ) -> None:
     """Unfinished seeds join their arm, cut to the checkpoints all reached.
 
-    Dropped arms are left out, undecided arms are kept, and a seed with no
-    checkpoint yet is left out.
+    A seed with no checkpoint yet is left out.
     """
     mlp = entry("MLP", "batch", None, 0)
     runs = {
@@ -119,13 +113,13 @@ def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(
     }
     for arm, entries in runs.items():
         export_result({**HEADER, "runs": entries}, tmp_path, lambda run, a=arm: a)
-    write_status(tmp_path, "periodic-poisson", {"batch-gbt": "dropped: no"})
     drawn = draw_settings.so_far(tmp_path, "periodic-poisson")["runs"]
     got = {(r["algorithm"], r["seed"]): r["checkpoints"] for r in drawn}
     assert got == {
         ("MLP", 0): [0, 1],
         ("MLP", 1): [0, 1],
         ("Pro-MLP", 0): [0, 1, 2],
+        ("Forest", 0): [0, 1, 2, 3],
     }
     assert all(len(r["series"]) == len(r["checkpoints"]) for r in drawn)
 
@@ -133,15 +127,14 @@ def test_so_far_draws_unfinished_seeds_of_arms_not_dropped(
 def test_so_far_keeps_only_the_named_arms(
     draw_settings: ModuleType, tmp_path: Path
 ) -> None:
-    """``only`` keeps the named arms, and still leaves out dropped ones."""
+    """``only`` keeps the named arms."""
     for arm, algorithm in (("batch-mlp", "MLP"), ("batch-gbt", "Forest")):
         result = {**HEADER, "runs": [entry(algorithm, "batch", None, 0)]}
         export_result(result, tmp_path, lambda run, a=arm: a)
-    write_status(tmp_path, "periodic-poisson", {"batch-gbt": "dropped: no"})
     runs = draw_settings.so_far(tmp_path, "periodic-poisson", only={"batch-mlp"})
     assert [r["algorithm"] for r in runs["runs"]] == ["MLP"]
     with pytest.raises(ValueError, match="no run with a checkpoint"):
-        draw_settings.so_far(tmp_path, "periodic-poisson", only={"batch-gbt"})
+        draw_settings.so_far(tmp_path, "periodic-poisson", only={"online-mlp"})
 
 
 def test_draw_lists_its_figures_and_removes_old_ones(
@@ -195,7 +188,7 @@ def test_all_draws_the_other_settings_when_one_raises(
 ) -> None:
     """``--all`` draws every setting it can, and names the ones that raised."""
     for name in ("a", "b", "c"):
-        write_status(tmp_path, name, {"batch-mlp": "shown"})
+        (tmp_path / "results" / name / "batch-mlp").mkdir(parents=True)
     drawn = []
 
     def draw(name: str, result: Any, out: Path) -> None:

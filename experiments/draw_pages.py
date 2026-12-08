@@ -5,7 +5,7 @@ maps each page to its figures, and each figure to its panels, one setting
 and the arms it draws. Everything a page shows comes from that map: its
 figures, their captions, and the ``experiments/run_settings.py`` commands that rerun
 its arms. A panel draws only the arms of the map that
-``results/<setting>/status.toml`` marks shown and that have a finished seed, and
+``results/<setting>/`` publishes and that have a finished seed, and
 the commands list only those, so a page never lists an arm it does not draw.
 
 The script writes, into ``docs/experiments/figures/``:
@@ -25,10 +25,10 @@ Run from the repo root, as the docs build does:
 
     uv run python experiments/draw_pages.py
 
-``--candidate`` draws every arm of the map that ``status.toml`` does not mark
-dropped, with the seeds that have not finished, cut to the checkpoints all
-its seeds reached. That is what each page would show if every arm so far were
-shown, as a dashboard draws it at each checkpoint. ``--published`` names the
+``--candidate`` draws every arm of the map under ``results/``, with the seeds
+that have not finished, cut to the checkpoints all its seeds reached. That is
+what each page would show if every arm so far were shown, as a dashboard draws
+it at each checkpoint. ``--published`` names the
 site's ``pages.json``. A candidate figure that draws the same arms and seeds
 as the published one is then not drawn again, and its entry says so:
 
@@ -571,7 +571,7 @@ def arm_result(
     """The finished runs of one shown arm, as a result file holds them.
 
     ``None`` when the arm is not shown or has no finished run. With
-    ``candidate``, the runs so far of an arm not marked dropped, as
+    ``candidate``, the runs so far of the arm, as
     :func:`draw_settings.so_far` gives them, and ``None`` when it has none.
     """
     if candidate:
@@ -1396,8 +1396,8 @@ PAGES_NAME = "pages.json"
 
 
 def unplaced(root: Path) -> dict[str, dict[str, Any]]:
-    """The seeds so far of each arm not marked dropped that no page names, in
-    the pages' settings, by setting."""
+    """The seeds so far of each arm that no page names, in the pages'
+    settings, by setting."""
     named = {(setting, arm) for _, setting, arm in pages_and_arms()}
     found: dict[str, dict[str, Any]] = {}
     for setting in SETTING_TITLES:
@@ -1427,10 +1427,10 @@ def draw_all(
     """Draw every page and the generality table into ``out``, and list them
     in ``pages.json``.
 
-    With ``candidate``, draw every arm not marked dropped, with its seeds so
-    far, and list in ``unplaced`` the arms no page names. ``published`` is a
-    ``pages.json`` whose figures are not drawn again where the candidate draws
-    the same arms and seeds.
+    With ``candidate``, draw every arm, with its seeds so far, and list in
+    ``unplaced`` the arms no page names. ``published`` is a ``pages.json``
+    whose figures are not drawn again where the candidate draws the same arms
+    and seeds.
     """
     out.mkdir(parents=True, exist_ok=True)
     before = published_figures(published) if published else None
@@ -1460,7 +1460,7 @@ def main() -> None:
     parser.add_argument(
         "--candidate",
         action="store_true",
-        help="draw every arm not marked dropped, with its seeds so far",
+        help="draw every arm, with its seeds so far",
     )
     parser.add_argument(
         "--published",

@@ -14,15 +14,13 @@ predictions and checkpoints:
 A run is finished when ``metrics.jsonl`` has every checkpoint in
 ``config.json`` and the folder has no ``failed.json``.
 
-``results/<setting>/status.toml`` marks each arm that has been decided on:
-shown, which the docs draw, or dropped with a reason, as in
-``"batch-mlp" = "shown"``. An arm missing from it is undecided.
+Every arm published under ``results/<setting>/`` is shown: the docs draw
+it. To stop showing an arm, remove its folder.
 """
 
 from __future__ import annotations
 
 import json
-import tomllib
 from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any
@@ -33,17 +31,13 @@ __all__ = [
     "export_result",
     "finished",
     "read_runs",
-    "read_status",
     "shown",
-    "write_status",
 ]
 
 FOLDER = "results"
 CONFIG_NAME = "config.json"
 METRICS_NAME = "metrics.jsonl"
 FAILED_NAME = "failed.json"
-STATUS_NAME = "status.toml"
-SHOWN = "shown"
 
 
 def _records(folder: Path) -> list[dict[str, Any]]:
@@ -131,39 +125,12 @@ def read_runs(
     return {**result, "runs": runs}
 
 
-def read_status(root: str | Path, setting: str) -> dict[str, str]:
-    """Each decided arm of a setting, and its status, from ``status.toml``."""
-    path = Path(root) / FOLDER / setting / STATUS_NAME
-    if not path.exists():
-        return {}
-    return tomllib.loads(path.read_text())
-
-
 def shown(root: str | Path, setting: str) -> set[str]:
-    """The arms of a setting that the docs draw."""
-    return {arm for arm, v in read_status(root, setting).items() if v == SHOWN}
-
-
-def write_status(root: str | Path, setting: str, status: dict[str, str]) -> None:
-    """Write ``status.toml``, one line per arm, sorted by arm.
-
-    Raises
-    ------
-    ValueError
-        If a status is neither ``shown`` nor ``dropped: <reason>``.
-    """
-    for arm, value in status.items():
-        reason = value.removeprefix("dropped:").strip()
-        if value != SHOWN and (not value.startswith("dropped:") or not reason):
-            raise ValueError(f"{arm}: {value!r} is not shown or dropped: <reason>")
-    path = Path(root) / FOLDER / setting / STATUS_NAME
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # A JSON string is a TOML basic string, so json.dumps quotes both sides.
-    path.write_text(
-        "".join(
-            f"{json.dumps(arm)} = {json.dumps(status[arm])}\n" for arm in sorted(status)
-        )
-    )
+    """The arms of a setting that the docs draw: each one published."""
+    folder = Path(root) / FOLDER / setting
+    if not folder.is_dir():
+        return set()
+    return {p.name for p in folder.iterdir() if p.is_dir()}
 
 
 def export_result(
