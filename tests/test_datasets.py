@@ -766,3 +766,17 @@ def test_block_parity_bayes_risk_of_one_block_is_closed_form(signal: float) -> N
 def test_block_parity_bayes_risk_at_the_defaults() -> None:
     """The defaults, blocks of sizes 2 to 9 at signal 2, give 0.0137%."""
     assert round(block_parity_bayes_risk(), 6) == 0.000137
+
+
+def test_block_parity_bayes_risk_of_one_block_ignores_the_grids() -> None:
+    """One block's risk is the formula, whatever the grid arguments."""
+    fine = block_parity_bayes_risk(min_block_size=3, max_block_size=3)
+    coarse = block_parity_bayes_risk(
+        min_block_size=3,
+        max_block_size=3,
+        log_step=0.5,
+        log_floor=-2.0,
+        score_step=0.5,
+    )
+    assert fine == coarse
+    assert abs(fine - (1 - mean_abs_tanh(2.0) ** 3) / 2) < 1e-9

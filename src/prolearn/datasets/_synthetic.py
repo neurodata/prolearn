@@ -885,8 +885,9 @@ def block_parity_bayes_risk(
     < 0)`. The noise coordinates do not enter. For one block of size
     :math:`m` it is :math:`(1 - a^m) / 2`, with :math:`a = E|\tanh(\mu V)|`
     and :math:`V \sim N(\mu, 1)`. With ``min_block_size`` and
-    ``max_block_size`` both :math:`m`, this gives that one block's risk.
-    For several blocks, this computes it on grids: the law of the sign and
+    ``max_block_size`` both :math:`m`, this computes that formula, with
+    :math:`a` by quadrature, so the grid arguments do not enter. For several
+    blocks, this computes it on grids: the law of the sign and
     the log of :math:`|\tanh(\mu v)|` for one coordinate, convolved within
     each block, mapped to :math:`\operatorname{artanh} T_m`, and convolved
     across blocks. The error comes from the grids' steps, not from sampling.
@@ -917,6 +918,12 @@ def block_parity_bayes_risk(
     sizes = _block_sizes(n_features, min_block_size, max_block_size)
     if isinstance(signal, bool) or not np.isfinite(signal) or signal <= 0:
         raise ValueError(f"signal must be a finite positive number, not {signal!r}")
+    if len(sizes) == 1:
+        # One block: (1 - a^m) / 2, with a = E|tanh(mu V)| on a fine grid of V.
+        v, step = np.linspace(signal - 14.0, signal + 14.0, 1_400_001, retstep=True)
+        density = np.exp(-((v - signal) ** 2) / 2) / math.sqrt(2 * math.pi)
+        a = float(np.sum(np.abs(np.tanh(signal * v)) * density) * step)
+        return (1 - a ** sizes[0]) / 2
     n_log = round(-log_floor / log_step)
     edges = np.linspace(log_floor, 0.0, n_log + 1)
     # |tanh(mu v)| <= e^L exactly when |v| <= artanh(e^L) / mu.
