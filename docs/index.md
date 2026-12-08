@@ -30,18 +30,7 @@ pip install prolearn
 
 These people developed the ideas behind prospective learning:
 
-- [Ashwin De Silva](https://laknath1996.github.io/)
-- [Yuxin Bai](https://github.com/YuxinB)
-- Cecelia Shuai
-- Siyu Yu
-- [Rahul Ramesh](https://rahulramesh.info/)
-- [Rubing Yang](https://scholar.google.com/citations?user=Mo8VdkoAAAAJ)
-- [Aranyak Acharyya](https://aranyak-acharyya.github.io/)
-- Beiya (Alexa) Xu
-- [Pratik Chaudhari](https://pratikac.github.io/)
-- [Konrad Kording](https://koerding.com/)
-- [Timothy Verstynen](https://www.cognitiveaxon.com/)
-- [Joshua T. Vogelstein](https://neurodata.io/about/jovo/)
+[Ashwin De Silva](https://laknath1996.github.io/), [Yuxin Bai](https://github.com/YuxinB), Cecelia Shuai, Siyu Yu, [Rahul Ramesh](https://rahulramesh.info/), [Rubing Yang](https://scholar.google.com/citations?user=Mo8VdkoAAAAJ), [Aranyak Acharyya](https://aranyak-acharyya.github.io/), Beiya (Alexa) Xu, [Pratik Chaudhari](https://pratikac.github.io/), [Konrad Kording](https://koerding.com/), [Timothy Verstynen](https://www.cognitiveaxon.com/), [Joshua T. Vogelstein](https://neurodata.io/about/jovo/).
 
 ## Funding
 
