@@ -14,20 +14,14 @@ since the runs share the machine. Writes
 given as the first argument. Run from the repo root:
 
     uv run --extra torch python experiments/run_optimizers.py --jobs 10
-
-``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``, as
-in ``run_settings.py``, and ``--progress ""`` turns it off. If the writer it
-names cannot be imported, the sweep stops before any run is submitted.
 """
 
 from __future__ import annotations
 
 import argparse
-import contextlib
 import importlib
 import multiprocessing
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import Any, Literal
 
@@ -36,12 +30,8 @@ from run_settings import (
     EARLY_STOPPING,
     N_FUTURES,
     SETTINGS,
-    add_progress,
-    check_progress,
     checkpoints,
-    close_unrun,
     describe,
-    load_writer,
     mlp_params,
     split_stream,
 )
@@ -50,7 +40,7 @@ from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import TorchMLPClassifier
 from prolearn.preprocessing import SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
-from prolearn.resources import ResourceMeter, hardware
+from prolearn.resources import ResourceMeter
 from prolearn.results import write_result
 from prolearn.weights import UniformWeights
 
@@ -69,50 +59,12 @@ ARMS: dict[str, tuple[str, Literal["batch", "online"], str, str, float, float]] 
     "online-sgd-invscaling": ("Pro-OMLP", "online", "sgd", "invscaling", 0.1, 0.01),
 }
 DEFAULTS = {"Pro-MLP": "batch-sgd-0.1", "Pro-OMLP": "online-adagrad-0.1"}
-# The setting's Bayes and chance risks, for the file and a progress tracker.
+# The setting's Bayes and chance risks, for the file.
 REFERENCE = {"bayes": {"value": 0.0}, "chance": {"value": 0.5}}
 
 
-def make_writer(spec: str, slug: str, seed: int, git: dict[str, Any]) -> Any:
-    """The progress writer that ``spec`` names, for one run."""
-    return load_writer(spec)(
-        f"{SETTING}-optimizers-{slug}-seed{seed}",
-        n_steps=SETTINGS[SETTING]["n_steps"],
-        setting=SETTING,
-        arm=slug,
-        seed=seed,
-        commit=git["sha"],
-        dirty=git["dirty"],
-        curve_metric="eval/prospective_risk",
-        levels={level: entry["value"] for level, entry in REFERENCE.items()},
-        hardware=hardware("cpu"),
-    )
-
-
-def run(
-    slug: str, seed: int, git: dict[str, Any], progress: str | None = None
-) -> dict[str, Any]:
-    """Run one arm on one seed, and return its run for the result file.
-
-    With ``progress``, the run makes its writer again in its own process, as
-    the first thing it does, and enters it around all its work, so a run that
-    fails in setup is recorded as failed. The value entered is
-    `evaluate_over_time`'s callback. The writer is thus called twice per run:
-    once by the sweep, to show the run as waiting, and once here. A writer
-    that records when a run is submitted records it again, at the time it
-    starts.
-    """
-    writer = (
-        make_writer(progress, slug, seed, git) if progress else contextlib.nullcontext()
-    )
-    with writer as callback:
-        return run_one(slug, seed, git, callback)
-
-
-def run_one(
-    slug: str, seed: int, git: dict[str, Any], callback: Any = None
-) -> dict[str, Any]:
-    """Run one arm on one seed, passing each step's record to ``callback``."""
+def run(slug: str, seed: int, git: dict[str, Any]) -> dict[str, Any]:
+    """Run one arm on one seed, and return its run for the result file."""
     # One thread per worker. Imported by name, as run_settings.py imports
     # River, so the type check needs no torch.
     importlib.import_module("torch").set_num_threads(1)
@@ -145,7 +97,6 @@ def run_one(
             mode=mode,
             buffer_size=BUFFER_SIZE,
             meter=meter,
-            callback=callback,
         )
     return {
         "algorithm": f"{learner_name} {slug.split('-', 1)[1]}",
@@ -181,15 +132,7 @@ def main() -> None:
     parser.add_argument(
         "--seeds", help="comma-separated seeds, by default 3 to 62 (for tests)"
     )
-    add_progress(
-        parser,
-        "a progress writer to import, as in run_settings.py. Every run "
-        "is submitted before the first starts. "
-        "If the sweep fails, the runs not yet started are left as "
-        "interrupted",
-    )
     args = parser.parse_args()
-    check_progress(parser, args.progress)
     slugs = args.arms.split(",") if args.arms else list(ARMS)
     unknown = sorted(set(slugs) - set(ARMS))
     if unknown:
@@ -204,19 +147,14 @@ def main() -> None:
     setting = SETTINGS[SETTING]
     plan = [(slug, seed) for slug in slugs for seed in seeds]
     runs: list[dict[str, Any]] = []
-    writers: dict[tuple[str, int], Any] = {}
     jobs: dict[Any, tuple[str, int]] = {}
     pool = None
     try:
-        # Every run is submitted before the first starts, so a tracker shows
-        # the runs still waiting.
-        for key in plan if args.progress else []:
-            writers[key] = make_writer(args.progress, *key, git)
         pool = ProcessPoolExecutor(
             max_workers=args.jobs, mp_context=multiprocessing.get_context("spawn")
         )
         for slug, seed in plan:
-            jobs[pool.submit(run, slug, seed, git, args.progress)] = (slug, seed)
+            jobs[pool.submit(run, slug, seed, git)] = (slug, seed)
         for done, job in enumerate(as_completed(jobs), 1):
             runs.append(job.result())
             slug, seed = jobs[job]
@@ -224,19 +162,6 @@ def main() -> None:
     except BaseException:
         if pool is not None:
             pool.shutdown(wait=False, cancel_futures=True)
-        # A run that raised inside its worker closed its own writer. Every
-        # other unfinished run, never submitted, cancelled, still running or
-        # lost with a broken pool, is left as interrupted.
-        submitted = {key: job for job, key in jobs.items()}
-        for key, writer in writers.items():
-            job = submitted.get(key)
-            if (
-                job is None
-                or not job.done()
-                or job.cancelled()
-                or isinstance(job.exception(), BrokenProcessPool)
-            ):
-                close_unrun(writer)
         raise
     pool.shutdown()
     runs.sort(key=lambda r: (list(ARMS).index(r["arm"]), r["seed"]))

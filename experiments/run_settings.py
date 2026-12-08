@@ -43,24 +43,12 @@ and K - 1 drawn fresh. Run from the repo root, naming the setting:
         python experiments/run_settings.py periodic-single \
         --arms batch-mlp-harmonic,batch-mlp
 
-``--progress`` defaults to the environment variable ``PROLEARN_PROGRESS``,
-when it is set and not empty, and ``--progress ""`` turns it off. If the
-writer it names cannot be imported, the script stops before any run starts.
-For example, to track every run with a tracker installed on its own:
-
-    export PROLEARN_PROGRESS=tracker:writer
-    uv run --extra torch --extra plot --with /path/to/tracker \
-        python experiments/run_settings.py periodic-poisson
-
 Each run saves its checkpoints as it goes, in its folder's ``checkpoints/``.
 Point ``--folders`` outside the worktree, so a run outlives its worktree. Run
 the same command again after a stop, and each run picks up after its last
 saved checkpoint, and each finished run is not run again. A batch learner is
 refit to that checkpoint, and an online learner loads the state it saved
 there. ``--fresh`` starts every run over.
-
-``--track-as`` names the setting a progress writer files the runs under, in
-place of the setting's name, and its run names follow with ``/`` as ``-``.
 """
 
 from __future__ import annotations
@@ -69,7 +57,6 @@ import argparse
 import contextlib
 import importlib
 import os
-import signal
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -97,7 +84,6 @@ from prolearn.nn import (
     TorchMLPClassifier,
     TorchTransformerClassifier,
 )
-from prolearn.plotting import MARKERS, arm_styles
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter, hardware
@@ -109,7 +95,6 @@ LEARNING_RATE = 0.3
 ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
 SEEDS = range(5)
-PROGRESS_ENV = "PROLEARN_PROGRESS"
 FOLDERS_ENV = "PROLEARN_RUNS"
 # Where run folders go when $PROLEARN_RUNS is not set: gitignored.
 FOLDERS = Path(__file__).resolve().parents[1] / "checkpoints" / "folders"
@@ -1463,55 +1448,6 @@ def arm_fields(slug: str) -> dict[str, Any]:
     }
 
 
-def tracker_styles(
-    name: str, result: dict[str, Any], slugs: list[str]
-) -> dict[str, dict[str, str]]:
-    """Each planned arm's style for a progress tracker, keyed by slug.
-
-    A tracker draws a setting's arms together, while the figures split them
-    by result, which a tracker cannot know ahead of time. So the planned
-    arms are styled as one figure, in order, by
-    :func:`prolearn.plotting.arm_styles`. No two
-    arms of a setting then share color, line style and marker, unless more
-    arms share a color and line style than there are markers, as in a
-    tuning grid. A tracker then takes the markers in turn again, where a
-    figure would refuse. Each style adds ``label``, the arm's algorithm,
-    which tells such arms apart.
-    """
-    keys = ("algorithm", "family", "mode", "time_features")
-    arms: dict[tuple[Any, ...], dict[str, Any]] = {}
-    for run_ in result["runs"]:
-        arms.setdefault(tuple(run_[k] for k in keys), {k: run_[k] for k in keys})
-    where = {}
-    for slug in slugs:
-        fields = arm_fields(slug)
-        key = tuple(fields[k] for k in keys)
-        arms.setdefault(key, fields)
-        where[slug] = key
-    styled: dict[tuple[Any, ...], dict[str, str]] = {}
-    taken: dict[tuple[str, str], int] = {}
-    for key, arm in arms.items():
-        # Each arm alone gives its color and line style. Markers go in turn
-        # within a color and line style, as arm_styles gives them, and repeat.
-        (style,) = arm_styles([arm], PALETTES.get(name))
-        group = (style["color"].lower(), style["dash"])
-        rank = taken.get(group, 0)
-        taken[group] = rank + 1
-        styled[key] = {**style, "marker": MARKERS[rank % len(MARKERS)]}
-    return {
-        slug: {**styled[key], "label": ARMS[slug][0]} for slug, key in where.items()
-    }
-
-
-def tracker_levels(result: dict[str, Any]) -> dict[str, float]:
-    """The file's chance and Bayes levels that have a value, for a tracker."""
-    return {
-        level: entry["value"]
-        for level, entry in result["reference"].items()
-        if level in ("chance", "bayes") and entry.get("value") is not None
-    }
-
-
 def describe(samples_per_step: Any) -> int | str:
     """A count as it is, or a distribution by name and parameters."""
     if isinstance(samples_per_step, int):
@@ -1519,50 +1455,6 @@ def describe(samples_per_step: Any) -> int | str:
     name = samples_per_step.dist.name
     args = ", ".join(str(a) for a in samples_per_step.args)
     return f"{name}({args})"
-
-
-def load_writer(spec: str) -> Callable[..., Any]:
-    """Import the function that ``MODULE:FUNCTION`` names."""
-    module, _, name = spec.partition(":")
-    if not module or not name:
-        raise ValueError(f"--progress takes MODULE:FUNCTION, not {spec!r}")
-    return getattr(importlib.import_module(module), name)
-
-
-def add_progress(parser: argparse.ArgumentParser, help: str) -> None:
-    """Add ``--progress``, which defaults to ``$PROLEARN_PROGRESS``."""
-    parser.add_argument(
-        "--progress",
-        metavar="MODULE:FUNCTION",
-        default=os.environ.get(PROGRESS_ENV) or None,
-        help=f"{help}. By default ${PROGRESS_ENV}, and '' for none",
-    )
-
-
-def check_progress(parser: argparse.ArgumentParser, spec: str | None) -> None:
-    """Stop with a usage error if the writer ``spec`` names cannot be loaded.
-
-    Called before any run starts, so a missing tracker stops the script at
-    once instead of leaving its runs untracked.
-    """
-    if not spec:
-        return
-    try:
-        load_writer(spec)
-    except ModuleNotFoundError as error:
-        parser.error(
-            f"--progress {spec!r}, from the flag or ${PROGRESS_ENV}: "
-            f"package {error.name!r} is not installed. Add it to the run, "
-            f"as in uv run --with /path/to/{error.name}"
-        )
-    except (ImportError, AttributeError, ValueError) as error:
-        parser.error(f"--progress {spec!r}: {error}")
-
-
-def close_unrun(writer: Any) -> None:
-    """Enter and leave a run's writer as interrupted, for a run never started."""
-    with contextlib.suppress(BaseException), writer:
-        raise KeyboardInterrupt
 
 
 def main() -> None:
@@ -1588,15 +1480,6 @@ def main() -> None:
         default="auto",
         help="where the Transformers run: CUDA, then MPS, then the CPU, or the CPU",
     )
-    add_progress(
-        parser,
-        "a progress writer to import. It is called once per run, before "
-        "the first run starts, with the run's name and its n_steps, "
-        "setting, arm, seed and git state. Each run enters what it "
-        "returns, and passes the value entered to evaluate_over_time "
-        "as its callback. If a run raises, the writers of the runs not "
-        "yet started are entered and left as interrupted",
-    )
     parser.add_argument(
         "--folders",
         type=Path,
@@ -1617,14 +1500,7 @@ def main() -> None:
         action="store_true",
         help="score each run at the last checkpoint alone, t = T, as a pilot",
     )
-    parser.add_argument(
-        "--track-as",
-        help="the setting a progress writer files the runs under, by default "
-        "the setting's name. A scratch run passes scratch/<topic>/<setting>, so "
-        "its runs never mix with the setting's own",
-    )
     args = parser.parse_args()
-    check_progress(parser, args.progress)
     name, setting = args.setting, SETTINGS[args.setting]
     slugs = (
         args.arms.split(",")
@@ -1653,8 +1529,8 @@ def main() -> None:
     gpu = job_gpu(slugs, args.device)
     if gpu is not None:
         resources["hardware"]["gpu"] = gpu
-    new: dict[str, Any] = {
-        "schema_version": 2,
+    git, environment = resources["git"], resources["environment"]
+    header = {
         "setting": {
             "name": name,
             "params": {
@@ -1667,13 +1543,6 @@ def main() -> None:
             "bayes": {"value": setting.get("bayes", 0.0)},
             "chance": {"value": 0.5},
         },
-        "resources": resources,
-        "runs": [],
-    }
-    git, environment = resources["git"], resources["environment"]
-    header = {
-        "setting": new["setting"],
-        "reference": new["reference"],
         "resources": {k: v for k, v in resources.items() if k != "environment"},
     }
     outputs = {
@@ -1682,71 +1551,19 @@ def main() -> None:
         )
         for slug, seed in plan
     }
-    # Every run's writer is made before the first run starts, so a tracker
-    # can show the runs still waiting.
-    writers: list[Any] = []
-    started = 0
-    try:
-        if args.progress:
-            make = load_writer(args.progress)
-            styles = tracker_styles(name, new, slugs)
-            levels = tracker_levels(new)
-            track = args.track_as or name
-            for slug, seed in plan:
-                writers.append(
-                    make(
-                        f"{track.replace('/', '-')}-{slug}-seed{seed}",
-                        n_steps=setting["n_steps"],
-                        setting=track,
-                        arm=slug,
-                        seed=seed,
-                        commit=git["sha"],
-                        dirty=git["dirty"],
-                        curve_metric="eval/prospective_risk",
-                        style=styles[slug],
-                        levels=levels,
-                        hardware=hardware(
-                            transformer_device(args.device)
-                            if ARMS[slug][1] == "Transformer"
-                            else "cpu"
-                        ),
-                    )
-                )
-        for i, (slug, seed) in enumerate(plan):
-            writer = writers[i] if writers else contextlib.nullcontext()
-            started = i + 1
-            with writer as callback:
-                run(
-                    setting,
-                    slug,
-                    seed,
-                    git,
-                    callback,
-                    device=args.device,
-                    folder=outputs[slug, seed].checkpoints,
-                    fresh=args.fresh,
-                    last_only=args.last_only,
-                    output=outputs[slug, seed],
-                )
-    except BaseException:
-        # The runs that never started are left as interrupted, so no tracker
-        # shows them waiting for good.
-        for writer in writers[started:]:
-            close_unrun(writer)
-        raise
-
-
-def stop(signum: int, frame: object) -> None:
-    """Raise `SystemExit` for a signal, so the cleanup a stop runs runs too.
-
-    Python ends on SIGTERM without unwinding, so without this a killed sweep
-    would leave its unstarted runs waiting in a tracker. Later signals are
-    ignored, so a second one does not cut that cleanup short.
-    """
-    signal.signal(signum, signal.SIG_IGN)
-    raise SystemExit(128 + signum)
+    for slug, seed in plan:
+        run(
+            setting,
+            slug,
+            seed,
+            git,
+            device=args.device,
+            folder=outputs[slug, seed].checkpoints,
+            fresh=args.fresh,
+            last_only=args.last_only,
+            output=outputs[slug, seed],
+        )
 
 
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, stop)
     main()

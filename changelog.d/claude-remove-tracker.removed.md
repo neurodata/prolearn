@@ -1,0 +1,1 @@
+`experiments/run_settings.py` and `experiments/run_optimizers.py` no longer load a progress writer: `--progress`, `$PROLEARN_PROGRESS` and `--track-as` are gone, with the SIGTERM handler that closed the unstarted runs' writers. The run board reads each run's folder instead (#291)

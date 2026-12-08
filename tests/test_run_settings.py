@@ -1,4 +1,4 @@
-"""Tests for the progress writers that the experiment scripts load."""
+"""Tests for the experiment scripts that run the settings."""
 
 from __future__ import annotations
 
@@ -39,14 +39,12 @@ def committed(name: str, *, full: bool = False) -> dict[str, Any]:
 
 
 @pytest.fixture(autouse=True)
-def no_writers_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Clear the variables that turn on progress writers, live figures and
-    run folders outside the repo.
+def no_run_folders_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clear the variable that puts run folders outside the repo.
 
     A machine that sets them for its real runs would otherwise hand them to
     the faked runs here. A test that needs one sets it itself.
     """
-    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.delenv("PROLEARN_RUNS", raising=False)
 
 
@@ -77,158 +75,6 @@ def script() -> ModuleType:
     return module
 
 
-class Writer:
-    """Records what happens to it, as a progress writer."""
-
-    def __init__(self, log: list[tuple[str, str]], name: str, **meta: Any) -> None:
-        self.log, self.name, self.meta = log, name, meta
-        log.append(("made", name))
-
-    def __enter__(self) -> Any:
-        """Start the run, and return its callback."""
-        self.log.append(("entered", self.name))
-
-        def callback(update: dict[str, Any]) -> None:
-            self.log.append(("update", self.name))
-
-        return callback
-
-    def __exit__(self, kind: Any, error: Any, trace: Any) -> None:
-        """End the run, noting how."""
-        ended = "ok" if kind is None else kind.__name__
-        self.log.append((ended, self.name))
-
-
-def run_main(
-    script: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    fail_at: int | None = None,
-    flag: bool = True,
-    metas: dict[str, dict[str, Any]] | None = None,
-    extra: list[str] | None = None,
-) -> list[tuple[str, str]]:
-    """Run main with every arm faked, and return the writers' events.
-
-    With ``flag``, the writer is named by ``--progress``. Without, it comes
-    from the environment, which the caller sets. ``metas``, if given, gets
-    each writer's fields by run name.
-    """
-    log: list[tuple[str, str]] = []
-    calls = {"n": 0}
-
-    def fake_run(
-        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
-    ) -> Any:
-        calls["n"] += 1
-        if calls["n"] == fail_at:
-            raise RuntimeError("diverged")
-        callback({"step": 0})
-        return {"algorithm": slug, "seed": seed}
-
-    monkeypatch.setattr(script, "run", fake_run)
-
-    def load_writer(spec: str) -> Any:
-        def make(name: str, **meta: Any) -> Writer:
-            if metas is not None:
-                metas[name] = meta
-            return Writer(log, name, **meta)
-
-        return make
-
-    monkeypatch.setattr(script, "load_writer", load_writer)
-    monkeypatch.setattr(script, "SEEDS", range(2))
-    argv = ["run_settings.py", "periodic-poisson", "--folders", str(tmp_path)]
-    if flag:
-        argv += ["--progress", "any:writer"]
-    argv += extra or []
-    monkeypatch.setattr(sys, "argv", argv)
-    if fail_at is None:
-        script.main()
-    else:
-        with pytest.raises(RuntimeError, match="diverged"):
-            script.main()
-    return log
-
-
-def test_load_writer(script: ModuleType) -> None:
-    """MODULE:FUNCTION imports the function, and other forms are refused."""
-    assert script.load_writer("json:dumps") is __import__("json").dumps
-    for bad in ("json", ":dumps", "json:"):
-        with pytest.raises(ValueError, match="MODULE:FUNCTION"):
-            script.load_writer(bad)
-    with pytest.raises(AttributeError):
-        script.load_writer("json:nothing_here")
-
-
-def test_writers_are_made_first_and_each_wraps_its_run(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Every writer is made before any run, and each run enters its own."""
-    log = run_main(script, monkeypatch, tmp_path)
-    n_runs = (
-        len(set(script.SETTINGS["periodic-poisson"]["arms"]) - script.NAMED_ONLY) * 2
-    )
-    made = [name for event, name in log[:n_runs] if event == "made"]
-    assert len(made) == n_runs
-    assert made[0] == "periodic-poisson-batch-mlp-harmonic-seed0"
-    for name in made:
-        assert [e for e, n in log[n_runs:] if n == name] == ["entered", "update", "ok"]
-
-
-def test_track_as_files_the_runs_under_another_setting(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """--track-as names each writer's setting, and its run names follow with
-    ``/`` as ``-``, so a scratch run never takes a real run's folder."""
-    metas: dict[str, dict[str, Any]] = {}
-    extra = ["--track-as", "scratch/lr/periodic-poisson"]
-    run_main(script, monkeypatch, tmp_path, metas=metas, extra=extra)
-    assert metas
-    assert {meta["setting"] for meta in metas.values()} == {
-        "scratch/lr/periodic-poisson"
-    }
-    assert all(name.startswith("scratch-lr-periodic-poisson-") for name in metas)
-
-
-def test_each_writer_names_the_hardware_its_arm_runs_on(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """A Transformer arm's writer names the device the script picks for it,
-    and every other arm's names the CPU."""
-
-    def transformer_device(choice: str) -> str:
-        return "mps"
-
-    def hardware(device: str) -> dict[str, str]:
-        return {"device": device}
-
-    monkeypatch.setattr(script, "transformer_device", transformer_device)
-    monkeypatch.setattr(script, "hardware", hardware)
-    metas: dict[str, dict[str, Any]] = {}
-    run_main(script, monkeypatch, tmp_path, metas=metas)
-    assert metas
-    for meta in metas.values():
-        kind = script.ARMS[meta["arm"]][1]
-        expected = "mps" if kind == "Transformer" else "cpu"
-        assert meta["hardware"] == {"device": expected}
-
-
-def test_a_failed_run_leaves_later_runs_interrupted(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """The failing run's writer sees the error, and the unstarted runs are
-    left as interrupted, so none stays waiting."""
-    log = run_main(script, monkeypatch, tmp_path, fail_at=2)
-    ends = {
-        name: event for event, name in log if event not in ("made", "entered", "update")
-    }
-    names = [name for event, name in log if event == "made"]
-    assert ends[names[0]] == "ok"
-    assert ends[names[1]] == "RuntimeError"
-    assert all(ends[name] == "KeyboardInterrupt" for name in names[2:])
-
-
 def test_arms_run_only_the_named_arms_each_in_its_folder(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -237,13 +83,10 @@ def test_arms_run_only_the_named_arms_each_in_its_folder(
     holds the environment."""
     outputs: list[Any] = []
 
-    def fake_run(
-        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
-    ) -> Any:
+    def fake_run(setting: Any, slug: str, seed: int, git: Any, **kwargs: Any) -> Any:
         outputs.append(kwargs["output"])
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
-    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.setattr(script, "run", fake_run)
     monkeypatch.setattr(script, "SEEDS", range(2))
     argv = ["run_settings.py", "periodic-single", "--folders", str(tmp_path)]
@@ -279,13 +122,10 @@ def run_adding(
     """
     written: dict[str, Any] = {"plan": []}
 
-    def fake_run(
-        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
-    ) -> Any:
+    def fake_run(setting: Any, slug: str, seed: int, git: Any, **kwargs: Any) -> Any:
         written["plan"].append((slug, seed))
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
-    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.setattr(script, "run", fake_run)
     monkeypatch.setattr(script, "SEEDS", range(3))
     argv = ["run_settings.py", "periodic-single", "--folders", str(tmp_path), *flags]
@@ -498,33 +338,6 @@ def test_periodic_single_has_one_sample_per_step(script: ModuleType) -> None:
             assert np.array_equal(futures["t"][mask], np.arange(c + 1, c + horizon + 1))
 
 
-def test_progress_defaults_to_the_environment(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """With $PROLEARN_PROGRESS set, every run gets a writer, with no flag."""
-    monkeypatch.setenv("PROLEARN_PROGRESS", "any:writer")
-    log = run_main(script, monkeypatch, tmp_path, flag=False)
-    n_arms = len(set(script.SETTINGS["periodic-poisson"]["arms"]) - script.NAMED_ONLY)
-    assert sum(event == "made" for event, _ in log) == n_arms * 2
-
-
-def test_an_empty_flag_turns_the_environment_off(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """``--progress ''`` runs with no writer, whatever the environment says."""
-    monkeypatch.setenv("PROLEARN_PROGRESS", "no_such_tracker:writer")
-
-    def run(*args: Any, **kwargs: Any) -> Any:
-        return {"algorithm": "x"}
-
-    monkeypatch.setattr(script, "run", run)
-    monkeypatch.setattr(script, "SEEDS", range(1))
-    argv = ["run_settings.py", "periodic-poisson", "--folders", str(tmp_path)]
-    argv += ["--progress", ""]
-    monkeypatch.setattr(sys, "argv", argv)
-    script.main()
-
-
 @pytest.fixture(scope="module")
 def sweep() -> ModuleType:
     """The optimizer sweep, imported from its file next to run_settings.py."""
@@ -540,84 +353,6 @@ def sweep() -> ModuleType:
     finally:
         sys.path.remove(str(ROOT / "experiments"))
     return module
-
-
-@pytest.mark.parametrize("name", ["script", "sweep"])
-@pytest.mark.parametrize("from_env", [True, False])
-def test_a_missing_writer_stops_before_any_run(
-    name: str,
-    from_env: bool,
-    request: pytest.FixtureRequest,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """A writer whose package is not installed stops the script before any
-    run, and the message names the package and how to add it."""
-    module = request.getfixturevalue(name)
-    spec = "no_such_tracker.sub:writer"
-
-    def run(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("a run started")
-
-    monkeypatch.setattr(module, "run", run)
-    monkeypatch.setattr(module, "ResourceMeter", run)
-    argv = [f"{name}.py", str(tmp_path / "out.json")]
-    if name == "script":
-        argv = ["run_settings.py", "periodic-poisson", "--folders", str(tmp_path)]
-    if from_env:
-        monkeypatch.setenv("PROLEARN_PROGRESS", spec)
-    else:
-        monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
-        argv += ["--progress", spec]
-    monkeypatch.setattr(sys, "argv", argv)
-    with pytest.raises(SystemExit) as stop:
-        module.main()
-    assert stop.value.code == 2
-    message = capsys.readouterr().err
-    assert "'no_such_tracker'" in message
-    assert "uv run --with" in message
-
-
-def test_a_writer_that_is_not_there_stops_the_script(
-    script: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """A module that imports but lacks the function also stops the script."""
-    monkeypatch.setenv("PROLEARN_PROGRESS", "json:nothing_here")
-    monkeypatch.setattr(sys, "argv", ["run_settings.py", "periodic-poisson"])
-    with pytest.raises(SystemExit):
-        script.main()
-    assert "nothing_here" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize(
-    ("flag", "expected"), [([], "any:writer"), (["--progress", ""], "")]
-)
-def test_the_sweep_takes_progress_from_the_environment(
-    sweep: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    flag: list[str],
-    expected: str,
-) -> None:
-    """The sweep's --progress defaults to $PROLEARN_PROGRESS, and '' overrides
-    it."""
-    seen: list[str | None] = []
-
-    def check_progress(parser: Any, spec: str | None) -> None:
-        seen.append(spec)
-        raise SystemExit(0)
-
-    monkeypatch.setenv("PROLEARN_PROGRESS", "any:writer")
-    monkeypatch.setattr(sweep, "check_progress", check_progress)
-    argv = ["run_optimizers.py", str(tmp_path / "out.json"), *flag]
-    monkeypatch.setattr(sys, "argv", argv)
-    with pytest.raises(SystemExit):
-        sweep.main()
-    assert seen == [expected]
 
 
 def test_a_forecaster_needs_one_sample_per_step(script: ModuleType) -> None:
@@ -1128,7 +863,6 @@ def test_the_sweep_records_its_workers_thread_count(
             raise SystemExit(0)
 
     before = torch.get_num_threads()
-    monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.setattr(sweep, "ResourceMeter", Meter)
     monkeypatch.setattr(sys, "argv", ["run_optimizers.py", str(tmp_path / "o.json")])
     try:
@@ -1180,150 +914,6 @@ def test_one_sample_drift_runs_the_forecasters(script: ModuleType) -> None:
         assert single[key] == steep[key]
     assert {"batch-deepar", "batch-chronos2"} <= set(single["arms"])
     assert script.PALETTES["linear-drift-steep-single"] is script.DRIFT_COLORS
-
-
-def test_tracker_styles_follow_the_figures(script: ModuleType) -> None:
-    """Each planned arm gets its figure style, the palette and its label."""
-    from prolearn.plotting import arm_styles
-
-    result: dict[str, Any] = {"runs": [], "reference": {"chance": {"value": 0.5},
-              "bayes": {"value": None, "reason": "unknown"}}}  # fmt: skip
-    slugs = ["batch-mlp-harmonic", "online-mlp", "batch-transformer-rotary"]
-    styles = script.tracker_styles("linear-drift-steep", result, slugs)
-    palette = script.PALETTES["linear-drift-steep"]
-    assert styles["batch-mlp-harmonic"] == {
-        "color": palette["Pro-MLP"], "dash": "-", "marker": "", "label": "Pro-MLP"
-    }  # fmt: skip
-    expected = arm_styles([script.arm_fields(s) for s in slugs])[2]
-    assert styles["batch-transformer-rotary"] == {**expected, "label": "RoPE-TF"}
-    # Arms already in the file come first, so markers match the figure.
-    old = {**script.arm_fields("batch-mlp-monomial-ahead"), "seed": 0}
-    later = script.tracker_styles(
-        "periodic-poisson", {"runs": [old]}, ["batch-mlp-legendre-ahead"]
-    )
-    both = arm_styles(
-        [
-            script.arm_fields("batch-mlp-monomial-ahead"),
-            script.arm_fields("batch-mlp-legendre-ahead"),
-        ]
-    )
-    assert later["batch-mlp-legendre-ahead"] == {
-        **both[1],
-        "label": "Pro-MLP (Legendre)",
-    }
-    assert both[1]["marker"] == "x"
-    assert script.tracker_levels(result) == {"chance": 0.5}
-
-
-def test_sigterm_becomes_system_exit(script: ModuleType) -> None:
-    """A killed sweep unwinds, so its cleanup and last redraw run."""
-    import signal
-
-    before = signal.getsignal(signal.SIGTERM)
-    try:
-        with pytest.raises(SystemExit) as stopped:
-            script.stop(signal.SIGTERM, None)
-        assert stopped.value.code == 128 + signal.SIGTERM
-        assert signal.getsignal(signal.SIGTERM) is signal.SIG_IGN
-    finally:
-        signal.signal(signal.SIGTERM, before)
-
-
-def test_tracker_styles_take_the_setting_as_one_figure(script: ModuleType) -> None:
-    """A setting with one family keeps its color in a tracker, and arms that
-    share its color and line style take markers in turn."""
-    from prolearn.plotting import FAMILY_COLORS
-
-    styles = script.tracker_styles(
-        "periodic-poisson", {"runs": []}, ["batch-mlp-harmonic", "batch-mlp"]
-    )
-    assert {s["color"] for s in styles.values()} == {FAMILY_COLORS["batch MLP"].lower()}
-    assert styles["batch-mlp-harmonic"]["marker"] == ""
-    assert styles["batch-mlp"]["marker"] == "x"
-
-
-def test_tracker_styles_repeat_markers_in_a_grid(script: ModuleType) -> None:
-    """A grid with more arms of one color and line style than markers still
-    gets tracker styles: the markers go in turn, then repeat, in order, and
-    each label tells the arms apart. Every XOR Trunk task styles them all."""
-    from prolearn.plotting import MARKERS, arm_styles
-
-    slugs = script.SETTINGS["xor-trunk"]["arms"]
-    styles = script.tracker_styles("xor-trunk", {"runs": []}, slugs)
-    assert set(styles) == set(slugs)
-    trees = [s for s in slugs if s.startswith("batch-gbt-")]
-    assert len(trees) > len(MARKERS)
-    markers = [styles[s]["marker"] for s in trees]
-    assert markers == [MARKERS[i % len(MARKERS)] for i in range(len(trees))]
-    assert len({styles[s]["label"] for s in trees}) == len(trees)
-    # Within the markers' count, the tracker gives what arm_styles gives.
-    few = trees[: len(MARKERS)]
-    fields = [script.arm_fields(s) for s in few]
-    expected = arm_styles(fields, script.PALETTES.get("xor-trunk"))
-    assert [{k: styles[s][k] for k in ("color", "dash", "marker")} for s in few] == (
-        expected
-    )
-
-
-def test_tracker_styles_shade_the_language_models(script: ModuleType) -> None:
-    """The language models read raw steps, so a tracker draws them in their
-    family's lighter shade, and the two tell apart by marker."""
-    from prolearn.plotting import FAMILY_COLORS, VARIANT_TINT, _tint
-
-    styles = script.tracker_styles(
-        "periodic-single", {"runs": []}, ["batch-mlp", "batch-astra", "batch-qwen"]
-    )
-    light = _tint(FAMILY_COLORS["batch LLM"], VARIANT_TINT).lower()
-    assert styles["batch-astra"]["color"].lower() == light
-    assert styles["batch-qwen"]["color"].lower() == light
-    assert {styles["batch-astra"]["marker"], styles["batch-qwen"]["marker"]} == {
-        "",
-        "x",
-    }
-
-
-@pytest.mark.parametrize(
-    "name",
-    ["periodic-poisson", "periodic-single", "linear-drift-steep"],
-)
-@pytest.mark.slow
-def test_tracker_styles_match_the_committed_figures(
-    script: ModuleType, name: str
-) -> None:
-    """Each arm of a committed file keeps its figure's line style, and its
-    color where the figure and the setting both hold several families. No two
-    arms share a style, in a figure or to a tracker."""
-    pytest.importorskip("matplotlib")
-    from prolearn import _draw
-
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        import draw_settings
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-    result = committed(name)
-    by_algorithm = {fields[0]: slug for slug, fields in script.ARMS.items()}
-    slugs = list(dict.fromkeys(by_algorithm[r["algorithm"]] for r in result["runs"]))
-    tracker = script.tracker_styles(name, {**result, "runs": []}, slugs)
-    assert len({(s["color"], s["dash"], s["marker"]) for s in tracker.values()}) == (
-        len(slugs)
-    )
-    palette = script.PALETTES.get(name)
-    drawn = 0
-    for part in draw_settings.split(result).values():
-        if not part["runs"]:
-            continue
-        arms = _draw.group(_draw.expand(part))
-        styles = _draw.colors(arms, palette)
-        assert len(set(styles.values())) == len(arms)
-        several = len({arm.family for arm in arms}) > 1
-        for arm, (color, dash, _) in styles.items():
-            style = tracker[by_algorithm[arm.algorithm]]
-            assert style["dash"] == dash
-            if several:
-                assert style["color"] == color
-            drawn += 1
-    assert drawn == len(slugs)
 
 
 def drift_run(algorithm: str, late: float, seed: int) -> dict[str, Any]:
@@ -1714,9 +1304,7 @@ def test_main_without_folders_writes_under_the_default(
     gitignored checkpoints/folders/ when it is not set."""
     seen: list[Path] = []
 
-    def fake_run(
-        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
-    ) -> Any:
+    def fake_run(setting: Any, slug: str, seed: int, git: Any, **kwargs: Any) -> Any:
         kwargs["folder"].mkdir(parents=True)
         seen.append(kwargs["output"].path)
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
@@ -1742,9 +1330,7 @@ def test_main_with_folders_saves_in_each_run_folder_and_keeps_it(
     its checkpoints in that folder's checkpoints/, and keeps them."""
     seen: list[tuple[Path, Path]] = []
 
-    def fake_run(
-        setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
-    ) -> Any:
+    def fake_run(setting: Any, slug: str, seed: int, git: Any, **kwargs: Any) -> Any:
         kwargs["folder"].mkdir(parents=True)
         seen.append((kwargs["output"].path, kwargs["folder"]))
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
