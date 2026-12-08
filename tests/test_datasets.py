@@ -9,7 +9,13 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from prolearn.datasets import make_bernoulli, make_linear_drift, make_periodic
+from prolearn.datasets import (
+    make_bernoulli,
+    make_linear_drift,
+    make_periodic,
+    make_xor_trunk,
+)
+from prolearn.datasets._synthetic import _haar_rotation, _xor_trunk_moments
 
 
 def with_futures(**kwargs: Any) -> tuple[Any, ...]:
@@ -314,16 +320,20 @@ class _NegativeCounts:
         return np.full(size, -1)
 
 
-@pytest.mark.parametrize("make", [make_bernoulli, make_periodic, make_linear_drift])
+@pytest.mark.parametrize(
+    "make", [make_bernoulli, make_periodic, make_linear_drift, make_xor_trunk]
+)
 def test_fixed_count_per_step(make: Any) -> None:
     """An int count gives that many samples at every step, in step order."""
     X, y, t = make(10, samples_per_step=3, random_state=0)
-    assert X.shape == (30, 1)
+    assert X.shape[0] == 30
     assert y.shape == (30,)
     np.testing.assert_array_equal(t, np.repeat(np.arange(1, 11), 3))
 
 
-@pytest.mark.parametrize("make", [make_bernoulli, make_periodic, make_linear_drift])
+@pytest.mark.parametrize(
+    "make", [make_bernoulli, make_periodic, make_linear_drift, make_xor_trunk]
+)
 def test_one_sample_per_step_is_the_default(make: Any) -> None:
     """``samples_per_step=1`` draws exactly the default stream."""
     default = make(50, random_state=4)
@@ -468,3 +478,113 @@ def test_linear_drift_invalid_slope(slope: Any) -> None:
     """A slope that is not a finite number is refused."""
     with pytest.raises(ValueError, match="slope"):
         make_linear_drift(10, slope=slope)
+
+
+def xor_trunk_bayes(X: Any, n_features: int = 51, rotation_state: int = 999) -> Any:
+    """The Bayes rule's labels for XOR Trunk inputs at the default scales."""
+    mean, flipped, variance = _xor_trunk_moments(n_features, 0.5, 1.0)
+    z = X @ _haar_rotation(n_features, rotation_state)
+    return (np.abs(z @ (flipped / variance)) > np.abs(z @ (mean / variance))).astype(
+        np.int64
+    )
+
+
+def test_xor_trunk_stream_arrays() -> None:
+    """The stream has d inputs and a binary label per sample, one per step."""
+    X, y, t = make_xor_trunk(40, 7, random_state=0)
+    assert X.shape == (40, 7)
+    assert X.dtype == np.float64
+    assert y.dtype == np.int64
+    assert set(np.unique(y)) <= {0, 1}
+    np.testing.assert_array_equal(t, np.arange(1, 41))
+
+
+def test_haar_rotation_is_orthogonal_and_fixed_by_its_seed() -> None:
+    """Q is orthogonal, the same for one seed and different for another."""
+    q = _haar_rotation(9, 4)
+    np.testing.assert_allclose(q @ q.T, np.eye(9), atol=1e-12)
+    np.testing.assert_array_equal(q, _haar_rotation(9, 4))
+    assert not np.allclose(q, _haar_rotation(9, 5))
+
+
+def test_xor_trunk_moments() -> None:
+    """The means fall as one over the root of 2i + 1, the variances rise as
+    one over the root of d - i, and the flipped means negate odd coordinates."""
+    mean, flipped, variance = _xor_trunk_moments(4, 0.5, 2.0)
+    np.testing.assert_allclose(mean, 0.5 / np.sqrt([1, 3, 5, 7]))
+    np.testing.assert_allclose(flipped, mean * [1, -1, 1, -1])
+    np.testing.assert_allclose(variance, 4.0 / np.sqrt([4, 3, 2, 1]))
+
+
+def test_xor_trunk_classes_are_mixtures_of_rotated_trunks() -> None:
+    """Rotated back, each class has mean 0 and second moments mu mu^T + Sigma,
+    with its own mu, and the classes are balanced."""
+    n_features = 5
+    X, y, _ = make_xor_trunk(200_000, n_features, random_state=1)
+    z = X @ _haar_rotation(n_features, 999)
+    mean, flipped, variance = _xor_trunk_moments(n_features, 0.5, 1.0)
+    assert abs(y.mean() - 0.5) < 0.005
+    for label, center in ((0, mean), (1, flipped)):
+        part = z[y == label]
+        np.testing.assert_allclose(part.mean(axis=0), 0, atol=0.01)
+        second = part.T @ part / len(part)
+        expected = np.outer(center, center) + np.diag(variance)
+        np.testing.assert_allclose(second, expected, atol=0.02)
+
+
+@pytest.mark.slow
+def test_xor_trunk_bayes_risk_and_chance_for_linear_rules() -> None:
+    """At the defaults the Bayes rule errs on about 13% of samples, and a
+    linear rule through the origin, fit by least squares, errs on about half."""
+    X, y, _ = make_xor_trunk(200_000, random_state=2)
+    assert abs(np.mean(xor_trunk_bayes(X) != y) - 0.1304) < 0.005
+    w = np.linalg.lstsq(X, 2.0 * y - 1, rcond=None)[0]
+    assert abs(np.mean((X @ w > 0) != y) - 0.5) < 0.01
+
+
+def test_xor_trunk_rotation_is_shared_across_seeds() -> None:
+    """Two seeds draw different samples under the same rotation, so the Bayes
+    rule for one rotation fits both, and another rotation's does not."""
+    for seed in (3, 4):
+        X, y, _ = make_xor_trunk(4000, random_state=seed)
+        assert np.mean(xor_trunk_bayes(X) != y) < 0.17
+        assert np.mean(xor_trunk_bayes(X, rotation_state=1) != y) > 0.3
+
+
+def test_xor_trunk_fixed_seed_and_futures() -> None:
+    """A fixed seed reproduces the stream and its futures, the stream does not
+    depend on the futures, and the futures have the shared layout."""
+    kwargs: dict[str, Any] = {"n_steps": 20, "n_features": 3, "random_state": 5}
+    first = make_xor_trunk(**kwargs, checkpoints=[0, 10], horizon=4, n_futures=2)
+    second = make_xor_trunk(**kwargs, checkpoints=[0, 10], horizon=4, n_futures=2)
+    assert len(first) == 4
+    for a, b in zip(first[:3], second[:3], strict=True):
+        np.testing.assert_array_equal(a, b)
+    for key in first[3]:
+        np.testing.assert_array_equal(first[3][key], second[3][key])
+    alone = make_xor_trunk(**kwargs)
+    for a, b in zip(first[:3], alone, strict=True):
+        np.testing.assert_array_equal(a, b)
+    futures = first[3]
+    assert futures["X"].shape == (2 * 2 * 4, 3)
+    np.testing.assert_array_equal(futures["checkpoint"], np.repeat([0, 10], 8))
+    np.testing.assert_array_equal(futures["future"], np.tile(np.repeat([0, 1], 4), 2))
+    np.testing.assert_array_equal(
+        futures["t"],
+        np.concatenate([np.tile(np.arange(1, 5), 2), np.tile(np.arange(11, 15), 2)]),
+    )
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"mean_scale": 0.0},
+        {"noise_scale": -1.0},
+        {"mean_scale": np.nan},
+        {"noise_scale": True},
+    ],
+)
+def test_xor_trunk_invalid_scales(kwargs: dict[str, Any]) -> None:
+    """The scales must be finite and positive."""
+    with pytest.raises(ValueError, match="finite positive"):
+        make_xor_trunk(10, 3, **kwargs)
