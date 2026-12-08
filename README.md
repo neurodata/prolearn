@@ -1,6 +1,7 @@
 # prolearn
 
 [![CI](https://github.com/neurodata/prolearn/actions/workflows/ci.yml/badge.svg)](https://github.com/neurodata/prolearn/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/neurodata/prolearn/graph/badge.svg)](https://codecov.io/gh/neurodata/prolearn)
 [![Docs](https://github.com/neurodata/prolearn/actions/workflows/docs.yml/badge.svg)](https://docs.neurodata.io/prolearn/)
 [![PyPI](https://img.shields.io/pypi/v/prolearn)](https://pypi.org/project/prolearn/)
 [![Python](https://img.shields.io/pypi/pyversions/prolearn)](https://pypi.org/project/prolearn/)
