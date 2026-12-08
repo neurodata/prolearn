@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any, overload
 
@@ -533,8 +534,9 @@ def make_xor_trunk(
     ``random_state`` shares it. Both classes are symmetric about 0, so every
     linear rule is right half the time. The Bayes rule labels :math:`x` as 1
     when :math:`|\tilde\mu^\top \Sigma^{-1} Q^\top x| > |\mu^\top \Sigma^{-1}
-    Q^\top x|`, and its risk has no closed form. The samples do not depend on
-    the step, so the Bayes risk is the same for any weights over the future.
+    Q^\top x|`, and :func:`xor_trunk_bayes_risk` gives its risk in closed
+    form. The samples do not depend on the step, so the Bayes risk is the
+    same for any weights over the future.
 
     Parameters
     ----------
@@ -618,3 +620,48 @@ def make_xor_trunk(
         "future": future,
     }
     return X, y, t, futures
+
+
+def _normal_cdf(x: float) -> float:
+    """The standard normal CDF."""
+    return 0.5 * math.erfc(-x / math.sqrt(2))
+
+
+def xor_trunk_bayes_risk(
+    n_features: int = 51, *, mean_scale: float = 0.5, noise_scale: float = 1.0
+) -> float:
+    r"""The Bayes risk of :func:`make_xor_trunk`, in closed form.
+
+    The rotation does not change it, so take :math:`Q = I`. With :math:`w =
+    \Sigma^{-1} \mu`, let :math:`u` and :math:`v` sum :math:`w_i z_i` over the
+    even and the odd coordinates, counted from 0. The Bayes rule labels
+    :math:`z` as 1 when :math:`u` and :math:`v` differ in sign. Given the class
+    and the mixture's sign, :math:`u` and :math:`v` are independent normals,
+    because they share no coordinate and :math:`\Sigma` is diagonal. Their
+    means are :math:`\pm a` and :math:`\pm b`, with the mixture's sign, and
+    their variances :math:`a` and :math:`b`, where :math:`a` and :math:`b` sum
+    :math:`\mu_i^2 / \sigma_i^2` over the even and the odd coordinates. The
+    rule errs when exactly one of them has the wrong sign, so with :math:`p =
+    \Phi(-\sqrt a)` and :math:`q = \Phi(-\sqrt b)` the risk is
+    :math:`p(1 - q) + q(1 - p)`.
+
+    Parameters
+    ----------
+    n_features : int, default=51
+        The dimension :math:`d`.
+    mean_scale : float, default=0.5
+        The scale :math:`b` of the means.
+    noise_scale : float, default=1.0
+        The scale :math:`\sigma` of the standard deviations.
+
+    Returns
+    -------
+    float
+        The Bayes risk.
+    """
+    n_features = _check_count("n_features", n_features)
+    mean, _, variance = _xor_trunk_moments(n_features, mean_scale, noise_scale)
+    snr = mean**2 / variance
+    p = _normal_cdf(-math.sqrt(float(snr[0::2].sum())))
+    q = _normal_cdf(-math.sqrt(float(snr[1::2].sum())))
+    return p * (1 - q) + q * (1 - p)

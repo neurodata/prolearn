@@ -1751,7 +1751,7 @@ def test_xor_trunk_file_holds_its_bayes_risk(
             argv[-1] = "batch-mlp-adagrad-0.03"
         monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "0"])
         script.main()
-    assert written["xor-trunk"]["reference"]["bayes"] == {"value": 0.1304}
+    assert written["xor-trunk"]["reference"]["bayes"] == {"value": 0.130049}
     assert written["periodic-single"]["reference"]["bayes"] == {"value": 0.0}
     params = written["xor-trunk"]["setting"]["params"]
     assert params["n_features"] == 51

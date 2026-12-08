@@ -1,0 +1,1 @@
+XOR Trunk's Bayes risk is now computed in closed form, 0.130049, by the new `prolearn.datasets.xor_trunk_bayes_risk`. It was recorded as 0.1304, a Monte Carlo estimate, and its docstring said it had no closed form (#281).

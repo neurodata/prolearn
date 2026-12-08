@@ -14,6 +14,7 @@ from prolearn.datasets import (
     make_linear_drift,
     make_periodic,
     make_xor_trunk,
+    xor_trunk_bayes_risk,
 )
 from prolearn.datasets._synthetic import _haar_rotation, _xor_trunk_moments
 
@@ -480,9 +481,11 @@ def test_linear_drift_invalid_slope(slope: Any) -> None:
         make_linear_drift(10, slope=slope)
 
 
-def xor_trunk_bayes(X: Any, n_features: int = 51, rotation_state: int = 999) -> Any:
-    """The Bayes rule's labels for XOR Trunk inputs at the default scales."""
-    mean, flipped, variance = _xor_trunk_moments(n_features, 0.5, 1.0)
+def xor_trunk_bayes(
+    X: Any, n_features: int = 51, rotation_state: int = 999, mean_scale: float = 0.5
+) -> Any:
+    """The Bayes rule's labels for XOR Trunk inputs, with unit noise scale."""
+    mean, flipped, variance = _xor_trunk_moments(n_features, mean_scale, 1.0)
     z = X @ _haar_rotation(n_features, rotation_state)
     return (np.abs(z @ (flipped / variance)) > np.abs(z @ (mean / variance))).astype(
         np.int64
@@ -537,7 +540,7 @@ def test_xor_trunk_bayes_risk_and_chance_for_linear_rules() -> None:
     """At the defaults the Bayes rule errs on about 13% of samples, and a
     linear rule through the origin, fit by least squares, errs on about half."""
     X, y, _ = make_xor_trunk(200_000, random_state=2)
-    assert abs(np.mean(xor_trunk_bayes(X) != y) - 0.1304) < 0.005
+    assert abs(np.mean(xor_trunk_bayes(X) != y) - xor_trunk_bayes_risk()) < 0.004
     w = np.linalg.lstsq(X, 2.0 * y - 1, rcond=None)[0]
     assert abs(np.mean((X @ w > 0) != y) - 0.5) < 0.01
 
@@ -588,3 +591,21 @@ def test_xor_trunk_invalid_scales(kwargs: dict[str, Any]) -> None:
     """The scales must be finite and positive."""
     with pytest.raises(ValueError, match="finite positive"):
         make_xor_trunk(10, 3, **kwargs)
+
+
+def test_xor_trunk_bayes_risk_at_the_defaults() -> None:
+    """The closed form at the setting's parameters, and chance with one
+    coordinate, where the classes coincide."""
+    assert round(xor_trunk_bayes_risk(), 6) == 0.130049
+    assert xor_trunk_bayes_risk(1) == 0.5
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("n_features", "mean_scale"), [(4, 1.0), (10, 0.7)])
+def test_xor_trunk_bayes_risk_matches_the_rule_elsewhere(
+    n_features: int, mean_scale: float
+) -> None:
+    """The closed form matches the Bayes rule's error away from the defaults."""
+    X, y, _ = make_xor_trunk(200_000, n_features, mean_scale=mean_scale, random_state=5)
+    error = np.mean(xor_trunk_bayes(X, n_features, mean_scale=mean_scale) != y)
+    assert abs(error - xor_trunk_bayes_risk(n_features, mean_scale=mean_scale)) < 0.004
