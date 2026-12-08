@@ -1,0 +1,1 @@
+`experiments/arms.py` now holds `ARMS`, `NAMED_ONLY` and each setting's arm list, `SETTING_ARMS`, as plain literals that import only the standard library. `run_settings.py` builds `SETTINGS` from it, so tools can read the arms without prolearn's dependencies (#311)
