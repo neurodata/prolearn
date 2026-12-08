@@ -49,15 +49,39 @@ def _records(folder: Path) -> list[dict[str, Any]]:
     return sorted(records, key=lambda record: record["t"])
 
 
+def _number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
 def finished(folder: str | Path) -> bool:
     """Whether the run in ``folder`` has a record at every checkpoint, and
-    did not fail."""
+    did not fail.
+
+    ``config.json`` must plan at least one checkpoint. A ``metrics.jsonl``
+    line that is not a JSON object with a number ``t``, such as a line torn
+    by a run still writing, is skipped. ``tests/reference/completion_cases.json``
+    holds the cases every reader of run folders shares.
+    """
     folder = Path(folder)
-    stored = folder / CONFIG_NAME
-    if not stored.exists() or (folder / FAILED_NAME).exists():
+    if (folder / FAILED_NAME).exists():
         return False
-    planned = json.loads(stored.read_text())["run"]["checkpoints"]
-    reached = {record["t"] for record in _records(folder)}
+    try:
+        run = json.loads((folder / CONFIG_NAME).read_text())["run"]
+        planned = run["checkpoints"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    if not (isinstance(planned, list) and planned and all(map(_number, planned))):
+        return False
+    reached = set()
+    path = folder / METRICS_NAME
+    lines = path.read_text().splitlines() if path.exists() else []
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(record, dict) and _number(record.get("t")):
+            reached.add(record["t"])
     return set(planned) <= reached
 
 
