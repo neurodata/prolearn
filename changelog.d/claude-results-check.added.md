@@ -1,0 +1,1 @@
+A pull request that changes `results/` must pass the new `results` CI job, which `ci-ok` waits on: `experiments/check_results.py` requires every arm the pull request changes and keeps to have every seed, finished, of code on the target branch, and valid against the result schema. Removing a whole arm passes, and a code-only pull request skips the job (#313)
