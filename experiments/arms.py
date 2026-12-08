@@ -2,9 +2,9 @@
 
 Plain literals, importing only the standard library, so a reader needs none
 of prolearn's dependencies. ``run_settings.py`` builds each setting from
-``SETTING_ARMS``, and prolearn-dev's board and launcher load this file by its
-path, ``experiments/arms.py`` in a prolearn checkout. Keep that path, and
-keep the file free of imports beyond the standard library.
+``SETTING_ARMS``, and the maintainer's run tools load this file by its path,
+``experiments/arms.py``. Keep that path, and keep the file free of imports
+beyond the standard library.
 """
 
 from __future__ import annotations

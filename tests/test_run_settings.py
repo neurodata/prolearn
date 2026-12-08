@@ -1861,8 +1861,9 @@ def test_setting_arms_match_the_settings(script: ModuleType) -> None:
 
 
 def test_arms_imports_only_the_standard_library() -> None:
-    """prolearn-dev loads ``arms.py`` by its path, with none of prolearn's
-    dependencies installed, so it may import only the standard library."""
+    """The maintainer's run tools load ``arms.py`` by its path, with none of
+    prolearn's dependencies installed, so it may import only the standard
+    library."""
     import ast
 
     tree = ast.parse((ROOT / "experiments" / "arms.py").read_text())
