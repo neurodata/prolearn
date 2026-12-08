@@ -1,0 +1,1 @@
+Run folders: `finished` now skips torn or malformed `metrics.jsonl` lines and refuses a config with no checkpoints, instead of raising or passing, as the shared completion cases in `tests/reference/completion_cases.json` say.
