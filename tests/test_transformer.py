@@ -1047,6 +1047,20 @@ def test_muon_takes_the_weight_decay(decay: float) -> None:
     ]
 
 
+@pytest.mark.parametrize("decay", [-0.1, float("nan"), float("inf")])
+def test_bad_weight_decay_is_refused(decay: float) -> None:
+    """weight_decay must be finite and nonnegative."""
+    X, y, t = stream(20)
+    with pytest.raises(ValueError, match="weight_decay"):
+        model(weight_decay=decay).fit(X, y, t=t)
+
+
+def test_partial_fit_ignores_min_iter() -> None:
+    """Online updates take no epochs, so min_iter is not checked."""
+    X, y, t = stream(20)
+    model(max_iter=3, min_iter=4).partial_fit(X, y, t=t, classes=[0, 1])
+
+
 def test_transformer_min_iter_above_max_iter_is_refused() -> None:
     """min_iter may not exceed max_iter."""
     X, y, t = stream(20)

@@ -408,3 +408,9 @@ def test_min_iter_above_max_iter_is_refused() -> None:
     X, y, t = stream(20)
     with pytest.raises(ValueError, match="min_iter"):
         model(max_iter=3, min_iter=4).fit(X, y, t=t)
+
+
+def test_gru_partial_fit_ignores_min_iter() -> None:
+    """Online updates take no epochs, so min_iter is not checked."""
+    X, y, t = stream(20)
+    model(max_iter=3, min_iter=4).partial_fit(X, y, t=t, classes=[0, 1])

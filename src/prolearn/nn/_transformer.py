@@ -535,6 +535,10 @@ class TorchTransformerClassifier(_ContextClassifier):
             raise ValueError("d_model / nhead must be an even integer")
         if self.num_layers < 1:
             raise ValueError("num_layers must be at least 1")
+        if not (math.isfinite(self.weight_decay) and self.weight_decay >= 0):
+            raise ValueError(
+                f"weight_decay must be finite and nonnegative, not {self.weight_decay}"
+            )
 
     def _build(self, torch: Any, n_features: int, n_classes: int) -> Any:
         # Features fit to the steps have no window before any steps, so their

@@ -170,11 +170,6 @@ class _ContextClassifier:
     def _initialize(self, n_features: int, classes: NDArray[Any]) -> None:
         torch = self._import_torch()
         self._check_params()
-        if not 0 <= self.min_iter <= self.max_iter:
-            raise ValueError(
-                f"min_iter must be in 0..max_iter ({self.max_iter}), "
-                f"not {self.min_iter}"
-            )
         self._offset_weights()
         self._rng = np.random.default_rng(self.random_state)
         seed = int(self._rng.integers(2**63 - 1))
@@ -415,6 +410,11 @@ class _ContextClassifier:
         assert labels is not None
         if np.any(np.diff(steps) < 0):
             raise ValueError("t must never decrease")
+        if not 0 <= self.min_iter <= self.max_iter:
+            raise ValueError(
+                f"min_iter must be in 0..max_iter ({self.max_iter}), "
+                f"not {self.min_iter}"
+            )
         if classes is None:
             if labels.size == 0:
                 raise ValueError("classes must be given when y is empty")
