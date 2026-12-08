@@ -16,6 +16,20 @@ from typing import Literal
 # features of each token's step to that token, with attention on places.
 ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-mlp-harmonic": ("Pro-MLP", "MLP", "batch", "harmonic"),
+    # Each family with its block parity recipe (#281 Q49).
+    "batch-mlp-tuned-harmonic": ("Pro-MLP (tuned)", "MLP", "batch", "harmonic"),
+    "batch-transformer-tuned-harmonic": (
+        "Pro-TF (tuned)",
+        "Transformer",
+        "batch",
+        "harmonic",
+    ),
+    "batch-ydf-tuned-harmonic": (
+        "Pro-Oblique Forest (tuned)",
+        "YDF",
+        "batch",
+        "harmonic",
+    ),
     "batch-mlp": ("MLP", "MLP", "batch", None),
     "online-mlp-harmonic": ("Pro-OMLP", "MLP", "online", "harmonic"),
     "online-mlp": ("OMLP", "MLP", "online", None),
@@ -187,6 +201,9 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-transformer-small-monomial-ahead",
         "batch-transformer-small-rotary",
         "batch-mlp-fourier-monomial-ahead",
+        "batch-mlp-tuned-harmonic",
+        "batch-transformer-tuned-harmonic",
+        "batch-ydf-tuned-harmonic",
     ],
     "linear-drift-steep": [
         "batch-mlp-harmonic",

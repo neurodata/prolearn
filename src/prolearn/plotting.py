@@ -73,7 +73,8 @@ FAMILY_COLORS: Mapping[str, str] = MappingProxyType(
     {
         "batch MLP": "#56B4E9",
         "online MLP": "#56B4E9",
-        "batch GBT": "#EE6677",
+        "batch GBT": "#999933",
+        "batch YDF": "#EE6677",
         "online ARF": "#EE6677",
         "batch Transformer": "#009E73",
         "online Transformer": "#009E73",
@@ -86,15 +87,16 @@ FAMILY_COLORS: Mapping[str, str] = MappingProxyType(
         "batch LLM": "#AA3377",
     }
 )
-"""The color of each method family, one per model: the MLPs blue, the trees
-red, the Transformers green, the CNNs pink, the GRUs orange and the
-pretrained forecaster Chronos-2 yellow, and the recurrent forecaster DeepAR
-purple, and the language models that label each future in context, such as
-Astra, wine. Each online family is listed just after its batch counterpart, and
-the two share a color. Chronos-2 and DeepAR each have a batch family alone.
+"""The color of each method family, one per model: the MLPs blue, the
+oblique and online trees red, the axis-aligned boosted trees olive, the
+Transformers green, the CNNs pink, the GRUs orange, the pretrained forecaster
+Chronos-2 yellow, the recurrent forecaster DeepAR purple, and the language
+models that label each future in context, such as Astra, wine. Each online
+family is listed just after its batch counterpart, and the two share a color.
+The axis-aligned trees, Chronos-2 and DeepAR each have a batch family alone.
 The blue, green, pink, orange and yellow are from the Okabe-Ito palette, the
-red from Paul Tol's bright scheme, the purple from ColorBrewer's Paired
-scheme, and the wine from Paul Tol's bright scheme.
+red and the wine from Paul Tol's bright scheme, the olive from his muted
+scheme, and the purple from ColorBrewer's Paired scheme.
 
 A family not listed here is refused, so each family keeps one color in every
 figure.
