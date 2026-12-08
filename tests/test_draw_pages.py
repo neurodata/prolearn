@@ -319,13 +319,11 @@ def planned(algorithm: str, seed: int, reached: int) -> dict[str, Any]:
     }
 
 
-def test_a_candidate_draws_arms_not_dropped_with_seeds_so_far(
-    pages: ModuleType, tmp_path: Path
-) -> None:
-    """The published draw takes shown arms' finished seeds. The candidate
-    takes every arm not dropped, unfinished seeds too, cut to the checkpoints
-    all its seeds reached, and lists which seeds finished."""
-    from result_folders import export_result, write_status
+def test_a_candidate_draws_seeds_so_far(pages: ModuleType, tmp_path: Path) -> None:
+    """The published draw takes each arm's finished seeds. The candidate
+    takes unfinished seeds too, cut to the checkpoints all its seeds
+    reached, and lists which seeds finished."""
+    from result_folders import export_result
 
     nothing: dict[str, Any] = {}
     header = {
@@ -340,28 +338,23 @@ def test_a_candidate_draws_arms_not_dropped_with_seeds_so_far(
     }
     for arm, runs in arms.items():
         export_result({**header, "runs": runs}, tmp_path, lambda run, a=arm: a)
-    write_status(
-        tmp_path,
-        "periodic-poisson",
-        {"batch-mlp": "shown", "batch-gbt": "dropped: no"},
-    )
     setting = "periodic-poisson"
     published = pages.arm_seeds(tmp_path, setting, "batch-mlp")
     assert published == {"seeds": [0], "finished": [0], "reached": 3}
-    assert pages.arm_seeds(tmp_path, setting, "batch-mlp-harmonic") is None
+    harmonic = pages.arm_seeds(tmp_path, setting, "batch-mlp-harmonic")
+    assert harmonic == {"seeds": [0], "finished": [0], "reached": 3}
     candidate = pages.arm_seeds(tmp_path, setting, "batch-mlp", candidate=True)
     assert candidate == {"seeds": [0, 1], "finished": [0], "reached": 1}
-    assert pages.arm_seeds(tmp_path, setting, "batch-gbt", candidate=True) is None
+    assert pages.arm_seeds(tmp_path, setting, "batch-gbt", candidate=True)
     assert pages.arm_seeds(tmp_path, setting, "batch-mlp-harmonic", candidate=True)
     assert pages.arm_seeds(tmp_path, "linear-drift-steep", "batch-mlp", True) is None
     # The map names batch-mlp and batch-mlp-harmonic on periodic-poisson, so
-    # only an arm it does not name is unplaced.
+    # only the arms it does not name are unplaced.
     export_result(
         {**header, "runs": [planned("Mystery", 0, 4)]}, tmp_path, lambda run: "zz"
     )
-    assert pages.unplaced(tmp_path) == {
-        setting: {"zz": {"seeds": [0], "finished": [0], "reached": 3}}
-    }
+    one = {"seeds": [0], "finished": [0], "reached": 3}
+    assert pages.unplaced(tmp_path) == {setting: {"batch-gbt": one, "zz": one}}
     pages.arm_result.cache_clear()
 
 

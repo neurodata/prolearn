@@ -28,7 +28,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Each run writes its folder on the host, under `$RUNBOARD_RUNS/prolearn/folders/<snapshot>/<setting>/<arm>/seed<N>/`, with its checkpoints, so a stopped run resumes when the same snapshot runs it again.
 - `runboard keep` copies runs into neurodata/prolearn-dev's `runs/<snapshot>/`. Runs from any code may be kept there.
 - A figure draws only runs whose prolearn code tree is the tree of a commit on `main`. `runboard publish` copies kept runs into `results/` and refuses any other run. A publish lands through a pull request.
-- An arm is shown or dropped in `results/<setting>/status.toml`, changed by a pull request. The next docs build draws a shown arm. The site builds only when the maintainer asks, with `gh workflow run docs.yml`. Show an arm only when every seed has finished. An arm marked neither is undecided. The docs never show a dropped arm.
+- Every arm published under `results/<setting>/` is shown, and the next docs build draws it. Publishing an arm, or removing its folder, goes through a pull request. The site builds only when the maintainer asks, with `gh workflow run docs.yml`. Publish an arm only when every seed has finished.
 - Check a finding that looks too good to trust before showing its arm.
 - When an arm's seeds finish, draw its setting with `uv run --extra plot python experiments/draw_settings.py SETTING --unfinished --out DIR`, from a checkout whose `results/` holds the runs and with `DIR` in your scratch space, and show the maintainer the figure.
 - An arm's code merges into `main` through a pull request whenever it is ready. No run waits on it. A change to what a page says is a pull request too.
@@ -55,7 +55,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 - Every run's `config.json` has a `resources` block: wall-clock time, FLOPs, peak memory, energy where measured, hardware, library versions, and the git SHA with a flag for uncommitted changes.
 - Each experiment page makes one claim. Each figure makes one point that no other figure on its page makes. Draw no panel that repeats another. `PAGES` in `experiments/draw_pages.py` maps each page to its figures and each figure to its settings and arms. The page's figures, its captions' seed counts and its `run_settings.py` commands all come from that map, so a page never lists an arm it does not draw.
-- Draw figures from the finished runs in `results/`, never from a live run. The docs draw only the arms `results/<setting>/status.toml` marks shown.
+- Draw figures from the finished runs in `results/`, never from a live run. The docs draw every arm published there.
 - Experiment pages describe the shape of the curves: when an arm leaves chance, how it falls, where it levels off, and how far apart curves sit on a log axis. They quote no result numbers, such as risks, means over seeds or FLOPs ratios, and hold no tables of them. `results/` keeps the numbers. Numbers that define a setting or a learner stay.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
 - Each figure draws the fewest arms that make its point. The Generality table holds the rest.

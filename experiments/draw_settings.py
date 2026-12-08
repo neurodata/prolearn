@@ -15,17 +15,17 @@ repo root after ``run_settings.py``, naming the setting:
     uv run --extra plot python experiments/draw_settings.py periodic-single
 
 The figures draw the finished runs under ``results/<setting>/`` of the arms that
-``results/<setting>/status.toml`` marks shown. ``--all`` draws every setting
+``results/<setting>/`` publishes. ``--all`` draws every setting
 with a shown arm, as the docs build does. ``--runs`` reads ``results/`` from
 another clone, such as the results clone. ``--result`` and ``--out`` draw a
 result file into another folder.
 
-``--unfinished`` draws every run so far, finished or not, of each arm not
-marked dropped, as a dashboard that watches the results clone does at each
-new checkpoint. An arm with an unfinished seed is cut to the checkpoints all
-its seeds reached, so its seeds share checkpoints. Runs that raised are left
-out. A retired setting, whose every arm is dropped, has nothing to draw: the
-script stops with an error and its last figures stay as they are.
+``--unfinished`` draws every run so far, finished or not, of each arm, as a
+dashboard that watches the results clone does at each new checkpoint. An arm
+with an unfinished seed is cut to the checkpoints all its seeds reached, so
+its seeds share checkpoints. Runs that raised are left out. A setting with no
+published arm has nothing to draw: the script stops with an error and its
+last figures stay as they are.
 
 Each draw writes ``<setting>-figures.json`` beside the figures: when it drew,
 from how many runs, and each figure's file and caption, in page order. A
@@ -51,7 +51,7 @@ import run_settings
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from result_folders import read_runs, read_status, shown
+from result_folders import read_runs, shown
 from run_settings import ARMS, PALETTES, SETTINGS, with_running
 from scipy import stats
 
@@ -723,8 +723,8 @@ def shown_runs(root: Path, name: str) -> dict[str, Any]:
 def so_far(
     root: Path, name: str, only: Collection[str] | None = None
 ) -> dict[str, Any]:
-    """Every run so far of a setting's arms not marked dropped, as one figure
-    shows them. ``only`` keeps just the named arms.
+    """Every run so far of a setting's arms, as one figure shows them.
+    ``only`` keeps just the named arms.
 
     Runs that raised are left out. An unfinished run keeps the checkpoints it
     reached. It then joins its arm by `run_settings.with_running`, longest
@@ -737,11 +737,7 @@ def so_far(
         If the setting has no run with a checkpoint.
     """
     base = Path(root) / "results" / name
-    status = read_status(root, name)
-    dropped = {
-        arm for arm, v in status.items() if v.partition(":")[0].strip() == "dropped"
-    }
-    arms = {p.name for p in base.iterdir() if p.is_dir()} - dropped
+    arms = shown(root, name)
     if only is not None:
         arms &= set(only)
     result = read_runs(root, name, only_finished=False, with_failed=False, arms=arms)
@@ -841,7 +837,7 @@ def main() -> None:
     parser.add_argument(
         "--unfinished",
         action="store_true",
-        help="draw every run so far of each arm not marked dropped",
+        help="draw every run so far of each arm",
     )
     args = parser.parse_args()
     if args.unfinished and (args.all or args.result):
@@ -850,8 +846,9 @@ def main() -> None:
         # Each setting is drawn on its own, so the runs of one cannot stop
         # the others' figures, or the docs that show them.
         failed = []
-        for status in sorted((args.runs / "results").glob("*/status.toml")):
-            name = status.parent.name
+        results = args.runs / "results"
+        for folder in sorted(results.iterdir() if results.is_dir() else []):
+            name = folder.name
             if not shown(args.runs, name):
                 continue
             try:
