@@ -10,7 +10,9 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from prolearn.datasets import (
+    block_parity_bayes_risk,
     make_bernoulli,
+    make_block_parity,
     make_linear_drift,
     make_periodic,
     make_xor_trunk,
@@ -322,7 +324,14 @@ class _NegativeCounts:
 
 
 @pytest.mark.parametrize(
-    "make", [make_bernoulli, make_periodic, make_linear_drift, make_xor_trunk]
+    "make",
+    [
+        make_bernoulli,
+        make_periodic,
+        make_linear_drift,
+        make_xor_trunk,
+        make_block_parity,
+    ],
 )
 def test_fixed_count_per_step(make: Any) -> None:
     """An int count gives that many samples at every step, in step order."""
@@ -333,7 +342,14 @@ def test_fixed_count_per_step(make: Any) -> None:
 
 
 @pytest.mark.parametrize(
-    "make", [make_bernoulli, make_periodic, make_linear_drift, make_xor_trunk]
+    "make",
+    [
+        make_bernoulli,
+        make_periodic,
+        make_linear_drift,
+        make_xor_trunk,
+        make_block_parity,
+    ],
 )
 def test_one_sample_per_step_is_the_default(make: Any) -> None:
     """``samples_per_step=1`` draws exactly the default stream."""
@@ -609,3 +625,144 @@ def test_xor_trunk_bayes_risk_matches_the_rule_elsewhere(
     X, y, _ = make_xor_trunk(200_000, n_features, mean_scale=mean_scale, random_state=5)
     error = np.mean(xor_trunk_bayes(X, n_features, mean_scale=mean_scale) != y)
     assert abs(error - xor_trunk_bayes_risk(n_features, mean_scale=mean_scale)) < 0.004
+
+
+def block_parity_bayes(X: Any, signal: float, sizes: Any = range(2, 10)) -> Any:
+    """The block-parity Bayes rule: 1 when the blocks' artanh scores sum > 0."""
+    t = np.tanh(signal * X)
+    score = np.zeros(len(X))
+    start = 0
+    for size in sizes:
+        T = np.prod(t[:, start : start + size], axis=1)
+        score += np.log1p(T) - np.log1p(-T)
+        start += size
+    return (score > 0).astype(int)
+
+
+def mean_abs_tanh(signal: float) -> float:
+    """E|tanh(mu V)| with V ~ N(mu, 1), by quadrature."""
+    v = np.linspace(signal - 13, signal + 13, 400_001)
+    density = np.exp(-((v - signal) ** 2) / 2) / np.sqrt(2 * np.pi)
+    return float(np.sum(np.abs(np.tanh(signal * v)) * density) * (v[1] - v[0]))
+
+
+def test_block_parity_stream_arrays() -> None:
+    """One sample of 51 inputs per step, balanced labels."""
+    X, y, t = make_block_parity(4000, random_state=0)
+    assert X.shape == (4000, 51)
+    assert np.array_equal(t, np.arange(1, 4001))
+    assert abs(y.mean() - 0.5) < 0.03
+
+
+def test_block_parity_sign_products_are_the_label() -> None:
+    """With a large signal, each block's sign product is 2y - 1."""
+    X, y, _ = make_block_parity(2000, signal=50.0, random_state=1)
+    start = 0
+    for size in range(2, 10):
+        product = np.prod(np.sign(X[:, start : start + size]), axis=1)
+        assert np.array_equal(product, 2 * y - 1)
+        start += size
+
+
+def test_block_parity_sizes_and_noise_follow_the_arguments() -> None:
+    """Blocks of sizes 3 to 5 take the first 12 coordinates, noise the rest."""
+    X, y, _ = make_block_parity(
+        4000,
+        n_features=20,
+        min_block_size=3,
+        max_block_size=5,
+        signal=50.0,
+        random_state=5,
+    )
+    assert X.shape == (4000, 20)
+    start = 0
+    for size in (3, 4, 5):
+        product = np.prod(np.sign(X[:, start : start + size]), axis=1)
+        assert np.array_equal(product, 2 * y - 1)
+        start += size
+    noise = np.sign(X[:, 12:]) > 0
+    assert np.all(np.abs(noise[y == 0].mean(0) - noise[y == 1].mean(0)) < 0.05)
+
+
+def test_block_parity_part_of_a_block_says_nothing() -> None:
+    """All but one coordinate of every block, and the noise, have signs
+    independent of the label."""
+    X, y, _ = make_block_parity(200_000, signal=50.0, random_state=2)
+    lasts = np.cumsum(range(2, 10)) - 1
+    keep = np.setdiff1d(np.arange(51), lasts)
+    signs = np.sign(X[:, keep]) > 0
+    # Each sign pattern of 2 coordinates is as common in both classes.
+    for i, j in [(0, 2), (2, 3), (5, 40), (keep.size - 2, keep.size - 1)]:
+        for a in (False, True):
+            for b in (False, True):
+                cell = (signs[:, i] == a) & (signs[:, j] == b)
+                assert abs(cell[y == 0].mean() - cell[y == 1].mean()) < 0.01
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"min_block_size": 5, "max_block_size": 4},
+        {"n_features": 8, "min_block_size": 2, "max_block_size": 4},
+    ],
+)
+def test_block_parity_invalid_blocks(kwargs: dict[str, Any]) -> None:
+    """The blocks must run upward and fit in ``n_features``."""
+    with pytest.raises(ValueError, match=r"max_block_size|n_features"):
+        make_block_parity(10, **kwargs)
+    with pytest.raises(ValueError, match=r"max_block_size|n_features"):
+        block_parity_bayes_risk(**kwargs)
+
+
+def test_block_parity_blocks_may_fill_every_coordinate() -> None:
+    """Blocks of sizes 2 to 4 fit 9 coordinates exactly, with no noise."""
+    X, _, _ = make_block_parity(10, n_features=9, max_block_size=4, random_state=0)
+    assert X.shape == (10, 9)
+
+
+@pytest.mark.parametrize("signal", [0.0, -1.0, float("nan")])
+def test_block_parity_invalid_signal(signal: float) -> None:
+    """The signal must be finite and positive."""
+    with pytest.raises(ValueError, match="finite positive"):
+        make_block_parity(10, signal=signal)
+
+
+def test_block_parity_fixed_seed_and_futures() -> None:
+    """A seed fixes the stream, and asking for futures leaves it unchanged."""
+    kwargs: dict[str, Any] = {"n_steps": 30, "random_state": 7}
+    first = make_block_parity(**kwargs, checkpoints=[0, 10], horizon=4, n_futures=2)
+    second = make_block_parity(**kwargs, checkpoints=[0, 10], horizon=4, n_futures=2)
+    for a, b in zip(first[:3], second[:3], strict=True):
+        np.testing.assert_array_equal(a, b)
+    alone = make_block_parity(**kwargs)
+    for a, b in zip(first[:3], alone, strict=True):
+        np.testing.assert_array_equal(a, b)
+    futures = first[3]
+    assert futures["X"].shape == (2 * 2 * 4, 51)
+    np.testing.assert_array_equal(np.unique(futures["checkpoint"]), [0, 10])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("signal", [1.0, 1.5])
+def test_block_parity_bayes_risk_matches_the_rule(signal: float) -> None:
+    """The computed Bayes risk matches the Bayes rule's error on fresh draws."""
+    X, y, _ = make_block_parity(400_000, signal=signal, random_state=3)
+    error = np.mean(block_parity_bayes(X, signal) != y)
+    assert abs(error - block_parity_bayes_risk(signal=signal)) < 0.003
+
+
+@pytest.mark.parametrize("signal", [1.0, 2.0])
+def test_block_parity_bayes_risk_of_one_block_is_closed_form(signal: float) -> None:
+    """For one block of size m it is (1 - E|tanh(mu V)|^m) / 2, V ~ N(mu, 1)."""
+    a = mean_abs_tanh(signal)
+    for size in (2, 5):
+        risk = block_parity_bayes_risk(
+            min_block_size=size, max_block_size=size, signal=signal, log_step=1e-3
+        )
+        assert abs(risk - (1 - a**size) / 2) < 1e-4
+
+
+@pytest.mark.slow
+def test_block_parity_bayes_risk_at_the_defaults() -> None:
+    """The defaults, blocks of sizes 2 to 9 at signal 2, give 0.0137%."""
+    assert round(block_parity_bayes_risk(), 6) == 0.000137

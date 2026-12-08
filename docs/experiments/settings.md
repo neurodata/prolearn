@@ -32,11 +32,32 @@ Each learner family's optimizer and rate are tuned on one stream that does not c
 
 Each run lasts $T = 500$ steps. Scored at step 500, its risk averages $K \times H = 20{,}000$ fresh samples. Prospective risk weighs a horizon of $H = 200$ steps. The Bayes risk, 13.0%, has a closed form, which {func}`prolearn.datasets.xor_trunk_bayes_risk` computes. Learners stop early after 30 epochs without a lower held-out error.
 
+### Block parity
+
+Each learner family is tuned on this stream, and no experiment runs it. Each sample has 51 coordinates: one block of each size from 2 to 9, then 7 noise coordinates. Each coordinate is a random sign times a signal of 2, plus standard normal noise. Within each block, the signs multiply to the label, written as $\pm 1$. Any set of coordinates that holds no whole block says nothing of the label, so every linear rule is right half the time. {func}`prolearn.datasets.make_block_parity` draws the stream, and sets the block sizes, the number of coordinates and the signal.
+
+- **`block-parity`** holds one sample per step, drawn the same way at every step.
+
+Each run lasts $T = 500$ steps, with a horizon of $H = 200$ steps. Each sign's posterior mean given its coordinate is $\tanh(\mu x)$, with $\mu$ the signal. So a block of size $m$, used alone, has Bayes risk $R_{m} = (1 - a^{m})/2$, with $a$ the mean of $\lvert\tanh(\mu x)\rvert$ for $x \sim N(\mu, 1)$. At $\mu = 2$, $a = 0.955$. Blocks used together add their evidence, and {func}`prolearn.datasets.block_parity_bayes_risk` computes their Bayes risk.
+
+| Block size | Bayes risk, this block alone | Bayes risk, blocks 2 to this size together |
+| --- | --- | --- |
+| 2 | 4.45% | 4.45% |
+| 3 | 6.52% | 1.15% |
+| 4 | 8.50% | 0.40% |
+| 5 | 10.4% | 0.16% |
+| 6 | 12.2% | 0.077% |
+| 7 | 13.9% | 0.040% |
+| 8 | 15.6% | 0.023% |
+| 9 | 17.1% | 0.014% |
+
+The last row is the setting's Bayes risk. A learner that finds only the blocks up to some size does no better than that size's row. Finding a block of size $m$ means searching among $\binom{51}{m}$ sets of coordinates, so the larger blocks are much harder to find.
+
 ## Evals
 
 An eval scores a learner on an experiment's stream. Every result page uses the same eval, prospective risk.
 
-At each checkpoint, the learner stops and predicts the future. Prospective risk is the share of its predictions that are wrong over the next $H$ steps, weighted uniformly over the steps and averaged over $K = 100$ futures that continue the stream from that checkpoint. A learner that guesses scores chance, 0.5, and one that knows the rule at every step scores the Bayes risk, 0 in every setting here but XOR Trunk. [Evaluating a learner](../algorithms/evaluate.md) gives the algorithm, and {func}`prolearn.model_selection.evaluate_over_time` computes it. Each seed draws one stream, shared by every learner, so arms pair by seed.
+At each checkpoint, the learner stops and predicts the future. Prospective risk is the share of its predictions that are wrong over the next $H$ steps, weighted uniformly over the steps and averaged over $K = 100$ futures that continue the stream from that checkpoint. A learner that guesses scores chance, 0.5, and one that knows the rule at every step scores the Bayes risk, 0 in every setting here but XOR Trunk and block parity. [Evaluating a learner](../algorithms/evaluate.md) gives the algorithm, and {func}`prolearn.model_selection.evaluate_over_time` computes it. Each seed draws one stream, shared by every learner, so arms pair by seed.
 
 ## Learners
 

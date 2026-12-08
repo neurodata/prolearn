@@ -622,6 +622,192 @@ def make_xor_trunk(
     return X, y, t, futures
 
 
+def _block_sizes(
+    n_features: int, min_block_size: int, max_block_size: int
+) -> list[int]:
+    """Check block parity's arguments and return its block sizes, in order."""
+    n_features = _check_count("n_features", n_features)
+    low = _check_count("min_block_size", min_block_size)
+    high = _check_count("max_block_size", max_block_size)
+    if high < low:
+        raise ValueError(
+            f"max_block_size ({high}) must be at least min_block_size ({low})"
+        )
+    sizes = list(range(low, high + 1))
+    if sum(sizes) > n_features:
+        raise ValueError(
+            f"blocks of sizes {low} to {high} need {sum(sizes)} coordinates, "
+            f"more than n_features ({n_features})"
+        )
+    return sizes
+
+
+@overload
+def make_block_parity(
+    n_steps: int,
+    *,
+    n_features: int = ...,
+    min_block_size: int = ...,
+    max_block_size: int = ...,
+    signal: float = ...,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: None = ...,
+    horizon: None = ...,
+    n_futures: None = ...,
+    random_state: int | np.random.Generator | None = ...,
+) -> Stream: ...
+
+
+@overload
+def make_block_parity(
+    n_steps: int,
+    *,
+    n_features: int = ...,
+    min_block_size: int = ...,
+    max_block_size: int = ...,
+    signal: float = ...,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: Sequence[int],
+    horizon: int,
+    n_futures: int,
+    random_state: int | np.random.Generator | None = ...,
+) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]: ...
+
+
+def make_block_parity(
+    n_steps: int,
+    *,
+    n_features: int = 51,
+    min_block_size: int = 2,
+    max_block_size: int = 9,
+    signal: float = 2.0,
+    samples_per_step: SamplesPerStep = 1,
+    checkpoints: Sequence[int] | None = None,
+    horizon: int | None = None,
+    n_futures: int | None = None,
+    random_state: int | np.random.Generator | None = None,
+) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
+    r"""Draw a stream of block-parity samples, the same at every step.
+
+    The coordinates come in order: one block :math:`B_m` of each size
+    :math:`m` from ``min_block_size`` to ``max_block_size``, then noise
+    coordinates up to ``n_features`` in all. Each sample draws
+    :math:`y \sim \text{Bernoulli}(1/2)` and signs :math:`s_i \in \{-1, 1\}`.
+    Within each block the signs are uniform among the patterns whose product
+    is :math:`2y - 1`, and the noise coordinates' signs are uniform. Then
+    :math:`x_i = \mu s_i + \varepsilon_i` with :math:`\varepsilon_i \sim
+    N(0, 1)` i.i.d. and :math:`\mu` the ``signal``.
+
+    Any set of coordinates that holds no whole block has the same
+    distribution in both classes, so it says nothing of :math:`y`. With
+    blocks of size at least 2, every linear rule is right half the time.
+
+    Each sign has posterior mean :math:`E[s_i \mid x_i] = \tanh(\mu x_i)`,
+    and the coordinates are independent, so block :math:`B_m` has
+    :math:`T_m(x) = \prod_{i \in B_m} \tanh(\mu x_i)` as the posterior mean
+    of :math:`2y - 1`. Used alone, a block of size :math:`m` has Bayes risk
+    :math:`(1 - a^m) / 2`, with :math:`a = E|\tanh(\mu V)|` and
+    :math:`V \sim N(\mu, 1)`. All blocks together, the Bayes rule labels
+    :math:`x` as 1 when :math:`\sum_m \operatorname{artanh} T_m(x) > 0`.
+    Its risk has no closed form, and :func:`block_parity_bayes_risk`
+    computes it. The samples do not depend on the step, so the Bayes risk is
+    the same for any weights over the future. Sparse Parity, in Tomita et al.
+    (2020, JMLR), is one block of uniform inputs.
+
+    Parameters
+    ----------
+    n_steps : int
+        The number of steps :math:`T`.
+    n_features : int, default=51
+        The number of coordinates :math:`d`, blocks and noise together.
+    min_block_size : int, default=2
+        The size of the first and smallest block.
+    max_block_size : int, default=9
+        The size of the last and largest block.
+    signal : float, default=2.0
+        The mean's size :math:`\mu`, in units of the noise's standard
+        deviation.
+    samples_per_step : int or distribution, default=1
+        The number of samples at each step: an int fixes it, and a frozen
+        discrete distribution from :mod:`scipy.stats`, such as
+        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
+        may have none. Futures are drawn the same way.
+    checkpoints : sequence of int, optional
+        The steps from which to draw futures, increasing, in ``0..n_steps``.
+        Futures from step 0 start at step 1, before any data.
+    horizon : int, optional
+        The number of future steps :math:`H` in each future.
+    n_futures : int, optional
+        The number of futures :math:`K` drawn from each checkpoint.
+    random_state : int, numpy.random.Generator or None, default=None
+        The seed of the samples. The stream is drawn before the futures, so it
+        does not depend on whether futures are asked for.
+
+    Returns
+    -------
+    X : ndarray of shape (n_samples, n_features)
+        The inputs, one row per sample.
+    y : ndarray of shape (n_samples,)
+        The labels, 0 or 1.
+    t : ndarray of shape (n_samples,)
+        The step of each sample, in ``1..n_steps``, nondecreasing.
+    futures : dict
+        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
+        given. Flat arrays with one row per future sample, ordered by
+        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
+        sample's step, which runs past ``n_steps`` near the end,
+        ``"checkpoint"``, the step it continues from, and ``"future"``, its
+        index in ``0..n_futures - 1``.
+
+    Raises
+    ------
+    ValueError
+        If ``max_block_size`` is below ``min_block_size``, or the blocks need
+        more than ``n_features`` coordinates.
+    """
+    n_steps = _check_count("n_steps", n_steps)
+    sizes = _block_sizes(n_features, min_block_size, max_block_size)
+    n_features = int(n_features)
+    if isinstance(signal, bool) or not np.isfinite(signal) or signal <= 0:
+        raise ValueError(f"signal must be a finite positive number, not {signal!r}")
+    samples_per_step = _check_samples_per_step(samples_per_step)
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
+    # The last coordinate of each block, whose sign makes the product.
+    lasts = np.cumsum(sizes) - 1
+    starts = lasts - np.array(sizes) + 1
+    rng = np.random.default_rng(random_state)
+
+    def draw(
+        steps: NDArray[np.int64],
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+        n = steps.size
+        y = rng.integers(0, 2, n)
+        signs = np.where(rng.random((n, n_features)) < 0.5, -1.0, 1.0)
+        for start, last in zip(starts, lasts, strict=True):
+            rest = np.prod(signs[:, start:last], axis=1)
+            signs[:, last] = (2.0 * y - 1.0) * rest
+        X = signal * signs + rng.standard_normal((n, n_features))
+        return X, y.astype(np.int64)
+
+    (t,) = _repeat_by_count(
+        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
+    )
+    X, y = draw(t)
+    if index is None:
+        return X, y, t
+
+    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
+    future_X, future_y = draw(future_t)
+    futures: Futures = {
+        "X": future_X,
+        "y": future_y,
+        "t": future_t,
+        "checkpoint": checkpoint,
+        "future": future,
+    }
+    return X, y, t, futures
+
+
 def _normal_cdf(x: float) -> float:
     """The standard normal CDF."""
     return 0.5 * math.erfc(-x / math.sqrt(2))
@@ -665,3 +851,102 @@ def xor_trunk_bayes_risk(
     p = _normal_cdf(-math.sqrt(float(snr[0::2].sum())))
     q = _normal_cdf(-math.sqrt(float(snr[1::2].sum())))
     return p * (1 - q) + q * (1 - p)
+
+
+def _normal_cdfs(x: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The standard normal CDF, elementwise."""
+    return 0.5 * np.vectorize(math.erfc)(-np.asarray(x, dtype=float) / math.sqrt(2))
+
+
+def _convolve(a: NDArray[np.float64], b: NDArray[np.float64]) -> NDArray[np.float64]:
+    """The full linear convolution of two nonnegative arrays, by FFT."""
+    n = a.size + b.size - 1
+    size = 1 << (n - 1).bit_length()
+    out = np.fft.irfft(np.fft.rfft(a, size) * np.fft.rfft(b, size), size)[:n]
+    return np.clip(out, 0.0, None)
+
+
+def block_parity_bayes_risk(
+    n_features: int = 51,
+    *,
+    min_block_size: int = 2,
+    max_block_size: int = 9,
+    signal: float = 2.0,
+    log_step: float = 1e-4,
+    log_floor: float = -30.0,
+    score_step: float = 1e-3,
+) -> float:
+    r"""The Bayes risk of :func:`make_block_parity`, to about :math:`10^{-5}`.
+
+    Given :math:`y = 1`, every block's sign product is 1, so with
+    :math:`v_i = s_i x_i \sim N(\mu, 1)` i.i.d., each block's statistic is
+    :math:`T_m = \prod_{i \in B_m} \tanh(\mu v_i)`, the blocks are
+    independent, and the risk is :math:`P(\sum_m \operatorname{artanh} T_m
+    < 0)`. The noise coordinates do not enter. For one block of size
+    :math:`m` it is :math:`(1 - a^m) / 2`, with :math:`a = E|\tanh(\mu V)|`
+    and :math:`V \sim N(\mu, 1)`. With ``min_block_size`` and
+    ``max_block_size`` both :math:`m`, this gives that one block's risk.
+    For several blocks, this computes it on grids: the law of the sign and
+    the log of :math:`|\tanh(\mu v)|` for one coordinate, convolved within
+    each block, mapped to :math:`\operatorname{artanh} T_m`, and convolved
+    across blocks. The error comes from the grids' steps, not from sampling.
+
+    Parameters
+    ----------
+    n_features : int, default=51
+        The number of coordinates :math:`d`, blocks and noise together. It
+        does not change the risk, and is checked as
+        :func:`make_block_parity` checks it.
+    min_block_size : int, default=2
+        The size of the smallest block.
+    max_block_size : int, default=9
+        The size of the largest block.
+    signal : float, default=2.0
+        The mean's size :math:`\mu`.
+    log_step, log_floor : float, default=1e-4, -30.0
+        The step of the grid of :math:`\log|T_m|`, and its lowest value,
+        below which mass is dropped.
+    score_step : float, default=1e-3
+        The step of the grid of :math:`\operatorname{artanh} T_m`.
+
+    Returns
+    -------
+    float
+        The Bayes risk.
+    """
+    sizes = _block_sizes(n_features, min_block_size, max_block_size)
+    if isinstance(signal, bool) or not np.isfinite(signal) or signal <= 0:
+        raise ValueError(f"signal must be a finite positive number, not {signal!r}")
+    n_log = round(-log_floor / log_step)
+    edges = np.linspace(log_floor, 0.0, n_log + 1)
+    # |tanh(mu v)| <= e^L exactly when |v| <= artanh(e^L) / mu.
+    reach = np.arctanh(np.minimum(np.exp(edges), 1 - 1e-16)) / signal
+    below = _normal_cdf(-signal)
+    up = _normal_cdfs(reach - signal) - (1 - _normal_cdf(signal))
+    down = below - _normal_cdfs(-reach - signal)
+    up -= up[0]
+    down -= down[0]
+    p_up, p_down = np.diff(up), np.diff(down)
+    p_up[-1] += 1 - below - up[-1]
+    p_down[-1] += below - down[-1]
+    centers = (edges[:-1] + edges[1:]) / 2
+    magnitude = np.arctanh(np.minimum(np.exp(centers), 1 - 1e-16))
+    reach_score = float(magnitude.max()) + score_step
+    n_score = 2 * math.ceil(reach_score / score_step) + 1
+    zero = n_score // 2
+    total = np.ones(1)
+    origin = 0
+    for size in sizes:
+        positive, negative = p_up.copy(), p_down.copy()
+        for _ in range(size - 1):
+            positive, negative = (
+                (_convolve(positive, p_up) + _convolve(negative, p_down))[-n_log:],
+                (_convolve(positive, p_down) + _convolve(negative, p_up))[-n_log:],
+            )
+        score = np.zeros(n_score)
+        at = zero + np.rint(magnitude / score_step).astype(int)
+        np.add.at(score, at, positive)
+        np.add.at(score, 2 * zero - at, negative)
+        total = _convolve(total, score)
+        origin += zero
+    return float(total[:origin].sum() + total[origin] / 2)
