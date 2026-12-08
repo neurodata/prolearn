@@ -32,7 +32,7 @@ classifiers = [
 plot = ["matplotlib>=3.9"]
 torch = ["torch>=2.6"]
 torch-cuda = ["torch>=2.6"]
-baselines = ["river>=0.27"]
+baselines = ["river>=0.27", "ydf>=0.17"]
 energy = [
     "zeus>=0.17; sys_platform != 'darwin'",
     "zeus[apple]>=0.17; sys_platform == 'darwin'",
