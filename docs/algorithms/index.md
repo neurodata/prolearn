@@ -52,7 +52,7 @@ A Pro- arm that stops early holds out its latest data instead of a random draw: 
 | --- | --- |
 | LLM | A language model that reads the history as text, rows of $t$, $x$ and $y$, and labels each future's rows, following [the in-context pseudocode](in-context.md). Astra is OpenAI's GPT-6.2 Astra at low reasoning effort, {class}`prolearn.baselines.AstraClassifier`, whose FLOPs are unknown. Qwen, {class}`prolearn.baselines.QwenClassifier`, and Gemma, {class}`prolearn.baselines.GemmaClassifier`, are open-weight models on a GPU |
 
-**Training FLOPs.** The MLPs', Transformers' and GRUs' training FLOPs are measured by torch's FLOP counter. The trees' are estimated: the Forest's from its node counts, and the OForest's from River's source and each tree's node snapshot. DeepAR's are estimated by torch's FLOP counter, with oneDNN off so the counter sees the recurrent layer's matrix products.
+**Training FLOPs.** The MLPs', Transformers' and GRUs' training FLOPs are measured by torch's FLOP counter. The trees' are estimated: the Forest's from its node counts, the OForest's from River's source and each tree's node snapshot, and the oblique boosted trees' from YDF's source and the fitted trees. DeepAR's are estimated by torch's FLOP counter, with oneDNN off so the counter sees the recurrent layer's matrix products.
 
 ## Pseudocode
 

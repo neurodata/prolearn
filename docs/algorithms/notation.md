@@ -57,6 +57,7 @@ The pseudocode pages use these symbols.
 | $\bar I \in \lbrace 0, \ldots, I\rbrace$ | the last iteration the early stop ran |
 | $i^{\ast} \in \lbrace 0, \ldots, I\rbrace$ | the iteration with the least $L_{i}$ |
 | $Q \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$ | patience. $Q = \infty$ searches all $I$ iterations |
+| $I_{0} \in \lbrace 0, \ldots, I\rbrace$ | the fewest iterations the search may choose. Iterations before it count neither as chosen nor against patience |
 | $\delta \in [0, \infty)$ | tolerance |
 ```
 

@@ -386,6 +386,13 @@ class TorchTransformerClassifier(_ContextClassifier):
     n_iter_no_change : int, default=10
         :meth:`fit` stops after this many epochs in a row without an
         improvement.
+    weight_decay : float, default=0.0
+        Muon's weight decay on the blocks' matrices, under the ``"muon"``
+        solver. The other solvers ignore it.
+    min_iter : int, default=0
+        Under ``early_stopping``, :meth:`fit` chooses no fewer epochs than
+        this, and the epochs before it do not count against
+        ``n_iter_no_change``. It must not exceed ``max_iter``.
     early_stopping : bool, default=False
         Stop :meth:`fit` by prospective risk on the latest steps, not by the
         training loss. :meth:`fit` holds out the latest
@@ -454,6 +461,8 @@ class TorchTransformerClassifier(_ContextClassifier):
         max_iter: int = 100,
         tol: float = 1e-4,
         n_iter_no_change: int = 10,
+        weight_decay: float = 0.0,
+        min_iter: int = 0,
         early_stopping: bool = False,
         validation_fraction: float = 0.2,
         validation_loss: str = "zero_one_loss",
@@ -477,6 +486,8 @@ class TorchTransformerClassifier(_ContextClassifier):
         self.max_iter = max_iter
         self.tol = tol
         self.n_iter_no_change = n_iter_no_change
+        self.min_iter = min_iter
+        self.weight_decay = weight_decay
         self.early_stopping = early_stopping
         self.validation_fraction = validation_fraction
         self.validation_loss = validation_loss
@@ -586,7 +597,7 @@ class TorchTransformerClassifier(_ContextClassifier):
             lr=_MATRIX_RATE * scale,
             momentum=0.95,
             nesterov=True,
-            weight_decay=0.0,
+            weight_decay=self.weight_decay,
             ns_steps=5,
         )
         adamw = torch.optim.AdamW(

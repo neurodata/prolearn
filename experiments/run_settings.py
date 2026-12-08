@@ -77,7 +77,12 @@ from prolearn.baselines import (
     QwenClassifier,
     WorkerClassifier,
 )
-from prolearn.datasets import make_linear_drift, make_periodic, make_xor_trunk
+from prolearn.datasets import (
+    make_block_parity,
+    make_linear_drift,
+    make_periodic,
+    make_xor_trunk,
+)
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import (
@@ -161,6 +166,19 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "bayes": 0.130049,
         "patience": 30,
         "arms": SETTING_ARMS["xor-trunk"],
+    },
+    # Block parity: one block of each size from 2 to 9, then 7 noise
+    # coordinates, at signal 2. It is the tuning setting, and no experiment
+    # runs it (#318). The Bayes risk is block_parity_bayes_risk's.
+    "block-parity": {
+        "generator": make_block_parity,
+        "params": {},
+        "n_steps": 500,
+        "samples_per_step": 1,
+        "horizon": 200,
+        "bayes": 0.000137,
+        "patience": 30,
+        "arms": SETTING_ARMS["block-parity"],
     },
 }
 # The small Transformer arms' sizes, in place of the defaults (#180). With 16

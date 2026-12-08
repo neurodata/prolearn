@@ -1,0 +1,1 @@
+Block parity, a stream whose label is the sign product of each block of coordinates, with `make_block_parity` to draw it, `block_parity_bayes_risk` for its Bayes risk, and the `block-parity` setting, which tunes the learner families and runs no arms. (#318)

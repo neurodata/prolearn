@@ -18,3 +18,4 @@ Baselines
    QwenClassifier
    WorkerClassifier
    WorkerError
+   YDFObliqueClassifier

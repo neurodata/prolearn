@@ -11,7 +11,9 @@ Datasets
    :nosignatures:
 
    make_bernoulli
+   make_block_parity
    make_linear_drift
    make_periodic
    make_xor_trunk
    xor_trunk_bayes_risk
+   block_parity_bayes_risk

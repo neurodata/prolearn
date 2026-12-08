@@ -84,6 +84,15 @@ conflicts = [[
 ]]
 
 [[package]]
+name = "absl-py"
+version = "2.5.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/1f/1d/58e2b5a6e4d703ccb2a029943d665974cb3d5a4fb2b3e3675dd03a9df10e/absl_py-2.5.1.tar.gz", hash = "sha256:286e71c82c1a38e75bbcf185f9b37d0305ad7786535107cb49bf4df9ff2e1f95", size = 118387, upload-time = "2026-10-09T08:38:58.037Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b3/7d/01e62f59e4166af1be6238d9f2b7f3453630c51b8044b412d05b5606532a/absl_py-2.5.1-py3-none-any.whl", hash = "sha256:721200f2f0e9960f2ca9dc3a2a706b201f5f75d812c158f059cbbe29eeafbdb8", size = 137673, upload-time = "2026-10-09T08:38:56.629Z" },
+]
+
+[[package]]
 name = "accessible-pygments"
 version = "0.0.5"
 source = { registry = "https://pypi.org/simple" }
@@ -2415,6 +2424,7 @@ dependencies = [
 [package.optional-dependencies]
 baselines = [
     { name = "river", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
+    { name = "ydf", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
 ]
 energy = [
     { name = "zeus", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
@@ -2491,6 +2501,7 @@ requires-dist = [
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'torch-cuda'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "prolearn", extra = "torch-cuda" } },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'torch'", specifier = ">=2.6" },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'torch-cuda'", specifier = ">=2.6" },
+    { name = "ydf", marker = "extra == 'baselines'", specifier = ">=0.17" },
     { name = "zeus", marker = "sys_platform != 'darwin' and extra == 'energy'", specifier = ">=0.17" },
     { name = "zeus", extras = ["apple"], marker = "sys_platform == 'darwin' and extra == 'energy'", specifier = ">=0.17" },
 ]
@@ -2538,6 +2549,21 @@ test = [
     { name = "pytest-cov", specifier = ">=6" },
     { name = "pytest-testmon", specifier = ">=2.1" },
     { name = "pytest-xdist", specifier = ">=3.6" },
+]
+
+[[package]]
+name = "protobuf"
+version = "7.36.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d9/89/5b8517baa72f84a67b8a307ba953c91057af618bf40bf676f3c03551f8f0/protobuf-7.36.2.tar.gz", hash = "sha256:497d0463ff3316681da6c0b9e8d06cb465d61abce00b613ab42226175644d1bb", size = 512737, upload-time = "2026-09-17T20:07:59.326Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/32/72/98342feb672507c8f3a69e34b4fa8961f608edba5c1a48a6f47156d92cb5/protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl", hash = "sha256:cbc70b17ee27e28894c7fee8bb04be1abead49e936bc70eb60052531eee2079e", size = 456039, upload-time = "2026-09-17T20:07:51.542Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/ea/91fdf7c2b8bbd49cde056f00a9df6773532987e1c00fe2830b895af95c7e/protobuf-7.36.2-cp310-abi3-manylinux2014_aarch64.whl", hash = "sha256:e11e1f0180583a2af89db6a2ecd9e8dc40aa6d2988ca175bfd0e6d12ea72d74e", size = 344219, upload-time = "2026-09-17T20:07:52.914Z" },
+    { url = "https://files.pythonhosted.org/packages/17/ab/5fd5f8ece73fad885c5a09aa849b32d70472f954ba3a92d3bb5974ea953b/protobuf-7.36.2-cp310-abi3-manylinux2014_s390x.whl", hash = "sha256:f4fee11ec330d238b34a05c9b675f693c20415d1c5bd7d5320cc2f8a798eb9cf", size = 357223, upload-time = "2026-09-17T20:07:53.985Z" },
+    { url = "https://files.pythonhosted.org/packages/db/f3/3996583dd2906297a637af12114deddf7658af6e683fedb83be061983fb5/protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl", hash = "sha256:89f23aa53c24553a2416fd4fd1ec06f74fa42b14b546d8883128813f775bbfd2", size = 343223, upload-time = "2026-09-17T20:07:54.931Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/1b/dcc64f358fcb51811b58ae40b3d28f820725f116d86487cc20bd4b130701/protobuf-7.36.2-cp310-abi3-win32.whl", hash = "sha256:912c1221170e16c08d1f086762f563dd61ff83c18b5fa6652952dfaded66f728", size = 442998, upload-time = "2026-09-17T20:07:55.826Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/55/b77bda4e5e5f5971fb51b07663694690e9afdb9402136c16a522bd621cad/protobuf-7.36.2-cp310-abi3-win_amd64.whl", hash = "sha256:a300819d441e078a5608c0d3c709796bb548136058fda017ae51d425b44fd353", size = 456514, upload-time = "2026-09-17T20:07:57.188Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/04/d52c7016b04b6c5108f26691f9d33ec82a9b65d041f1a9c771137693d618/protobuf-7.36.2-py3-none-any.whl", hash = "sha256:bdb3a345d48db958e6ce1f18e508beb0cc981d64f24088427549c866cd039f1e", size = 179806, upload-time = "2026-09-17T20:07:58.211Z" },
 ]
 
 [[package]]
@@ -4026,6 +4052,27 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/20/e2/3f823c1394acf9e22d1f0e700d0edf3398209e99c04f69bcd50c279913ea/virtualenv-21.15.14.tar.gz", hash = "sha256:6c6e7aaf88064767c75c32a9df92eaa425cee5db4cc21caf031a78d89375d57f", size = 5737917, upload-time = "2026-11-27T23:02:28.548Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/71/1c7c4f72f4df10ef3cfe443631cdc0bae881a8abcb6bc87f2f442113dbd8/virtualenv-21.15.14-py3-none-any.whl", hash = "sha256:816503d7826a2269abc03f7f0dd48ffd3b63db1958a7a3cbeea5a70dd7fe0ff1", size = 5751246, upload-time = "2026-11-27T23:02:25.785Z" },
+]
+
+[[package]]
+name = "ydf"
+version = "0.17.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "absl-py", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.11.5' and python_full_version < '3.12') or (python_full_version < '3.11.5' and extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda') or (python_full_version >= '3.12' and extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
+    { name = "protobuf", marker = "python_full_version >= '3.11.5' or (extra == 'extra-8-prolearn-torch' and extra == 'extra-8-prolearn-torch-cuda')" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4a/96/386fe43f06eea2ad5ebb84e883a480694429a24df24e0c9d93d352863edb/ydf-0.17.0-cp311-cp311-macosx_12_0_arm64.whl", hash = "sha256:fc2f9a92f10527ca11848ebbf7c51a58aa354ec3312829d4be53e3fbe51f004a", size = 9052448, upload-time = "2026-11-02T13:09:47.803Z" },
+    { url = "https://files.pythonhosted.org/packages/a4/6a/59655cc2b6bc2e4d4c9a7f7615ef673096d6243bda4911ab21bb2df12500/ydf-0.17.0-cp311-cp311-manylinux_2_27_x86_64.whl", hash = "sha256:e8e39e516d5be7538d2687fd927c434a68d167ca21e0762d2de9c462836f8874", size = 10371520, upload-time = "2026-11-02T13:09:49.819Z" },
+    { url = "https://files.pythonhosted.org/packages/38/bc/53655ad87ed65704ed0535550ba844c40209d13e6c55b78c4960c0634f9b/ydf-0.17.0-cp312-cp312-macosx_12_0_arm64.whl", hash = "sha256:651ad311783e7bd68316b59082001530035dd80b8cca21a92b35df216fe90bc2", size = 9058459, upload-time = "2026-11-02T13:09:52.465Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/d0/1cf5afdba581c551e48918144ad26f225d922b1e0b553dc93d90f1a3c61a/ydf-0.17.0-cp312-cp312-manylinux_2_27_x86_64.whl", hash = "sha256:5ee2d181cefe048d0a37917c869e4eb3959ee17242511c043f77fb07ee208dfd", size = 10379026, upload-time = "2026-11-02T13:09:54.728Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/9f/6524c71d3f0a238a45db7870a8a187338f9b28213f09458e9c311ce991e2/ydf-0.17.0-cp313-cp313-macosx_12_0_arm64.whl", hash = "sha256:fcaa2fda96d0e71cb3f239e40c4fc167ff40981373437aa33835c2d03c27fbf5", size = 9059128, upload-time = "2026-11-02T13:09:56.895Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/8e/ece274e9003833aa06c39b9818361b5e7d24df1c1967ba95c70e1e980a92/ydf-0.17.0-cp313-cp313-manylinux_2_27_x86_64.whl", hash = "sha256:baed3d6db550898694679a06bb96dc085f45d7e59847875388954459a8436b05", size = 10378826, upload-time = "2026-11-02T13:09:59.258Z" },
+    { url = "https://files.pythonhosted.org/packages/74/7b/1aa2132f53db5da647e23184db596538c4f65b7ba1409053cfddde1ff32e/ydf-0.17.0-cp314-cp314-macosx_12_0_arm64.whl", hash = "sha256:bd7ef53c413c156412a41f277a8b9725f236661289c8051b18138bccb12153d9", size = 9060011, upload-time = "2026-11-02T13:10:03.698Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/7d/4ee280a1ef3090cc3ff28129f1a0bec1f6d698094f11922f54b4e6b51194/ydf-0.17.0-cp314-cp314-manylinux_2_27_x86_64.whl", hash = "sha256:974a2cceff907102299f3ce1aeb252aed8aeaf775f80bd38782f02260d831af3", size = 10378847, upload-time = "2026-11-02T13:10:07.715Z" },
 ]
 
 [[package]]
