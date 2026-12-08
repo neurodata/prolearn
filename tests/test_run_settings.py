@@ -128,9 +128,6 @@ def run_main(
 
     monkeypatch.setattr(script, "run", fake_run)
 
-    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
-        return str(path)
-
     def load_writer(spec: str) -> Any:
         def make(name: str, **meta: Any) -> Writer:
             if metas is not None:
@@ -139,10 +136,9 @@ def run_main(
 
         return make
 
-    monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "load_writer", load_writer)
     monkeypatch.setattr(script, "SEEDS", range(2))
-    argv = ["run_settings.py", "periodic-poisson", str(tmp_path)]
+    argv = ["run_settings.py", "periodic-poisson", "--folders", str(tmp_path)]
     if flag:
         argv += ["--progress", "any:writer"]
     argv += extra or []
@@ -233,43 +229,42 @@ def test_a_failed_run_leaves_later_runs_interrupted(
     assert all(ends[name] == "KeyboardInterrupt" for name in names[2:])
 
 
-def test_arms_start_a_file_when_there_is_none(
+def test_arms_run_only_the_named_arms_each_in_its_folder(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """With --arms and no file yet, the runs start a new file for the setting,
-    which records one sample per step for periodic-single."""
-    written: dict[str, Any] = {}
+    """With --arms, only the named arms run, each in its own run folder, whose
+    header records one sample per step for periodic-single and whose config
+    holds the environment."""
+    outputs: list[Any] = []
 
     def fake_run(
         setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
     ) -> Any:
+        outputs.append(kwargs["output"])
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
-
-    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
-        written.update(path=path, result={**new, "runs": runs}, **kwargs)
-        return str(path)
 
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.setattr(script, "run", fake_run)
-    monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(2))
-    argv = ["run_settings.py", "periodic-single", str(tmp_path)]
+    argv = ["run_settings.py", "periodic-single", "--folders", str(tmp_path)]
     monkeypatch.setattr(sys, "argv", [*argv, "--arms", "batch-mlp,online-mlp"])
     script.main()
-    result = written["result"]
-    assert written["path"] == tmp_path / "periodic-single.json"
-    assert result["setting"]["name"] == "periodic-single"
-    assert result["setting"]["params"] == {
+    assert [(o.slug, o.seed) for o in outputs] == [
+        ("batch-mlp", 0),
+        ("batch-mlp", 1),
+        ("online-mlp", 0),
+        ("online-mlp", 1),
+    ]
+    assert outputs[0].path == tmp_path / "periodic-single" / "batch-mlp" / "seed0"
+    header = outputs[0].header
+    assert header["setting"]["name"] == "periodic-single"
+    assert header["setting"]["params"] == {
         "n_steps": 500,
         "period": 10,
         "samples_per_step": 1,
     }
-    algorithms = [(run["algorithm"], run["seed"]) for run in result["runs"]]
-    assert algorithms == [("MLP", 0), ("MLP", 1), ("OMLP", 0), ("OMLP", 1)]
-    environment = result["resources"]["environment"]
-    assert all(run["environment"] == environment for run in result["runs"])
-    assert written["drop"] is None
-    assert written["restart"] is False
+    assert "environment" not in header["resources"]
+    assert all(o.extra["environment"] for o in outputs)
 
 
 def run_adding(
@@ -280,8 +275,7 @@ def run_adding(
 ) -> dict[str, Any]:
     """Run main on periodic-single with the given flags and every arm faked.
 
-    Returns the arguments passed to ``add_runs``, and the planned runs as
-    ``plan``.
+    Returns the planned runs as ``plan``.
     """
     written: dict[str, Any] = {"plan": []}
 
@@ -291,15 +285,10 @@ def run_adding(
         written["plan"].append((slug, seed))
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
-    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
-        written.update(path=path, runs=runs, new=new, **kwargs)
-        return str(path)
-
     monkeypatch.delenv("PROLEARN_PROGRESS", raising=False)
     monkeypatch.setattr(script, "run", fake_run)
-    monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(3))
-    argv = ["run_settings.py", "periodic-single", str(tmp_path), *flags]
+    argv = ["run_settings.py", "periodic-single", "--folders", str(tmp_path), *flags]
     monkeypatch.setattr(sys, "argv", argv)
     script.main()
     return written
@@ -319,8 +308,6 @@ def test_seeds_run_every_arm_on_the_named_seeds(
     assert "batch-qwen" not in arms
     assert "batch-gemma" not in arms
     assert written["plan"] == [(slug, seed) for slug in arms for seed in (2, 0)]
-    assert written["restart"] is False
-    assert written["drop"] is None
 
 
 def test_astra_runs_only_when_named(
@@ -462,40 +449,11 @@ def test_astra_records_its_settings(script: ModuleType) -> None:
     assert "log_file" not in params
 
 
-def test_no_flags_start_a_new_file(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Without --arms or --seeds, the runs start a new file."""
-    written = run_adding(script, monkeypatch, tmp_path)
-    assert written["restart"] is True
-
-
-def test_replace_drops_only_the_named_arms_and_seeds(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """With --replace, the runs dropped are those of the named arms and seeds."""
-    written = run_adding(
-        script,
-        monkeypatch,
-        tmp_path,
-        "--arms",
-        "batch-mlp",
-        "--seeds",
-        "1",
-        "--replace",
-    )
-    drop = written["drop"]
-    assert drop({"algorithm": "MLP", "seed": 1})
-    assert not drop({"algorithm": "MLP", "seed": 0})
-    assert not drop({"algorithm": "OMLP", "seed": 1})
-
-
 @pytest.mark.parametrize(
     ("flags", "message"),
     [
         (["--seeds", "3"], "seeds not in periodic-single: 3"),
         (["--seeds", "a"], "--seeds takes whole numbers"),
-        (["--replace"], "--replace needs --arms or --seeds"),
         (["--seeds", "0,0"], "--seeds names a seed twice"),
         (["--arms", "batch-mlp,batch-mlp"], "--arms names an arm twice"),
     ],
@@ -508,34 +466,11 @@ def test_bad_seed_flags_are_refused(
     flags: list[str],
     message: str,
 ) -> None:
-    """Seeds outside the setting's, and --replace with nothing to replace,
-    stop the script."""
+    """Seeds outside the setting's, and an arm or seed named twice, stop the
+    script."""
     with pytest.raises(SystemExit):
         run_adding(script, monkeypatch, tmp_path, *flags)
     assert message in capsys.readouterr().err
-
-
-def test_a_repeated_arm_and_seed_stops_before_any_run(
-    script: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """A run of an arm and seed already in the file stops the script before
-    any run starts. Other seeds of the same arm may still be added."""
-    (tmp_path / "periodic-single.json").touch()
-
-    def read_result(path: Path) -> dict[str, Any]:
-        return {"runs": [{"algorithm": "MLP", "seed": 1}]}
-
-    monkeypatch.setattr(script, "read_result", read_result)
-    with pytest.raises(SystemExit):
-        run_adding(script, monkeypatch, tmp_path, "--arms", "batch-mlp")
-    assert "already has MLP seed 1" in capsys.readouterr().err
-    written = run_adding(
-        script, monkeypatch, tmp_path, "--arms", "batch-mlp", "--seeds", "0,2"
-    )
-    assert written["plan"] == [("batch-mlp", 0), ("batch-mlp", 2)]
 
 
 def test_every_setting_checkpoints_every_tenth_of_t(script: ModuleType) -> None:
@@ -582,13 +517,10 @@ def test_an_empty_flag_turns_the_environment_off(
     def run(*args: Any, **kwargs: Any) -> Any:
         return {"algorithm": "x"}
 
-    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
-        return str(path)
-
     monkeypatch.setattr(script, "run", run)
-    monkeypatch.setattr(script, "add_runs", add_runs)
     monkeypatch.setattr(script, "SEEDS", range(1))
-    argv = ["run_settings.py", "periodic-poisson", str(tmp_path), "--progress", ""]
+    argv = ["run_settings.py", "periodic-poisson", "--folders", str(tmp_path)]
+    argv += ["--progress", ""]
     monkeypatch.setattr(sys, "argv", argv)
     script.main()
 
@@ -632,7 +564,7 @@ def test_a_missing_writer_stops_before_any_run(
     monkeypatch.setattr(module, "ResourceMeter", run)
     argv = [f"{name}.py", str(tmp_path / "out.json")]
     if name == "script":
-        argv = ["run_settings.py", "periodic-poisson", str(tmp_path)]
+        argv = ["run_settings.py", "periodic-poisson", "--folders", str(tmp_path)]
     if from_env:
         monkeypatch.setenv("PROLEARN_PROGRESS", spec)
     else:
@@ -1771,42 +1703,36 @@ def test_a_fresh_run_starts_over(script: ModuleType, tmp_path: Path) -> None:
         assert seen == list(range(1, 12))
 
 
-def test_main_saves_runs_in_folders_and_removes_them_after(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize("from_env", [True, False])
+def test_main_without_folders_writes_under_the_default(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    from_env: bool,
 ) -> None:
-    """Each run gets a folder under --runs, named for its setting, arm, seed
-    and result file. The folders go once the runs are in the result file."""
-    folders: list[Path] = []
+    """Without --folders, the runs go under $PROLEARN_RUNS, or the repo's
+    gitignored checkpoints/folders/ when it is not set."""
+    seen: list[Path] = []
 
     def fake_run(
         setting: Any, slug: str, seed: int, git: Any, callback: Any, **kwargs: Any
     ) -> Any:
         kwargs["folder"].mkdir(parents=True)
-        folders.append(kwargs["folder"])
+        seen.append(kwargs["output"].path)
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
-    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
-        assert all(folder.exists() for folder in folders)
-        return str(path)
-
     monkeypatch.setattr(script, "run", fake_run)
-    monkeypatch.setattr(script, "add_runs", add_runs)
-    runs = tmp_path / "runs"
-    argv = ["run_settings.py", "periodic-single", str(tmp_path / "out")]
-    flags = ["--arms", "batch-mlp", "--seeds", "0,1", "--runs", str(runs)]
-    monkeypatch.setattr(sys, "argv", [*argv, *flags])
+    root = tmp_path / "default"
+    if from_env:
+        monkeypatch.setenv("PROLEARN_RUNS", str(root))
+    else:
+        monkeypatch.setattr(script, "FOLDERS", root)
+    argv = ["run_settings.py", "periodic-single", "--arms", "batch-mlp"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "0,1"])
     script.main()
-    assert [f.parent for f in folders] == [runs / "periodic-single"] * 2
-    assert [f.name[: -len("-12345678")] for f in folders] == [
-        "batch-mlp-seed0",
-        "batch-mlp-seed1",
-    ]
-    assert not any(folder.exists() for folder in folders)
-    other = script.run_folder(runs, "periodic-single", tmp_path / "x.json", "a", 0)
-    assert (
-        other.name
-        != script.run_folder(runs, "periodic-single", tmp_path / "y.json", "a", 0).name
-    )
+    paths = [root / "periodic-single" / "batch-mlp" / f"seed{n}" for n in (0, 1)]
+    assert seen == paths
+    assert all((path / "checkpoints").exists() for path in paths)
 
 
 def test_main_with_folders_saves_in_each_run_folder_and_keeps_it(
@@ -1824,13 +1750,8 @@ def test_main_with_folders_saves_in_each_run_folder_and_keeps_it(
         return {"algorithm": script.ARMS[slug][0], "seed": seed}
 
     monkeypatch.setattr(script, "run", fake_run)
-
-    def add_runs(path: Path, *args: Any, **kwargs: Any) -> str:
-        return str(path)
-
-    monkeypatch.setattr(script, "add_runs", add_runs)
     folders = tmp_path / "folders"
-    argv = ["run_settings.py", "periodic-single", str(tmp_path / "out")]
+    argv = ["run_settings.py", "periodic-single"]
     flags = ["--arms", "batch-mlp", "--seeds", "0,1", "--folders", str(folders)]
     monkeypatch.setattr(sys, "argv", [*argv, *flags])
     script.main()
@@ -2277,17 +2198,15 @@ def test_xor_trunk_file_holds_its_bayes_risk(
     the others keep 0."""
     written: dict[str, Any] = {}
 
-    def add_runs(path: Path, runs: Any, new: Any, **kwargs: Any) -> str:
-        written[new["setting"]["name"]] = new
-        return str(path)
-
     def fake_run(setting: Any, slug: str, seed: int, *a: Any, **k: Any) -> Any:
+        header = k["output"].header
+        written[header["setting"]["name"]] = header
         return {"seed": seed}
 
     monkeypatch.setattr(script, "run", fake_run)
-    monkeypatch.setattr(script, "add_runs", add_runs)
     for name in ("xor-trunk", "periodic-single"):
-        argv = ["run_settings.py", name, str(tmp_path), "--arms", "batch-mlp"]
+        argv = ["run_settings.py", name, "--folders", str(tmp_path)]
+        argv += ["--arms", "batch-mlp"]
         if name == "xor-trunk":
             argv[-1] = "batch-mlp-adagrad-0.03"
         monkeypatch.setattr(sys, "argv", [*argv, "--seeds", "0"])

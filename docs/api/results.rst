@@ -10,6 +10,5 @@ Results
    :toctree: ../generated
    :nosignatures:
 
-   add_runs
    read_result
    write_result
