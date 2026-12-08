@@ -52,7 +52,13 @@ def test_read_runs_reads_every_finished_case(
     files = dict(raw)
     config = files["config.json"]
     assert isinstance(config, dict)
-    files["config.json"] = {**config, "setting": {}, "reference": {}, "resources": {}}
+    empty: dict[str, object] = {}
+    files["config.json"] = {
+        **config,
+        "setting": empty,
+        "reference": empty,
+        "resources": empty,
+    }
     (tmp_path / FOLDER / "s" / "a").mkdir(parents=True)
     write(tmp_path / FOLDER / "s" / "a" / "seed0", files)
     (run,) = read_runs(tmp_path, "s")["runs"]
