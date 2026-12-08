@@ -1,0 +1,1 @@
+Early stopping now scores the held-out samples by the 0-1 loss by default, not the cross-entropy, in every learner with early stopping: the batch and online MLPs, the boosted trees, the Transformer and the GRU. Training still minimizes the cross-entropy. (#281)

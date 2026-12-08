@@ -313,18 +313,12 @@ def test_steps_must_match_and_not_decrease() -> None:
 
 def scripted_losses(monkeypatch: pytest.MonkeyPatch, losses: list[list[float]]) -> None:
     """Make each held-out evaluation return the next scripted per-sample losses."""
-    torch = pytest.importorskip("torch")
     queue = iter(losses)
-    real = torch.nn.functional.cross_entropy
 
-    def fake(
-        input: Any, target: Any, *args: Any, reduction: str = "mean", **kw: Any
-    ) -> Any:
-        if reduction != "none":
-            return real(input, target, *args, reduction=reduction, **kw)
-        return torch.tensor(next(queue), dtype=torch.float64)
+    def fake(self: TorchMLPClassifier, *args: Any) -> np.ndarray:
+        return np.asarray(next(queue), dtype=np.float64)
 
-    monkeypatch.setattr(torch.nn.functional, "cross_entropy", fake)
+    monkeypatch.setattr(TorchMLPClassifier, "_held_losses", fake)
 
 
 def test_choose_epochs_keeps_the_least_loss_below_tol(
@@ -960,4 +954,49 @@ def test_invalid_refit(refit: Any) -> None:
     """refit must be True or False."""
     model = TorchMLPClassifier(early_stopping=True, refit=refit)
     with pytest.raises(ValueError, match="refit"):
+        model.fit(np.ones((10, 1)), np.arange(10) % 2)
+
+
+@given(seed=st.integers(0, 2**16))
+@settings(max_examples=10, deadline=None)
+def test_held_losses_score_the_zero_one_loss(seed: int) -> None:
+    """batch.choose_epochs and online.choose_steps: L scores the 0-1 loss."""
+    torch = pytest.importorskip("torch")
+    rng = np.random.default_rng(seed)
+    X = rng.normal(size=(12, 2))
+    y = rng.integers(0, 3, 12)
+    model = TorchMLPClassifier(max_iter=2, random_state=seed).fit(
+        X, y, classes=[0, 1, 2]
+    )
+    features = model._inputs(X, np.empty((12, 0)))
+    targets = torch.from_numpy(y)
+    held = torch.from_numpy(rng.random(12) < 0.5)
+    expected = (model.predict(X) != y)[held.numpy()].astype(np.float64)
+    np.testing.assert_array_equal(model._held_losses(features, targets, held), expected)
+
+
+@given(seed=st.integers(0, 2**16))
+@settings(max_examples=10, deadline=None)
+def test_held_losses_score_the_log_loss(seed: int) -> None:
+    """batch.choose_epochs and online.choose_steps: L can score the log loss."""
+    torch = pytest.importorskip("torch")
+    rng = np.random.default_rng(seed)
+    X = rng.normal(size=(12, 2))
+    y = rng.integers(0, 3, 12)
+    model = TorchMLPClassifier(
+        max_iter=2, validation_loss="log_loss", random_state=seed
+    ).fit(X, y, classes=[0, 1, 2])
+    features = model._inputs(X, np.empty((12, 0)))
+    targets = torch.from_numpy(y)
+    held = torch.from_numpy(rng.random(12) < 0.5)
+    expected = -np.log(model.predict_proba(X)[np.arange(12), y])[held.numpy()]
+    np.testing.assert_allclose(
+        model._held_losses(features, targets, held), expected, rtol=1e-5
+    )
+
+
+def test_invalid_validation_loss() -> None:
+    """A validation_loss scikit-learn does not name is refused."""
+    model = TorchMLPClassifier(early_stopping=True, validation_loss="accuracy")
+    with pytest.raises(ValueError, match="validation_loss"):
         model.fit(np.ones((10, 1)), np.arange(10) % 2)
