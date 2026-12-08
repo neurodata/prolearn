@@ -18,8 +18,7 @@ from prolearn.resources import ResourceMeter
 from prolearn.results import _rounded, read_result, write_result
 
 # The result files committed under docs/experiments. The figures folder holds
-# what experiments/draw_settings.py draws, such as <setting>-figures.json, which
-# git ignores.
+# what experiments/draw_pages.py draws, which git ignores.
 EXPERIMENTS = Path(__file__).parents[1] / "docs" / "experiments"
 COMMITTED = sorted(
     path
