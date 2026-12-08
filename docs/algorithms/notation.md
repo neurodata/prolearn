@@ -94,7 +94,7 @@ Used by {doc}`the tuning <tuning>`.
 | $\mathcal G_{u}$ | the grid of round $u$, the product of its three axes' values |
 | $\lambda \in \mathcal G_{u}$ | a cell, one value on each axis |
 | $E_{u} \in \mathbb Z_{>0}$, $e \in \lbrace 1, \ldots, E_{u}\rbrace$ | the seeds per cell in round $u$, and the seed |
-| $\hat R_{T}(\lambda, e) \in [0, 1]$ | the prospective risk at $t = T$ of cell $\lambda$ with seed $e$ |
-| $\bar R(\lambda) \in [0, 1]$ | the mean of $\hat R_{T}(\lambda, e)$ over seeds |
+| $\hat R(\lambda, e) \in [0, 1]$ | the risk of cell $\lambda$ with seed $e$, on fresh test samples |
+| $\bar R(\lambda) \in [0, 1]$ | the mean of $\hat R(\lambda, e)$ over seeds |
 | $\lambda^{(u)}$, $\lambda^{\ast}$ | the best cell of round $u$, and the recipe |
 ```

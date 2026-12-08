@@ -27,8 +27,8 @@ Searches two rounds of grids over three axes, each cell at a parameter count nea
     - boosted trees with $\nu$ leaves per tree: each tree has $\nu$ leaves and $\nu - 1$ splits, and $I = \lfloor P^{\ast} / (2\nu - 1) \rfloor$ trees at most
 2. **for** $u = 1, 2$ **do**
     1. **evaluate:** for each cell $\lambda$ in $\mathcal G_{u}$, the product of $\Lambda_{1}^{(u)}$, $\Lambda_{2}^{(u)}$ and $\Lambda_{3}^{(u)}$, and each seed $e = 1, \ldots, E_{u}$
-        - $\hat R_{T}(\lambda, e) \gets$ the prospective risk at $t = T$ alone, from the [evaluation](evaluate.md) of the [learner](learner.md) with values $\lambda$ and seed $e$
-    2. **choose:** $\lambda^{(u)} \gets \arg\min_{\lambda \in \mathcal G_{u}}$ $\bar R(\lambda)$, with $\bar R(\lambda)$ the mean over seeds of $\hat R_{T}(\lambda, e)$
+        - $\hat R(\lambda, e) \gets$ the risk on fresh test samples of the [learner](learner.md), trained on the setting's $T$ steps with values $\lambda$ and seed $e$
+    2. **choose:** $\lambda^{(u)} \gets \arg\min_{\lambda \in \mathcal G_{u}}$ $\bar R(\lambda)$, with $\bar R(\lambda)$ the mean over seeds of $\hat R(\lambda, e)$
     3. **center:** **if** $u = 1$ **then** for each axis $j$, with $\rho_{j}$ the ratio between neighbors in $\Lambda_{j}^{(1)}$
         - $\lambda_{j}^{(1)}$ inside $\Lambda_{j}^{(1)}$: $\Lambda_{j}^{(2)}$ holds $\lambda_{j}^{(1)}$ times $\rho_{j}^{-1/2}$, one and $\rho_{j}^{1/2}$ `# half round 1's step`
         - $\lambda_{j}^{(1)}$ the largest of $\Lambda_{j}^{(1)}$: $\Lambda_{j}^{(2)}$ holds $\lambda_{j}^{(1)}$ times one, $\rho_{j}$ and $\rho_{j}^{2}$ `# the smallest is mirrored`
@@ -44,7 +44,7 @@ Every fit stops early as the [learner](learner.md) does. It holds out the latest
 
 The grids used $P^{\ast} = 2786$, $\varepsilon < 0.075$, $E_{1} = 3$ and $E_{2} = 5$, with five rates and three values on each other axis in round 1, and three values per axis in round 2. That is 45 cells in round 1 and 27 in round 2.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs each cell, scored at its last checkpoint alone.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs each cell, and scores only its fit on all $T$ steps.
 
 ## The axes and the recipes
 
