@@ -1,0 +1,1 @@
+Add `experiments/scratch_heat.py`, which draws a heat map of a prototype sweep with one panel per learner, laid out by the parameters that vary across its arms. It reads the run folders of one or more launch snapshots.
