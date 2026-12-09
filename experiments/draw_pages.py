@@ -152,7 +152,7 @@ class RiskFigure:
     ``caption`` opens with the take-home message. ``tasks`` draws a figure of
     one switching panel in the layout of Fig. 2 in De Silva et al. (NeurIPS
     2024): the two tasks on the left, and a strip of the active task above
-    the risk. ``midway`` draws the risk
+    the risk. ``renames`` relabels algorithms in the legend. ``midway`` draws the risk
     of a boundary fitted midway on each drift panel. ``row_legends`` puts a
     legend under each row of panels, of that row's arms, for rows that draw
     different models.
@@ -171,6 +171,7 @@ class RiskFigure:
     midway: bool = False
     row_legends: bool = False
     tasks: bool = False
+    renames: tuple[tuple[str, str], ...] = ()
     dashed: tuple[str, ...] = ()
     thin: tuple[str, ...] = ()
 
@@ -241,24 +242,20 @@ PAGES: tuple[Page, ...] = (
                     "An MLP that reads time approaches the Bayes risk on the "
                     "switching task, and the same MLP without time stays at "
                     "chance. Left: the two tasks label each input interval "
-                    "oppositely. Top right: the task active at each step. "
-                    "Bottom right: Pro-MLP (tuned) starts at chance, falls "
-                    "steeply, and levels off near the Bayes risk. It is not "
-                    "monotone, since it refits from new parameters at each "
-                    "checkpoint. MLP (tuned) sees each input labeled both ways "
-                    "equally often, so it stays on the chance line. Both train "
-                    "with the recipe tuned on block parity. Pro-MLP (tuned) "
-                    "reads Fourier features of time and stops early on the "
-                    "latest steps. MLP (tuned) stops early on steps drawn at "
-                    "random."
+                    "oppositely. Top right: the task active at each step, with "
+                    "task B shaded. Bottom right: Pro-MLP starts at chance, "
+                    "falls steeply, and levels off near the Bayes risk. MLP "
+                    "sees each input labeled both ways equally often, so it "
+                    "stays on the chance line."
                 ),
                 alt=(
                     "The two tasks of the switching setting, the task active "
                     "at each step, and prospective risk over time for the "
-                    "tuned MLP with and without time features"
+                    "MLP with and without time features"
                 ),
                 columns=1,
                 tasks=True,
+                renames=(("Pro-MLP (tuned)", "Pro-MLP"), ("MLP (tuned)", "MLP")),
                 dashed=("batch-mlp-tuned",),
             ),
         ),
@@ -658,11 +655,15 @@ def panel_result(
 
 
 def figure_names(figure: RiskFigure | SizeFigure) -> dict[str, str]:
-    """The renames for a figure: Fourier labels when it holds polynomial arms."""
+    """The renames for a figure: Fourier labels when it holds polynomial
+    arms, and a risk figure's own ``renames``."""
     polynomial = any(
         ARMS[arm][3] == "polynomial" for p in figure.panels for arm in p.arms
     )
-    return dict(FOURIER) if polynomial else {}
+    names = dict(FOURIER) if polynomial else {}
+    if isinstance(figure, RiskFigure):
+        names.update(figure.renames)
+    return names
 
 
 # Reference levels.
@@ -827,9 +828,9 @@ def draw_tasks(axes: Sequence[Any], params: Mapping[str, Any]) -> None:
     """Draw the two tasks of the switching setting, and which is active.
 
     Each task panel shades the two input intervals by the label the task
-    gives them. The strip follows the task
-    :math:`k(t) = \\lfloor (t - 1) / P \\rfloor \\bmod 2` of
-    :func:`prolearn.datasets.make_periodic` over the run's steps.
+    gives them. The strip shades the steps of task B, which
+    :func:`prolearn.datasets.make_periodic` makes active from step
+    :math:`P + 1` to :math:`2P`, and every :math:`2P` steps after.
     """
     *tasks, strip = axes
     with _draw.style():
@@ -847,13 +848,10 @@ def draw_tasks(axes: Sequence[Any], params: Mapping[str, Any]) -> None:
             ax.spines["left"].set_visible(False)
             ax.set_xlabel("Input")
             _draw.set_title(ax, TASK_NAMES[task], loc="left")
-        steps = np.arange(1, params["n_steps"] + 1)
-        active = ((steps - 1) // params["period"]) % 2
-        strip.step(
-            np.r_[0, steps], np.r_[active[0], active], where="pre", color=_draw.INK
-        )
-        strip.set_ylim(1.4, -0.4)
-        strip.set_yticks([0, 1], TASK_NAMES)
+        period, n_steps = params["period"], params["n_steps"]
+        for start in range(period, n_steps, 2 * period):
+            strip.axvspan(start, min(start + period, n_steps), color=LABEL_GRAYS[1])
+        strip.set_yticks([0.5], ["Task B shaded"])
         strip.tick_params(axis="x", labelbottom=False, length=0)
         strip.tick_params(axis="y", length=0)
         for spine in strip.spines.values():

@@ -5,7 +5,7 @@ A learner that reads time approaches the Bayes risk on a task whose rule switche
 ```{include} figures/r1-risk.inc
 ```
 
-**Use it.** {doc}`../auto_examples/plot_prospective_learning` trains Pro-Forest and Forest on a short switching stream and draws their prospective risk.
+**Use it.** {doc}`The forest example <../auto_examples/plot_prospective_learning>` runs the same contrast with forests. It trains Pro-Forest and Forest on a short switching stream and draws their prospective risk.
 
 **Reproduce.**
 
