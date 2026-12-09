@@ -227,21 +227,25 @@ PAGES: tuple[Page, ...] = (
             RiskFigure(
                 "r1-risk",
                 (
-                    Panel("periodic-poisson", ("batch-mlp-harmonic", "batch-mlp")),
                     Panel(
-                        "linear-drift-steep", ("batch-mlp-monomial-ahead", "batch-mlp")
+                        "periodic-poisson",
+                        ("batch-mlp-tuned-harmonic", "batch-mlp-tuned"),
                     ),
                 ),
                 caption=(
-                    "The MLP that reads time leaves chance, and the same MLP "
-                    "without time stays there. Left: the switching task, with "
-                    "Fourier features. Right: steep drift, with monomials."
+                    "The MLP that reads time leaves chance on the switching "
+                    "task, and the same MLP without time stays there. Both "
+                    "train with the recipe tuned on block parity. Pro-MLP "
+                    "(tuned) reads Fourier features of time and stops early "
+                    "on the latest steps. MLP (tuned) stops early on steps "
+                    "drawn at random."
                 ),
                 alt=(
-                    "Prospective risk over time on the switching task and on "
-                    "steep drift, for the MLP with and without time features"
+                    "Prospective risk over time on the switching task, for "
+                    "the tuned MLP with and without time features"
                 ),
-                dashed=("batch-mlp",),
+                columns=1,
+                dashed=("batch-mlp-tuned",),
             ),
         ),
     ),
