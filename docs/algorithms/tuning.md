@@ -23,7 +23,7 @@ Searches two rounds of grids over three axes, each cell at a parameter count nea
     - a network: $P(a)$ counts its parameters at the setting's input width
     - boosted trees with $\nu$ leaves per tree: each tree has $\nu$ leaves and $\nu - 1$ splits, and $I = \lfloor P^{\ast} / (2\nu - 1) \rfloor$ trees at most
 2. **for** $u = 1, 2$ **do**
-    1. **evaluate:** for each cell $\lambda$ in $\mathcal G_{u}$, the product of $\Lambda_{1}^{(u)}$, $\Lambda_{2}^{(u)}$ and $\Lambda_{3}^{(u)}$, and each seed $e = 1, \ldots, E_{u}$
+    1. **evaluate:** for each cell $\lambda$ in $\mathcal G_{u}$, every combination of one value from each of $\Lambda_{1}^{(u)}$, $\Lambda_{2}^{(u)}$ and $\Lambda_{3}^{(u)}$, and each seed $e = 1, \ldots, E_{u}$
         - $\hat R(\lambda, e) \gets$ the risk on fresh test samples of the [learner](learner.md), trained on the setting's $T$ steps with values $\lambda$ and seed $e$
     2. **choose:** $\lambda^{(u)} \gets \arg\min_{\lambda \in \mathcal G_{u}}$ $\bar R(\lambda)$, with $\bar R(\lambda)$ the mean over seeds of $\hat R(\lambda, e)$
     3. **center:** **if** $u = 1$ **then** for each axis $j$, with $\rho_{j}$ the ratio between neighbors in $\Lambda_{j}^{(1)}$
