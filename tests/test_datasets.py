@@ -15,6 +15,7 @@ from prolearn.datasets import (
     make_block_parity,
     make_linear_drift,
     make_periodic,
+    make_periodic_drift,
     make_xor_trunk,
     xor_trunk_bayes_risk,
 )
@@ -329,6 +330,7 @@ class _NegativeCounts:
         make_bernoulli,
         make_periodic,
         make_linear_drift,
+        make_periodic_drift,
         make_xor_trunk,
         make_block_parity,
     ],
@@ -347,6 +349,7 @@ def test_fixed_count_per_step(make: Any) -> None:
         make_bernoulli,
         make_periodic,
         make_linear_drift,
+        make_periodic_drift,
         make_xor_trunk,
         make_block_parity,
     ],
@@ -495,6 +498,99 @@ def test_linear_drift_invalid_slope(slope: Any) -> None:
     """A slope that is not a finite number is refused."""
     with pytest.raises(ValueError, match="slope"):
         make_linear_drift(10, slope=slope)
+
+
+def test_periodic_drift_stream_arrays() -> None:
+    """Each x lies in its step's interval, and the labels flip every period."""
+    X, y, t = make_periodic_drift(500, random_state=0)
+    assert X.shape == (500, 1)
+    assert X.dtype == np.float64
+    assert y.dtype == np.int64
+    np.testing.assert_array_equal(t, np.arange(1, 501))
+    offset = X[:, 0] - 0.1 * t
+    upper = (offset >= 10) & (offset <= 11)
+    lower = (offset >= -11) & (offset <= -10)
+    assert np.all(upper | lower)
+    task = (t - 1) // 20 % 2
+    np.testing.assert_array_equal(y, lower.astype(np.int64) ^ task)
+    assert np.all(y[(task == 1) & upper] == 1)
+
+
+@settings(deadline=None, max_examples=40)
+@given(
+    n_steps=st.integers(1, 120),
+    slope=st.floats(-1, 1),
+    period=st.integers(1, 30),
+    seed=st.integers(0, 2**32 - 1),
+)
+def test_periodic_drift_labels_follow_the_rule(
+    n_steps: int, slope: float, period: int, seed: int
+) -> None:
+    """Each label, in stream and futures, is the drift label XOR the task."""
+    X, y, t, futures = make_periodic_drift(
+        n_steps,
+        slope,
+        period,
+        checkpoints=[0, n_steps],
+        horizon=5,
+        n_futures=2,
+        random_state=seed,
+    )
+    for x, label, step in (
+        (X[:, 0], y, t),
+        (futures["X"][:, 0], futures["y"], futures["t"]),
+    ):
+        task = (step - 1) // period % 2
+        below = (x < slope * step).astype(np.int64)
+        np.testing.assert_array_equal(label, below ^ task)
+    future_offset = futures["X"][:, 0] - slope * futures["t"]
+    assert np.all(np.abs(np.abs(future_offset) - 10.5) <= 0.5)
+
+
+def test_periodic_drift_inputs_match_linear_drift() -> None:
+    """The inputs are those of linear drift with the same seed."""
+    kwargs: dict[str, Any] = {"samples_per_step": 20, "random_state": 5}
+    X, y, t = make_periodic_drift(60, 0.4, 10, **kwargs)
+    X_drift, y_drift, t_drift = make_linear_drift(60, 0.4, **kwargs)
+    np.testing.assert_array_equal(X, X_drift)
+    np.testing.assert_array_equal(t, t_drift)
+    np.testing.assert_array_equal(y, y_drift ^ ((t - 1) // 10 % 2))
+
+
+def test_periodic_drift_fixed_seed_and_futures() -> None:
+    """A fixed seed reproduces the stream, which does not depend on futures."""
+    kwargs = {"checkpoints": [0, 25], "horizon": 5, "n_futures": 3}
+    first = make_periodic_drift(
+        30, 0.4, 10, samples_per_step=20, random_state=3, **kwargs
+    )
+    second = make_periodic_drift(
+        30, 0.4, 10, samples_per_step=20, random_state=3, **kwargs
+    )
+    for a, b in zip(first[:3], second[:3], strict=True):
+        np.testing.assert_array_equal(a, b)
+    for key in first[3]:
+        np.testing.assert_array_equal(first[3][key], second[3][key])
+    stream = make_periodic_drift(30, 0.4, 10, samples_per_step=20, random_state=3)
+    for a, b in zip(first[:3], stream, strict=True):
+        np.testing.assert_array_equal(a, b)
+    assert first[3]["t"].size == 2 * 3 * 5 * 20
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error"),
+    [
+        ({"slope": np.nan}, ValueError),
+        ({"slope": True}, ValueError),
+        ({"period": 0}, ValueError),
+        ({"period": 2.5}, TypeError),
+    ],
+)
+def test_periodic_drift_invalid_arguments(
+    kwargs: dict[str, Any], error: type[Exception]
+) -> None:
+    """A slope that is not finite, or a period below 1 or not an int, is refused."""
+    with pytest.raises(error):
+        make_periodic_drift(10, **kwargs)
 
 
 def xor_trunk_bayes(
