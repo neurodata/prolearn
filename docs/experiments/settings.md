@@ -39,36 +39,7 @@ Each sample has $d$ coordinates: one block of each size $m$ from $m_{\min}$ to $
 
 Each sign's posterior mean given its coordinate is $\tanh(\mu x_{i})$. So a block of size $m$, used alone, has Bayes risk $R_{m} = (1 - a^{m})/2$, with $a$ the mean of $\lvert\tanh(\mu x)\rvert$ for $x \sim N(\mu, 1)$. $R_{m}$ grows with $m$, toward chance. Blocks used together add their evidence, so their Bayes risk falls below every $R_{m}$, and {func}`prolearn.datasets.block_parity_bayes_risk` computes it. A learner that finds only the blocks up to some size does no better than those blocks' Bayes risk together. Finding a block of size $m$ means searching among $\binom{d}{m}$ sets of coordinates, so larger blocks are harder to find.
 
-- **`block-parity`** takes blocks of sizes 2 to 9, $d = 51$ and $\mu = 2$, with one sample per step for $T = 500$ steps and a horizon of $H = 200$ steps. It tunes the learner families, and no experiment runs it.
-
-## Evals
-
-An eval scores a learner on an experiment's stream. Every result page uses the same eval, prospective risk.
-
-At each checkpoint, the learner stops and predicts the future. Prospective risk is the share of its predictions that are wrong over the next $H$ steps, weighted uniformly over the steps and averaged over $K = 100$ futures that continue the stream from that checkpoint. A learner that guesses scores chance, 0.5, and one that knows the rule at every step scores the Bayes risk, 0 in every setting here but XOR Trunk and block parity. [Evaluating a learner](../algorithms/evaluate.md) gives the algorithm, and {func}`prolearn.model_selection.evaluate_over_time` computes it. Each seed draws one stream, shared by every learner, so arms pair by seed.
-
-## Learners
-
-[The Algorithms index](../algorithms/index.md) describes every learner. Pro- marks a learner that reads time features, O an online learner, and RoPE- a Transformer that reads the step through rotary attention. A suffix names the time features, such as (Fourier) or (monomial).
-
-(how-the-learners-are-tuned)=
-### How the learners are tuned
-
-Each family's hyperparameters come from [the tuning](../algorithms/tuning.md) on {ref}`block parity <block-parity>`, at its defaults. The target size $P^{\ast}$ is 2,786, Pro-MLP's parameter count, and the size tolerance $\varepsilon$ is 0.075. Round 1 searches five rates and three values on each other axis, 45 cells at 3 seeds each. Round 2 searches three values per axis, 27 cells at 5 seeds each. neurodata/prolearn#281 holds each grid and its risks.
-
-| Family | Rate | Second axis | Third axis | Recipe |
-| --- | --- | --- | --- | --- |
-| MLP | AdaGrad rate | weight decay | hidden layers, one to three deep | one layer of 52, rate 0.3, weight decay 0.03 |
-| GRU | AdaGrad rate | weight decay | hidden width, head width and layers | hidden 8, head 8, rate 0.3, weight decay 0.03 |
-| Transformer | Muon rate scale | weight decay | width, feedforward width and blocks | width 20, feedforward 4, scale 16, weight decay 0.1 |
-| Axis-aligned GBT | rate | least samples per leaf | leaves per tree, with the trees capped by the target | 7 leaves, 214 trees, rate 1, at least 10 samples per leaf |
-| Oblique GBT | rate | projection density | directions per node | 31 leaves, 45 trees, rate 0.05, density 2, 1000 directions |
-
-Every network fit stops early with patience 10, after at least 5 epochs.
-
-DeepAR is not tuned. It is a likelihood forecaster built for real-valued series, so a recipe that makes it learn parity says little about the series it is built for. It takes `neuralforecast`'s defaults: Adam at a rate of 0.001, no weight decay, 1000 steps and no early stopping. It has two layers, at the width whose parameter count is closest to $P^{\ast}$.
-
-At signal 2, each block of block parity has the Bayes risk below, alone and together with the smaller blocks. A learner that finds only the blocks up to some size does no better than that size's row.
+At signal 2, each block of block parity has the Bayes risk below, alone and together with the smaller blocks.
 
 | Block size | Alone | With every smaller block |
 | --- | --- | --- |
@@ -80,6 +51,15 @@ At signal 2, each block of block parity has the Bayes risk below, alone and toge
 | 7 | 13.9% | 0.040% |
 | 8 | 15.6% | 0.023% |
 | 9 | 17.1% | 0.014% |
+
+- **`block-parity`** takes blocks of sizes 2 to 9, $d = 51$ and $\mu = 2$, with one sample per step for $T = 500$ steps and a horizon of $H = 200$ steps. It tunes the learner families, and no experiment runs it.
+
+(evals)=
+## Evals
+
+An eval scores a learner on an experiment's stream. Every result page uses the same eval, prospective risk.
+
+At each checkpoint, the learner stops and predicts the future. Prospective risk is the share of its predictions that are wrong over the next $H$ steps, weighted uniformly over the steps and averaged over $K = 100$ futures that continue the stream from that checkpoint. A learner that guesses scores chance, 0.5, and one that knows the rule at every step scores the Bayes risk, 0 in every setting here but XOR Trunk and block parity. [Evaluating a learner](../algorithms/evaluate.md) gives the algorithm, and {func}`prolearn.model_selection.evaluate_over_time` computes it. Each seed draws one stream, shared by every learner, so arms pair by seed.
 
 ## Reading the figures
 

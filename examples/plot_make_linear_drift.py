@@ -20,21 +20,24 @@ X, y, t = make_linear_drift(n_steps, slope, samples_per_step=3, random_state=0)
 
 # The dark background comes from the package style, so the classes are drawn
 # in its ink and a mid gray rather than black and gray.
-LABEL_STYLES = ((0, "#8a8f99", "o"), (1, _draw.INK, "x"))
+# Both classes are circles of one size: y = 0 hollow in mid gray, y = 1
+# filled in the ink.
+LABEL_STYLES = ((0, "#8a8f99", "none"), (1, _draw.INK, _draw.INK))
 
 with _draw.style():
     figure, ax = plt.subplots(figsize=(7.2, 3.0), layout="constrained")
     steps = np.array([0.5, n_steps + 0.5])
     ax.plot(steps, slope * steps, color=_draw.MUTED, linestyle="--", lw=1.0)
     ax.text(n_steps + 1, slope * n_steps, "boundary", va="center")
-    for label, color, marker in LABEL_STYLES:
+    for label, color, face in LABEL_STYLES:
         keep = y == label
         ax.scatter(
             t[keep],
             X[keep, 0],
             s=14,
-            color=color,
-            marker=marker,
+            edgecolors=color,
+            facecolors=face,
+            marker="o",
             linewidths=1.0,
             label=f"y = {label}",
         )

@@ -44,6 +44,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
 from result_folders import finished, read_runs, shown
 from run_settings import ARMS
 from scipy import stats
@@ -148,7 +149,10 @@ class Panel:
 class RiskFigure:
     """Prospective risk of each panel's arms, against the step or FLOPs.
 
-    ``caption`` opens with the take-home message. ``midway`` draws the risk
+    ``caption`` opens with the take-home message. ``tasks`` draws a figure of
+    one switching panel in the layout of Fig. 2 in De Silva et al. (NeurIPS
+    2024): the two tasks on the left, and a strip of the active task above
+    the risk. ``midway`` draws the risk
     of a boundary fitted midway on each drift panel. ``row_legends`` puts a
     legend under each row of panels, of that row's arms, for rows that draw
     different models.
@@ -166,6 +170,7 @@ class RiskFigure:
     columns: int = 2
     midway: bool = False
     row_legends: bool = False
+    tasks: bool = False
     dashed: tuple[str, ...] = ()
     thin: tuple[str, ...] = ()
 
@@ -233,18 +238,27 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "The MLP that reads time leaves chance on the switching "
-                    "task, and the same MLP without time stays there. Both "
-                    "train with the recipe tuned on block parity. Pro-MLP "
-                    "(tuned) reads Fourier features of time and stops early "
-                    "on the latest steps. MLP (tuned) stops early on steps "
-                    "drawn at random."
+                    "An MLP that reads time approaches the Bayes risk on the "
+                    "switching task, and the same MLP without time stays at "
+                    "chance. Left: the two tasks label each input interval "
+                    "oppositely. Top right: the task active at each step. "
+                    "Bottom right: Pro-MLP (tuned) starts at chance, falls "
+                    "steeply, and levels off near the Bayes risk. It is not "
+                    "monotone, since it refits from new parameters at each "
+                    "checkpoint. MLP (tuned) sees each input labeled both ways "
+                    "equally often, so it stays on the chance line. Both train "
+                    "with the recipe tuned on block parity. Pro-MLP (tuned) "
+                    "reads Fourier features of time and stops early on the "
+                    "latest steps. MLP (tuned) stops early on steps drawn at "
+                    "random."
                 ),
                 alt=(
-                    "Prospective risk over time on the switching task, for "
-                    "the tuned MLP with and without time features"
+                    "The two tasks of the switching setting, the task active "
+                    "at each step, and prospective risk over time for the "
+                    "tuned MLP with and without time features"
                 ),
                 columns=1,
+                tasks=True,
                 dashed=("batch-mlp-tuned",),
             ),
         ),
@@ -789,6 +803,63 @@ def panel_rows(
     return figure, rows
 
 
+TASK_NAMES = ("Task A", "Task B")
+# Light gray marks label 1 and dark gray label 0, on the dark background.
+LABEL_GRAYS = {0: "#555555", 1: "#BBBBBB"}
+
+
+def task_grid() -> tuple[Figure, list[Any], list[Any]]:
+    """A figure 7.2 inches wide: the two tasks stacked on the left, and on
+    the right a strip of the active task above the risk panel. Returns the
+    figure, the risk axes, and the task A, task B and strip axes."""
+    with _draw.style():
+        figure = plt.figure(figsize=(_draw.MAX_WIDTH, 4.2), layout="constrained")
+        outer = figure.add_gridspec(1, 2, width_ratios=(1, 3))
+        left = outer[0].subgridspec(2, 1)
+        right = outer[1].subgridspec(2, 1, height_ratios=(1, 5))
+        tasks = [figure.add_subplot(left[row]) for row in range(2)]
+        risk = figure.add_subplot(right[1])
+        strip = figure.add_subplot(right[0], sharex=risk)
+    return figure, [risk], [*tasks, strip]
+
+
+def draw_tasks(axes: Sequence[Any], params: Mapping[str, Any]) -> None:
+    """Draw the two tasks of the switching setting, and which is active.
+
+    Each task panel shades the two input intervals by the label the task
+    gives them. The strip follows the task
+    :math:`k(t) = \\lfloor (t - 1) / P \\rfloor \\bmod 2` of
+    :func:`prolearn.datasets.make_periodic` over the run's steps.
+    """
+    *tasks, strip = axes
+    with _draw.style():
+        for task, ax in enumerate(tasks):
+            for low, high in ((-2.0, -1.0), (1.0, 2.0)):
+                label = int(high > 0) ^ task
+                ax.add_patch(
+                    Rectangle((low, 0), high - low, 1, color=LABEL_GRAYS[label], lw=0)
+                )
+                ax.text((low + high) / 2, 1.05, f"y = {label}", ha="center")
+            ax.set_xlim(-2.3, 2.3)
+            ax.set_ylim(0, 1.45)
+            ax.set_xticks([-2, 0, 2])
+            ax.set_yticks([])
+            ax.spines["left"].set_visible(False)
+            ax.set_xlabel("Input")
+            _draw.set_title(ax, TASK_NAMES[task], loc="left")
+        steps = np.arange(1, params["n_steps"] + 1)
+        active = ((steps - 1) // params["period"]) % 2
+        strip.step(
+            np.r_[0, steps], np.r_[active[0], active], where="pre", color=_draw.INK
+        )
+        strip.set_ylim(1.4, -0.4)
+        strip.set_yticks([0, 1], TASK_NAMES)
+        strip.tick_params(axis="x", labelbottom=False, length=0)
+        strip.tick_params(axis="y", length=0)
+        for spine in strip.spines.values():
+            spine.set_visible(False)
+
+
 def arm_key(arm: _draw.Arm) -> tuple[Any, ...]:
     """What makes an arm the same arm across panels."""
     return (arm.algorithm, arm.family, arm.time_features, arm.mode)
@@ -962,7 +1033,11 @@ def draw_risk(
         groups.append(_draw.group(_draw.expand(result)) if result["runs"] else [])
     every = [arm for group in groups for arm in group]
     styles, labels, widths = contrast_styles(every, spec, names)
-    if spec.row_legends:
+    task_axes: list[Any] = []
+    if spec.tasks:
+        figure, axes, task_axes = task_grid()
+        rows = [(figure, axes)]
+    elif spec.row_legends:
         figure, rows = panel_rows(len(spec.panels), spec.columns, 2.7)
     else:
         figure, axes = panel_grid(len(spec.panels), spec.columns, 2.7)
@@ -973,6 +1048,9 @@ def draw_risk(
             axes, spec.panels, groups, parts, strict=True
         ):
             draw_panel(ax, panel, group, result, styles, labels, spec, log, widths)
+        if task_axes:
+            result = next(r for r, _ in parts if r is not None)
+            draw_tasks(task_axes, result["setting"]["params"])
         for _, row in rows:
             for ax in row[1:]:
                 ax.set_ylabel("")

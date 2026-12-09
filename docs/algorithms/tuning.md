@@ -1,6 +1,6 @@
 # Tuning a learner family
 
-Each learner family is tuned once, at a target size, on a tuning setting that no experiment uses. The tuned values become the family's recipe in every experiment. {ref}`Settings <how-the-learners-are-tuned>` gives the tuning setting, the target and the recipes the experiments use.
+Each learner family is tuned once, at a target size, on a tuning setting that no experiment uses. The tuned values become the family's recipe in every experiment. {ref}`Block parity <block-parity>` is the tuning setting.
 
 ## Algorithm: tuning at a target size
 
