@@ -1617,3 +1617,36 @@ def test_periodic_poisson_tuned_arms_run_their_recipes(
     for name, value in expected.items():
         assert getattr(seen["model"], name) == value, name
         assert run[name] == value, name
+
+
+@pytest.mark.slow
+def test_tuned_mlp_control_differs_in_time_and_stopping(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The tuned MLP without time trains with the tuned Pro-MLP's recipe, and
+    differs from it only in time features and in stopping early on data drawn
+    at random, as MLP does (#236 Q19)."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = model
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-poisson"]
+    assert "batch-mlp-tuned" in setting["arms"]
+    control = script.run(setting, "batch-mlp-tuned", 0, git, device="cpu")
+    assert seen["model"].time_features is None
+    plain = seen["model"].estimator
+    pro = script.run(setting, "batch-mlp-tuned-harmonic", 0, git, device="cpu")
+    assert seen["model"].time_features is not None
+    options = script.ARM_OPTIONS["batch-mlp-tuned-harmonic"]
+    assert script.ARM_OPTIONS["batch-mlp-tuned"] == options
+    for name, value in options.items():
+        recorded = list(value) if isinstance(value, tuple) else value
+        assert control[name] == pro[name] == recorded, name
+        assert getattr(plain, name) == value, name
+    assert control["early_stopping"] == plain.early_stopping == "classical"
+    assert pro["early_stopping"] == "prospective"

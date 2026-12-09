@@ -234,6 +234,14 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
         "n_iter_no_change": 10,
         "min_iter": 5,
     },
+    "batch-mlp-tuned": {
+        "solver": "adagrad",
+        "learning_rate_init": 0.3,
+        "weight_decay": 0.03,
+        "hidden_layer_sizes": (52,),
+        "n_iter_no_change": 10,
+        "min_iter": 5,
+    },
     "batch-transformer-tuned-harmonic": {
         "d_model": 20,
         "nhead": 2,
@@ -629,6 +637,7 @@ PALETTES: dict[str, dict[str, str]] = {
 EARLY_STOPPING = {
     "Pro-MLP": "prospective",
     "Pro-MLP (tuned)": "prospective",
+    "MLP (tuned)": "classical",
     "Pro-Forest (tuned)": "prospective",
     "Forest (tuned)": "classical",
     "MLP": "classical",
