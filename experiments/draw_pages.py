@@ -44,12 +44,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
-from matplotlib.patches import Rectangle
 from result_folders import finished, read_runs, shown
 from run_settings import ARMS
 from scipy import stats
 
 from prolearn import _draw
+from prolearn.datasets import make_periodic
 from prolearn.plotting import MARKERS, save_svg
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 
@@ -149,13 +149,13 @@ class Panel:
 class RiskFigure:
     """Prospective risk of each panel's arms, against the step or FLOPs.
 
-    ``caption`` opens with the take-home message. ``tasks`` draws a figure of
-    one switching panel in the layout of Fig. 2 in De Silva et al. (NeurIPS
-    2024): the two tasks on the left, and a strip of the active task above
-    the risk. ``renames`` relabels algorithms in the legend. ``midway`` draws the risk
-    of a boundary fitted midway on each drift panel. ``row_legends`` puts a
-    legend under each row of panels, of that row's arms, for rows that draw
-    different models.
+    ``caption`` opens with the take-home message. ``tasks`` draws one
+    switching panel with a stream's samples above the risk, and task B's
+    steps shaded in both. ``renames``
+    relabels algorithms in the legend.
+    ``midway`` draws the risk of a boundary fitted midway on each drift
+    panel. ``row_legends`` puts a legend under each row of panels, of that
+    row's arms, for rows that draw different models.
 
     Color marks the family. Line style marks the figure's one contrast: the
     arms in ``dashed`` are dashed, and the rest solid. Line width marks size:
@@ -241,16 +241,17 @@ PAGES: tuple[Page, ...] = (
                 caption=(
                     "An MLP that reads time approaches the Bayes risk on the "
                     "switching task, and the same MLP without time stays at "
-                    "chance. Left: the two tasks label each input interval "
-                    "oppositely. Top right: the task active at each step, with "
-                    "task B shaded. Bottom right: Pro-MLP starts at chance, "
+                    "chance. Top: one stream's samples, input against step, "
+                    "filled for label 1 and hollow for label 0. The shaded "
+                    "steps flip each input's label. Bottom: Pro-MLP starts at "
+                    "chance, "
                     "falls steeply, and levels off near the Bayes risk. MLP "
                     "sees each input labeled both ways equally often, so it "
                     "stays on the chance line."
                 ),
                 alt=(
-                    "The two tasks of the switching setting, the task active "
-                    "at each step, and prospective risk over time for the "
+                    "One stream of the switching setting, and prospective "
+                    "risk over time for the "
                     "MLP with and without time features"
                 ),
                 columns=1,
@@ -804,58 +805,64 @@ def panel_rows(
     return figure, rows
 
 
-TASK_NAMES = ("Task A", "Task B")
-# Light gray marks label 1 and dark gray label 0, on the dark background.
-LABEL_GRAYS = {0: "#555555", 1: "#BBBBBB"}
+# The classes as in the generator examples: circles of one size, y = 0 hollow
+# in mid gray and y = 1 filled in the ink.
+LABEL_STYLES = ((0, "#8a8f99", "none"), (1, _draw.INK, _draw.INK))
 
 
 def task_grid() -> tuple[Figure, list[Any], list[Any]]:
-    """A figure 7.2 inches wide: the two tasks stacked on the left, and on
-    the right a strip of the active task above the risk panel. Returns the
-    figure, the risk axes, and the task A, task B and strip axes."""
+    """A figure 7.2 inches wide: a stream's samples above the risk panel.
+    Returns the figure, the risk axes, and the samples axes."""
     with _draw.style():
-        figure = plt.figure(figsize=(_draw.MAX_WIDTH, 4.2), layout="constrained")
-        outer = figure.add_gridspec(1, 2, width_ratios=(1, 3))
-        left = outer[0].subgridspec(2, 1)
-        right = outer[1].subgridspec(2, 1, height_ratios=(1, 5))
-        tasks = [figure.add_subplot(left[row]) for row in range(2)]
-        risk = figure.add_subplot(right[1])
-        strip = figure.add_subplot(right[0], sharex=risk)
-    return figure, [risk], [*tasks, strip]
+        figure = plt.figure(figsize=(_draw.MAX_WIDTH, 4.4), layout="constrained")
+        rows = figure.add_gridspec(2, 1, height_ratios=(2, 5))
+        risk = figure.add_subplot(rows[1])
+        samples = figure.add_subplot(rows[0], sharex=risk)
+    return figure, [risk], [samples]
 
 
-def draw_tasks(axes: Sequence[Any], params: Mapping[str, Any]) -> None:
-    """Draw the two tasks of the switching setting, and which is active.
+def shade_task_b(ax: Any, period: int, n_steps: int) -> None:
+    """Shade the steps of task B, which :func:`prolearn.datasets.make_periodic`
+    makes active from step :math:`P + 1` to :math:`2P`, and every :math:`2P`
+    steps after."""
+    for start in range(period, n_steps, 2 * period):
+        ax.axvspan(
+            start,
+            min(start + period, n_steps),
+            color=_draw.INK,
+            alpha=0.08,
+            lw=0,
+            zorder=0,
+        )
 
-    Each task panel shades the two input intervals by the label the task
-    gives them. The strip shades the steps of task B, which
-    :func:`prolearn.datasets.make_periodic` makes active from step
-    :math:`P + 1` to :math:`2P`, and every :math:`2P` steps after.
-    """
-    *tasks, strip = axes
+
+def draw_tasks(axes: Sequence[Any], risk: Any, params: Mapping[str, Any]) -> None:
+    """Draw one stream of the switching setting, input against step, and
+    shade task B's steps in it and behind the risk."""
+    (samples,) = axes
+    period, n_steps = params["period"], params["n_steps"]
     with _draw.style():
-        for task, ax in enumerate(tasks):
-            for low, high in ((-2.0, -1.0), (1.0, 2.0)):
-                label = int(high > 0) ^ task
-                ax.add_patch(
-                    Rectangle((low, 0), high - low, 1, color=LABEL_GRAYS[label], lw=0)
-                )
-                ax.text((low + high) / 2, 1.05, f"y = {label}", ha="center")
-            ax.set_xlim(-2.3, 2.3)
-            ax.set_ylim(0, 1.45)
-            ax.set_xticks([-2, 0, 2])
-            ax.set_yticks([])
-            ax.spines["left"].set_visible(False)
-            ax.set_xlabel("Input")
-            _draw.set_title(ax, TASK_NAMES[task], loc="left")
-        period, n_steps = params["period"], params["n_steps"]
-        for start in range(period, n_steps, 2 * period):
-            strip.axvspan(start, min(start + period, n_steps), color=LABEL_GRAYS[1])
-        strip.set_yticks([0.5], ["Task B shaded"])
-        strip.tick_params(axis="x", labelbottom=False, length=0)
-        strip.tick_params(axis="y", length=0)
-        for spine in strip.spines.values():
-            spine.set_visible(False)
+        X, y, t = make_periodic(
+            n_steps, period, samples_per_step=stats.poisson(1), random_state=0
+        )
+        for label, edge, face in LABEL_STYLES:
+            keep = y == label
+            samples.scatter(
+                t[keep],
+                X[keep, 0],
+                s=6,
+                edgecolors=edge,
+                facecolors=face,
+                marker="o",
+                linewidths=0.6,
+                label=f"y = {label}",
+            )
+        samples.set_ylim(-2.4, 2.4)
+        samples.set_yticks([-2, 0, 2])
+        samples.set_ylabel("Input")
+        samples.tick_params(axis="x", labelbottom=False)
+        shade_task_b(samples, period, n_steps)
+        shade_task_b(risk, period, n_steps)
 
 
 def arm_key(arm: _draw.Arm) -> tuple[Any, ...]:
@@ -1048,7 +1055,7 @@ def draw_risk(
             draw_panel(ax, panel, group, result, styles, labels, spec, log, widths)
         if task_axes:
             result = next(r for r, _ in parts if r is not None)
-            draw_tasks(task_axes, result["setting"]["params"])
+            draw_tasks(task_axes, axes[0], result["setting"]["params"])
         for _, row in rows:
             for ax in row[1:]:
                 ax.set_ylabel("")
