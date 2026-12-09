@@ -824,11 +824,12 @@ def task_grid() -> tuple[Figure, list[Any], list[Any]]:
 def shade_task_b(ax: Any, period: int, n_steps: int) -> None:
     """Shade the steps of task B, which :func:`prolearn.datasets.make_periodic`
     makes active from step :math:`P + 1` to :math:`2P`, and every :math:`2P`
-    steps after."""
+    steps after. Step :math:`t` spans :math:`t \\pm 1/2`, as in the generator
+    examples."""
     for start in range(period, n_steps, 2 * period):
         ax.axvspan(
-            start,
-            min(start + period, n_steps),
+            start + 0.5,
+            min(start + period, n_steps) + 0.5,
             color=_draw.INK,
             alpha=0.08,
             lw=0,
