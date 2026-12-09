@@ -482,3 +482,60 @@ def test_model_with_time_features_pickles() -> None:
         fitted.predict_proba(queries, t=np.full(5, 31)),
         copy.predict_proba(queries, t=np.full(5, 31)),
     )
+
+
+def _match_steps(
+    rows: np.ndarray, fitted: TorchGRUClassifier, X: np.ndarray, steps: np.ndarray
+) -> np.ndarray:
+    """The step of each row, whose standardized x and 4 time features it holds.
+
+    The features repeat every 4 steps, and x is continuous, so x and the
+    features together name one step.
+    """
+    features: Any = fitted.time_features_
+    expected = np.concatenate(
+        [fitted._scaled(X[steps - 1]), features.transform(steps)], axis=1
+    )
+    found = []
+    for row in rows:
+        match = np.flatnonzero(np.all(np.abs(expected - row[:5]) < 1e-5, axis=1))
+        assert match.size == 1
+        found.append(steps[match[0]])
+    return np.array(found)
+
+
+@pytest.mark.slow
+def test_online_inputs_carry_the_time_features_of_their_steps() -> None:
+    """Online learn: across successive updates, each context input and each
+    query input in the head carries phi of its own step, and the queries
+    are the buffer's latest samples."""
+    X, y, t = stream(40)
+    features = SinusoidalTimeFeatures(n_features=4)
+    online = model(time_features=features, offset_width=3)
+    online.partial_fit(X[:20], y[:20], t=t[:20], classes=[0, 1])
+    contexts: list[np.ndarray] = []
+    heads: list[np.ndarray] = []
+
+    def keep(store: list[np.ndarray]) -> Any:
+        def hook(_module: Any, inputs: tuple[Any, ...], _output: Any) -> None:
+            store.append(inputs[0].detach().reshape(-1, inputs[0].shape[-1]).numpy())
+
+        return hook
+
+    online._network["gru"].register_forward_hook(keep(contexts))
+    online._network["head"][0].register_forward_hook(keep(heads))
+    for end in (24, 28, 32):
+        contexts.clear()
+        heads.clear()
+        # Each update gets a buffer of the latest 16 samples, as
+        # evaluate_over_time passes, which overlaps the last.
+        buffer = slice(end - 16, end)
+        before = online.n_updates_
+        online.partial_fit(X[buffer], y[buffer], t=t[buffer])
+        assert online.n_updates_ == before + 1
+        seen = t[buffer]
+        context_steps = _match_steps(np.concatenate(contexts)[:, :5], online, X, seen)
+        assert context_steps.max() < end
+        query_rows = np.concatenate(heads)[:, 8:13]
+        query_steps = _match_steps(query_rows, online, X, seen)
+        assert set(query_steps) <= set(seen[-4:])

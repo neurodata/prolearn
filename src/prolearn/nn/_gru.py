@@ -245,6 +245,8 @@ class TorchGRUClassifier(_ContextClassifier):
         rows = context_ends[:, None] - length + np.arange(length)
         # step: batch_transformer.learn
         # step: batch_transformer.predict
+        # step: online_transformer.learn
+        # step: online_transformer.predict
         scaled = self._scaled(X)
         n_contexts, n_queries = queries.shape
         phi_query = self._phi(steps[queries.ravel()]).reshape(n_contexts, n_queries, -1)
