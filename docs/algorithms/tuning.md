@@ -43,7 +43,7 @@ Every fit stops early as the [learner](learner.md) does. It holds out the latest
 
 ## Recipes
 
-Each family's hyperparameters come from the algorithm above, run on {ref}`block parity <block-parity>` at its defaults. The target size $P^{\ast}$ is 2,786, Pro-MLP's parameter count, and the size tolerance $\varepsilon$ is 0.075. Round 1 searches five rates and three values on each other axis, 45 cells at 3 seeds each. Round 2 searches three values per axis, 27 cells at 5 seeds each. neurodata/prolearn#281 holds each grid and its risks.
+Each family's hyperparameters come from the algorithm above, run on {ref}`block parity <block-parity>` at its defaults. The target size $P^{\ast}$ is 2,786, Pro-MLP's parameter count, and the size tolerance $\varepsilon$ is 0.075. Round 1 searches five rates and three values on each other axis, 45 cells at 3 seeds each. Round 2 searches three values per axis, 27 cells at 5 seeds each.
 
 | Family | Rate | Second axis | Third axis | Recipe |
 | --- | --- | --- | --- | --- |
