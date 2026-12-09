@@ -1,0 +1,1 @@
+`TorchGRUClassifier` takes `time_features`, which join each context sample's input and each query's input in the head, and the `batch-gru-tuned-harmonic` arm, Pro-GRU (tuned), runs on `periodic-poisson`.

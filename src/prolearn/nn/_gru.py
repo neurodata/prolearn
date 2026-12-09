@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from prolearn.nn._context import _ContextClassifier, _Weights
+from prolearn.nn._context import _ContextClassifier, _TimeFeatures, _Weights
 
 _SOLVERS = ("adamw", "sgd", "adagrad")
 
@@ -18,7 +18,9 @@ class TorchGRUClassifier(_ContextClassifier):
     The context is the latest ``context_length`` samples of the last training
     call, and of any :meth:`update_context` calls since then. The GRU reads
     it oldest first, one sample at a time, as its standardized input and its
-    one-hot label. It never sees a step. A query at step ``s`` sits
+    one-hot label. Without ``time_features`` it never sees a step. With them,
+    each context sample's input carries the features of its step, and so
+    does each query's input in the head. A query at step ``s`` sits
     ``s - r`` steps after the step ``r`` of the context's latest sample, or
     after step 0 when the context is empty. A head with one hidden layer and
     a ReLU joins the GRU's final state, the query's input and a learned
@@ -55,6 +57,12 @@ class TorchGRUClassifier(_ContextClassifier):
         The weights over offsets, such as :class:`prolearn.weights.UniformWeights`,
         from which each training query's offset is drawn. Their horizon sets
         the offsets the head embeds. Required to train.
+    time_features : object, optional
+        A transformer whose ``transform(t)`` returns the features of each
+        step, such as :class:`prolearn.preprocessing.SinusoidalTimeFeatures`.
+        They join each context sample's input and each query's input,
+        unscaled, as in :class:`prolearn.nn.TorchTransformerClassifier`,
+        which fits its copy, ``time_features_``, the same way.
     solver : {"adamw", "sgd", "adagrad"}, default="adamw"
         The optimizer: PyTorch's ``AdamW``, SGD with Nesterov momentum 0.9,
         or ``Adagrad``, as :class:`prolearn.nn.TorchMLPClassifier` sets them.
@@ -98,6 +106,8 @@ class TorchGRUClassifier(_ContextClassifier):
     n_iter_ : int
         The number of epochs of the last call to :meth:`fit`: with
         ``early_stopping``, the epochs of its final refit.
+    time_features_ : object or None
+        The fitted copy of ``time_features`` that computes the features.
     parameters_ : int
         The network's weights, the numbers prediction reads.
     model_bytes_ : int
@@ -115,6 +125,7 @@ class TorchGRUClassifier(_ContextClassifier):
         context_length: int = 64,
         n_queries: int = 8,
         weights: _Weights | None = None,
+        time_features: _TimeFeatures | None = None,
         solver: str = "adamw",
         learning_rate: float = 0.001,
         weight_decay: float = 0.01,
@@ -135,6 +146,7 @@ class TorchGRUClassifier(_ContextClassifier):
         self.context_length = context_length
         self.n_queries = n_queries
         self.weights = weights
+        self.time_features = time_features
         self.solver = solver
         self.learning_rate = learning_rate
         self.weight_decay = weight_decay
@@ -175,10 +187,11 @@ class TorchGRUClassifier(_ContextClassifier):
         """The GRU, the offset embedding and the head, at torch's initial weights."""
         nn = torch.nn
         horizon = self._offset_weights().size
+        n_inputs = n_features + self._n_time_features()
         return nn.ModuleDict(
             {
                 "gru": nn.GRU(
-                    n_features + n_classes,
+                    n_inputs + n_classes,
                     self.hidden_size,
                     self.num_layers,
                     batch_first=True,
@@ -186,7 +199,7 @@ class TorchGRUClassifier(_ContextClassifier):
                 "offsets": nn.Embedding(horizon, self.offset_width),
                 "head": nn.Sequential(
                     nn.Linear(
-                        self.hidden_size + n_features + self.offset_width,
+                        self.hidden_size + n_inputs + self.offset_width,
                         self.head_width,
                     ),
                     nn.ReLU(),
@@ -221,7 +234,8 @@ class TorchGRUClassifier(_ContextClassifier):
         Every context holds the same number of samples: up to
         ``context_length`` rows before its end. Each query's offset counts
         from the step of its context's latest sample, or from step 0 for an
-        empty context, and is clipped to the horizon.
+        empty context, and is clipped to the horizon. Each input carries the
+        time features of its step.
         """
         torch = self._import_torch()
         lengths = np.minimum(context_ends, self.context_length)
@@ -229,9 +243,23 @@ class TorchGRUClassifier(_ContextClassifier):
         if np.any(lengths != length):
             raise ValueError("every context must hold the same number of samples")
         rows = context_ends[:, None] - length + np.arange(length)
+        # step: batch_transformer.learn
+        # step: batch_transformer.predict
+        # step: online_transformer.learn
+        # step: online_transformer.predict
         scaled = self._scaled(X)
+        n_contexts, n_queries = queries.shape
+        phi_query = self._phi(steps[queries.ravel()]).reshape(n_contexts, n_queries, -1)
+        n_time = phi_query.shape[2]
+        # A time-feature transformer may refuse zero steps.
+        phi_context = (
+            self._phi(steps[rows.ravel()]).reshape(n_contexts, length, n_time)
+            if rows.size
+            else np.empty((n_contexts, length, n_time))
+        )
         one_hot = np.eye(self.classes_.size)[labels[rows]]
-        context = np.concatenate([scaled[rows], one_hot], axis=2)
+        context = np.concatenate([scaled[rows], phi_context, one_hot], axis=2)
+        query = np.concatenate([scaled[queries], phi_query], axis=2)
         latest = (
             steps[context_ends - 1] if length else np.zeros(context_ends.size, np.int64)
         )
@@ -241,7 +269,7 @@ class TorchGRUClassifier(_ContextClassifier):
         horizon = self._offset_weights().size
         return (
             torch.from_numpy(context.astype(np.float32)),
-            torch.from_numpy(scaled[queries].astype(np.float32)),
+            torch.from_numpy(query.astype(np.float32)),
             torch.from_numpy(np.minimum(offsets, horizon).astype(np.int64) - 1),
         )
 

@@ -28,6 +28,8 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     ),
     "batch-gbt-tuned-harmonic": ("Pro-Forest (tuned)", "GBT", "batch", "harmonic"),
     "batch-gru-tuned": ("GRU (tuned)", "GRU", "batch", None),
+    # The tuned GRU with Fourier features in its inputs (#274).
+    "batch-gru-tuned-harmonic": ("Pro-GRU (tuned)", "GRU", "batch", "harmonic"),
     # The same recipes without time features (#281 Q60).
     "batch-transformer-tuned": ("TF (tuned)", "Transformer", "batch", None),
     "batch-gbt-tuned": ("Forest (tuned)", "GBT", "batch", None),
@@ -218,6 +220,7 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-transformer-tuned",
         "batch-ydf-tuned",
         "batch-gbt-tuned",
+        "batch-gru-tuned-harmonic",
     ],
     "linear-drift-steep": [
         "batch-mlp-harmonic",

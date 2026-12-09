@@ -37,7 +37,7 @@ A Pro- arm that stops early holds out its latest data instead of a random draw: 
 | Class | Learner |
 | --- | --- |
 | TF | A Transformer, {class}`prolearn.nn.TorchTransformerClassifier`. Each token holds one sample's $x$ and label, and a query token hides its label. In batch, at each checkpoint it trains on contexts of 64 samples, each paired with later samples up to $H$ steps ahead, and early stopping holds out its latest 20% of steps. It predicts from its latest 64 samples. Its attention sees only the order of the tokens. Online, each update takes one gradient step on its latest 64 samples as queries, each with a context that ends at an offset drawn from the evaluation's weights |
-| GRU | A gated recurrent network of 64 units, {class}`prolearn.nn.TorchGRUClassifier`, trained as the TF. It reads the order of its context and each query's offset from its latest sample, but no step |
+| GRU | A gated recurrent network of 64 units, {class}`prolearn.nn.TorchGRUClassifier`, trained as the TF. It reads the order of its context and each query's offset from its latest sample, but no step. Pro-GRU adds each step's time features to every input, as Pro-TF does |
 
 **Forecasters.** Each reads the labels as a series with $x$ as a covariate, one value per step, so it runs only with one sample per step.
 

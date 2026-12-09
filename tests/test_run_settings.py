@@ -1541,6 +1541,21 @@ def test_arms_imports_only_the_standard_library() -> None:
             },
         ),
         (
+            "batch-gru-tuned-harmonic",
+            {
+                "hidden_size": 8,
+                "num_layers": 1,
+                "offset_width": 4,
+                "head_width": 8,
+                "context_length": 64,
+                "solver": "adagrad",
+                "learning_rate": 0.3,
+                "weight_decay": 0.03,
+                "n_iter_no_change": 10,
+                "min_iter": 5,
+            },
+        ),
+        (
             "batch-gbt-tuned",
             {
                 "learning_rate": 0.3,
@@ -1617,6 +1632,10 @@ def test_periodic_poisson_tuned_arms_run_their_recipes(
     for name, value in expected.items():
         assert getattr(seen["model"], name) == value, name
         assert run[name] == value, name
+    reads_time = slug.endswith("-harmonic")
+    assert run["time_features"] == ("harmonic" if reads_time else None)
+    if script.ARMS[slug][1] in ("GRU", "Transformer"):
+        assert (seen["model"].time_features is not None) == reads_time
 
 
 @pytest.mark.slow
