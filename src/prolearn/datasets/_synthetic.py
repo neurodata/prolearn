@@ -458,6 +458,7 @@ def make_periodic_drift(
     n_steps: int,
     slope: float = ...,
     period: int = ...,
+    signal: float = ...,
     *,
     samples_per_step: SamplesPerStep = ...,
     checkpoints: None = ...,
@@ -472,6 +473,7 @@ def make_periodic_drift(
     n_steps: int,
     slope: float = ...,
     period: int = ...,
+    signal: float = ...,
     *,
     samples_per_step: SamplesPerStep = ...,
     checkpoints: Sequence[int],
@@ -485,6 +487,7 @@ def make_periodic_drift(
     n_steps: int,
     slope: float = 0.1,
     period: int = 20,
+    signal: float = 2.0,
     *,
     samples_per_step: SamplesPerStep = 1,
     checkpoints: Sequence[int] | None = None,
@@ -494,26 +497,32 @@ def make_periodic_drift(
 ) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
     r"""Draw a stream whose classes drift and whose labels flip periodically.
 
-    Each step has ``samples_per_step`` samples. A fair coin picks one of two
-    unit intervals, :math:`[\epsilon t + 10, \epsilon t + 11]` or
-    :math:`[\epsilon t - 11, \epsilon t - 10]`, and :math:`x_t` is uniform on
-    it, with :math:`\epsilon` the ``slope``, as in :func:`make_linear_drift`.
-    The task :math:`k(t) = \lfloor (t - 1) / P \rfloor \bmod 2` switches every
-    :math:`P` steps, starting at 0, as in :func:`make_periodic`. The label is
-    :math:`y_t = \mathbf 1\{x_t < \epsilon t\} \oplus k(t)`: 1 on the lower
-    interval in task 0, and 1 on the upper interval in task 1. The boundary
-    moves at every step and never returns, and the labels flip every
-    :math:`P` steps. The label is a function of :math:`x_t` and :math:`t`, so
-    the Bayes risk is 0 for any weights over the future.
+    Each step has ``samples_per_step`` samples. A fair coin picks a side
+    :math:`s_t = \pm 1`, and :math:`x_t = \epsilon t + \mu s_t + \varepsilon_t`,
+    with :math:`\epsilon` the ``slope``, :math:`\mu` the ``signal`` and
+    :math:`\varepsilon_t` standard normal, as each coordinate of
+    :func:`make_block_parity`. So each side is a unit-variance Gaussian
+    centered :math:`\mu` above or below the boundary :math:`\epsilon t`, and
+    the two overlap. The task :math:`k(t) = \lfloor (t - 1) / P \rfloor \bmod
+    2` switches every :math:`P` steps, starting at 0, as in
+    :func:`make_periodic`. The label is
+    :math:`y_t = \mathbf 1\{s_t = -1\} \oplus k(t)`: 1 below the boundary in
+    task 0, and 1 above it in task 1. The boundary moves at every step and
+    never returns, and the labels flip every :math:`P` steps. The Bayes rule
+    predicts :math:`\mathbf 1\{x_t < \epsilon t\} \oplus k(t)`, and its risk
+    is :math:`\Phi(-\mu)` at every step, for any weights over the future.
 
     Parameters
     ----------
     n_steps : int
         The number of steps :math:`T`.
     slope : float, default=0.1
-        The drift :math:`\epsilon` of both intervals per step.
+        The drift :math:`\epsilon` of the boundary per step.
     period : int, default=20
         The number of steps :math:`P` between switches.
+    signal : float, default=2.0
+        The distance :math:`\mu` of each side's mean from the boundary, in
+        units of the noise's standard deviation, at least 0.
     samples_per_step : int or distribution, default=1
         The number of samples at each step: an int fixes it, and a frozen
         discrete distribution from :mod:`scipy.stats`, such as
@@ -550,6 +559,8 @@ def make_periodic_drift(
     if isinstance(slope, bool) or not np.isfinite(slope):
         raise ValueError(f"slope must be a finite number, not {slope!r}")
     period = _check_count("period", period)
+    if isinstance(signal, bool) or not np.isfinite(signal) or signal < 0:
+        raise ValueError(f"signal must be a finite number >= 0, not {signal!r}")
     samples_per_step = _check_samples_per_step(samples_per_step)
     index = _future_index(checkpoints, horizon, n_futures, n_steps)
     rng = np.random.default_rng(random_state)
@@ -558,10 +569,10 @@ def make_periodic_drift(
         steps: NDArray[np.int64],
     ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
         lower = rng.random(steps.shape) < 0.5
-        center = slope * steps
-        x = center + np.where(lower, -11.0, 10.0) + rng.random(steps.shape)
+        side = np.where(lower, -1.0, 1.0)
+        x = slope * steps + signal * side + rng.standard_normal(steps.shape)
         task = (steps - 1) // period % 2
-        return x[:, None], (x < center).astype(np.int64) ^ task
+        return x[:, None], lower.astype(np.int64) ^ task
 
     (t,) = _repeat_by_count(
         samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)

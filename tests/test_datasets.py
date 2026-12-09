@@ -501,24 +501,44 @@ def test_linear_drift_invalid_slope(slope: Any) -> None:
 
 
 def test_periodic_drift_stream_arrays() -> None:
-    """Each x lies in its step's interval, and the labels flip every period."""
-    X, y, t = make_periodic_drift(500, random_state=0)
-    assert X.shape == (500, 1)
+    """One row per sample, binary labels, and steps in order."""
+    X, y, t = make_periodic_drift(50, 0.4, 10, samples_per_step=20, random_state=0)
+    assert X.shape == (1000, 1)
     assert X.dtype == np.float64
     assert y.dtype == np.int64
-    np.testing.assert_array_equal(t, np.arange(1, 501))
-    offset = X[:, 0] - 0.1 * t
-    upper = (offset >= 10) & (offset <= 11)
-    lower = (offset >= -11) & (offset <= -10)
-    assert np.all(upper | lower)
-    task = (t - 1) // 20 % 2
-    np.testing.assert_array_equal(y, lower.astype(np.int64) ^ task)
-    assert np.all(y[(task == 1) & upper] == 1)
+    assert set(np.unique(y)) <= {0, 1}
+    np.testing.assert_array_equal(t, np.repeat(np.arange(1, 51), 20))
+
+
+def test_periodic_drift_sides_are_gaussians_about_the_boundary() -> None:
+    """Undoing the flip, each label's offset from the boundary is N(-+mu, 1)."""
+    X, y, t = make_periodic_drift(
+        4000, 0.4, 10, 1.5, samples_per_step=50, random_state=1
+    )
+    offset = X[:, 0] - 0.4 * t
+    below = (y ^ ((t - 1) // 10 % 2)).astype(bool)
+    assert below.mean() == pytest.approx(0.5, abs=0.005)
+    for side, mean in ((offset[below], -1.5), (offset[~below], 1.5)):
+        assert side.mean() == pytest.approx(mean, abs=0.01)
+        assert side.std() == pytest.approx(1.0, abs=0.01)
+
+
+@pytest.mark.parametrize("signal", [0.5, 2.0])
+def test_periodic_drift_bayes_rule_errs_at_phi_minus_signal(signal: float) -> None:
+    """The Bayes rule, the drift rule XOR the task, errs at Phi(-signal)."""
+    from scipy.stats import norm
+
+    X, y, t = make_periodic_drift(
+        2000, 0.4, 10, signal, samples_per_step=100, random_state=2
+    )
+    task = (t - 1) // 10 % 2
+    guess = (X[:, 0] < 0.4 * t).astype(np.int64) ^ task
+    assert np.mean(guess != y) == pytest.approx(norm.cdf(-signal), abs=0.003)
 
 
 @settings(deadline=None, max_examples=40)
 @given(
-    n_steps=st.integers(1, 120),
+    n_steps=st.integers(1, 60),
     slope=st.floats(-1, 1),
     period=st.integers(1, 30),
     seed=st.integers(0, 2**32 - 1),
@@ -526,35 +546,22 @@ def test_periodic_drift_stream_arrays() -> None:
 def test_periodic_drift_labels_follow_the_rule(
     n_steps: int, slope: float, period: int, seed: int
 ) -> None:
-    """Each label, in stream and futures, is the drift label XOR the task."""
+    """With no noise to speak of, each label is the side XOR the task."""
     X, y, t, futures = make_periodic_drift(
         n_steps,
         slope,
         period,
+        1e6,
         checkpoints=[0, n_steps],
         horizon=5,
         n_futures=2,
         random_state=seed,
     )
-    for x, label, step in (
-        (X[:, 0], y, t),
-        (futures["X"][:, 0], futures["y"], futures["t"]),
-    ):
+    rows = ((X[:, 0], y, t), (futures["X"][:, 0], futures["y"], futures["t"]))
+    for x, label, step in rows:
         task = (step - 1) // period % 2
         below = (x < slope * step).astype(np.int64)
         np.testing.assert_array_equal(label, below ^ task)
-    future_offset = futures["X"][:, 0] - slope * futures["t"]
-    assert np.all(np.abs(np.abs(future_offset) - 10.5) <= 0.5)
-
-
-def test_periodic_drift_inputs_match_linear_drift() -> None:
-    """The inputs are those of linear drift with the same seed."""
-    kwargs: dict[str, Any] = {"samples_per_step": 20, "random_state": 5}
-    X, y, t = make_periodic_drift(60, 0.4, 10, **kwargs)
-    X_drift, y_drift, t_drift = make_linear_drift(60, 0.4, **kwargs)
-    np.testing.assert_array_equal(X, X_drift)
-    np.testing.assert_array_equal(t, t_drift)
-    np.testing.assert_array_equal(y, y_drift ^ ((t - 1) // 10 % 2))
 
 
 def test_periodic_drift_fixed_seed_and_futures() -> None:
@@ -583,12 +590,14 @@ def test_periodic_drift_fixed_seed_and_futures() -> None:
         ({"slope": True}, ValueError),
         ({"period": 0}, ValueError),
         ({"period": 2.5}, TypeError),
+        ({"signal": -1.0}, ValueError),
+        ({"signal": np.inf}, ValueError),
     ],
 )
 def test_periodic_drift_invalid_arguments(
     kwargs: dict[str, Any], error: type[Exception]
 ) -> None:
-    """A slope that is not finite, or a period below 1 or not an int, is refused."""
+    """A bad slope, period or signal is refused."""
     with pytest.raises(error):
         make_periodic_drift(10, **kwargs)
 
