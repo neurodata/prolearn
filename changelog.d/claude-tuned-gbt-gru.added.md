@@ -1,0 +1,1 @@
+The `periodic-poisson` setting gains the axis-aligned boosted trees and the GRU with their block parity recipes, as `batch-gbt-tuned-harmonic` and `batch-gru-tuned`. Runs record the GRU's `min_iter`. (#281)

@@ -245,6 +245,26 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
         "n_iter_no_change": 10,
         "min_iter": 5,
     },
+    # Round 1's best cell with a rate below 1 (#281 Q49): rate 1 left the
+    # tree count, chosen on the latest steps, unstable on periodic-poisson.
+    "batch-gbt-tuned-harmonic": {
+        "learning_rate": 0.3,
+        "max_leaf_nodes": 31,
+        "max_iter": 45,
+        "min_samples_leaf": 10,
+    },
+    "batch-gru-tuned": {
+        "hidden_size": 8,
+        "num_layers": 1,
+        "offset_width": 4,
+        "head_width": 8,
+        "context_length": 64,
+        "solver": "adagrad",
+        "learning_rate": 0.3,
+        "weight_decay": 0.03,
+        "n_iter_no_change": 10,
+        "min_iter": 5,
+    },
     "batch-ydf-tuned-harmonic": {
         "learning_rate": 0.05,
         "max_leaf_nodes": 31,
@@ -606,6 +626,7 @@ PALETTES: dict[str, dict[str, str]] = {
 EARLY_STOPPING = {
     "Pro-MLP": "prospective",
     "Pro-MLP (tuned)": "prospective",
+    "Pro-Forest (tuned)": "prospective",
     "MLP": "classical",
     "Pro-OMLP": "prospective",
     "OMLP": "classical",
@@ -859,6 +880,7 @@ def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, 
         "max_iter": model.max_iter,
         "tol": model.tol,
         "n_iter_no_change": model.n_iter_no_change,
+        "min_iter": model.min_iter,
         "early_stopping": "prospective",
         "validation_fraction": model.validation_fraction,
         "validation_loss": model.validation_loss,
@@ -1063,8 +1085,7 @@ def run(
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",
             random_state=seed,
-            **patience,
-            **options,
+            **{**patience, **options},
         )
         params = gru_params(model, mode, horizon)
     elif kind in FORECASTERS:

@@ -24,6 +24,8 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "batch",
         "harmonic",
     ),
+    "batch-gbt-tuned-harmonic": ("Pro-Forest (tuned)", "GBT", "batch", "harmonic"),
+    "batch-gru-tuned": ("GRU (tuned)", "GRU", "batch", None),
     "batch-ydf-tuned-harmonic": (
         "Pro-Oblique Forest (tuned)",
         "YDF",
@@ -204,6 +206,8 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-mlp-tuned-harmonic",
         "batch-transformer-tuned-harmonic",
         "batch-ydf-tuned-harmonic",
+        "batch-gbt-tuned-harmonic",
+        "batch-gru-tuned",
     ],
     "linear-drift-steep": [
         "batch-mlp-harmonic",
