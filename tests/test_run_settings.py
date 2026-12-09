@@ -1583,11 +1583,12 @@ def test_periodic_poisson_tuned_arms_run_their_recipes(
 
 
 @pytest.mark.slow
-def test_tuned_mlp_control_matches_its_pro_mlp_but_time(
+def test_tuned_mlp_control_differs_in_time_and_stopping(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The tuned MLP without time trains with the tuned Pro-MLP's recipe, and
-    stops early on data drawn at random, as MLP does."""
+    differs from it only in time features and in stopping early on data drawn
+    at random, as MLP does (#236 Q19)."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 

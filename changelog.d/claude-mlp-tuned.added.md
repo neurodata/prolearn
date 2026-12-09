@@ -1,1 +1,1 @@
-The `periodic-poisson` setting gains `batch-mlp-tuned`, the tuned MLP recipe without time features, as the control for `batch-mlp-tuned-harmonic`.
+The `periodic-poisson` setting gains `batch-mlp-tuned`, the tuned MLP recipe without time features, as the control for `batch-mlp-tuned-harmonic`. It stops early on data drawn at random, as `batch-mlp` does.
