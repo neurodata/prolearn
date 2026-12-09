@@ -12,6 +12,7 @@ from hypothesis import strategies as st
 
 from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import TorchGRUClassifier
+from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.weights import UniformWeights
 
 # prolearn.nn imports without torch, which only training needs.
@@ -55,6 +56,7 @@ def test_defaults_match_the_transformer_training() -> None:
         "context_length": 64,
         "n_queries": 8,
         "weights": None,
+        "time_features": None,
         "solver": "adamw",
         "learning_rate": 0.001,
         "weight_decay": 0.01,
@@ -408,3 +410,75 @@ def test_min_iter_above_max_iter_is_refused() -> None:
     X, y, t = stream(20)
     with pytest.raises(ValueError, match="min_iter"):
         model(max_iter=3, min_iter=4).fit(X, y, t=t)
+
+
+def test_time_features_widen_the_gru_and_the_head() -> None:
+    """Learn: with time features, the GRU and the head read them too."""
+    X, y, t = stream(30)
+    features = SinusoidalTimeFeatures(n_features=4).fit()
+    fitted = model(time_features=features).fit(X, y, t=t)
+    assert fitted._network["gru"].input_size == 1 + 4 + 2
+    assert fitted._network["head"][0].in_features == 8 + 1 + 4 + 64
+
+
+@pytest.mark.slow
+@settings(max_examples=20, deadline=None)
+@given(end=st.integers(min_value=8, max_value=29))
+def test_inputs_carry_the_time_features_of_their_steps(end: int) -> None:
+    """Learn and predict: each context input and query input carries phi of
+    its own step, after the standardized input."""
+    X, y, t = stream(40)
+    features = SinusoidalTimeFeatures(n_features=4).fit()
+    fitted = model(time_features=features).fit(X[:30], y[:30], t=t[:30])
+    queries = np.array([[end, end + 3]])
+    context, query, _ = fitted._sequences(X, y, t, np.array([end]), queries)
+    rows = np.arange(end - 8, end)
+    phi = features.transform
+    np.testing.assert_allclose(context[0, :, 1:5].numpy(), phi(t[rows]), atol=1e-6)
+    np.testing.assert_allclose(query[0, :, 1:5].numpy(), phi(t[queries[0]]), atol=1e-6)
+    np.testing.assert_allclose(
+        context[0, :, 0].numpy(), fitted._scaled(X[rows])[:, 0], atol=1e-6
+    )
+
+
+def test_time_features_make_the_query_step_count() -> None:
+    """Predict: with time features, two queries at one offset but different
+    steps can differ, and without them they cannot."""
+    X, y, t = stream(30)
+    queries = np.linspace(-1, 1, 5)[:, None]
+    # Offsets past the horizon share one embedding, so only phi tells 37
+    # from 38 apart.
+    for features, differ in (
+        (SinusoidalTimeFeatures(n_features=4), True),
+        (None, False),
+    ):
+        fitted = model(time_features=features).fit(X, y, t=t)
+        odd = fitted.predict_proba(queries, t=np.full(5, 37))
+        even = fitted.predict_proba(queries, t=np.full(5, 38))
+        assert (not np.allclose(odd, even)) == differ
+
+
+def test_time_features_fit_to_the_steps_seen() -> None:
+    """Learn: features with a window are fit afresh to each fit's steps."""
+    X, y, t = stream(40)
+    fitted = model(time_features=PolynomialTimeFeatures("monomial", degree=2))
+    fitted.fit(X[:20], y[:20], t=t[:20])
+    fitted_features: Any = fitted.time_features_
+    first = fitted_features.transform(np.array([10.0]))
+    fitted.fit(X, y, t=t)
+    refitted: Any = fitted.time_features_
+    second = refitted.transform(np.array([10.0]))
+    assert not np.allclose(first, second)
+    assert fitted.time_features is not fitted.time_features_
+
+
+def test_model_with_time_features_pickles() -> None:
+    """The model with time features predicts the same after a pickle."""
+    X, y, t = stream(30)
+    fitted = model(time_features=SinusoidalTimeFeatures(n_features=4)).fit(X, y, t=t)
+    copy = pickle.loads(pickle.dumps(fitted))
+    queries = np.linspace(-1, 1, 5)[:, None]
+    np.testing.assert_array_equal(
+        fitted.predict_proba(queries, t=np.full(5, 31)),
+        copy.predict_proba(queries, t=np.full(5, 31)),
+    )

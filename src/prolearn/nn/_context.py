@@ -9,6 +9,7 @@ held-out loss and the interface. Each subclass supplies its network.
 
 from __future__ import annotations
 
+import copy
 import importlib
 import math
 from pathlib import Path
@@ -27,14 +28,18 @@ class _Weights(Protocol):
     def to_array(self) -> NDArray[np.float64]: ...
 
 
+class _TimeFeatures(Protocol):
+    def transform(self, t: ArrayLike) -> NDArray[np.float64]: ...
+
+
 class _ContextClassifier:
     """The shared part of a learner that predicts queries from a context.
 
     A subclass sets the training parameters as attributes in its
     ``__init__``: ``context_length``, ``n_queries``, ``weights``,
     ``batch_size``, ``max_iter``, ``tol``, ``n_iter_no_change``,
-    ``early_stopping``, ``validation_fraction``, ``validation_loss`` and
-    ``random_state``. It
+    ``early_stopping``, ``validation_fraction``, ``validation_loss``,
+    ``time_features`` and ``random_state``. It
     supplies the network through :meth:`_check_params`, :meth:`_build`,
     :meth:`_make_optimizers`, :meth:`_sequences` and :meth:`_query_logits`.
     """
@@ -46,6 +51,7 @@ class _ContextClassifier:
     context_length: int
     n_queries: int
     weights: _Weights | None
+    time_features: _TimeFeatures | None
     batch_size: int
     max_iter: int
     tol: float
@@ -96,9 +102,44 @@ class _ContextClassifier:
     def _see_steps(self, steps: NDArray[np.int64], *, restart: bool) -> None:
         """Take note of the steps a call trains on, before any set-up.
 
-        ``restart`` is true when the call trains from new weights. A model
-        whose inputs depend on the steps seen overrides this.
+        ``restart`` is true when the call trains from new weights. The time
+        features, copied afresh on a restart, are fit to the first and last
+        step seen.
         """
+        # step: batch_transformer.learn
+        # step: online_transformer.learn
+        if restart:
+            self.time_features_ = copy.deepcopy(self.time_features)
+            self._steps_seen = np.empty(0)
+        if steps.size:
+            seen = np.concatenate([self._steps_seen, steps.astype(np.float64)])
+            self._steps_seen = np.array([seen.min(), seen.max()])
+        fit = getattr(self.time_features_, "fit", None)
+        if fit is not None and self._steps_seen.size:
+            fit(self._steps_seen)
+
+    def _phi(self, steps: NDArray[Any]) -> NDArray[np.float64]:
+        """The time features of each step, with no columns without them."""
+        if self.time_features_ is None:
+            return np.empty((steps.size, 0))
+        return np.asarray(self.time_features_.transform(steps), dtype=np.float64)
+
+    def _n_time_features(self) -> int:
+        """The number of time features each input carries."""
+        # Features fit to the steps have no window before any steps, so their
+        # width comes from n_features when they give it, and otherwise from a
+        # copy fit to two steps.
+        features = self.time_features_
+        if features is None:
+            return 0
+        n_time = getattr(features, "n_features", None)
+        if n_time is None:
+            probe = features
+            if not self._steps_seen.size and hasattr(features, "fit"):
+                probe = copy.deepcopy(features)
+                getattr(probe, "fit")(np.array([1.0, 2.0]))  # noqa: B009
+            n_time = np.asarray(probe.transform(np.ones(1))).shape[1]
+        return int(n_time)
 
     # Setting up.
 

@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import copy
 import functools
 import math
-from typing import Any, Protocol
+from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from prolearn.nn._context import _ContextClassifier, _Weights
+from prolearn.nn._context import _ContextClassifier, _TimeFeatures, _Weights
 
 # nanochat's rates (karpathy/nanochat, nanochat/gpt.py), each scaled by
 # ``learning_rate_scale``. The AdamW rates for the embeddings and the head are
@@ -26,10 +25,6 @@ _LOGIT_CAP = 15.0
 _QK_SCALE = 1.2
 # The most queries prediction scores at once.
 _PREDICT_CHUNK = 1024
-
-
-class _TimeFeatures(Protocol):
-    def transform(self, t: ArrayLike) -> NDArray[np.float64]: ...
 
 
 def _network(
@@ -537,22 +532,9 @@ class TorchTransformerClassifier(_ContextClassifier):
             raise ValueError("num_layers must be at least 1")
 
     def _build(self, torch: Any, n_features: int, n_classes: int) -> Any:
-        # Features fit to the steps have no window before any steps, so their
-        # width comes from n_features when they give it, and otherwise from a
-        # copy fit to two steps.
-        features = self.time_features_
-        n_time = getattr(features, "n_features", None)
-        if features is None:
-            n_time = 0
-        elif n_time is None:
-            probe = features
-            if not self._steps_seen.size and hasattr(features, "fit"):
-                probe = copy.deepcopy(features)
-                getattr(probe, "fit")(np.array([1.0, 2.0]))  # noqa: B009
-            n_time = np.asarray(probe.transform(np.ones(1))).shape[1]
         return _network(
             torch,
-            n_features + n_time,
+            n_features + self._n_time_features(),
             n_classes,
             self.d_model,
             self.num_layers,
@@ -633,24 +615,6 @@ class TorchTransformerClassifier(_ContextClassifier):
             eps=1e-10,
         )
         return [muon, adamw]
-
-    def _see_steps(self, steps: NDArray[np.int64], *, restart: bool) -> None:
-        # step: batch_transformer.learn
-        # step: online_transformer.learn
-        if restart:
-            self.time_features_ = copy.deepcopy(self.time_features)
-            self._steps_seen = np.empty(0)
-        if steps.size:
-            seen = np.concatenate([self._steps_seen, steps.astype(np.float64)])
-            self._steps_seen = np.array([seen.min(), seen.max()])
-        fit = getattr(self.time_features_, "fit", None)
-        if fit is not None and self._steps_seen.size:
-            fit(self._steps_seen)
-
-    def _phi(self, steps: NDArray[Any]) -> NDArray[np.float64]:
-        if self.time_features_ is None:
-            return np.empty((steps.size, 0))
-        return np.asarray(self.time_features_.transform(steps), dtype=np.float64)
 
     # Building sequences.
 

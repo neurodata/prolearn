@@ -10,7 +10,12 @@ The experiments fill $f$ with a Transformer or a GRU. In the Transformer, each c
 
 Each runs in batch and online modes. OTF, RoPE-OTF and Pro-OTF are the online versions.
 
-In the GRU, a recurrent network reads the context oldest first, one sample at a time, as its input and label, and never sees a step. A head joins its final state, the query's input and a learned embedding of the query's offset from the context's latest sample. It trains as the Transformer does. GRU and OGRU are its batch and online versions.
+In the GRU, a recurrent network reads the context oldest first, one sample at a time, as its input and label. A head joins its final state, the query's input and a learned embedding of the query's offset from the context's latest sample. It trains as the Transformer does. Two arms differ in how time enters $f$:
+
+- **GRU:** no time. The recurrent network never sees a step.
+- **Pro-GRU:** each context sample's input carries $\phi_{t}(s)$ of its step, and the query's input in the head carries $\phi_{t}(s)$ of the query's step, as in Pro-TF. The offset embedding stays.
+
+GRU and OGRU are the GRU's batch and online versions.
 
 ## Algorithm: the context learner
 
@@ -20,7 +25,7 @@ Keeps the samples of its latest $m$ steps, each with its raw step, updates its p
 
 - $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
 - $f(\cdot \mid s, x, \mathcal K; \theta)$: a predictive distribution from a sequence model, such as a Transformer
-- $\phi$: time features, for Pro-TF. Some fit a window to the steps seen, such as polynomial features
+- $\phi$: time features, for Pro-TF and Pro-GRU. Some fit a window to the steps seen, such as polynomial features
 - $C$: the context length
 - $H$ and $w_{\Delta}$: the horizon and the offset weights
 - a mode: batch or online
