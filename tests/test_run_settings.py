@@ -1524,3 +1524,59 @@ def test_arms_imports_only_the_standard_library() -> None:
         for alias in node.names
     }
     assert imported <= set(sys.stdlib_module_names) | {"__future__"}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("slug", "expected"),
+    [
+        (
+            "batch-gbt-tuned-harmonic",
+            {
+                "learning_rate": 0.3,
+                "max_leaf_nodes": 31,
+                "max_iter": 45,
+                "min_samples_leaf": 10,
+                "early_stopping": "prospective",
+            },
+        ),
+        (
+            "batch-gru-tuned",
+            {
+                "hidden_size": 8,
+                "num_layers": 1,
+                "offset_width": 4,
+                "head_width": 8,
+                "context_length": 64,
+                "solver": "adagrad",
+                "learning_rate": 0.3,
+                "weight_decay": 0.03,
+                "n_iter_no_change": 10,
+                "min_iter": 5,
+            },
+        ),
+    ],
+)
+def test_periodic_poisson_tuned_arms_run_their_recipes(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    slug: str,
+    expected: dict[str, Any],
+) -> None:
+    """The tuned GBT and GRU arms on periodic-poisson train with their
+    recipes, the GBT with prospective stopping, and record them."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = getattr(model, "estimator", model)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-poisson"]
+    assert slug in setting["arms"]
+    run = script.run(setting, slug, 0, git, device="cpu")
+    for name, value in expected.items():
+        assert getattr(seen["model"], name) == value, name
+        assert run[name] == value, name
