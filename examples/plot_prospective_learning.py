@@ -2,21 +2,23 @@
 Prospective learning works, no time fails
 =========================================
 
-Train Pro-Forest, boosted trees that read Fourier features of the step, and
-Forest, the same trees without time, on a short switching stream from
+Train Pro-MLP, an MLP that reads Fourier features of the step, and MLP, the
+same network without time, on a short switching stream from
 :func:`prolearn.datasets.make_periodic`. Each refits on every sample at each
 checkpoint, as the batch arms of the experiments do, and
 :func:`prolearn.model_selection.evaluate_over_time` scores its prospective
-risk. The `Prospective learning works` page of the experiments runs the same
-learners on longer streams.
+risk. Both take the recipe of the `Prospective learning works` page. Pro-MLP
+stops early on the latest steps, and MLP on steps drawn at random.
 """
 
 import matplotlib.pyplot as plt
+from scipy import stats
 
 from prolearn import _draw
 from prolearn.datasets import make_periodic
-from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.model_selection import evaluate_over_time
+from prolearn.nn import TorchMLPClassifier
+from prolearn.plotting import FAMILY_COLORS
 from prolearn.preprocessing import SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.weights import UniformWeights
@@ -26,29 +28,44 @@ checkpoints = [0, 50, 100, 150, 200]
 X, y, t, futures = make_periodic(
     n_steps,
     period=10,
+    samples_per_step=stats.poisson(1),
     checkpoints=checkpoints,
     horizon=horizon,
     n_futures=20,
     random_state=0,
 )
-learners = {
-    "Pro-Forest": SinusoidalTimeFeatures(),
-    "Forest": None,
+recipe = {
+    "solver": "adagrad",
+    "learning_rate_init": 0.3,
+    "weight_decay": 0.03,
+    "hidden_layer_sizes": (52,),
+    "n_iter_no_change": 10,
+    "min_iter": 5,
 }
+# Name, time features, early stopping, and line style: time against no time
+# is the figure's one contrast, so the arm without time is dashed.
+learners = (
+    ("Pro-MLP", SinusoidalTimeFeatures(), "prospective", "-"),
+    ("MLP", None, "classical", "--"),
+)
 with _draw.style():
     figure, ax = plt.subplots(figsize=(7.2, 3.0), layout="constrained")
-    # Both are batch learners of one model, so both are red and solid, and a
-    # marker tells them apart.
-    for (name, features), marker in zip(learners.items(), ("", "x"), strict=True):
-        learner = ProspectiveClassifier(
-            HistGradientBoostingClassifier(random_state=0), features
-        )
+    for name, features, stopping, style in learners:
+        model = TorchMLPClassifier(**recipe, early_stopping=stopping, random_state=0)
         records = evaluate_over_time(
-            learner, X, y, t, futures, UniformWeights(horizon), mode="batch"
+            ProspectiveClassifier(model, features),
+            X,
+            y,
+            t,
+            futures,
+            UniformWeights(horizon),
+            mode="batch",
         )
         steps = [r["t"] for r in records]
         risks = [r["prospective_risk"] for r in records]
-        ax.plot(steps, risks, color="#CC3311", ls="-", lw=2, marker=marker, label=name)
+        ax.plot(
+            steps, risks, color=FAMILY_COLORS["batch MLP"], ls=style, lw=2, label=name
+        )
         print(name, [round(r, 2) for r in risks])
     ax.axhline(0.5, color=_draw.MUTED, linestyle=":", lw=1, label="Chance")
     ax.axhline(0.0, color=_draw.INK, linestyle="--", lw=1, label="Bayes-optimal")

@@ -13,7 +13,7 @@ On steep drift, Chronos-2 sits near the Bayes risk from its first checkpoint to 
 
 Each forecaster reads the labels as a series, with the input $x$ as a covariate. The label flips with $x$, so the series alone looks like noise. A forecaster has to read the label through $x$ and the phase of the task together. These runs do not show why DeepAR learns that slowly and Chronos-2 not at all.
 
-## Reproduce
+**Reproduce.**
 
 DeepAR and Chronos-2 run in worker environments of their own, which `uv` builds from `baselines/` on first use.
 

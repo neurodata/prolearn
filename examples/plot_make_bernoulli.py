@@ -21,7 +21,9 @@ n_steps, p, per_step = 30, 0.2, 5
 
 # The dark background comes from the package style, so the classes are drawn
 # in its ink and a mid gray rather than black and gray.
-LABEL_STYLES = ((0, "#8a8f99", "o"), (1, _draw.INK, "x"))
+# Both classes are circles of one size: y = 0 hollow in mid gray, y = 1
+# filled in the ink.
+LABEL_STYLES = ((0, "#8a8f99", "none"), (1, _draw.INK, _draw.INK))
 
 with _draw.style():
     figure, axes = plt.subplots(
@@ -48,14 +50,15 @@ with _draw.style():
             label="P(y = 1)",
         )
         height = y + jitter.uniform(-0.12, 0.12, y.size)
-        for label, color, marker in LABEL_STYLES:
+        for label, color, face in LABEL_STYLES:
             keep = y == label
             ax.scatter(
                 t[keep],
                 height[keep],
                 s=14,
-                color=color,
-                marker=marker,
+                edgecolors=color,
+                facecolors=face,
+                marker="o",
                 linewidths=1.0,
                 label=f"y = {label}",
             )
