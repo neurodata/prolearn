@@ -26,6 +26,10 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     ),
     "batch-gbt-tuned-harmonic": ("Pro-Forest (tuned)", "GBT", "batch", "harmonic"),
     "batch-gru-tuned": ("GRU (tuned)", "GRU", "batch", None),
+    # The same recipes without time features (#281 Q60).
+    "batch-transformer-tuned": ("TF (tuned)", "Transformer", "batch", None),
+    "batch-gbt-tuned": ("Forest (tuned)", "GBT", "batch", None),
+    "batch-ydf-tuned": ("Oblique Forest (tuned)", "YDF", "batch", None),
     "batch-ydf-tuned-harmonic": (
         "Pro-Oblique Forest (tuned)",
         "YDF",
@@ -208,6 +212,9 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-ydf-tuned-harmonic",
         "batch-gbt-tuned-harmonic",
         "batch-gru-tuned",
+        "batch-transformer-tuned",
+        "batch-ydf-tuned",
+        "batch-gbt-tuned",
     ],
     "linear-drift-steep": [
         "batch-mlp-harmonic",

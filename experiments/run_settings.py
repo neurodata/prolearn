@@ -436,6 +436,9 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
         "weight_decay": 1e-5,
     },
 }
+# Without time features, each tuned arm keeps its Fourier arm's recipe (#281 Q60).
+for _slug in ("batch-transformer-tuned", "batch-gbt-tuned", "batch-ydf-tuned"):
+    ARM_OPTIONS[_slug] = ARM_OPTIONS[_slug + "-harmonic"]
 # Each polynomial arm's basis. Every polynomial arm reads its features on a
 # window from step 1 to H steps past the latest checkpoint or update.
 POLYNOMIAL: dict[str, str] = {
@@ -627,6 +630,7 @@ EARLY_STOPPING = {
     "Pro-MLP": "prospective",
     "Pro-MLP (tuned)": "prospective",
     "Pro-Forest (tuned)": "prospective",
+    "Forest (tuned)": "classical",
     "MLP": "classical",
     "Pro-OMLP": "prospective",
     "OMLP": "classical",

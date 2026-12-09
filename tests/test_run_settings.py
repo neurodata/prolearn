@@ -1541,6 +1541,42 @@ def test_arms_imports_only_the_standard_library() -> None:
             },
         ),
         (
+            "batch-gbt-tuned",
+            {
+                "learning_rate": 0.3,
+                "max_leaf_nodes": 31,
+                "max_iter": 45,
+                "min_samples_leaf": 10,
+                "early_stopping": "classical",
+            },
+        ),
+        (
+            "batch-ydf-tuned",
+            {
+                "learning_rate": 0.05,
+                "max_leaf_nodes": 31,
+                "max_iter": 45,
+                "min_samples_leaf": 5,
+                "projection_density": 2.0,
+                "n_directions": 1000,
+            },
+        ),
+        (
+            "batch-transformer-tuned",
+            {
+                "d_model": 20,
+                "nhead": 2,
+                "num_layers": 1,
+                "dim_feedforward": 4,
+                "context_length": 8,
+                "learning_rate_scale": 16.0,
+                "weight_decay": 0.1,
+                "n_iter_no_change": 10,
+                "min_iter": 5,
+                "time_features": None,
+            },
+        ),
+        (
             "batch-gru-tuned",
             {
                 "hidden_size": 8,
@@ -1563,8 +1599,9 @@ def test_periodic_poisson_tuned_arms_run_their_recipes(
     slug: str,
     expected: dict[str, Any],
 ) -> None:
-    """The tuned GBT and GRU arms on periodic-poisson train with their
-    recipes, the GBT with prospective stopping, and record them."""
+    """The tuned arms on periodic-poisson train with their recipes, a GBT
+    with time features stopping prospectively and one without classically,
+    and record them."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
