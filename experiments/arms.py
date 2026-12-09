@@ -317,6 +317,7 @@ SETTING_ARMS: dict[str, list[str]] = {
     "periodic-drift": [
         "batch-mlp-harmonic",
         "batch-mlp-monomial-ahead",
+        "batch-mlp-fourier-monomial-ahead",
     ],
     # Block parity is the tuning setting, run by no experiment (#318).
     "block-parity": [],
