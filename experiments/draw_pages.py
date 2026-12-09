@@ -831,7 +831,7 @@ def shade_task_b(ax: Any, period: int, n_steps: int) -> None:
             start + 0.5,
             min(start + period, n_steps) + 0.5,
             color=_draw.INK,
-            alpha=0.08,
+            alpha=0.22,
             lw=0,
             zorder=0,
         )
