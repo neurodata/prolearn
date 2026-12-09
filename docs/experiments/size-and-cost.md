@@ -18,11 +18,9 @@ Pro-MLP and Pro-Forest reach low risk at the cheap end of the axis. The Transfor
 
 Pro-TF (small) has about as many parameters as Pro-MLP, and ends closest to the Bayes risk. The full-size Pro-TF ends near it with tens of times as many parameters. Pro-MLP and Pro-Forest end at low risk, above the Transformers.
 
-## Use it
+**Use it.** {doc}`../auto_examples/plot_size_and_cost` meters the training FLOPs of Pro-MLP on a short switching stream and reads its parameter count.
 
-{doc}`../auto_examples/plot_size_and_cost` meters the training FLOPs of Pro-MLP on a short switching stream and reads its parameter count.
-
-## Reproduce
+**Reproduce.**
 
 ```{include} figures/size-and-cost-reproduce.inc
 ```
