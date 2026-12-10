@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -11,14 +12,21 @@ from hypothesis import strategies as st
 
 from prolearn.datasets import (
     block_parity_bayes_risk,
+    hierarchical_markov_bayes_risk,
+    hierarchical_markov_transitions,
     make_bernoulli,
     make_block_parity,
+    make_hierarchical_markov,
     make_linear_drift,
     make_periodic,
     make_xor_trunk,
     xor_trunk_bayes_risk,
 )
-from prolearn.datasets._synthetic import _haar_rotation, _xor_trunk_moments
+from prolearn.datasets._synthetic import (
+    _haar_rotation,
+    _hierarchical_states,
+    _xor_trunk_moments,
+)
 
 
 def with_futures(**kwargs: Any) -> tuple[Any, ...]:
@@ -780,3 +788,170 @@ def test_block_parity_bayes_risk_of_one_block_ignores_the_grids() -> None:
     )
     assert fine == coarse
     assert abs(fine - (1 - mean_abs_tanh(2.0) ** 3) / 2) < 1e-9
+
+
+def test_hierarchical_markov_stream_arrays() -> None:
+    """One 2-D row per step, binary labels, and steps from 1."""
+    X, y, t = make_hierarchical_markov(300, random_state=0)
+    assert X.shape == (300, 2)
+    assert X.dtype == np.float64
+    assert y.dtype == np.int64
+    assert set(np.unique(y)) <= {0, 1}
+    np.testing.assert_array_equal(t, np.arange(1, 301))
+
+
+def test_hierarchical_markov_transitions() -> None:
+    """The chain stays with q, the state with rho, and a switch enters the
+    other chain at its first state."""
+    q, rho = 0.9, 0.8
+    matrix = hierarchical_markov_transitions(q, rho)
+    np.testing.assert_allclose(matrix.sum(axis=1), 1.0)
+    np.testing.assert_allclose(
+        matrix,
+        [
+            [q * rho, q * (1 - rho), 1 - q, 0],
+            [q * (1 - rho), q * rho, 1 - q, 0],
+            [1 - q, 0, q * rho, q * (1 - rho)],
+            [1 - q, 0, q * (1 - rho), q * rho],
+        ],
+    )
+
+
+def test_hierarchical_markov_states_follow_the_transitions() -> None:
+    """Drawn states start at state 1 and move as the matrix says."""
+    matrix = hierarchical_markov_transitions(0.9, 0.8)
+    rng = np.random.default_rng(0)
+    states = _hierarchical_states(rng, matrix, None, 20_000, 1)[0]
+    assert states[0] == 0
+    counts = np.zeros((4, 4))
+    np.add.at(counts, (states[:-1], states[1:]), 1)
+    empirical = counts / counts.sum(axis=1, keepdims=True)
+    np.testing.assert_allclose(empirical, matrix, atol=0.02)
+
+
+def test_hierarchical_markov_frozen_state_class_means() -> None:
+    """With no moves, every step is state 1: x is normal around its class
+    means, (1, 1.5) for y = 1 and (1, -1.5) for y = 0."""
+    X, y, _ = make_hierarchical_markov(
+        40_000, stay_chain=1.0, stay_state=1.0, random_state=2
+    )
+    np.testing.assert_allclose(X[y == 1].mean(axis=0), [1.0, 1.5], atol=0.03)
+    np.testing.assert_allclose(X[y == 0].mean(axis=0), [1.0, -1.5], atol=0.03)
+    np.testing.assert_allclose(np.cov(X[y == 1].T), np.eye(2), atol=0.04)
+    assert y.mean() == pytest.approx(0.5, abs=0.01)
+
+
+def test_hierarchical_markov_futures_continue_from_the_state() -> None:
+    """Each future starts from the stream's state at its checkpoint."""
+    _, _, _, futures = make_hierarchical_markov(
+        200,
+        stay_chain=0.0,
+        stay_state=1.0,
+        checkpoints=[0, 7, 8],
+        horizon=1,
+        n_futures=4000,
+        random_state=3,
+    )
+    # With q = 0 the chain switches at every step and enters its first
+    # state, so step s is state 1 for odd s and state 3 for even s. Both have
+    # x1 near 1, and the class side of x2 flips between them.
+    upper = futures["X"][:, 1] > 0
+    for checkpoint, side in ((0, 1), (7, 0), (8, 1)):
+        rows = futures["checkpoint"] == checkpoint
+        agree = (upper[rows] == futures["y"][rows].astype(bool)).mean()
+        assert agree == pytest.approx(0.933 if side else 0.067, abs=0.02)
+        assert futures["X"][rows, 0].mean() == pytest.approx(1.0, abs=0.05)
+
+
+def test_hierarchical_markov_fixed_seed_and_futures() -> None:
+    """A seed fixes the stream, and asking for futures leaves it unchanged."""
+    a = make_hierarchical_markov(120, random_state=4)
+    b = make_hierarchical_markov(
+        120, checkpoints=[0, 60, 120], horizon=10, n_futures=3, random_state=4
+    )
+    for left, right in zip(a, b[:3], strict=True):
+        np.testing.assert_array_equal(left, right)
+    futures = b[3]
+    assert futures["X"].shape == (3 * 3 * 10, 2)
+    np.testing.assert_array_equal(futures["t"][:10], np.arange(1, 11))
+    np.testing.assert_array_equal(futures["checkpoint"][-1:], [120])
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error"),
+    [
+        ({"stay_chain": 1.5}, ValueError),
+        ({"stay_state": -0.1}, ValueError),
+        ({"stay_chain": True}, TypeError),
+        ({"stay_state": "high"}, TypeError),
+    ],
+)
+def test_hierarchical_markov_invalid_probabilities(
+    kwargs: dict[str, Any], error: type[Exception]
+) -> None:
+    """Probabilities outside [0, 1], or not numbers, raise."""
+    with pytest.raises(error):
+        make_hierarchical_markov(10, **kwargs)
+
+
+def test_hierarchical_markov_bayes_risk_with_a_known_state() -> None:
+    """With no moves the state is always 1, and the risk is Phi(-1.5)."""
+    X, y, t = make_hierarchical_markov(
+        60, stay_chain=1.0, stay_state=1.0, random_state=5
+    )
+    risk = hierarchical_markov_bayes_risk(
+        X, y, t, [0, 30, 60], 5, stay_chain=1.0, stay_state=1.0
+    )
+    np.testing.assert_allclose(risk, 0.5 * math.erfc(1.5 / math.sqrt(2)), atol=2e-5)
+
+
+def test_hierarchical_markov_bayes_risk_tends_to_chance() -> None:
+    """Far ahead the state's law is stationary, under which the classes have
+    the same law, so the risk tends to 1/2."""
+    X, y, t = make_hierarchical_markov(100, random_state=6)
+    near, far = (
+        hierarchical_markov_bayes_risk(X, y, t, [100], 1)[0],
+        (hierarchical_markov_bayes_risk(X, y, t, [100], 2000)[0]),
+    )
+    assert near < 0.3
+    assert far == pytest.approx(0.5, abs=0.01)
+
+
+@pytest.mark.slow
+def test_hierarchical_markov_bayes_risk_matches_the_bayes_rule() -> None:
+    """The Bayes rule, written out here, errs on drawn futures as often as the
+    computed risk says, on average over streams."""
+    matrix = hierarchical_markov_transitions()
+    means = np.array(
+        [
+            [[1.0, -1.5], [1.0, 1.5]],
+            [[-1.0, 1.5], [-1.0, -1.5]],
+            [[1.0, 1.5], [1.0, -1.5]],
+            [[-1.0, -1.5], [-1.0, 1.5]],
+        ]
+    )
+    errors: list[float] = []
+    risks: list[float] = []
+    for seed in range(60):
+        X, y, t, futures = make_hierarchical_markov(
+            40, checkpoints=[25], horizon=5, n_futures=400, random_state=seed
+        )
+        risks.append(hierarchical_markov_bayes_risk(X, y, t, [25], 5)[0])
+        law = np.eye(4)[0]
+        for step in range(1, 26):
+            if step > 1:
+                law = law @ matrix
+            mine = t == step
+            like = np.exp(
+                -0.5 * ((X[mine][None] - means[:, y[mine]]) ** 2).sum(axis=(1, 2))
+            )
+            law = law * like
+            law /= law.sum()
+        laws = [law @ np.linalg.matrix_power(matrix, h) for h in range(1, 6)]
+        h = futures["t"] - 26
+        dens = np.exp(
+            -0.5 * ((futures["X"][:, None, None] - means[None]) ** 2).sum(axis=3)
+        )
+        score = np.einsum("nk,nky->ny", np.array(laws)[h], dens)
+        errors.append((score.argmax(axis=1) != futures["y"]).mean())
+    assert np.mean(errors) == pytest.approx(np.mean(risks), abs=0.01)

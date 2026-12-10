@@ -957,3 +957,310 @@ def block_parity_bayes_risk(
         total = _convolve(total, score)
         origin += zero
     return float(total[:origin].sum() + total[origin] / 2)
+
+
+# The hierarchical Markov stream's states, counted from 0: states 0 and 1 form
+# chain A, and states 2 and 3 chain B. Each state's class means, by class.
+_HIERARCHICAL_MEANS = np.array(
+    [
+        [[1.0, -1.5], [1.0, 1.5]],
+        [[-1.0, 1.5], [-1.0, -1.5]],
+        [[1.0, 1.5], [1.0, -1.5]],
+        [[-1.0, -1.5], [-1.0, 1.5]],
+    ]
+)
+
+
+def _check_probability(name: str, value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float | np.floating):
+        raise TypeError(f"{name} must be a number, not {type(value).__name__}")
+    if not 0 <= value <= 1:
+        raise ValueError(f"{name} must lie in [0, 1], not {value}")
+    return float(value)
+
+
+def hierarchical_markov_transitions(
+    stay_chain: float = 0.95, stay_state: float = 0.95
+) -> NDArray[np.float64]:
+    r"""The one-step transition matrix of :func:`make_hierarchical_markov`.
+
+    Entry :math:`(j, k)` is the probability of state :math:`k` at the next
+    step given state :math:`j` now, with states counted from 0. The chain
+    stays with probability :math:`q`, and then the state stays with
+    probability :math:`\rho`. A switch of chain enters the other chain at its
+    first state, 0 or 2.
+
+    Parameters
+    ----------
+    stay_chain : float, default=0.95
+        The probability :math:`q` of keeping the chain.
+    stay_state : float, default=0.95
+        The probability :math:`\rho` of keeping the state, given the chain.
+
+    Returns
+    -------
+    ndarray of shape (4, 4)
+        The transition matrix, whose rows sum to 1.
+    """
+    q = _check_probability("stay_chain", stay_chain)
+    rho = _check_probability("stay_state", stay_state)
+    matrix = np.zeros((4, 4))
+    for state in range(4):
+        first = state - state % 2
+        matrix[state, state] += q * rho
+        matrix[state, first + 1 - state % 2] += q * (1 - rho)
+        matrix[state, 2 - first] += 1 - q
+    return matrix
+
+
+def _hierarchical_states(
+    rng: np.random.Generator,
+    matrix: NDArray[np.float64],
+    start: NDArray[np.int64] | None,
+    n_steps: int,
+    n_paths: int,
+) -> NDArray[np.int64]:
+    """``n_paths`` paths of ``n_steps`` states each, one row per path.
+
+    Each path continues from its entry of ``start``, the state at the step
+    before. With no ``start``, the first step is state 0.
+    """
+    cumulative = np.cumsum(matrix, axis=1)
+    cumulative[:, -1] = 1.0
+    states = np.empty((n_paths, n_steps), dtype=np.int64)
+    previous = start
+    for step in range(n_steps):
+        if previous is None:
+            current = np.zeros(n_paths, dtype=np.int64)
+        else:
+            draws = rng.random(n_paths)[:, None]
+            current = (draws >= cumulative[previous]).sum(axis=1).astype(np.int64)
+        states[:, step] = current
+        previous = current
+    return states
+
+
+@overload
+def make_hierarchical_markov(
+    n_steps: int,
+    *,
+    stay_chain: float = ...,
+    stay_state: float = ...,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: None = ...,
+    horizon: None = ...,
+    n_futures: None = ...,
+    random_state: int | np.random.Generator | None = ...,
+) -> Stream: ...
+
+
+@overload
+def make_hierarchical_markov(
+    n_steps: int,
+    *,
+    stay_chain: float = ...,
+    stay_state: float = ...,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: Sequence[int],
+    horizon: int,
+    n_futures: int,
+    random_state: int | np.random.Generator | None = ...,
+) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]: ...
+
+
+def make_hierarchical_markov(
+    n_steps: int,
+    *,
+    stay_chain: float = 0.95,
+    stay_state: float = 0.95,
+    samples_per_step: SamplesPerStep = 1,
+    checkpoints: Sequence[int] | None = None,
+    horizon: int | None = None,
+    n_futures: int | None = None,
+    random_state: int | np.random.Generator | None = None,
+) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
+    r"""Draw a stream from a hierarchical hidden Markov model of four states.
+
+    States 1 and 2 form chain A, and states 3 and 4 chain B. At each step the
+    chain stays with probability :math:`q`, ``stay_chain``. A switch enters
+    the other chain at its first state, 1 or 3. If the chain stays, the state
+    stays with probability :math:`\rho`, ``stay_state``, and otherwise moves
+    to the chain's other state. The first step is state 1.
+
+    Each state :math:`k` is a mixture of two class-conditional Gaussians:
+    :math:`y \sim \text{Bernoulli}(1/2)`, then :math:`x \sim
+    N(\mu_{k,y}, I_2)` with :math:`\mu_{k,y} = (a_k, 1.5 s_k (2y - 1))`,
+    :math:`a = (1, -1, 1, -1)` and :math:`s = (1, -1, -1, 1)`. The first
+    coordinate moves with the state, and the second carries the class, with
+    the side of each class flipped between the two states of a chain and
+    between the chains' first states. Every sample at a step shares the
+    step's state. Over the stationary distribution the classes have the same
+    law, so a rule that does not track the state is right half the time.
+
+    The state is hidden, so the Bayes risk depends on the data seen, and
+    :func:`hierarchical_markov_bayes_risk` computes it at each checkpoint.
+    Futures from a checkpoint continue from the stream's own state there.
+
+    Parameters
+    ----------
+    n_steps : int
+        The number of steps :math:`T`.
+    stay_chain : float, default=0.95
+        The probability :math:`q` of keeping the chain at each step.
+    stay_state : float, default=0.95
+        The probability :math:`\rho` of keeping the state, given the chain.
+    samples_per_step : int or distribution, default=1
+        The number of samples at each step: an int fixes it, and a frozen
+        discrete distribution from :mod:`scipy.stats`, such as
+        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
+        may have none. Futures are drawn the same way.
+    checkpoints : sequence of int, optional
+        The steps from which to draw futures, increasing, in ``0..n_steps``.
+        Futures from step 0 start at step 1, before any data.
+    horizon : int, optional
+        The number of future steps :math:`H` in each future.
+    n_futures : int, optional
+        The number of futures :math:`K` drawn from each checkpoint.
+    random_state : int, numpy.random.Generator or None, default=None
+        The seed. The stream is drawn before the futures, so it does not
+        depend on whether futures are asked for.
+
+    Returns
+    -------
+    X : ndarray of shape (n_samples, 2)
+        The inputs, one row per sample.
+    y : ndarray of shape (n_samples,)
+        The labels, 0 or 1.
+    t : ndarray of shape (n_samples,)
+        The step of each sample, in ``1..n_steps``, nondecreasing.
+    futures : dict
+        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
+        given. Flat arrays with one row per future sample, ordered by
+        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
+        sample's step, which runs past ``n_steps`` near the end,
+        ``"checkpoint"``, the step it continues from, and ``"future"``, its
+        index in ``0..n_futures - 1``.
+    """
+    n_steps = _check_count("n_steps", n_steps)
+    matrix = hierarchical_markov_transitions(stay_chain, stay_state)
+    samples_per_step = _check_samples_per_step(samples_per_step)
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
+    rng = np.random.default_rng(random_state)
+
+    def draw(
+        state: NDArray[np.int64],
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+        y = rng.integers(0, 2, state.size).astype(np.int64)
+        X = _HIERARCHICAL_MEANS[state, y] + rng.standard_normal((state.size, 2))
+        return X, y
+
+    path = _hierarchical_states(rng, matrix, None, n_steps, 1)[0]
+    steps = np.arange(1, n_steps + 1, dtype=np.int64)
+    t, state = _repeat_by_count(samples_per_step, rng, steps, path)
+    X, y = draw(state)
+    if index is None:
+        return X, y, t
+
+    starts = _check_checkpoints(checkpoints, n_steps)  # type: ignore[arg-type]
+    n_ahead, n_draws = int(horizon), int(n_futures)  # type: ignore[arg-type]
+    paths = []
+    for start in starts:
+        before = None if start == 0 else np.full(n_draws, path[start - 1])
+        paths.append(_hierarchical_states(rng, matrix, before, n_ahead, n_draws))
+    future_state = np.concatenate(paths).ravel()
+    checkpoint, future, future_t, future_state = _repeat_by_count(
+        samples_per_step, rng, *index, future_state
+    )
+    future_X, future_y = draw(future_state)
+    futures: Futures = {
+        "X": future_X,
+        "y": future_y,
+        "t": future_t,
+        "checkpoint": checkpoint,
+        "future": future,
+    }
+    return X, y, t, futures
+
+
+def _hierarchical_grid(step: float = 0.02, reach: float = 8.0) -> tuple[Any, float]:
+    """Each state's class densities on a square grid, and the cell's area."""
+    g = np.arange(-reach, reach + step / 2, step)
+    rows = np.exp(-((g[None, None, :] - _HIERARCHICAL_MEANS[..., 0, None]) ** 2) / 2)
+    cols = np.exp(-((g[None, None, :] - _HIERARCHICAL_MEANS[..., 1, None]) ** 2) / 2)
+    density = rows[..., :, None] * cols[..., None, :] / (2 * math.pi)
+    return density, step**2
+
+
+def hierarchical_markov_bayes_risk(
+    X: NDArray[np.float64],
+    y: NDArray[np.int64],
+    t: NDArray[np.int64],
+    checkpoints: Sequence[int],
+    horizon: int,
+    *,
+    stay_chain: float = 0.95,
+    stay_state: float = 0.95,
+) -> NDArray[np.float64]:
+    r"""The Bayes risk of a :func:`make_hierarchical_markov` stream at each checkpoint.
+
+    A forward filter gives :math:`\pi_c`, the law of the state at step
+    :math:`c` given every sample up to it, from the start at state 1 and the
+    likelihood :math:`\tfrac12 N(x; \mu_{k,y}, I_2)` of each sample. At step
+    :math:`c + h` the state has law :math:`\pi_c P^h`, where :math:`P` is
+    :func:`hierarchical_markov_transitions`. With state law :math:`p`, the
+    Bayes rule errs with probability :math:`\int \min_y \sum_k p_k \tfrac12
+    N(x; \mu_{k,y}, I_2) \, dx`, found on a grid of step 0.02 to about
+    :math:`10^{-5}`. The risk at
+    :math:`c` averages it over :math:`h = 1, \ldots, H`, with uniform
+    weights. At checkpoint 0 no data are seen, and step 1 is state 1.
+
+    Parameters
+    ----------
+    X, y, t : ndarray
+        The stream, as :func:`make_hierarchical_markov` returns it.
+    checkpoints : sequence of int
+        The steps at which to score, increasing.
+    horizon : int
+        The number of future steps :math:`H`.
+    stay_chain, stay_state : float, default=0.95
+        The stream's :math:`q` and :math:`\rho`.
+
+    Returns
+    -------
+    ndarray of shape (n_checkpoints,)
+        The Bayes risk at each checkpoint.
+    """
+    matrix = hierarchical_markov_transitions(stay_chain, stay_state)
+    n_ahead = _check_count("horizon", horizon)
+    upper = int(np.max(checkpoints)) if len(checkpoints) else 0
+    starts = _check_checkpoints(checkpoints, max(upper, 0))
+    density, area = _hierarchical_grid()
+
+    def risk(law: NDArray[np.float64]) -> float:
+        joint = 0.5 * np.einsum("k,kyij->yij", law, density)
+        return float(np.minimum(joint[0], joint[1]).sum() * area)
+
+    sample_means = _HIERARCHICAL_MEANS[:, y]  # state, sample, coordinate
+    log_like = -0.5 * ((X[None] - sample_means) ** 2).sum(axis=2)
+    out = np.empty(starts.size)
+    law = None  # the state's law at the last step filtered
+    step, row = 0, 0
+    for i, checkpoint in enumerate(starts):
+        while step < checkpoint:
+            step += 1
+            law = np.eye(4)[0] if law is None else law @ matrix
+            stop = row
+            while stop < t.size and t[stop] == step:
+                stop += 1
+            if stop > row:
+                logs = log_like[:, row:stop].sum(axis=1)
+                law = law * np.exp(logs - logs.max())
+                law /= law.sum()
+            row = stop
+        ahead = np.eye(4)[0] if law is None else law @ matrix
+        total = 0.0
+        for _ in range(n_ahead):
+            total += risk(ahead)
+            ahead = ahead @ matrix
+        out[i] = total / n_ahead
+    return out

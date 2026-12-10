@@ -9,8 +9,11 @@ process's hidden state never leaves the generator.
 
 from prolearn.datasets._synthetic import (
     block_parity_bayes_risk,
+    hierarchical_markov_bayes_risk,
+    hierarchical_markov_transitions,
     make_bernoulli,
     make_block_parity,
+    make_hierarchical_markov,
     make_linear_drift,
     make_periodic,
     make_xor_trunk,
@@ -19,8 +22,11 @@ from prolearn.datasets._synthetic import (
 
 __all__ = [
     "block_parity_bayes_risk",
+    "hierarchical_markov_bayes_risk",
+    "hierarchical_markov_transitions",
     "make_bernoulli",
     "make_block_parity",
+    "make_hierarchical_markov",
     "make_linear_drift",
     "make_periodic",
     "make_xor_trunk",

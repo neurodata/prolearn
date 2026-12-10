@@ -4,7 +4,7 @@ A result rests on two things: the experiments that generate the data, and the ev
 
 ## Synthetic experiments
 
-Four simulated streams test the claims of the result pages, and a fifth tunes the learners. Two switch between two tasks, and two drift without repeating. Each pair has one sample per step in one setting, so the forecasters can read it as a series, and more in the other.
+Five simulated streams test the claims of the result pages, and a sixth tunes the learners. Two switch between two tasks, two drift without repeating, and one follows a hidden Markov state. Each of the first two pairs has one sample per step in one setting, so the forecasters can read it as a series, and more in the other.
 
 ### Switching
 
@@ -31,6 +31,14 @@ Each learner family's optimizer and rate are tuned on one stream that does not c
 - **`xor-trunk`** holds one sample per step, drawn the same way at every step.
 
 Each run lasts $T = 500$ steps. Scored at step 500, its risk averages $K \times H = 20{,}000$ fresh samples. Prospective risk weighs a horizon of $H = 200$ steps. The Bayes risk, 13.0%, has a closed form, which {func}`prolearn.datasets.xor_trunk_bayes_risk` computes. Learners stop early after 30 epochs without a lower held-out error.
+
+### Hierarchical Markov
+
+A hidden state moves by a two-level Markov chain over four states. States 1 and 2 form chain A, and states 3 and 4 chain B. At each step the chain stays with probability 0.95, and a switch enters the other chain at its first state. Within a chain, the state stays with probability 0.95. Each state is a mixture of two Gaussians in two dimensions, one per class. The first coordinate's mean moves with the state. The second coordinate's mean separates the classes, and the state sets which class lies on which side. Over the long run the classes have the same law, so a learner that cannot track the state is right half the time. {func}`prolearn.datasets.make_hierarchical_markov` draws the stream and defines it exactly.
+
+- **`hierarchical-markov`** holds one sample per step.
+
+Each run lasts $T = 500$ steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of $H = 10$ steps, since the state's law tends to the stationary one, under which no learner beats chance. The Bayes risk depends on the data seen, and {func}`prolearn.datasets.hierarchical_markov_bayes_risk` computes it at each checkpoint with a forward filter. Its mean over streams, 29.2%, is the reference line.
 
 (block-parity)=
 ### Block parity

@@ -13,6 +13,8 @@ Four settings, after Bai et al. (AGI 2025):
   forecasters read one value per step, so they do not run on it.
 - ``linear-drift-steep-single``: steep drift with one sample per step, so
   the forecasters run on drift, beside the batch and online MLPs.
+- ``hierarchical-markov``: a hierarchical hidden Markov model whose state
+  sets the mean of x and the side of each class, scored over 10 steps ahead.
 
 Writes each run as one folder, ``<setting>/<arm>/seed<N>/``, under
 ``--folders``, in the format ``run_output.py`` describes: ``config.json``,
@@ -80,6 +82,7 @@ from prolearn.baselines import (
 )
 from prolearn.datasets import (
     make_block_parity,
+    make_hierarchical_markov,
     make_linear_drift,
     make_periodic,
     make_xor_trunk,
@@ -167,6 +170,21 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "bayes": 0.130049,
         "patience": 30,
         "arms": SETTING_ARMS["xor-trunk"],
+    },
+    # A hierarchical hidden Markov model of four states, whose state sets
+    # both the mean of x and the side of each class (#235). Far ahead the
+    # classes cancel, so the horizon is short. The Bayes risk varies with the
+    # data seen, and this is its mean over 300 streams of
+    # hierarchical_markov_bayes_risk at these checkpoints, to 3 places
+    # (standard error 0.0007).
+    "hierarchical-markov": {
+        "generator": make_hierarchical_markov,
+        "params": {"stay_chain": 0.95, "stay_state": 0.95},
+        "n_steps": 500,
+        "samples_per_step": 1,
+        "horizon": 10,
+        "bayes": 0.292,
+        "arms": SETTING_ARMS["hierarchical-markov"],
     },
     # Block parity: one block of each size from 2 to 9, then 7 noise
     # coordinates, at signal 2. It is the tuning setting, and no experiment
@@ -748,8 +766,8 @@ def split_stream(
     The learner trains on the samples of steps 1 to T. At checkpoint c it is
     scored on K continuations of H steps: future 0 is the stream's own
     samples at steps c + 1 to c + H, and futures 1 to K - 1 are drawn fresh
-    from step c on. The label rule depends on the step alone, so the stream's
-    state at c is c itself. A step may hold several samples, or none.
+    from step c on, each from the stream's state at c. A step may hold several
+    samples, or none.
     """
     n_steps, grid = setting["n_steps"], checkpoints(setting)
     horizon = setting["horizon"]

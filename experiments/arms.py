@@ -326,6 +326,9 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-gru-small-adamw-0.003",
         "batch-gru-small-adamw-0.01",
     ],
+    # Pro-MLP and MLP, at the tuned recipe, on a hierarchical hidden Markov
+    # model (#235).
+    "hierarchical-markov": ["batch-mlp-tuned-harmonic", "batch-mlp-tuned"],
     # Block parity is the tuning setting, run by no experiment (#318).
     "block-parity": [],
 }

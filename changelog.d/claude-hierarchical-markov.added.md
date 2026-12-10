@@ -1,0 +1,1 @@
+`make_hierarchical_markov` draws a stream from a hierarchical hidden Markov model of four states, each a mixture of two class-conditional Gaussians, and `hierarchical_markov_bayes_risk` computes its Bayes risk at each checkpoint with a forward filter. The `hierarchical-markov` setting runs Pro-MLP and MLP at the tuned recipe on it, with a horizon of 10 steps. (#235)

@@ -1669,3 +1669,43 @@ def test_tuned_mlp_control_differs_in_time_and_stopping(
         assert getattr(plain, name) == value, name
     assert control["early_stopping"] == plain.early_stopping == "classical"
     assert pro["early_stopping"] == "prospective"
+
+
+@pytest.mark.slow
+def test_hierarchical_markov_setting(script: ModuleType) -> None:
+    """The hierarchical Markov setting runs Pro-MLP and MLP at the tuned
+    recipe, with one sample per step, a short horizon, and the mean Bayes
+    risk of its streams."""
+    from prolearn.datasets import (
+        hierarchical_markov_bayes_risk,
+        make_hierarchical_markov,
+    )
+
+    setting = script.SETTINGS["hierarchical-markov"]
+    assert setting["generator"] is make_hierarchical_markov
+    assert setting["arms"] == ["batch-mlp-tuned-harmonic", "batch-mlp-tuned"]
+    assert (setting["n_steps"], setting["samples_per_step"]) == (500, 1)
+    assert setting["horizon"] == 10
+    grid = script.checkpoints(setting)
+    risks = []
+    for seed in range(40):
+        X, y, t = make_hierarchical_markov(
+            setting["n_steps"], **setting["params"], random_state=seed
+        )
+        risk = hierarchical_markov_bayes_risk(
+            X, y, t, grid, setting["horizon"], **setting["params"]
+        )
+        risks.append(risk.mean())
+    assert np.mean(risks) == pytest.approx(setting["bayes"], abs=0.01)
+
+
+def test_hierarchical_markov_futures_follow_the_stream(script: ModuleType) -> None:
+    """Future 0 is the stream's own next steps, and the drawn futures have
+    the same shape."""
+    setting = script.SETTINGS["hierarchical-markov"]
+    X, _, t, futures = script.split_stream(setting, 0)
+    assert X.shape == (500, 2)
+    np.testing.assert_array_equal(t, np.arange(1, 501))
+    own = futures["future"] == 0
+    assert own.sum() == len(script.checkpoints(setting)) * setting["horizon"]
+    assert futures["X"].shape[1] == 2
