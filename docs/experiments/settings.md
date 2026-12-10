@@ -4,7 +4,7 @@ A result rests on two things: the experiments that generate the data, and the ev
 
 ## Synthetic experiments
 
-Four simulated streams test the claims of the result pages, and a fifth tunes the learners. Two switch between two tasks, and two drift without repeating. Each pair has one sample per step in one setting, so the forecasters can read it as a series, and more in the other.
+Five simulated streams test the claims of the result pages, and a sixth tunes the learners. Two switch between two tasks, and two drift without repeating. Each pair has one sample per step in one setting, so the forecasters can read it as a series, and more in the other. The fifth switches and drifts at once.
 
 ### Switching
 
@@ -23,6 +23,14 @@ Two classes sit on either side of a boundary that moves up at a constant rate, s
 - **`linear-drift-steep-single`** holds one sample per step.
 
 Each run lasts $T = 500$ steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of $H = 50$ steps, over which the boundary moves the whole gap between the classes. A boundary fitted midway between the classes at a checkpoint misplaces the lower class in the second half of the horizon. Its risk is a reference line on the drift figures. Tracking the drift without reading time does not beat it. Polynomial time features fit a window to the steps seen, so those arms skip the checkpoint at step 0.
+
+### Periodic drift
+
+Two classes drift and switch at once. A fair coin picks a side $s_{t} = \pm 1$, and the input is $x_{t} = \epsilon t + \mu s_{t} + \varepsilon_{t}$, with $\varepsilon_{t}$ standard normal. So each side is a unit-variance Gaussian $\mu$ above or below a boundary that moves $\epsilon$ per step, and the two overlap. The task $k(t)$ switches every $P$ steps, as in the switching streams. In task 0 the lower side is labeled 1, and in task 1 the upper side. The boundary never returns, and the labels flip every $P$ steps, so a learner has to track both. {func}`prolearn.datasets.make_periodic_drift` draws the stream and defines it exactly.
+
+- **`periodic-drift`** takes $\epsilon = 0.4$, $P = 10$ and $\mu = 2$, with 20 samples per step.
+
+Each run lasts $T = 500$ steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of $H = 50$ steps. The Bayes rule labels by the side of the boundary and the task, and its risk is $\Phi(-\mu)$, 2.275%, at every step. Its arms are Pro-MLP with Fourier features, with monomials, and with both. The arms with monomials skip the checkpoint at step 0.
 
 ### XOR Trunk
 
@@ -59,7 +67,7 @@ At signal 2, each block of block parity has the Bayes risk below, alone and toge
 
 An eval scores a learner on an experiment's stream. Every result page uses the same eval, prospective risk.
 
-At each checkpoint, the learner stops and predicts the future. Prospective risk is the share of its predictions that are wrong over the next $H$ steps, weighted uniformly over the steps and averaged over $K = 100$ futures that continue the stream from that checkpoint. A learner that guesses scores chance, 0.5, and one that knows the rule at every step scores the Bayes risk, 0 in every setting here but XOR Trunk and block parity. [Evaluating a learner](../algorithms/evaluate.md) gives the algorithm, and {func}`prolearn.model_selection.evaluate_over_time` computes it. Each seed draws one stream, shared by every learner, so arms pair by seed.
+At each checkpoint, the learner stops and predicts the future. Prospective risk is the share of its predictions that are wrong over the next $H$ steps, weighted uniformly over the steps and averaged over $K = 100$ futures that continue the stream from that checkpoint. A learner that guesses scores chance, 0.5, and one that knows the rule at every step scores the Bayes risk, 0 in every setting here but periodic drift, XOR Trunk and block parity. [Evaluating a learner](../algorithms/evaluate.md) gives the algorithm, and {func}`prolearn.model_selection.evaluate_over_time` computes it. Each seed draws one stream, shared by every learner, so arms pair by seed.
 
 ## Reading the figures
 
