@@ -1711,9 +1711,17 @@ def test_periodic_drift_arms_share_one_recipe_without_early_stopping(
     assert (mlp.max_iter, mlp.n_iter_no_change) == (500, 500)
     assert tuple(mlp.hidden_layer_sizes) == widths
     assert run_["time_features"] == kind
-    assert run_["early_stopping"] is False
-    assert run_["max_iter"] == 500
-    assert run_["hidden_layer_sizes"] == list(widths)
+    recorded = {
+        "early_stopping": False,
+        "solver": "adagrad",
+        "learning_rate_init": 3.0,
+        "weight_decay": 1e-4,
+        "max_iter": 500,
+        "n_iter_no_change": 500,
+        "hidden_layer_sizes": list(widths),
+    }
+    for name, value in recorded.items():
+        assert run_[name] == value, name
 
 
 @pytest.mark.slow
