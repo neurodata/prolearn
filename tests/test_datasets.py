@@ -881,6 +881,7 @@ def test_hierarchical_markov_fixed_seed_and_futures() -> None:
     ("kwargs", "error"),
     [
         ({"stay_chain": 1.5}, ValueError),
+        ({"stay_chain": float("nan")}, ValueError),
         ({"stay_state": -0.1}, ValueError),
         ({"stay_chain": True}, TypeError),
         ({"stay_state": "high"}, TypeError),
@@ -889,7 +890,7 @@ def test_hierarchical_markov_fixed_seed_and_futures() -> None:
 def test_hierarchical_markov_invalid_probabilities(
     kwargs: dict[str, Any], error: type[Exception]
 ) -> None:
-    """Probabilities outside [0, 1], or not numbers, raise."""
+    """Probabilities outside [0, 1], NaN, or not numbers, raise."""
     with pytest.raises(error):
         make_hierarchical_markov(10, **kwargs)
 
