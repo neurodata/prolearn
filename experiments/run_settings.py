@@ -247,6 +247,14 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
         "n_iter_no_change": 10,
         "min_iter": 5,
     },
+    "batch-mlp-tuned": {
+        "solver": "adagrad",
+        "learning_rate_init": 0.3,
+        "weight_decay": 0.03,
+        "hidden_layer_sizes": (52,),
+        "n_iter_no_change": 10,
+        "min_iter": 5,
+    },
     "batch-transformer-tuned-harmonic": {
         "d_model": 20,
         "nhead": 2,
@@ -449,6 +457,11 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
         "weight_decay": 1e-5,
     },
 }
+# Without time features, each tuned arm keeps its Fourier arm's recipe (#281 Q60).
+for _slug in ("batch-transformer-tuned", "batch-gbt-tuned", "batch-ydf-tuned"):
+    ARM_OPTIONS[_slug] = ARM_OPTIONS[_slug + "-harmonic"]
+# Pro-GRU takes the tuned GRU's recipe (#274, #281 Q57).
+ARM_OPTIONS["batch-gru-tuned-harmonic"] = ARM_OPTIONS["batch-gru-tuned"]
 # Each polynomial arm's basis. Every polynomial arm reads its features on a
 # window from step 1 to H steps past the latest checkpoint or update.
 POLYNOMIAL: dict[str, str] = {
@@ -639,7 +652,9 @@ PALETTES: dict[str, dict[str, str]] = {
 EARLY_STOPPING = {
     "Pro-MLP": "prospective",
     "Pro-MLP (tuned)": "prospective",
+    "MLP (tuned)": "classical",
     "Pro-Forest (tuned)": "prospective",
+    "Forest (tuned)": "classical",
     "MLP": "classical",
     "Pro-OMLP": "prospective",
     "OMLP": "classical",
@@ -1097,6 +1112,7 @@ def run(
             weights=UniformWeights(horizon),
             n_queries=ONLINE_QUERIES if mode == "online" else 8,
             early_stopping=mode == "batch",
+            time_features=time_features(slug, setting),
             random_state=seed,
             **{**patience, **options},
         )

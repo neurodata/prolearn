@@ -18,6 +18,8 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-mlp-harmonic": ("Pro-MLP", "MLP", "batch", "harmonic"),
     # Each family with its block parity recipe (#281 Q49).
     "batch-mlp-tuned-harmonic": ("Pro-MLP (tuned)", "MLP", "batch", "harmonic"),
+    # The same recipe without time, as its control.
+    "batch-mlp-tuned": ("MLP (tuned)", "MLP", "batch", None),
     "batch-transformer-tuned-harmonic": (
         "Pro-TF (tuned)",
         "Transformer",
@@ -26,6 +28,12 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     ),
     "batch-gbt-tuned-harmonic": ("Pro-Forest (tuned)", "GBT", "batch", "harmonic"),
     "batch-gru-tuned": ("GRU (tuned)", "GRU", "batch", None),
+    # The tuned GRU with Fourier features in its inputs (#274).
+    "batch-gru-tuned-harmonic": ("Pro-GRU (tuned)", "GRU", "batch", "harmonic"),
+    # The same recipes without time features (#281 Q60).
+    "batch-transformer-tuned": ("TF (tuned)", "Transformer", "batch", None),
+    "batch-gbt-tuned": ("Forest (tuned)", "GBT", "batch", None),
+    "batch-ydf-tuned": ("Oblique Forest (tuned)", "YDF", "batch", None),
     "batch-ydf-tuned-harmonic": (
         "Pro-Oblique Forest (tuned)",
         "YDF",
@@ -204,10 +212,15 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-transformer-small-rotary",
         "batch-mlp-fourier-monomial-ahead",
         "batch-mlp-tuned-harmonic",
+        "batch-mlp-tuned",
         "batch-transformer-tuned-harmonic",
         "batch-ydf-tuned-harmonic",
         "batch-gbt-tuned-harmonic",
         "batch-gru-tuned",
+        "batch-transformer-tuned",
+        "batch-ydf-tuned",
+        "batch-gbt-tuned",
+        "batch-gru-tuned-harmonic",
     ],
     "linear-drift-steep": [
         "batch-mlp-harmonic",

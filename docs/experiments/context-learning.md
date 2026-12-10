@@ -25,11 +25,9 @@ With Fourier features, the small Transformer drops to the Bayes risk a little ea
 
 TF, without time, starts below chance, swings, and ends a little below the line of a boundary fitted midway, where OMLP levels off. So by the pages' rule TF beats that line, though no time feature tells it the step. These runs do not show whether its context carries the drift. Pro-TF (monomial) forecasts the drift as Pro-MLP (monomial) does, with a rise between checkpoints in the middle of the run. RoPE-TF swings between the Bayes risk and chance from checkpoint to checkpoint. These runs do not show why. The GRU reaches the Bayes risk within two checkpoints and stays there. Its query offsets carry that result: with every offset set to 1, its error on the same futures rises far above the Bayes risk.
 
-## Use it
+**Use it.** {doc}`../auto_examples/plot_context_learning` trains RoPE-TF and TF on a short switching stream with one sample per step.
 
-{doc}`../auto_examples/plot_context_learning` trains RoPE-TF and TF on a short switching stream with one sample per step.
-
-## Reproduce
+**Reproduce.**
 
 ```{include} figures/context-learning-reproduce.inc
 ```

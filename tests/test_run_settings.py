@@ -1541,6 +1541,57 @@ def test_arms_imports_only_the_standard_library() -> None:
             },
         ),
         (
+            "batch-gru-tuned-harmonic",
+            {
+                "hidden_size": 8,
+                "num_layers": 1,
+                "offset_width": 4,
+                "head_width": 8,
+                "context_length": 64,
+                "solver": "adagrad",
+                "learning_rate": 0.3,
+                "weight_decay": 0.03,
+                "n_iter_no_change": 10,
+                "min_iter": 5,
+            },
+        ),
+        (
+            "batch-gbt-tuned",
+            {
+                "learning_rate": 0.3,
+                "max_leaf_nodes": 31,
+                "max_iter": 45,
+                "min_samples_leaf": 10,
+                "early_stopping": "classical",
+            },
+        ),
+        (
+            "batch-ydf-tuned",
+            {
+                "learning_rate": 0.05,
+                "max_leaf_nodes": 31,
+                "max_iter": 45,
+                "min_samples_leaf": 5,
+                "projection_density": 2.0,
+                "n_directions": 1000,
+            },
+        ),
+        (
+            "batch-transformer-tuned",
+            {
+                "d_model": 20,
+                "nhead": 2,
+                "num_layers": 1,
+                "dim_feedforward": 4,
+                "context_length": 8,
+                "learning_rate_scale": 16.0,
+                "weight_decay": 0.1,
+                "n_iter_no_change": 10,
+                "min_iter": 5,
+                "time_features": None,
+            },
+        ),
+        (
             "batch-gru-tuned",
             {
                 "hidden_size": 8,
@@ -1563,8 +1614,9 @@ def test_periodic_poisson_tuned_arms_run_their_recipes(
     slug: str,
     expected: dict[str, Any],
 ) -> None:
-    """The tuned GBT and GRU arms on periodic-poisson train with their
-    recipes, the GBT with prospective stopping, and record them."""
+    """The tuned arms on periodic-poisson train with their recipes, a GBT
+    with time features stopping prospectively and one without classically,
+    and record them."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
@@ -1580,3 +1632,40 @@ def test_periodic_poisson_tuned_arms_run_their_recipes(
     for name, value in expected.items():
         assert getattr(seen["model"], name) == value, name
         assert run[name] == value, name
+    reads_time = slug.endswith("-harmonic")
+    assert run["time_features"] == ("harmonic" if reads_time else None)
+    if script.ARMS[slug][1] in ("GRU", "Transformer"):
+        assert (seen["model"].time_features is not None) == reads_time
+
+
+@pytest.mark.slow
+def test_tuned_mlp_control_differs_in_time_and_stopping(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The tuned MLP without time trains with the tuned Pro-MLP's recipe, and
+    differs from it only in time features and in stopping early on data drawn
+    at random, as MLP does (#236 Q19)."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = model
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-poisson"]
+    assert "batch-mlp-tuned" in setting["arms"]
+    control = script.run(setting, "batch-mlp-tuned", 0, git, device="cpu")
+    assert seen["model"].time_features is None
+    plain = seen["model"].estimator
+    pro = script.run(setting, "batch-mlp-tuned-harmonic", 0, git, device="cpu")
+    assert seen["model"].time_features is not None
+    options = script.ARM_OPTIONS["batch-mlp-tuned-harmonic"]
+    assert script.ARM_OPTIONS["batch-mlp-tuned"] == options
+    for name, value in options.items():
+        recorded = list(value) if isinstance(value, tuple) else value
+        assert control[name] == pro[name] == recorded, name
+        assert getattr(plain, name) == value, name
+    assert control["early_stopping"] == plain.early_stopping == "classical"
+    assert pro["early_stopping"] == "prospective"

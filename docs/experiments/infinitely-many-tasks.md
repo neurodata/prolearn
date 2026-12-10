@@ -11,11 +11,9 @@ On steep drift, Pro-MLP (Fourier) stays at chance. Pro-MLP (monomial) falls belo
 
 Fourier features repeat, so they can encode a rule that repeats but not one that keeps moving. Polynomials keep moving, so they can extend a trend past the steps seen but cannot repeat a switch.
 
-## Use it
+**Use it.** {doc}`../auto_examples/plot_infinitely_many_tasks` trains Pro-MLP (monomial) and Pro-MLP (Fourier) on a short drifting stream.
 
-{doc}`../auto_examples/plot_infinitely_many_tasks` trains Pro-MLP (monomial) and Pro-MLP (Fourier) on a short drifting stream.
-
-## Reproduce
+**Reproduce.**
 
 ```{include} figures/infinitely-many-tasks-reproduce.inc
 ```

@@ -7,7 +7,7 @@ A tree splits on thresholds of its inputs, so it predicts a constant past the la
 ```{include} figures/r7-trees.inc
 ```
 
-## Reproduce
+**Reproduce.**
 
 ```{include} figures/trees-reproduce.inc
 ```
