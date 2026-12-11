@@ -308,6 +308,9 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-transformer-small-rotary",
         "batch-transformer-small",
         "batch-transformer-small-rotary-context64",
+        # The tuned Pro-TF, so the cost comparison on this setting uses the
+        # same Pro-TF as periodic-poisson.
+        "batch-transformer-tuned-harmonic",
         "batch-astra",
         "batch-qwen",
         "batch-gemma",

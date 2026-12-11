@@ -1749,3 +1749,9 @@ def test_periodic_drift_arms_have_about_the_same_number_of_weights(
         learner.fit(X, y, t=t)
         n = sum(p.numel() for p in learner.estimator_._network.parameters())
         assert abs(n - 2786) <= 0.01 * 2786, (slug, n)
+
+
+def test_periodic_single_runs_the_tuned_pro_tf(script: ModuleType) -> None:
+    """periodic-single runs the tuned Pro-TF, the one periodic-poisson runs."""
+    for name in ("periodic-single", "periodic-poisson"):
+        assert "batch-transformer-tuned-harmonic" in script.SETTINGS[name]["arms"]

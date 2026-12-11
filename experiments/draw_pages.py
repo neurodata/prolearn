@@ -208,6 +208,7 @@ SIZE_PANELS = (
             "batch-gbt-harmonic",
             "batch-transformer-harmonic",
             "batch-transformer-small-harmonic",
+            "batch-transformer-tuned-harmonic",
             "batch-gru",
             "batch-deepar",
         ),

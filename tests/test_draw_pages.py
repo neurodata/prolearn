@@ -324,3 +324,10 @@ def test_pages_json_lists_every_page_in_order(
     listed = json.loads((tmp_path / "pages.json").read_text())
     assert [p["slug"] for p in listed["pages"]] == [p.slug for p in pages.PAGES]
     assert listed["pages"][0]["figures"][0]["stem"] == pages.PAGES[0].figures[0].stem
+
+
+def test_size_figure_draws_the_tuned_pro_tf(pages: ModuleType) -> None:
+    """The size figure on periodic-single includes the tuned Pro-TF."""
+    (panel,) = pages.SIZE_PANELS
+    assert panel.setting == "periodic-single"
+    assert "batch-transformer-tuned-harmonic" in panel.arms
