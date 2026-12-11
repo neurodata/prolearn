@@ -1,11 +1,11 @@
-# Trees need time features that repeat
+# Forests learn switching tasks with time features
 
-A tree splits on thresholds of its inputs, so it predicts a constant past the largest input it has seen. Fourier features repeat, so every future step maps back into the range a tree has seen. Monomials keep growing, so a future step falls past every threshold. A tree therefore learns a task that repeats, with Fourier features, and no encoding lets it extend a trend. [Settings](settings.md) defines both tasks.
-
-## Forests can also do prospective learning with repeating tasks
+Gradient-boosted trees that read Fourier features of time approach the Bayes risk on the switching task. Without time they stay at chance. So prospective learning does not depend on neural networks. [Settings](settings.md) defines the switching task.
 
 ```{include} figures/r7-trees.inc
 ```
+
+**Limit.** A tree predicts a constant past the steps it has seen, so no encoding lets it extend a drift.
 
 **Reproduce.**
 

@@ -9,9 +9,9 @@ settings
 prospective-learning
 infinitely-many-tasks
 trees
+online-learning
 context-learning
 forecasters
-online-learning
 size-and-cost
 generality
 ```

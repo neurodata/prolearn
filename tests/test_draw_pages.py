@@ -7,6 +7,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -324,3 +325,34 @@ def test_pages_json_lists_every_page_in_order(
     listed = json.loads((tmp_path / "pages.json").read_text())
     assert [p["slug"] for p in listed["pages"]] == [p.slug for p in pages.PAGES]
     assert listed["pages"][0]["figures"][0]["stem"] == pages.PAGES[0].figures[0].stem
+
+
+@pytest.mark.parametrize(
+    ("setting", "n", "shaded"),
+    [("periodic-poisson", 2, True), ("linear-drift-steep", 1, False)],
+)
+def test_stream_panel_draws_any_setting_above_its_risk_panels(
+    pages: ModuleType, setting: str, n: int, shaded: bool
+) -> None:
+    """The stream panel draws seed 0's stream of a setting above ``n`` risk
+    panels, and shades task B's steps only on a switching setting. On steep
+    drift it draws every fifth step."""
+    import matplotlib.pyplot as plt
+
+    figure, risks, samples = pages.task_grid(n)
+    assert len(risks) == n
+    pages.draw_tasks(samples, risks, setting)
+    (ax,) = samples
+    drawn = sum(len(c.get_offsets()) for c in ax.collections)
+    spec = pages.SETTINGS[setting]
+    _, _, t = spec["generator"](
+        spec["n_steps"],
+        **spec["params"],
+        samples_per_step=spec["samples_per_step"],
+        random_state=0,
+    )
+    every = pages.DRIFT_EVERY if setting in pages.DRIFT else 1
+    assert drawn == int(np.sum(t % every == 0))
+    for axes in (ax, *risks):
+        assert bool(axes.patches) is shaded
+    plt.close(figure)
