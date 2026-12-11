@@ -453,6 +453,146 @@ def make_linear_drift(
     return X, y, t, futures
 
 
+@overload
+def make_periodic_drift(
+    n_steps: int,
+    slope: float = ...,
+    period: int = ...,
+    signal: float = ...,
+    *,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: None = ...,
+    horizon: None = ...,
+    n_futures: None = ...,
+    random_state: int | np.random.Generator | None = ...,
+) -> Stream: ...
+
+
+@overload
+def make_periodic_drift(
+    n_steps: int,
+    slope: float = ...,
+    period: int = ...,
+    signal: float = ...,
+    *,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: Sequence[int],
+    horizon: int,
+    n_futures: int,
+    random_state: int | np.random.Generator | None = ...,
+) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]: ...
+
+
+def make_periodic_drift(
+    n_steps: int,
+    slope: float = 0.1,
+    period: int = 20,
+    signal: float = 2.0,
+    *,
+    samples_per_step: SamplesPerStep = 1,
+    checkpoints: Sequence[int] | None = None,
+    horizon: int | None = None,
+    n_futures: int | None = None,
+    random_state: int | np.random.Generator | None = None,
+) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
+    r"""Draw a stream whose classes drift and whose labels flip periodically.
+
+    Each step has ``samples_per_step`` samples. A fair coin picks a side
+    :math:`s_t = \pm 1`, and :math:`x_t = \epsilon t + \mu s_t + \varepsilon_t`,
+    with :math:`\epsilon` the ``slope``, :math:`\mu` the ``signal`` and
+    :math:`\varepsilon_t` standard normal, as each coordinate of
+    :func:`make_block_parity`. So each side is a unit-variance Gaussian
+    centered :math:`\mu` above or below the boundary :math:`\epsilon t`, and
+    the two overlap. The task :math:`k(t) = \lfloor (t - 1) / P \rfloor \bmod
+    2` switches every :math:`P` steps, starting at 0, as in
+    :func:`make_periodic`. The label is
+    :math:`y_t = \mathbf 1\{s_t = -1\} \oplus k(t)`: 1 below the boundary in
+    task 0, and 1 above it in task 1. The boundary moves at every step and
+    never returns, and the labels flip every :math:`P` steps. The Bayes rule
+    predicts :math:`\mathbf 1\{x_t < \epsilon t\} \oplus k(t)`, and its risk
+    is :math:`\Phi(-\mu)` at every step, for any weights over the future.
+
+    Parameters
+    ----------
+    n_steps : int
+        The number of steps :math:`T`.
+    slope : float, default=0.1
+        The drift :math:`\epsilon` of the boundary per step.
+    period : int, default=20
+        The number of steps :math:`P` between switches.
+    signal : float, default=2.0
+        The distance :math:`\mu` of each side's mean from the boundary, in
+        units of the noise's standard deviation, at least 0.
+    samples_per_step : int or distribution, default=1
+        The number of samples at each step: an int fixes it, and a frozen
+        discrete distribution from :mod:`scipy.stats`, such as
+        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
+        may have none. Futures are drawn the same way.
+    checkpoints : sequence of int, optional
+        The steps from which to draw futures, increasing, in ``0..n_steps``.
+        Futures from step 0 start at step 1, before any data.
+    horizon : int, optional
+        The number of future steps :math:`H` in each future.
+    n_futures : int, optional
+        The number of futures :math:`K` drawn from each checkpoint.
+    random_state : int, numpy.random.Generator or None, default=None
+        The seed. The stream is drawn before the futures, so it does not
+        depend on whether futures are asked for.
+
+    Returns
+    -------
+    X : ndarray of shape (n_samples, 1)
+        The inputs, one row per sample, not rescaled.
+    y : ndarray of shape (n_samples,)
+        The labels, 0 or 1.
+    t : ndarray of shape (n_samples,)
+        The step of each sample, in ``1..n_steps``, nondecreasing.
+    futures : dict
+        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
+        given. Flat arrays with one row per future sample, ordered by
+        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
+        sample's step, which runs past ``n_steps`` near the end,
+        ``"checkpoint"``, the step it continues from, and ``"future"``, its
+        index in ``0..n_futures - 1``.
+    """
+    n_steps = _check_count("n_steps", n_steps)
+    if isinstance(slope, bool) or not np.isfinite(slope):
+        raise ValueError(f"slope must be a finite number, not {slope!r}")
+    period = _check_count("period", period)
+    if isinstance(signal, bool) or not np.isfinite(signal) or signal < 0:
+        raise ValueError(f"signal must be a finite number >= 0, not {signal!r}")
+    samples_per_step = _check_samples_per_step(samples_per_step)
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
+    rng = np.random.default_rng(random_state)
+
+    def draw(
+        steps: NDArray[np.int64],
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+        lower = rng.random(steps.shape) < 0.5
+        side = np.where(lower, -1.0, 1.0)
+        x = slope * steps + signal * side + rng.standard_normal(steps.shape)
+        task = (steps - 1) // period % 2
+        return x[:, None], lower.astype(np.int64) ^ task
+
+    (t,) = _repeat_by_count(
+        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
+    )
+    X, y = draw(t)
+    if index is None:
+        return X, y, t
+
+    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
+    future_X, future_y = draw(future_t)
+    futures: Futures = {
+        "X": future_X,
+        "y": future_y,
+        "t": future_t,
+        "checkpoint": checkpoint,
+        "future": future,
+    }
+    return X, y, t, futures
+
+
 def _haar_rotation(n_features: int, rotation_state: int) -> NDArray[np.float64]:
     """A Haar-random orthogonal matrix, from the QR of a Gaussian matrix.
 

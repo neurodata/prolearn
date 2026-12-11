@@ -13,6 +13,7 @@ from prolearn.datasets._synthetic import (
     make_block_parity,
     make_linear_drift,
     make_periodic,
+    make_periodic_drift,
     make_xor_trunk,
     xor_trunk_bayes_risk,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "make_block_parity",
     "make_linear_drift",
     "make_periodic",
+    "make_periodic_drift",
     "make_xor_trunk",
     "xor_trunk_bayes_risk",
 ]

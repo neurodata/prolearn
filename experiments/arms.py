@@ -326,6 +326,12 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-gru-small-adamw-0.003",
         "batch-gru-small-adamw-0.01",
     ],
+    # Periodic and drifting at once (#235).
+    "periodic-drift": [
+        "batch-mlp-harmonic",
+        "batch-mlp-monomial-ahead",
+        "batch-mlp-fourier-monomial-ahead",
+    ],
     # Block parity is the tuning setting, run by no experiment (#318).
     "block-parity": [],
 }

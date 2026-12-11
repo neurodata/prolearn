@@ -82,6 +82,7 @@ from prolearn.datasets import (
     make_block_parity,
     make_linear_drift,
     make_periodic,
+    make_periodic_drift,
     make_xor_trunk,
 )
 from prolearn.ensemble import HistGradientBoostingClassifier
@@ -147,6 +148,18 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "samples_per_step": 1,
         "horizon": 200,
         "arms": SETTING_ARMS["periodic-single"],
+    },
+    # Periodic and drifting at once: Gaussian sides 2 above and below a
+    # boundary that moves 0.4 per step, with labels that flip every 10 steps
+    # (#235). The Bayes risk is Phi(-2).
+    "periodic-drift": {
+        "generator": make_periodic_drift,
+        "params": {"slope": 0.4, "period": 10, "signal": 2.0},
+        "n_steps": 500,
+        "samples_per_step": 20,
+        "horizon": 50,
+        "bayes": 0.02275,
+        "arms": SETTING_ARMS["periodic-drift"],
     },
     # Rotated XOR Trunk, on which each family's recipe is tuned (#281, #286).
     # Samples are i.i.d. across steps, so the risk at t = T averages
