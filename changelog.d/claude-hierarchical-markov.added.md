@@ -1,0 +1,1 @@
+`make_hierarchical_markov` draws Scenario 3 of De Silva et al. (NeurIPS 2024), a hierarchical Markov process over tasks on 2-D inputs, as their code draws it. The `hierarchical-markov` setting runs Pro-MLP and MLP at the tuned recipe on it. (#235)

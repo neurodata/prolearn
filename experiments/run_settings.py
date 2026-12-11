@@ -17,6 +17,9 @@ The settings, after Bai et al. (AGI 2025), and two for tuning:
   step.
 - ``xor-trunk`` and ``block-parity``: the tuning settings, with one sample
   of many inputs per step.
+- ``hierarchical-markov``: Scenario 3 of De Silva et al. (NeurIPS 2024), a
+  hierarchical Markov process over tasks on 2-D inputs, as their code draws
+  it.
 
 Writes each run as one folder, ``<setting>/<arm>/seed<N>/``, under
 ``--folders``, in the format ``run_output.py`` describes: ``config.json``,
@@ -84,6 +87,7 @@ from prolearn.baselines import (
 )
 from prolearn.datasets import (
     make_block_parity,
+    make_hierarchical_markov,
     make_linear_drift,
     make_periodic,
     make_periodic_drift,
@@ -185,6 +189,17 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "bayes": 0.130049,
         "patience": 30,
         "arms": SETTING_ARMS["xor-trunk"],
+    },
+    # Scenario 3 of De Silva et al. (2024), as their code draws it, with
+    # their period of 20 (#235). The quadrant and the step's place in its
+    # block fix the label, so the Bayes risk is 0.
+    "hierarchical-markov": {
+        "generator": make_hierarchical_markov,
+        "params": {"period": 20},
+        "n_steps": 500,
+        "samples_per_step": 1,
+        "horizon": 200,
+        "arms": SETTING_ARMS["hierarchical-markov"],
     },
     # Block parity: one block of each size from 2 to 9, then 7 noise
     # coordinates, at signal 2. It is the tuning setting, and no experiment
@@ -628,8 +643,8 @@ def split_stream(
     The learner trains on the samples of steps 1 to T. At checkpoint c it is
     scored on K continuations of H steps: future 0 is the stream's own
     samples at steps c + 1 to c + H, and futures 1 to K - 1 are drawn fresh
-    from step c on. The label rule depends on the step alone, so the stream's
-    state at c is c itself. A step may hold several samples, or none.
+    from step c on, each from the stream's state at c. A step may hold several
+    samples, or none.
     """
     n_steps, grid = setting["n_steps"], checkpoints(setting)
     horizon = setting["horizon"]

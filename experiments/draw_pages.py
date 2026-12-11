@@ -85,6 +85,7 @@ SETTING_TITLES = {
     "periodic-poisson": "Switching, Poisson samples",
     "linear-drift-steep": "Drift",
     "linear-drift-steep-single": "Drift, one sample per step",
+    "hierarchical-markov": "Hierarchical Markov",
 }
 DRIFT = ("linear-drift-steep", "linear-drift-steep-single")
 # The harmonic arms are named for their basis on a figure that also holds

@@ -12,6 +12,7 @@ Datasets
 
    make_bernoulli
    make_block_parity
+   make_hierarchical_markov
    make_linear_drift
    make_periodic
    make_periodic_drift
