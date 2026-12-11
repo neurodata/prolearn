@@ -355,6 +355,9 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-mlp-long-monomial-ahead",
         "batch-mlp-long-fourier-monomial-ahead",
     ],
+    # Pro-MLP and MLP, at the tuned recipe, on Scenario 3 of De Silva et al.
+    # (2024), as their code draws it (#235).
+    "hierarchical-markov": ["batch-mlp-tuned-harmonic", "batch-mlp-tuned"],
     # Block parity is the tuning setting, run by no experiment (#318).
     "block-parity": [],
 }

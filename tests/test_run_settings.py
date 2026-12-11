@@ -1749,3 +1749,36 @@ def test_periodic_drift_arms_have_about_the_same_number_of_weights(
         learner.fit(X, y, t=t)
         n = sum(p.numel() for p in learner.estimator_._network.parameters())
         assert abs(n - 2786) <= 0.01 * 2786, (slug, n)
+
+
+def test_hierarchical_markov_setting(script: ModuleType) -> None:
+    """The hierarchical Markov setting runs Pro-MLP and MLP at the tuned
+    recipe on the paper's process, with one sample per step."""
+    from prolearn.datasets import make_hierarchical_markov
+
+    setting = script.SETTINGS["hierarchical-markov"]
+    assert setting["generator"] is make_hierarchical_markov
+    assert setting["params"] == {"period": 20}
+    assert setting["arms"] == ["batch-mlp-tuned-harmonic", "batch-mlp-tuned"]
+    assert (setting["n_steps"], setting["samples_per_step"]) == (500, 1)
+    assert setting["horizon"] == 200
+    assert setting.get("bayes", 0.0) == 0.0
+
+
+def test_hierarchical_markov_futures_follow_the_stream(script: ModuleType) -> None:
+    """Future 0 is the stream's own next H steps from each checkpoint."""
+    setting = script.SETTINGS["hierarchical-markov"]
+    X, _, t, futures = script.split_stream(setting, 0)
+    assert X.shape == (500, 2)
+    np.testing.assert_array_equal(t, np.arange(1, 501))
+    n_steps, horizon = setting["n_steps"], setting["horizon"]
+    full_X, full_y, full_t = setting["generator"](
+        n_steps + horizon, **setting["params"], random_state=0
+    )
+    for checkpoint in script.checkpoints(setting):
+        own = (futures["future"] == 0) & (futures["checkpoint"] == checkpoint)
+        rows = slice(checkpoint, checkpoint + horizon)
+        np.testing.assert_array_equal(futures["X"][own], full_X[rows])
+        np.testing.assert_array_equal(futures["y"][own], full_y[rows])
+        np.testing.assert_array_equal(futures["t"][own], full_t[rows])
+    assert futures["X"].shape[1] == 2
