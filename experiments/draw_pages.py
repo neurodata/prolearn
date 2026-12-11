@@ -352,6 +352,26 @@ PAGES: tuple[Page, ...] = (
                 dashed=("batch-transformer", "batch-gru"),
             ),
             RiskFigure(
+                "r3-gru",
+                (
+                    Panel(
+                        "periodic-poisson",
+                        ("batch-gru-tuned-harmonic", "batch-gru-tuned"),
+                    ),
+                ),
+                caption=(
+                    "Pro-GRU leaves chance and ends near the Bayes risk. The "
+                    "GRU, without time features, stays at chance."
+                ),
+                alt=(
+                    "Prospective risk over time on the switching task with "
+                    "Poisson samples per step, for the tuned GRU with and "
+                    "without Fourier features"
+                ),
+                columns=1,
+                dashed=("batch-gru-tuned",),
+            ),
+            RiskFigure(
                 "r3-small",
                 (
                     Panel(

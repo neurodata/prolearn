@@ -2,7 +2,7 @@
 
 A [context learner](../algorithms/transformer.md) keeps the latest samples as a context, and predicts each query from that context. A Transformer reads time when it adds time features to each token or rotates attention by each token's step. A GRU reads each query's offset from the latest step in its context (#182). With time, the Transformers leave chance on both tasks, and without it the Transformer stays at chance on switching. [Settings](settings.md) defines both tasks.
 
-The default Transformer has about a hundred thousand parameters. The small Transformer has one block of width 16 and a context of 8 samples. With Fourier features it has about as many parameters as Pro-MLP (#180). A GRU that reads time is planned (#274).
+The default Transformer has about a hundred thousand parameters. The small Transformer has one block of width 16 and a context of 8 samples. With Fourier features it has about as many parameters as Pro-MLP (#180).
 
 ## Transformers that read time reach the Bayes risk
 
@@ -10,6 +10,13 @@ The default Transformer has about a hundred thousand parameters. The small Trans
 ```
 
 RoPE-TF leaves chance first and falls steadily to the Bayes risk. Pro-TF stays at chance for most of the run, then drops to the Bayes risk within one checkpoint. TF, which reads no time, stays at chance. So does the GRU, which reads only each query's offset from its latest step.
+
+## A GRU that reads time reaches the Bayes risk
+
+```{include} figures/r3-gru.inc
+```
+
+Both GRUs take one tuned recipe (#274). Pro-GRU's inputs carry Fourier features of each step. It leaves chance after about 100 steps and ends near the Bayes risk. The GRU reads no time features and stays at chance.
 
 ## Even small Transformers can prospectively learn
 
