@@ -1,4 +1,4 @@
-# Online learners also need time
+# Online prospective learning
 
 An MLP that updates on each step's samples, and never refits on the past, leaves chance when it reads time. Without time it stays at chance. [Settings](settings.md) defines the switching task.
 

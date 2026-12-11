@@ -44,6 +44,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+from matplotlib.ticker import NullFormatter
 from result_folders import finished, read_runs, shown
 from run_settings import ARMS, SETTINGS
 from scipy import stats
@@ -327,19 +328,30 @@ PAGES: tuple[Page, ...] = (
         (
             RiskFigure(
                 "r5-online",
-                (Panel("periodic-poisson", ("online-mlp-harmonic", "online-mlp")),),
+                (
+                    Panel(
+                        "periodic-poisson",
+                        (
+                            "online-mlp-harmonic",
+                            "online-mlp",
+                            "batch-mlp-tuned-harmonic",
+                        ),
+                    ),
+                ),
                 caption=(
                     "OMLP stays at chance. Pro-OMLP leaves chance, and ends "
                     "above the batch Pro-MLP of "
-                    "[the first page](prospective-learning.md)."
+                    "[the first page](prospective-learning.md), drawn for "
+                    "contrast."
                 ),
                 alt=(
                     "One stream of the switching setting, and prospective risk "
                     "over time for the online MLP with and without Fourier "
-                    "features"
+                    "features, and for the batch Pro-MLP"
                 ),
                 columns=1,
                 tasks=True,
+                renames=(("Pro-MLP (tuned)", "Pro-MLP"),),
                 dashed=("online-mlp",),
             ),
         ),
@@ -353,25 +365,19 @@ PAGES: tuple[Page, ...] = (
                     Panel(
                         "periodic-poisson",
                         ("batch-transformer-harmonic", "batch-transformer"),
-                        "Transformers",
-                    ),
-                    Panel(
-                        "periodic-poisson",
-                        ("batch-gru-tuned-harmonic", "batch-gru-tuned"),
-                        "GRUs",
                     ),
                 ),
                 caption=(
-                    "TF and GRU (tuned) stay at chance. Pro-TF and Pro-GRU "
-                    "(tuned) leave chance and end near the Bayes risk."
+                    "TF stays at chance. Pro-TF leaves chance and ends near "
+                    "the Bayes risk."
                 ),
                 alt=(
                     "One stream of the switching setting, and prospective risk "
-                    "over time for the Transformer and the GRU with and "
-                    "without time"
+                    "over time for the Transformer with and without time"
                 ),
+                columns=1,
                 tasks=True,
-                dashed=("batch-transformer", "batch-gru-tuned"),
+                dashed=("batch-transformer",),
             ),
         ),
     ),
@@ -1028,8 +1034,8 @@ def risk_axis(ax: Any, levels: Sequence[float]) -> None:
 
 
 SIZE_LABELS = {
-    "flops": ("Total training FLOPs, log scale", "Late prospective risk"),
-    "weights": ("Parameters, log scale", "Late prospective risk"),
+    "flops": ("Total training FLOPs, log scale", "Late prospective risk, log scale"),
+    "weights": ("Parameters, log scale", "Late prospective risk, log scale"),
 }
 TREE_MARKER = "*"
 
@@ -1051,7 +1057,11 @@ def draw_size(
 ) -> tuple[Figure | None, str, dict[str, list[str]]]:
     """Draw a size figure: one dot per seed, the family's color, filled for
     batch arms and hollow for online, as their curves are solid and dashed,
-    trees as stars."""
+    trees as stars.
+
+    Late risk is on a log axis, so risks a decade apart read apart. The axis
+    has no place for 0, so it draws no Bayes line, and a seed whose late
+    risk is 0 sits at the bottom of the axis, as the caption says."""
     names = figure_names(spec)
     parts = [panel_result(root, p, names) for p in spec.panels]
     drawn = {p.setting: arms for p, (_, arms) in zip(spec.panels, parts, strict=True)}
@@ -1066,12 +1076,14 @@ def draw_size(
     handles: dict[str, Any] = {}
     seeds: list[int] = []
     left_out = 0
+    at_zero = 0
     with _draw.style():
         for ax, panel, group, (result, _) in zip(
             axes, spec.panels, groups, parts, strict=True
         ):
             _draw.set_title(ax, SETTING_TITLES[panel.setting], loc="left")
             xs: list[float] = []
+            points: list[tuple[tuple[float, float], dict[str, Any]]] = []
             for arm in group:
                 color, _, marker = styles[arm_key(arm)]
                 tree = arm.family.split(maxsplit=1)[1] in ("GBT", "ARF")
@@ -1086,14 +1098,18 @@ def draw_size(
                         left_out += 1
                         continue
                     xs.append(point[0])
-                    ax.plot(
-                        *point,
-                        marker=marker,
-                        color=color,
-                        mfc=fill,
-                        markersize=_draw.MARKER_SIZE + 1,
-                        linestyle="none",
-                        label=labels[arm_key(arm)],
+                    points.append(
+                        (
+                            point,
+                            {
+                                "marker": marker,
+                                "color": color,
+                                "mfc": fill,
+                                "markersize": _draw.MARKER_SIZE + 1,
+                                "linestyle": "none",
+                                "label": labels[arm_key(arm)],
+                            },
+                        )
                     )
                 handles.setdefault(
                     labels[arm_key(arm)],
@@ -1107,19 +1123,24 @@ def draw_size(
                         linestyle="none",
                     ),
                 )
+            ys = np.array([y for (_, y), _ in points])
+            positive = ys[ys > 0]
+            floor = (
+                10 ** math.floor(math.log10(positive.min())) if positive.size else 1e-3
+            )
+            for (x, y), style in points:
+                at_zero += int(y <= 0)
+                ax.plot(x, max(y, floor), **style)
             x_label = SIZE_LABELS[spec.kind][0]
             if xs:
                 _draw.bound(ax, "x", min(xs) / 2, max(xs) * 2, log=True)
+            _draw.bound(ax, "y", floor, RISK_TOP, log=True)
+            decades = [10.0**k for k in range(round(math.log10(floor)), 0)]
+            ax.set_yticks(decades, [f"{d:g}" for d in decades])
+            ax.yaxis.set_minor_formatter(NullFormatter())
             if result is not None:
-                reference = result["reference"]
-                chance = reference["chance"]["value"]
-                bayes = reference["bayes"]["value"]
+                chance = result["reference"]["chance"]["value"]
                 ax.axhline(chance, label=_draw.CHANCE_LABEL, **_draw.CHANCE_STYLE)
-                levels = [chance]
-                if bayes is not None:
-                    ax.axhline(bayes, label=_draw.BAYES_LABEL, **_draw.BAYES_STYLE)
-                    levels.append(bayes)
-                risk_axis(ax, levels)
             ax.set_xlabel(x_label)
         axes[0].set_ylabel(SIZE_LABELS[spec.kind][1])
         for ax in axes[1:]:
@@ -1130,6 +1151,8 @@ def draw_size(
     note = f"One dot per seed, {count} seeds per arm."
     if left_out:
         note += f" {left_out} seeds have no reading for this figure and are left out."
+    if at_zero:
+        note += f" {at_zero} seeds with a late risk of 0 sit at the bottom of the axis."
     return figure, note, drawn
 
 

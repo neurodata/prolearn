@@ -1,6 +1,6 @@
 # Context learners also need time
 
-A Transformer and a GRU each predict from a context of recent samples. With time, each approaches the Bayes risk on the switching task. Without it, each stays at chance. [Settings](settings.md) defines the switching task, and [the Transformer page](../algorithms/transformer.md) the context learners.
+A Transformer predicts from a context of recent samples. With time, it approaches the Bayes risk on the switching task. Without it, it stays at chance. [Settings](settings.md) defines the switching task, and [the Transformer page](../algorithms/transformer.md) the context learner.
 
 ```{include} figures/r3-context.inc
 ```
