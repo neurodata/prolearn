@@ -71,7 +71,7 @@ At each checkpoint, the learner stops and predicts the future. Prospective risk 
   - Orange: GRUs
   - Purple: DeepAR
   - Yellow: Chronos-2
-- Each figure draws only the arms its point needs. [Generality](generality.md) holds the rest.
+- Each figure draws only the arms its point needs.
 - Line style marks the one contrast a figure draws, and its legend names the arms:
   - Solid: the first, such as the arm with time, Fourier features or batch
   - Dashed: the second, such as the arm without time, monomials or online

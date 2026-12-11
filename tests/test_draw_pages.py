@@ -173,82 +173,15 @@ def test_harmonic_arms_are_named_fourier_beside_polynomial_ones(
     assert pages.figure_names(alone) == {}
 
 
-def test_generality_cells(pages: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A cell says cannot run, not run, fails, or works with the encodings
-    that work."""
-    late = {"works": 0.0, "fails": 0.5}
-
-    def result(kind: str) -> dict[str, Any]:
-        runs = [
-            {"series": [{"t": 10, "prospective_risk": late[kind] + 0.01 * s}]}
-            for s in range(3)
-        ]
-        return {"runs": runs, "reference": {"chance": {"value": 0.5}}}
-
-    found = {
-        "batch-mlp-harmonic": result("fails"),
-        "batch-mlp-monomial-ahead": result("works"),
-        "batch-gbt-harmonic": result("fails"),
-    }
-    monkeypatch.setattr(pages, "arm_result", looking_up(found))
-    rows = {
-        f"{section} {label}": (batch,)
-        for section, table in pages.GENERALITY_SECTIONS
-        for label, batch, _ in table
-    }
-    rows["DeepAR"] = rows["Forecasters DeepAR"]
-    rows["Pro-Forest (Fourier)"] = rows["Forests Fourier"]
-    rows["Pro-MLP (Fourier)"] = rows["MLPs Fourier"]
-    rows["Pro-MLP (monomial)"] = rows["MLPs monomial"]
-    here = Path(".")
-    assert pages.verdict(here, "periodic-poisson", rows["DeepAR"]) == "cannot run"
-    assert pages.verdict(here, "periodic-single", rows["DeepAR"]) == "not run"
-    assert pages.verdict(here, "periodic-single", rows["Pro-Forest (Fourier)"]) == (
-        "fails"
-    )
-    assert pages.verdict(here, "periodic-single", rows["Pro-MLP (monomial)"]) == (
-        "works"
-    )
-    # A learner of several arms names the encodings that work.
-    both = rows["Pro-MLP (Fourier)"] + rows["Pro-MLP (monomial)"]
-    assert pages.verdict(here, "periodic-single", both) == "works (monomial)"
-
-
 def test_the_map_names_known_arms_and_settings(pages: ModuleType) -> None:
-    """Every arm of the map is one run_settings.py knows, on a setting with a title,
-    and the one-sample settings agree with the run script's."""
+    """Every arm of the map is one run_settings.py knows, on a setting it
+    knows and with a title."""
     from run_settings import ARMS, SETTINGS
 
     for _, setting, arm in pages.pages_and_arms():
         assert arm in ARMS
         assert setting in pages.SETTING_TITLES
-    for name, one in pages.ONE_SAMPLE.items():
-        if name in SETTINGS:
-            assert (SETTINGS[name]["samples_per_step"] == 1) == one
-
-
-def test_generality_marks(pages: ModuleType) -> None:
-    """Each verdict becomes its colored mark, keeping the encodings named."""
-    assert pages.mark("works (monomial, Legendre)") == "🟢 monomial, Legendre"
-    assert pages.mark("works") == "🟢"
-    assert pages.mark("fails") == "🔴"
-    assert pages.mark("cannot run") == "\u2013"
-    assert pages.mark("not run") == "\u2013"
-
-
-def test_the_bar_is_chance_on_switching_and_the_midway_boundary_on_drift(
-    pages: ModuleType,
-) -> None:
-    """On drift, a learner without time tracks the classes, so the bar is the
-    risk of a boundary fitted midway, not chance."""
-    switching = {"reference": {"chance": {"value": 0.5}}}
-    drift = {
-        "reference": {"chance": {"value": 0.5}},
-        "setting": {"params": {"slope": 0.4}},
-        "runs": [{"horizon": 50}],
-    }
-    assert pages.bar("periodic-poisson", switching) == 0.5
-    assert pages.bar("linear-drift-steep", drift) == pytest.approx(0.242)
+        assert setting in SETTINGS
 
 
 def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> None:
@@ -316,11 +249,7 @@ def test_pages_json_lists_every_page_in_order(
         page = args[1]
         return None, [{"stem": spec.stem} for spec in page.figures]
 
-    def generality(root: Path) -> str:
-        return ""
-
     monkeypatch.setattr(pages, "draw_page", draw_page)
-    monkeypatch.setattr(pages, "generality", generality)
     pages.draw_all(tmp_path, tmp_path)
     listed = json.loads((tmp_path / "pages.json").read_text())
     assert [p["slug"] for p in listed["pages"]] == [p.slug for p in pages.PAGES]
@@ -356,3 +285,11 @@ def test_stream_panel_draws_any_setting_above_its_risk_panels(
     for axes in (ax, *risks):
         assert bool(axes.patches) is shaded
     plt.close(figure)
+
+
+def test_size_labels_name_parameters_or_tree_values(pages: ModuleType) -> None:
+    """A legend size reads in thousands, as parameters for a network and as
+    tree values for a forest."""
+    assert pages.size_label(2786, False) == "2.8k parameters"
+    assert pages.size_label(101892, False) == "102k parameters"
+    assert pages.size_label(5124, True) == "5.1k tree values"

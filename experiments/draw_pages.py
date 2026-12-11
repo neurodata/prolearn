@@ -1,4 +1,4 @@
-"""Draw the figures, the table and the reproduce commands of the result pages.
+"""Draw the figures and the reproduce commands of the result pages.
 
 Each result page under ``docs/experiments/`` makes one claim. :data:`PAGES`
 maps each page to its figures, and each figure to its panels, one setting
@@ -14,7 +14,6 @@ The script writes, into ``docs/experiments/figures/``:
   caption as Markdown, which the page includes. The caption ends with how
   many seeds the figure draws, so it stays true as seeds land.
 - ``<page>-reproduce.inc``, the page's ``run_settings.py`` commands.
-- ``generality.inc``, the table of where each learner works.
 
 A figure with nothing to draw writes an ``.inc`` that says so, so a page
 builds before its runs land. ``pages.json`` lists each page's figures, in
@@ -42,12 +41,12 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import NullFormatter
 from result_folders import finished, read_runs, shown
 from run_settings import ARMS, SETTINGS
-from scipy import stats
 
 from prolearn import _draw
 from prolearn.plotting import MARKERS, save_svg
@@ -57,14 +56,7 @@ from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeature
 # above it. Single seeds above this are cut off at the top.
 RISK_TOP = 0.6
 
-# An arm beats chance when its prospective risk over the last quarter of its
-# run is below chance by a one-sided t-test over seeds at this level, and its
-# mean there is at least this margin below chance. Each seed gives its mean
-# over the checkpoints in that quarter, so one noisy checkpoint does not
-# decide. The margin keeps out arms at chance whose seeds happen to agree
-# closely, such as 0.497 to 0.498.
-ALPHA = 0.05
-MARGIN = 0.05
+# Late risk is the mean over the last quarter of a run's checkpoints.
 LAST_SHARE = 0.25
 
 
@@ -84,23 +76,6 @@ def late_risk(run: dict[str, Any]) -> float | None:
     return float(np.mean(values)) if values else None
 
 
-def beats_chance(runs: list[dict[str, Any]], chance: float) -> bool:
-    """Whether one arm's seeds end significantly below chance.
-
-    Each run gives one reading, its :func:`late_risk`. An arm with fewer than
-    two seeds, or with a run that has no reading, does not beat chance.
-    """
-    readings = [late_risk(run) for run in runs]
-    late = [value for value in readings if value is not None]
-    if len(late) < 2 or len(late) < len(readings):
-        return False
-    if np.mean(late) > chance - MARGIN:
-        return False
-    if np.ptp(late) == 0:
-        return True
-    return bool(stats.ttest_1samp(late, chance, alternative="less").pvalue < ALPHA)
-
-
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "experiments" / "figures"
 
@@ -110,16 +85,6 @@ SETTING_TITLES = {
     "periodic-poisson": "Switching, Poisson samples",
     "linear-drift-steep": "Drift",
     "linear-drift-steep-single": "Drift, one sample per step",
-}
-# Whether each setting has one sample per step. The forecasters read one
-# value per step, so they cannot run on the others. linear-drift-steep-single
-# is not in run_settings.SETTINGS until #233 merges, so this is stated here,
-# and a test checks it against SETTINGS where both have the setting.
-ONE_SAMPLE = {
-    "periodic-single": True,
-    "periodic-poisson": False,
-    "linear-drift-steep": False,
-    "linear-drift-steep-single": True,
 }
 DRIFT = ("linear-drift-steep", "linear-drift-steep-single")
 # The harmonic arms are named for their basis on a figure that also holds
@@ -417,7 +382,8 @@ PAGES: tuple[Page, ...] = (
                     "Pro-TF (small) reaches the lowest late risk, at about a "
                     "hundredth of Pro-TF's training FLOPs. Pro-MLP and "
                     "Pro-Forest train cheapest. DeepAR costs the most and ends "
-                    "highest."
+                    "highest. A dot's area grows with the learner's size, "
+                    "which the legend gives."
                 ),
                 alt="Late prospective risk against total training FLOPs, per seed",
                 kind="flops",
@@ -425,78 +391,6 @@ PAGES: tuple[Page, ...] = (
         ),
     ),
 )
-
-# The generality table: each learner, by the arms that make it, one per time
-# encoding, and the columns, one per setting.
-# The generality table's columns, by title, and the setting each reads. The
-# forecasters run only with one sample per step, so their cells read the
-# same task with one sample per step instead.
-GENERALITY_COLUMNS = {
-    "Switching": "periodic-poisson",
-    "Drift": "linear-drift-steep",
-}
-FORECASTER_SETTINGS = {
-    "periodic-poisson": "periodic-single",
-    "linear-drift-steep": "linear-drift-steep-single",
-}
-# The generality table: a section per family, a row per time encoding, and
-# each row's batch arm and online arm, None where the family has none.
-GENERALITY_SECTIONS: tuple[tuple[str, tuple[tuple[str, str, str | None], ...]], ...] = (
-    (
-        "MLPs",
-        (
-            ("Fourier", "batch-mlp-harmonic", "online-mlp-harmonic"),
-            ("monomial", "batch-mlp-monomial-ahead", "online-mlp-monomial-ahead"),
-        ),
-    ),
-    (
-        "Forests",
-        (
-            ("Fourier", "batch-gbt-harmonic", "online-arf-harmonic"),
-            ("monomial", "batch-gbt-monomial-ahead", "online-arf-monomial-ahead"),
-        ),
-    ),
-    (
-        "Transformers",
-        (
-            ("Fourier", "batch-transformer-harmonic", "online-transformer-harmonic"),
-            (
-                "monomial",
-                "batch-transformer-monomial-ahead",
-                "online-transformer-monomial-ahead",
-            ),
-            ("rotary", "batch-transformer-rotary", "online-transformer-rotary"),
-        ),
-    ),
-    (
-        "Transformers (small)",
-        (
-            ("Fourier", "batch-transformer-small-harmonic", None),
-            ("monomial", "batch-transformer-small-monomial-ahead", None),
-            ("rotary", "batch-transformer-small-rotary", None),
-        ),
-    ),
-    ("GRUs", (("query offsets", "batch-gru", "online-gru"),)),
-    (
-        "Forecasters",
-        (
-            ("DeepAR", "batch-deepar", None),
-            ("DeepAR (small)", "batch-deepar-small", None),
-            ("Chronos-2", "batch-chronos2", None),
-        ),
-    ),
-    (
-        "Language models",
-        (
-            ("Qwen", "batch-qwen", None),
-            ("Gemma", "batch-gemma", None),
-            ("Astra", "batch-astra", None),
-        ),
-    ),
-)
-FORECASTERS = {"batch-deepar", "batch-deepar-small", "batch-chronos2"}
-ENCODING = {"harmonic": "Fourier", "rotary": "rotary"}
-
 
 # Reading the runs.
 
@@ -1040,6 +934,19 @@ SIZE_LABELS = {
 TREE_MARKER = "*"
 
 
+# The size figure's smallest dot, in points across, and the opacity of a
+# batch dot's fill, so a large dot does not hide the dots under it.
+DOT_SIZE = 5.0
+DOT_FILL = 0.3
+
+
+def size_label(count: float, tree: bool) -> str:
+    """A size for a legend entry: weights as parameters, a forest's count as
+    tree values."""
+    short = f"{count / 1000:.1f}k" if count < 10_000 else f"{count / 1000:.0f}k"
+    return f"{short} {'tree values' if tree else 'parameters'}"
+
+
 def size_points(run: Mapping[str, Any], kind: str) -> tuple[float, float] | None:
     """The run's dot on a size figure, or ``None`` if it has no reading."""
     size, _ = size_of(run)
@@ -1061,7 +968,11 @@ def draw_size(
 
     Late risk is on a log axis, so risks a decade apart read apart. The axis
     has no place for 0, so it draws no Bayes line, and a seed whose late
-    risk is 0 sits at the bottom of the axis, as the caption says."""
+    risk is 0 sits at the bottom of the axis, as the caption says.
+
+    A dot's area is proportional to its run's size, by :func:`size_of`, and
+    each learner's legend entry gives its median size. A seed that records
+    no size takes its arm's median."""
     names = figure_names(spec)
     parts = [panel_result(root, p, names) for p in spec.panels]
     drawn = {p.setting: arms for p, (_, arms) in zip(spec.panels, parts, strict=True)}
@@ -1077,6 +988,7 @@ def draw_size(
     seeds: list[int] = []
     left_out = 0
     at_zero = 0
+    counts: dict[str, tuple[float, bool]] = {}
     with _draw.style():
         for ax, panel, group, (result, _) in zip(
             axes, spec.panels, groups, parts, strict=True
@@ -1086,26 +998,34 @@ def draw_size(
             points: list[tuple[tuple[float, float], dict[str, Any]]] = []
             for arm in group:
                 color, _, marker = styles[arm_key(arm)]
+                runs = [{**v["run"], "series": v["series"]} for v in arm.results]
+                known = [n for n, _ in map(size_of, runs) if n is not None]
+                middle = float(np.median(known)) if known else None
+                if middle is not None:
+                    tree_count = size_of(runs[0])[1]
+                    counts[labels[arm_key(arm)]] = (middle, tree_count)
                 tree = arm.family.split(maxsplit=1)[1] in ("GBT", "ARF")
                 marker = TREE_MARKER if tree else (marker or "o")
                 fill = color if arm.mode == "batch" else "none"
                 seeds.append(len(arm.results))
-                for view in arm.results:
-                    point = size_points(
-                        {**view["run"], "series": view["series"]}, spec.kind
-                    )
+                for run in runs:
+                    point = size_points(run, spec.kind)
                     if point is None:
                         left_out += 1
                         continue
                     xs.append(point[0])
+                    size = size_of(run)[0] or middle
                     points.append(
                         (
                             point,
                             {
                                 "marker": marker,
                                 "color": color,
-                                "mfc": fill,
-                                "markersize": _draw.MARKER_SIZE + 1,
+                                "mfc": to_rgba(fill, DOT_FILL)
+                                if arm.mode == "batch"
+                                else fill,
+                                "mec": color,
+                                "size": size,
                                 "linestyle": "none",
                                 "label": labels[arm_key(arm)],
                             },
@@ -1128,8 +1048,12 @@ def draw_size(
             floor = (
                 10 ** math.floor(math.log10(positive.min())) if positive.size else 1e-3
             )
+            sizes = [st["size"] for _, st in points if st["size"]]
+            least = min(sizes) if sizes else 1.0
             for (x, y), style in points:
                 at_zero += int(y <= 0)
+                size = style.pop("size") or least
+                style["markersize"] = DOT_SIZE * math.sqrt(size / least)
                 ax.plot(x, max(y, floor), **style)
             x_label = SIZE_LABELS[spec.kind][0]
             if xs:
@@ -1146,6 +1070,12 @@ def draw_size(
         for ax in axes[1:]:
             ax.set_ylabel("")
     legend(figure, axes, every, handles)
+    for box in figure.legends:
+        for text in box.get_texts():
+            if text.get_text() in counts:
+                text.set_text(
+                    f"{text.get_text()}, {size_label(*counts[text.get_text()])}"
+                )
     low, high = (min(seeds), max(seeds)) if seeds else (0, 0)
     count = f"{low}" if low == high else f"{low} to {high}"
     note = f"One dot per seed, {count} seeds per arm."
@@ -1262,135 +1192,6 @@ def draw_page(
     return drawn, entries
 
 
-def bar(setting: str, result: Mapping[str, Any]) -> float:
-    """The risk a learner must beat in a setting: what a learner without time
-    can reach.
-
-    On the switching tasks that is chance, since each input is labeled both
-    ways in equal measure. On drift it is the risk of a boundary fitted
-    midway, by :func:`midway_risk`, since a learner without time can track
-    where the classes are.
-    """
-    if setting in DRIFT:
-        slope = result["setting"]["params"]["slope"]
-        return midway_risk(slope, result["runs"][0]["horizon"])
-    return result["reference"]["chance"]["value"]
-
-
-def verdict(root: Path, setting: str, arms: Sequence[str]) -> str:
-    """A generality cell: whether a learner beats the setting's bar, and with
-    which time encoding.
-
-    "Cannot run" when the learner needs one sample per step and the setting
-    has more. "Not run" when none of its arms is shown with a finished run.
-    "Works" when an arm beats :func:`bar` by the pages' rule, as
-    :func:`beats_chance` decides it with the bar in place of
-    chance, naming the encodings that do. Otherwise "fails".
-    """
-    if set(arms) & FORECASTERS and not ONE_SAMPLE[setting]:
-        return "cannot run"
-    working: list[str] = []
-    ran = False
-    for arm in arms:
-        result = arm_result(root, setting, arm)
-        if result is None:
-            continue
-        ran = True
-        if beats_chance(result["runs"], bar(setting, result)):
-            working.append(encoding(arm))
-    if not ran:
-        return "not run"
-    if not working:
-        return "fails"
-    named = [w for w in working if w]
-    return "works" + (f" ({', '.join(named)})" if len(arms) > 1 and named else "")
-
-
-def encoding(arm: str) -> str:
-    """The name of an arm's time encoding, for the generality table."""
-    kind = ARMS[arm][3]
-    if kind == "polynomial":
-        return ARMS[arm][0].rsplit("(", 1)[1].rstrip(")")
-    return ENCODING.get(kind or "", "")
-
-
-# Each verdict's mark in the generality table, with the key the page shows.
-# A learner that did not run, or cannot, shows a dash.
-MARKS = {
-    "works": "🟢",
-    "fails": "🔴",
-    "cannot run": "\u2013",
-    "not run": "\u2013",
-}
-
-
-def mark(cell: str) -> str:
-    """A verdict as its colored mark, followed by the encodings that work."""
-    for verdict_, symbol in MARKS.items():
-        if cell == verdict_ or cell.startswith(f"{verdict_} ("):
-            named = cell.removeprefix(verdict_).strip(" ()")
-            return f"{symbol} {named}".strip()
-    raise ValueError(f"no mark for {cell!r}")
-
-
-def glyph(cell: str, mode: str) -> str:
-    """A verdict as an HTML span: a dot in the verdict's color, filled for the
-    batch arm and outlined for the online arm, or a dash for an arm that did
-    not run. The page's stylesheet draws the dots."""
-    kind = cell.split(" (")[0]
-    if kind in ("not run", "cannot run"):
-        return '<span class="none">\u2013</span>'
-    return f'<span class="dot {kind} {mode}"></span>'
-
-
-def generality(root: Path) -> str:
-    """The generality table, as an HTML block for the page: its key above it,
-    a section per family with a rule above each, a row per time encoding, and
-    in each cell the batch arm's mark, then the online arm's."""
-    titles = list(GENERALITY_COLUMNS)
-    key = (
-        "<ul>"
-        "<li>Color marks the verdict:<ul>"
-        f"<li>Green {glyph('works', 'batch')}: beats what a learner without "
-        "time reaches</li>"
-        f"<li>Red {glyph('fails', 'batch')}: does not</li></ul></li>"
-        "<li>Fill marks the mode:<ul>"
-        f"<li>Filled {glyph('works', 'batch')}: batch</li>"
-        f"<li>Outline {glyph('works', 'online')}: online</li></ul></li>"
-        f"<li>{glyph('not run', 'batch')}: not run</li>"
-        "</ul>"
-    )
-    head = "".join(f"<th>{t}</th>" for t in titles)
-    body: list[str] = []
-    for section, rows in GENERALITY_SECTIONS:
-        body.append(
-            f'<tr class="section"><th colspan="{len(titles) + 1}">{section}</th></tr>'
-        )
-        for label, batch, online in rows:
-            cells = []
-            for setting in GENERALITY_COLUMNS.values():
-                if batch in FORECASTERS:
-                    setting = FORECASTER_SETTINGS[setting]
-                marks = [
-                    glyph(verdict(root, setting, (arm,)), mode)
-                    if arm
-                    else glyph("not run", mode)
-                    for arm, mode in ((batch, "batch"), (online, "online"))
-                ]
-                cells.append(f"<td>{' '.join(marks)}</td>")
-            body.append(f"<tr><td>{label}</td>{''.join(cells)}</tr>")
-    table = (
-        '<table class="generality">'
-        f"<thead><tr><th></th>{head}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table>"
-    )
-    return (
-        "```{raw} html\n"
-        f'<div class="generality generality-key">{key}</div>\n{table}\n'
-        "```\n"
-    )
-
-
 def pages_and_arms() -> Iterator[tuple[str, str, str]]:
     """Every page, setting and arm the map names."""
     for page in PAGES:
@@ -1404,14 +1205,12 @@ PAGES_NAME = "pages.json"
 
 
 def draw_all(root: Path, out: Path) -> None:
-    """Draw every page and the generality table into ``out``, and list them
-    in ``pages.json``."""
+    """Draw every page into ``out``, and list them in ``pages.json``."""
     out.mkdir(parents=True, exist_ok=True)
     listed = []
     for page in PAGES:
         _, entries = draw_page(root, page, out)
         listed.append({"slug": page.slug, "figures": entries})
-    write_whole(out / "generality.inc", generality(root))
     drawn: dict[str, Any] = {
         "drawn": datetime.now(UTC).isoformat(timespec="seconds"),
         "pages": listed,
@@ -1421,7 +1220,7 @@ def draw_all(root: Path, out: Path) -> None:
 
 
 def main() -> None:
-    """Draw the result pages' figures, table and commands."""
+    """Draw the result pages' figures and commands."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--runs", type=Path, default=ROOT, help="the clone whose results/ to draw"

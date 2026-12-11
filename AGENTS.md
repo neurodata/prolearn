@@ -60,7 +60,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Draw figures from the finished runs in `results/`, never from a live run. The docs draw every arm published there.
 - Experiment pages describe the shape of the curves: when an arm leaves chance, how it falls, where it levels off, and how far apart curves sit on a log axis. They quote no result numbers, such as risks, means over seeds or FLOPs ratios, and hold no tables of them. `results/` keeps the numbers. Numbers that define a setting or a learner stay.
 - Every results plot shows the Bayes-optimal level and the chance level when they can be computed, and at least one baseline method.
-- Each figure draws the fewest arms that make its point. The Generality table holds the rest.
+- Each figure draws the fewest arms that make its point.
 - Color marks the model, such as the MLPs, the trees or the Transformers, the same in every figure and in every mode, with no shades.
 - Line style marks the one contrast a figure draws, such as time against no time, Fourier against monomial, or batch against online: the second of the two is dashed. The caption or legend names it.
 - Line width marks size, where a figure contrasts it: thick for full size, thin for small.
