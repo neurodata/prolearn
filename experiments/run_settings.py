@@ -235,8 +235,24 @@ SMALL_GRU: dict[str, int] = {
     "head_width": 8,
     "context_length": 64,
 }
+# The periodic-drift recipe, one for every time encoding (#235): AdaGrad at
+# rate 3 and weight decay 1e-4, a fixed 500 epochs with no early stopping. A
+# patience of 500 epochs keeps the training loss from stopping it sooner.
+LONG_MLP: dict[str, Any] = {
+    "solver": "adagrad",
+    "learning_rate_init": 3.0,
+    "weight_decay": 1e-4,
+    "max_iter": 500,
+    "n_iter_no_change": 500,
+}
 # Each tuned arm's optimizer and rate, in place of the defaults.
 ARM_OPTIONS: dict[str, dict[str, Any]] = {
+    # One hidden layer, as wide as gives each arm about 2,786 weights, the
+    # tuned Pro-MLP's count: 51 inputs with Fourier features, 5 with
+    # monomials and 55 with both.
+    "batch-mlp-long-harmonic": {**LONG_MLP, "hidden_layer_sizes": (52,)},
+    "batch-mlp-long-monomial-ahead": {**LONG_MLP, "hidden_layer_sizes": (348,)},
+    "batch-mlp-long-fourier-monomial-ahead": {**LONG_MLP, "hidden_layer_sizes": (48,)},
     "batch-mlp-adagrad-0.03": {"solver": "adagrad", "learning_rate_init": 0.03},
     # The block parity recipe (#281 Q49), stopped as the tuning stopped it.
     "batch-mlp-tuned-harmonic": {
@@ -481,6 +497,8 @@ POLYNOMIAL: dict[str, str] = {
     # features of the window at its arrival.
     "online-arf-monomial-ahead": "monomial",
     "batch-mlp-fourier-monomial-ahead": "monomial",
+    "batch-mlp-long-monomial-ahead": "monomial",
+    "batch-mlp-long-fourier-monomial-ahead": "monomial",
 }
 
 
@@ -666,6 +684,10 @@ EARLY_STOPPING = {
     "Pro-OMLP (Legendre)": "prospective",
     "Pro-Forest (monomial)": "prospective",
     "Pro-MLP (Fourier + monomial)": "prospective",
+    # The periodic-drift recipe trains every epoch it is given (#235).
+    "Pro-MLP (Fourier, 500 epochs)": False,
+    "Pro-MLP (monomial, 500 epochs)": False,
+    "Pro-MLP (Fourier + monomial, 500 epochs)": False,
     # The XOR Trunk tuning stopped every learner on the latest 20% (#281).
     "MLP (AdaGrad 0.03)": "prospective",
     "Forest (0.01, 7 leaves)": "prospective",

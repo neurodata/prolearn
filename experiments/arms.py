@@ -172,6 +172,26 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "batch",
         "harmonic-polynomial",
     ),
+    # One recipe for each time encoding on periodic-drift, trained a fixed
+    # 500 epochs (#235).
+    "batch-mlp-long-harmonic": (
+        "Pro-MLP (Fourier, 500 epochs)",
+        "MLP",
+        "batch",
+        "harmonic",
+    ),
+    "batch-mlp-long-monomial-ahead": (
+        "Pro-MLP (monomial, 500 epochs)",
+        "MLP",
+        "batch",
+        "polynomial",
+    ),
+    "batch-mlp-long-fourier-monomial-ahead": (
+        "Pro-MLP (Fourier + monomial, 500 epochs)",
+        "MLP",
+        "batch",
+        "harmonic-polynomial",
+    ),
 }
 
 # The arms that run only when ``--arms`` names them: the language models,
@@ -331,6 +351,9 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-mlp-harmonic",
         "batch-mlp-monomial-ahead",
         "batch-mlp-fourier-monomial-ahead",
+        "batch-mlp-long-harmonic",
+        "batch-mlp-long-monomial-ahead",
+        "batch-mlp-long-fourier-monomial-ahead",
     ],
     # Block parity is the tuning setting, run by no experiment (#318).
     "block-parity": [],

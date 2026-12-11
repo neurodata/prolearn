@@ -1,0 +1,1 @@
+Three Pro-MLP arms on `periodic-drift`, with Fourier features, monomials or both, share one recipe: AdaGrad at rate 3, weight decay 1e-4 and a fixed 500 epochs with no early stopping, each at about 2,786 weights. (#235)

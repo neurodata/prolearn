@@ -1669,3 +1669,83 @@ def test_tuned_mlp_control_differs_in_time_and_stopping(
         assert getattr(plain, name) == value, name
     assert control["early_stopping"] == plain.early_stopping == "classical"
     assert pro["early_stopping"] == "prospective"
+
+
+LONG_ARMS = {
+    "batch-mlp-long-harmonic": ("SinusoidalTimeFeatures", "harmonic", (52,)),
+    "batch-mlp-long-monomial-ahead": ("AheadTimeFeatures", "polynomial", (348,)),
+    "batch-mlp-long-fourier-monomial-ahead": (
+        "HarmonicAheadFeatures",
+        "harmonic-polynomial",
+        (48,),
+    ),
+}
+
+
+@pytest.mark.parametrize("slug", sorted(LONG_ARMS))
+def test_periodic_drift_arms_share_one_recipe_without_early_stopping(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
+) -> None:
+    """Each time encoding on periodic-drift trains with AdaGrad at rate 3 and
+    weight decay 1e-4 for a fixed 500 epochs, and records it (#235)."""
+    seen: list[Any] = []
+
+    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
+        seen.append(learner)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    setting = script.SETTINGS["periodic-drift"]
+    assert slug in setting["arms"]
+    features, kind, widths = LONG_ARMS[slug]
+    run_ = script.run(setting, slug, 0, {"sha": None, "dirty": None})
+    (learner,) = seen
+    assert type(learner.time_features) is getattr(script, features)
+    mlp = learner.estimator
+    assert mlp.early_stopping is False
+    assert (mlp.solver, mlp.learning_rate_init, mlp.weight_decay) == (
+        "adagrad",
+        3.0,
+        1e-4,
+    )
+    assert (mlp.max_iter, mlp.n_iter_no_change) == (500, 500)
+    assert tuple(mlp.hidden_layer_sizes) == widths
+    assert run_["time_features"] == kind
+    recorded = {
+        "early_stopping": False,
+        "solver": "adagrad",
+        "learning_rate_init": 3.0,
+        "weight_decay": 1e-4,
+        "max_iter": 500,
+        "n_iter_no_change": 500,
+        "hidden_layer_sizes": list(widths),
+    }
+    for name, value in recorded.items():
+        assert run_[name] == value, name
+
+
+@pytest.mark.slow
+def test_periodic_drift_arms_have_about_the_same_number_of_weights(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Unmocked fit: each encoding's MLP holds within 1% of 2,786 weights, so
+    the three compare at one size."""
+    seen: list[Any] = []
+
+    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
+        seen.append(learner)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    setting = script.SETTINGS["periodic-drift"]
+    rng = np.random.default_rng(0)
+    t = np.repeat(np.arange(1, 21), 3)
+    X = rng.normal(size=(t.size, 1))
+    y = (X[:, 0] > 0).astype(int)
+    for slug in sorted(LONG_ARMS):
+        script.run(setting, slug, 0, {"sha": None, "dirty": None})
+        learner = seen[-1]
+        learner.estimator.max_iter = learner.estimator.n_iter_no_change = 1
+        learner.fit(X, y, t=t)
+        n = sum(p.numel() for p in learner.estimator_._network.parameters())
+        assert abs(n - 2786) <= 0.01 * 2786, (slug, n)
