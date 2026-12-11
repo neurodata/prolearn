@@ -1097,3 +1097,196 @@ def block_parity_bayes_risk(
         total = _convolve(total, score)
         origin += zero
     return float(total[:origin].sum() + total[origin] / 2)
+
+
+def _hierarchical_step(
+    task: NDArray[np.int64], index: int, period: int, draws: NDArray[np.float64]
+) -> NDArray[np.int64]:
+    """The tasks at the step after ``index``, counted from 0, as the code of De
+    Silva et al. (2024) moves them, with one uniform draw per path."""
+    task = task.copy()
+    if (index + 1) % period == 0:
+        task[:] = 0
+    elif (index + 1) % (period // 2) == 0:
+        task[:] = 1
+    switch = draws < 0.2
+    low = task <= 1
+    task[switch & low] = 2 - task[switch & low]
+    task[switch & ~low] = 4 - task[switch & ~low]
+    return task
+
+
+def _hierarchical_tasks(
+    rng: np.random.Generator,
+    period: int,
+    start: NDArray[np.int64] | None,
+    first: int,
+    n_steps: int,
+    n_paths: int,
+) -> NDArray[np.int64]:
+    """``n_paths`` paths of tasks at the steps ``first + 1`` to ``first +
+    n_steps``, counted from 1, one row per path.
+
+    Each path continues from its entry of ``start``, the task at step
+    ``first``. With no ``start``, the path begins at step 1 with task 0.
+    """
+    tasks = np.empty((n_paths, n_steps), dtype=np.int64)
+    if start is None:
+        current = np.zeros(n_paths, dtype=np.int64)
+    else:
+        current = _hierarchical_step(start, first - 1, period, rng.random(n_paths))
+    for column in range(n_steps):
+        tasks[:, column] = current
+        if column + 1 < n_steps:
+            index = first + column
+            current = _hierarchical_step(current, index, period, rng.random(n_paths))
+    return tasks
+
+
+@overload
+def make_hierarchical_markov(
+    n_steps: int,
+    period: int = ...,
+    *,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: None = ...,
+    horizon: None = ...,
+    n_futures: None = ...,
+    random_state: int | np.random.Generator | None = ...,
+) -> Stream: ...
+
+
+@overload
+def make_hierarchical_markov(
+    n_steps: int,
+    period: int = ...,
+    *,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: Sequence[int],
+    horizon: int,
+    n_futures: int,
+    random_state: int | np.random.Generator | None = ...,
+) -> tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]: ...
+
+
+def make_hierarchical_markov(
+    n_steps: int,
+    period: int = 20,
+    *,
+    samples_per_step: SamplesPerStep = 1,
+    checkpoints: Sequence[int] | None = None,
+    horizon: int | None = None,
+    n_futures: int | None = None,
+    random_state: int | np.random.Generator | None = None,
+) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
+    r"""Draw the hierarchical Markov stream of De Silva et al. (2024).
+
+    This is Scenario 3 of De Silva et al. (NeurIPS 2024, arXiv 2411.00109),
+    as its code, ``markov4`` in ``SyntheticScenario3``, draws it. Tasks are
+    counted from 0. Step 1 has task 0. Each later step's task comes from the
+    step before: at the start of each block of :math:`P` steps it is reset to
+    task 0, and halfway through the block to task 1. Then, with probability
+    0.2, task 0 moves to task 2. Tasks 1 and 2 keep their task, since the
+    code's move maps each to itself. So the first half of a block holds task
+    0, or task 2 once a jump has happened, and the second half holds task 1.
+    The code's fourth task is never reached.
+
+    Each sample draws :math:`y \sim \text{Bernoulli}(1/2)` and
+    :math:`|x_1|, |x_2|` uniform on :math:`[1, 2]`. The quadrant is
+    :math:`q = (k + y) \bmod 4`, with signs :math:`(-, +)`, :math:`(-, -)`,
+    :math:`(+, -)` and :math:`(+, +)` for :math:`q = 0, 1, 2, 3`. Every
+    sample at a step shares its task. Within each half of a block, the
+    quadrant fixes the label, so the Bayes risk is 0 for a learner that knows
+    the step's place in its block.
+
+    Parameters
+    ----------
+    n_steps : int
+        The number of steps :math:`T`.
+    period : int, default=20
+        The block length :math:`P`, even. The paper's code uses 20.
+    samples_per_step : int or distribution, default=1
+        The number of samples at each step: an int fixes it, and a frozen
+        discrete distribution from :mod:`scipy.stats`, such as
+        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
+        may have none. Futures are drawn the same way.
+    checkpoints : sequence of int, optional
+        The steps from which to draw futures, increasing, in ``0..n_steps``.
+        Futures from step 0 start at step 1, before any data.
+    horizon : int, optional
+        The number of future steps :math:`H` in each future.
+    n_futures : int, optional
+        The number of futures :math:`K` drawn from each checkpoint.
+    random_state : int, numpy.random.Generator or None, default=None
+        The seed. The stream is drawn before the futures, so it does not
+        depend on whether futures are asked for. The draws differ from the
+        paper's code, which seeds NumPy's global generator.
+
+    Returns
+    -------
+    X : ndarray of shape (n_samples, 2)
+        The inputs, one row per sample.
+    y : ndarray of shape (n_samples,)
+        The labels, 0 or 1.
+    t : ndarray of shape (n_samples,)
+        The step of each sample, in ``1..n_steps``, nondecreasing.
+    futures : dict
+        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
+        given. Flat arrays with one row per future sample, ordered by
+        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
+        sample's step, which runs past ``n_steps`` near the end,
+        ``"checkpoint"``, the step it continues from, and ``"future"``, its
+        index in ``0..n_futures - 1``. Each future continues from the
+        stream's task at its checkpoint.
+
+    Raises
+    ------
+    ValueError
+        If ``period`` is odd.
+    """
+    n_steps = _check_count("n_steps", n_steps)
+    period = _check_count("period", period)
+    if period % 2:
+        raise ValueError(f"period must be even, not {period}")
+    samples_per_step = _check_samples_per_step(samples_per_step)
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
+    rng = np.random.default_rng(random_state)
+    signs = np.array([[-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0], [1.0, 1.0]])
+
+    def draw(
+        task: NDArray[np.int64],
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+        y = rng.integers(0, 2, task.size).astype(np.int64)
+        quadrant = (task + y) % 4
+        X = signs[quadrant] * rng.uniform(1.0, 2.0, (task.size, 2))
+        return X, y
+
+    path = _hierarchical_tasks(rng, period, None, 0, n_steps, 1)[0]
+    steps = np.arange(1, n_steps + 1, dtype=np.int64)
+    t, task = _repeat_by_count(samples_per_step, rng, steps, path)
+    X, y = draw(task)
+    if index is None:
+        return X, y, t
+
+    starts = _check_checkpoints(checkpoints, n_steps)  # type: ignore[arg-type]
+    n_ahead, n_draws = int(horizon), int(n_futures)  # type: ignore[arg-type]
+    paths = []
+    for start in starts:
+        if start == 0:
+            before = None
+        else:
+            before = np.full(n_draws, path[start - 1], dtype=np.int64)
+        paths.append(_hierarchical_tasks(rng, period, before, start, n_ahead, n_draws))
+    future_task = np.concatenate(paths).ravel()
+    checkpoint, future, future_t, future_task = _repeat_by_count(
+        samples_per_step, rng, *index, future_task
+    )
+    future_X, future_y = draw(future_task)
+    futures: Futures = {
+        "X": future_X,
+        "y": future_y,
+        "t": future_t,
+        "checkpoint": checkpoint,
+        "future": future,
+    }
+    return X, y, t, futures

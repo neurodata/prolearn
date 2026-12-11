@@ -110,6 +110,7 @@ SETTING_TITLES = {
     "periodic-poisson": "Switching, Poisson samples",
     "linear-drift-steep": "Steep drift",
     "linear-drift-steep-single": "Steep drift, one sample per step",
+    "hierarchical-markov": "Hierarchical Markov",
 }
 # Whether each setting has one sample per step. The forecasters read one
 # value per step, so they cannot run on the others. linear-drift-steep-single
@@ -120,6 +121,7 @@ ONE_SAMPLE = {
     "periodic-poisson": False,
     "linear-drift-steep": False,
     "linear-drift-steep-single": True,
+    "hierarchical-markov": True,
 }
 DRIFT = ("linear-drift-steep", "linear-drift-steep-single")
 # The harmonic arms are named for their basis on a figure that also holds

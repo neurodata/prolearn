@@ -13,13 +13,19 @@ from prolearn.datasets import (
     block_parity_bayes_risk,
     make_bernoulli,
     make_block_parity,
+    make_hierarchical_markov,
     make_linear_drift,
     make_periodic,
     make_periodic_drift,
     make_xor_trunk,
     xor_trunk_bayes_risk,
 )
-from prolearn.datasets._synthetic import _haar_rotation, _xor_trunk_moments
+from prolearn.datasets._synthetic import (
+    _haar_rotation,
+    _hierarchical_step,
+    _hierarchical_tasks,
+    _xor_trunk_moments,
+)
 
 
 def with_futures(**kwargs: Any) -> tuple[Any, ...]:
@@ -885,3 +891,134 @@ def test_block_parity_bayes_risk_of_one_block_ignores_the_grids() -> None:
     )
     assert fine == coarse
     assert abs(fine - (1 - mean_abs_tanh(2.0) ** 3) / 2) < 1e-9
+
+
+def paper_markov4_tasks(n_steps: int, period: int, draws: np.ndarray) -> np.ndarray:
+    """The tasks of De Silva et al.'s ``gen_sequence_markov4``, written out as
+    their code has it, with the uniform draws given."""
+    cur_t = 0
+    tind: list[int] = []
+    for i in range(n_steps):
+        tind.append(cur_t)
+        if (i + 1) % period == 0:
+            cur_t = 0
+        elif (i + 1) % (period // 2) == 0:
+            cur_t = 1
+        if cur_t <= 1:
+            if draws[i] < 0.2:
+                cur_t = 2 - cur_t
+        elif draws[i] < 0.2:
+            cur_t = 4 - cur_t
+    return np.array(tind)
+
+
+def test_hierarchical_markov_stream_arrays() -> None:
+    """One 2-D row per step, |x| in [1, 2] in each coordinate, and binary
+    labels."""
+    X, y, t = make_hierarchical_markov(300, random_state=0)
+    assert X.shape == (300, 2)
+    assert X.dtype == np.float64
+    assert np.all((np.abs(X) >= 1) & (np.abs(X) <= 2))
+    assert y.dtype == np.int64
+    assert set(np.unique(y)) <= {0, 1}
+    np.testing.assert_array_equal(t, np.arange(1, 301))
+
+
+@pytest.mark.parametrize("period", [20, 10, 6])
+def test_hierarchical_markov_tasks_follow_the_paper_code(period: int) -> None:
+    """Given the same uniform draws, the tasks match the paper's code."""
+    rng = np.random.default_rng(period)
+    n = 400
+    draws = rng.random(n)
+    expected = paper_markov4_tasks(n, period, draws)
+    current = np.zeros(1, dtype=np.int64)
+    got = [0]
+    for i in range(n - 1):
+        current = _hierarchical_step(current, i, period, draws[i : i + 1])
+        got.append(int(current[0]))
+    np.testing.assert_array_equal(got, expected)
+    assert 3 not in expected
+
+
+def test_hierarchical_markov_halves() -> None:
+    """The second half of each block is task 1, and the first half task 0
+    or 2, never back to 0 once at 2 within a half."""
+    paths = _hierarchical_tasks(np.random.default_rng(1), 20, None, 0, 400, 200)
+    place = np.arange(400) % 20
+    assert np.all(paths[:, place >= 10] == 1)
+    first = paths[:, place < 10]
+    assert set(np.unique(first)) == {0, 2}
+    blocks = first.reshape(200, 20, 10)
+    assert np.all(np.diff(blocks, axis=2) >= 0)
+    assert np.all(paths[:, 0] == 0)
+
+
+def test_hierarchical_markov_quadrant_and_place_fix_the_label() -> None:
+    """Within each half of a block, each quadrant has one label, so the Bayes
+    risk is 0. Without the step, a quadrant's label is mixed."""
+    X, y, t = make_hierarchical_markov(40_000, random_state=2)
+    quadrant = (X[:, 0] > 0) * 2 + (X[:, 1] > 0)
+    second_half = (t - 1) % 20 >= 10
+    for half in (False, True):
+        for q in range(4):
+            labels = y[(second_half == half) & (quadrant == q)]
+            if labels.size:
+                assert labels.min() == labels.max()
+    mixed = [y[quadrant == q].mean() for q in range(4)]
+    assert any(0.05 < share < 0.95 for share in mixed)
+
+
+def test_hierarchical_markov_labels_and_quadrants() -> None:
+    """Task 1 puts label 0 in (-, -) and label 1 in (+, -), as (k + y) mod 4
+    says."""
+    X, y, t = make_hierarchical_markov(4000, random_state=3)
+    second_half = (t - 1) % 20 >= 10
+    Xs, ys = X[second_half], y[second_half]
+    assert np.all(Xs[ys == 0] < 0)
+    assert np.all(Xs[ys == 1, 0] > 0)
+    assert np.all(Xs[ys == 1, 1] < 0)
+    assert ys.mean() == pytest.approx(0.5, abs=0.04)
+
+
+def test_hierarchical_markov_futures_continue_from_the_task() -> None:
+    """A future from a checkpoint in a first half that has reached task 2
+    stays at task 2 until the half ends."""
+    X, _, t, futures = make_hierarchical_markov(
+        400,
+        checkpoints=list(range(0, 401, 1)),
+        horizon=1,
+        n_futures=50,
+        random_state=4,
+    )
+    signs = np.sign(X)
+    # Task 2 is the only task in a first half with a sample in (+, -) or (+, +).
+    task2 = (signs[:, 0] > 0) & ((t - 1) % 20 < 10)
+    for step in t[task2]:
+        if step % 20 in range(1, 10):
+            rows = futures["checkpoint"] == step
+            assert np.all(futures["X"][rows, 0] > 0), step
+
+
+def test_hierarchical_markov_fixed_seed_and_futures() -> None:
+    """A seed fixes the stream, and asking for futures leaves it unchanged."""
+    a = make_hierarchical_markov(120, random_state=4)
+    b = make_hierarchical_markov(
+        120, checkpoints=[0, 60, 120], horizon=10, n_futures=3, random_state=4
+    )
+    for left, right in zip(a, b[:3], strict=True):
+        np.testing.assert_array_equal(left, right)
+    futures = b[3]
+    assert futures["X"].shape == (3 * 3 * 10, 2)
+    np.testing.assert_array_equal(futures["t"][:10], np.arange(1, 11))
+    np.testing.assert_array_equal(futures["checkpoint"][-1:], [120])
+
+
+@pytest.mark.parametrize(
+    ("period", "error"), [(7, ValueError), (0, ValueError), (2.0, TypeError)]
+)
+def test_hierarchical_markov_invalid_period(
+    period: Any, error: type[Exception]
+) -> None:
+    """An odd, zero or non-integer period raises."""
+    with pytest.raises(error):
+        make_hierarchical_markov(10, period)

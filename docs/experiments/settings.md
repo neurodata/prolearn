@@ -4,7 +4,7 @@ A result rests on two things: the experiments that generate the data, and the ev
 
 ## Synthetic experiments
 
-Five simulated streams test the claims of the result pages, and a sixth tunes the learners. Two switch between two tasks, and two drift without repeating. Each pair has one sample per step in one setting, so the forecasters can read it as a series, and more in the other. The fifth switches and drifts at once.
+Six simulated streams test the claims of the result pages, and a seventh tunes the learners. Two switch between two tasks, and two drift without repeating. Each pair has one sample per step in one setting, so the forecasters can read it as a series, and more in the other. The fifth switches and drifts at once. The sixth switches among tasks by a hierarchical Markov process.
 
 ### Switching
 
@@ -39,6 +39,14 @@ Each learner family's optimizer and rate are tuned on one stream that does not c
 - **`xor-trunk`** holds one sample per step, drawn the same way at every step.
 
 Each run lasts $T = 500$ steps. Scored at step 500, its risk averages $K \times H = 20{,}000$ fresh samples. Prospective risk weighs a horizon of $H = 200$ steps. The Bayes risk, 13.0%, has a closed form, which {func}`prolearn.datasets.xor_trunk_bayes_risk` computes. Learners stop early after 30 epochs without a lower held-out error.
+
+### Hierarchical Markov
+
+Scenario 3 of De Silva et al. (NeurIPS 2024, arXiv 2411.00109), as their code draws it. Each sample has two coordinates, each 1 to 2 in size, so it falls in one of four quadrants. A task gives one quadrant label 0 and the next quadrant label 1, going around the square, and each task shifts this one quadrant over. Tasks switch in blocks of 20 steps. The first 10 steps of a block start on one task and may jump to a second task, with probability 0.2 per step, and then stay. The last 10 steps hold a third task. The quadrant and the step's place in its block fix the label, so the Bayes risk is 0. Without the step, the quadrants in the middle of the cycle hold both labels. {func}`prolearn.datasets.make_hierarchical_markov` draws the stream and defines it exactly.
+
+- **`hierarchical-markov`** holds one sample per step.
+
+Each run lasts $T = 500$ steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of $H = 200$ steps.
 
 (block-parity)=
 ### Block parity
