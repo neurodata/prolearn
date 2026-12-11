@@ -478,6 +478,11 @@ for _slug in ("batch-transformer-tuned", "batch-gbt-tuned", "batch-ydf-tuned"):
     ARM_OPTIONS[_slug] = ARM_OPTIONS[_slug + "-harmonic"]
 # Pro-GRU takes the tuned GRU's recipe (#274, #281 Q57).
 ARM_OPTIONS["batch-gru-tuned-harmonic"] = ARM_OPTIONS["batch-gru-tuned"]
+# Step-GRU takes the same recipe, and rolls forward to each query's step.
+ARM_OPTIONS["batch-gru-tuned-step"] = {
+    **ARM_OPTIONS["batch-gru-tuned"],
+    "rollout": True,
+}
 # Each polynomial arm's basis. Every polynomial arm reads its features on a
 # window from step 1 to H steps past the latest checkpoint or update.
 POLYNOMIAL: dict[str, str] = {
@@ -915,6 +920,7 @@ def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, 
         "n_queries": model.n_queries,
         "offset_width": model.offset_width,
         "head_width": model.head_width,
+        "rollout": model.rollout,
         "solver": model.solver,
         "learning_rate": model.learning_rate,
         "weight_decay": model.weight_decay,

@@ -14,6 +14,7 @@ In the GRU, a recurrent network reads the context oldest first, one sample at a 
 
 - **GRU:** no time. The recurrent network never sees a step.
 - **Pro-GRU:** each context sample's input carries $\phi_{t}(s)$ of its step, and the query's input in the head carries $\phi_{t}(s)$ of the query's step, as in Pro-TF. The offset embedding stays.
+- **Step-GRU:** no time features and no offset embedding. The recurrent network ticks on from the context's last step to the query's step, one tick per step, on empty inputs, so any clock it keeps comes from its own state. {ref}`Its predictive distribution <step-gru>` is below.
 
 GRU and OGRU are the GRU's batch and online versions.
 
@@ -87,3 +88,30 @@ $$\ell\big(f(\cdot \mid s, x_{s}, \mathcal K_{s - \Delta_{s}}; \theta), \ y_{s}\
 Each $\Delta_{s} \le H$ is drawn with probability proportional to $w_{\Delta}$, among the offsets $\mathcal S$ holds. The buffer holds a fixed $C + H + B$ samples. With one sample per step, each query can take a context that ends up to $H$ steps before it. With $k$ samples per step, the buffer spans fewer steps, so it reaches about $H \mathbin{/} k$ steps back and longer offsets drop out.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier` or {class}`prolearn.nn.TorchGRUClassifier`, which share these steps. Its `fit` takes `early_stopping`, `validation_fraction`, `validation_loss`, `tol`, `n_iter_no_change` and `max_iter`, and `n_queries` is $B$. Online, its `buffer_size` is $C + H + B$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps. Prediction, and the scoring of held-out samples in `fit`, compute each context token once per block, and each query attends to the context and to itself, so they compute only the attention the mask keeps.
+
+(step-gru)=
+## Algorithm: the Step-GRU's predictive distribution
+
+The GRU joins its final state to a learned embedding of the query's offset, one vector for each of the $H$ offsets, so nothing ties one offset to the offset a period later. The Step-GRU drops that embedding. It reaches each query by ticking on through the steps up to the query's step. It changes only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as above, with the same losses. It assumes one sample per step. Each comment says how a step differs from the GRU's.
+
+**Input:**
+
+- $s$ and $x$: a query's step and input, with $s > t$
+- $\mathcal K_{t}$: a context, the latest $C$ samples through step $t$, the oldest at step $t_{0}$
+- $\theta = (\theta^{c}, \theta^{h})$: the cell's and the head's parameters
+
+**Output:** the distribution $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ in $\mathcal P(\mathcal Y)$
+
+<!-- step: stepwise_gru.embed -->
+<!-- step: stepwise_gru.recur -->
+<!-- step: stepwise_gru.roll -->
+<!-- step: stepwise_gru.read -->
+
+1. **embed:** $v_{r} = (x_{r}, e(y_{r}), 0)$ for $r = t_{0}, \ldots, t$ `# GRU: no last coordinate`
+2. **recur:** $z_{r} = \gamma(z_{r-1}, v_{r}; \theta^{c})$ for $r = t_{0}, \ldots, t$, from $z_{t_{0}-1} = 0$ `# GRU: the same`
+3. **roll forward:** $z_{r} = \gamma(z_{r-1}, v^{\varnothing}; \theta^{c})$ for $r = t + 1, \ldots, s$ `# GRU: no roll forward`
+4. **read out:** $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ is the softmax of $\eta(z_{s}, x; \theta^{h})$ `# GRU: the head also reads an embedding of the offset s - t`
+
+A query at offset $\Delta$ reads $z_{t+\Delta}$, which does not depend on its input. So one roll forward per context, to its farthest query, serves all its queries, in training and in prediction. The roll forward feeds empty inputs, though the future's inputs are known at prediction, so each query's prediction stays independent of the others.
+
+**Code.** {class}`prolearn.nn.TorchGRUClassifier` with `rollout=True`. The comments `# step: stepwise_gru.embed`, `# step: stepwise_gru.recur`, `# step: stepwise_gru.roll` and `# step: stepwise_gru.read` mark the steps.
