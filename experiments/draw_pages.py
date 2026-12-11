@@ -731,8 +731,8 @@ def weight_count(run: Mapping[str, Any]) -> int | None:
     its input and label embeddings, its blocks, its head and its two scales
     per block, as :mod:`prolearn.nn._transformer` builds them. The GRU counts
     its recurrent layers, its offset embedding of one row per step of the
-    horizon, none with ``rollout``, and its head, at its recorded widths, as :mod:`prolearn.nn._gru` builds them. ``None``
-    for other learners.
+    horizon, none with ``rollout``, and its head, at its recorded widths, as
+    :mod:`prolearn.nn._gru` builds them. ``None`` for other learners.
     """
     kind = run["family"].split(maxsplit=1)[1]
     if kind == "MLP":
