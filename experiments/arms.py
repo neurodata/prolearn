@@ -30,6 +30,9 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gru-tuned": ("GRU (tuned)", "GRU", "batch", None),
     # The tuned GRU with Fourier features in its inputs (#274).
     "batch-gru-tuned-harmonic": ("Pro-GRU (tuned)", "GRU", "batch", "harmonic"),
+    # The tuned GRU without time features, reaching each query by ticking on
+    # through the steps up to it, in place of the offset embedding.
+    "batch-gru-tuned-step": ("Step-GRU (tuned)", "GRU", "batch", None),
     # The same recipes without time features (#281 Q60).
     "batch-transformer-tuned": ("TF (tuned)", "Transformer", "batch", None),
     "batch-gbt-tuned": ("Forest (tuned)", "GBT", "batch", None),
@@ -311,6 +314,9 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-astra",
         "batch-qwen",
         "batch-gemma",
+        "batch-gru-tuned",
+        "batch-gru-tuned-harmonic",
+        "batch-gru-tuned-step",
     ],
     "xor-trunk": [
         "batch-mlp-adagrad-0.03",

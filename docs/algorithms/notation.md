@@ -76,6 +76,27 @@ Used by {doc}`the context learners <transformer>`. A context learner also uses $
 | $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online context learner's training query at step $s$ |
 ```
 
+## Step-GRU only
+
+Used by {ref}`the Step-GRU <step-gru>`.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $P \in \mathbb Z_{>0}$ | the input's width, with $\mathcal X \subseteq \mathbb R^{P}$ |
+| $L = \vert \mathcal Y \vert \in \mathbb Z_{>0}$ | the number of labels |
+| $M \in \mathbb Z_{>0}$ | the cell's state size |
+| $t_{0} \in \lbrace 1, \ldots, t\rbrace$ | the step of the context's oldest sample |
+| $e : \mathcal Y \to \lbrace 0, 1\rbrace^{L}$ | one-hot code of a label |
+| $\mathcal V$ | step inputs, the set $\mathbb R^{P} \times \lbrace 0, 1\rbrace^{L} \times \lbrace 0, 1\rbrace$ |
+| $v_{r} \in \mathcal V$ | the input of step $r$. Its last coordinate, the empty flag, is zero |
+| $v^{\varnothing} \in \mathcal V$ | the empty input: zeros, with an empty flag of one |
+| $z_{r} \in \mathbb R^{M}$ | the cell's state after step $r$ |
+| $\gamma$ | the GRU cell, from $\mathbb R^{M} \times \mathcal V \times \Theta^{c}$ to $\mathbb R^{M}$ |
+| $\eta$ | the head, from $\mathbb R^{M} \times \mathcal X \times \Theta^{h}$ to $\mathbb R^{L}$, a network that returns logits, for example an MLP |
+| $\Theta^{c}$, $\Theta^{h}$ | the cell's and the head's parameter spaces, with $\Theta = \Theta^{c} \times \Theta^{h}$ |
+```
+
 ## Tuning only
 
 Used by {doc}`the tuning <tuning>`.
