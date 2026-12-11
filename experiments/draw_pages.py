@@ -107,8 +107,8 @@ OUT = ROOT / "docs" / "experiments" / "figures"
 SETTING_TITLES = {
     "periodic-single": "Switching, one sample per step",
     "periodic-poisson": "Switching, Poisson samples",
-    "linear-drift-steep": "Steep drift",
-    "linear-drift-steep-single": "Steep drift, one sample per step",
+    "linear-drift-steep": "Drift",
+    "linear-drift-steep-single": "Drift, one sample per step",
 }
 # Whether each setting has one sample per step. The forecasters read one
 # value per step, so they cannot run on the others. linear-drift-steep-single
@@ -220,7 +220,7 @@ def online_row(
     Fourier features on switching and monomials on drift."""
     return (
         Panel("periodic-poisson", switching, f"Switching, {family}"),
-        Panel("linear-drift-steep", drift, f"Steep drift, {family}"),
+        Panel("linear-drift-steep", drift, f"Drift, {family}"),
     )
 
 
@@ -273,7 +273,7 @@ PAGES: tuple[Page, ...] = (
                     "seeds spread widely."
                 ),
                 alt=(
-                    "One stream of steep drift, and prospective risk over time "
+                    "One stream of drift, and prospective risk over time "
                     "for the MLP with and without monomial time features"
                 ),
                 columns=1,
@@ -408,7 +408,7 @@ PAGES: tuple[Page, ...] = (
 # same task with one sample per step instead.
 GENERALITY_COLUMNS = {
     "Switching": "periodic-poisson",
-    "Steep drift": "linear-drift-steep",
+    "Drift": "linear-drift-steep",
 }
 FORECASTER_SETTINGS = {
     "periodic-poisson": "periodic-single",
@@ -698,7 +698,7 @@ def shade_task_b(ax: Any, period: int, n_steps: int) -> None:
         )
 
 
-# On steep drift a stream has 20 samples a step, so the stream panel draws
+# On drift a stream has 20 samples a step, so the stream panel draws
 # every fifth step, and the drift reads as two bands.
 DRIFT_EVERY = 5
 
