@@ -731,7 +731,7 @@ def weight_count(run: Mapping[str, Any]) -> int | None:
     its input and label embeddings, its blocks, its head and its two scales
     per block, as :mod:`prolearn.nn._transformer` builds them. The GRU counts
     its recurrent layers, its offset embedding of one row per step of the
-    horizon, and its head, as :mod:`prolearn.nn._gru` builds them. ``None``
+    horizon, none with ``rollout``, and its head, at its recorded widths, as :mod:`prolearn.nn._gru` builds them. ``None``
     for other learners.
     """
     kind = run["family"].split(maxsplit=1)[1]
@@ -747,13 +747,16 @@ def weight_count(run: Mapping[str, Any]) -> int | None:
         )
     if kind == "GRU":
         hidden, layers = run["hidden_size"], run["num_layers"]
-        n_in = N_INPUTS + N_CLASSES
+        rollout = bool(run.get("rollout", False))
+        query = N_INPUTS + time_width(run)
+        n_in = query + N_CLASSES + rollout
         gru = sum(
             3 * (hidden * (n_in if i == 0 else hidden) + hidden * hidden + 2 * hidden)
             for i in range(layers)
         )
-        offset = 64
-        head = (hidden + N_INPUTS + offset + 1) * 64 + (64 + 1) * N_CLASSES
+        offset = 0 if rollout else run.get("offset_width", 64)
+        width = run.get("head_width", 64)
+        head = (hidden + query + offset + 1) * width + (width + 1) * N_CLASSES
         return gru + run["horizon"] * offset + head
     return None
 
