@@ -288,17 +288,36 @@ PAGES: tuple[Page, ...] = (
         (
             RiskFigure(
                 "r7-trees",
-                (Panel("periodic-poisson", ("batch-gbt-harmonic", "batch-gbt")),),
+                (
+                    Panel(
+                        "periodic-poisson",
+                        (
+                            "batch-gbt-harmonic",
+                            "batch-gbt",
+                            "batch-ydf-tuned-harmonic",
+                            "batch-mlp-tuned-harmonic",
+                        ),
+                    ),
+                ),
                 caption=(
                     "Forest stays at chance. Pro-Forest leaves chance and ends "
-                    "near the Bayes risk."
+                    "near the Bayes risk. Pro-Oblique Forest splits on sparse "
+                    "combinations of its inputs. Pro-MLP, from "
+                    "[the first page](prospective-learning.md), is drawn for "
+                    "comparison."
                 ),
                 alt=(
                     "One stream of the switching setting, and prospective risk "
-                    "over time for the forest with and without Fourier features"
+                    "over time for the forest with and without Fourier "
+                    "features, for the oblique forest with them, and for "
+                    "Pro-MLP"
                 ),
                 columns=1,
                 tasks=True,
+                renames=(
+                    ("Pro-MLP (tuned)", "Pro-MLP"),
+                    ("Pro-Oblique Forest (tuned)", "Pro-Oblique Forest"),
+                ),
                 dashed=("batch-gbt",),
             ),
         ),
