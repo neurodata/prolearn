@@ -14,7 +14,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from prolearn._state import load_state, save_state
 from prolearn._validation import check_validation_loss, validation_losses
-from prolearn.nn._device import resolve_device
+from prolearn.nn._device import DeviceMixin, resolve_device
 from prolearn.nn._size import network_size
 
 
@@ -27,7 +27,7 @@ def _import_torch() -> Any:
         ) from error
 
 
-class TorchMLPClassifier:
+class TorchMLPClassifier(DeviceMixin):
     """A multilayer perceptron classifier, trained by SGD, AdamW or AdaGrad.
 
     The network has ReLU hidden layers and a linear output layer, trained
@@ -145,10 +145,11 @@ class TorchMLPClassifier:
     random_state : int or None, default=None
         Seeds the initial weights and the minibatch order. With an integer
         seed, each call to :meth:`fit` starts from the same initial weights.
-    device : str, default="auto"
+    device : str, default="cpu"
         The torch device the network trains and predicts on, such as
         ``"cpu"``, ``"cuda"`` or ``"mps"``. ``"auto"`` takes CUDA when it is
-        available, then MPS, then the CPU. The network works in float64,
+        available, then MPS, then the CPU. The network is small, so the CPU
+        is the default. The network works in float64,
         except on MPS, which has no float64, where it works in float32. The
         initial weights are drawn on the CPU, so a seed gives the same ones
         on every device.
@@ -158,7 +159,7 @@ class TorchMLPClassifier:
     classes_ : ndarray of shape (n_classes,)
         The class labels.
     device_ : str
-        The device the network runs on, set by the first call.
+        The device the network runs on, set when the network is set up.
     n_updates_ : int
         The number of optimizer steps taken since the model was last set up: by
         the last :meth:`fit`, plus any :meth:`partial_fit` calls after it.
@@ -203,7 +204,7 @@ class TorchMLPClassifier:
         refit: bool = True,
         max_partial_fit_steps: int = 10,
         random_state: int | None = None,
-        device: str = "auto",
+        device: str = "cpu",
     ) -> None:
         self.hidden_layer_sizes = hidden_layer_sizes
         self.solver = solver
@@ -229,14 +230,6 @@ class TorchMLPClassifier:
         self.max_partial_fit_steps = max_partial_fit_steps
         self.random_state = random_state
         self.device = device
-
-    @property
-    def device_(self) -> str:
-        """The device the network runs on, set by the first call."""
-        try:
-            return self._device
-        except AttributeError:
-            raise AttributeError("device_ is set by the first call") from None
 
     def _tensor(self, array: NDArray[Any]) -> Any:
         """``array`` as a tensor on the network's device, floats in its dtype."""

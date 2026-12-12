@@ -30,14 +30,9 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gru-tuned": ("GRU (tuned)", "GRU", "batch", None),
     # The tuned GRU with Fourier features in its inputs (#274).
     "batch-gru-tuned-harmonic": ("Pro-GRU (tuned)", "GRU", "batch", "harmonic"),
-    # The typical GRU, about Pro-MLP's size and without time features. It
-    # reaches each query by ticking on through the steps up to it, with no
-    # parameter that depends on the horizon.
+    # The typical GRU and Transformer, with no parameter that depends on the
+    # horizon. Their recipes are in run_settings.py.
     "batch-gru-step": ("GRU", "GRU", "batch", None),
-    # The typical Transformer, about Pro-MLP's size and without time
-    # features: rotary attention by step on a harmonic ladder, so a query
-    # sees its offset to each context sample, and no parameter that depends
-    # on the horizon.
     "batch-transformer-rope": ("TF", "Transformer", "batch", "rotary"),
     # The same recipes without time features (#281 Q60).
     "batch-transformer-tuned": ("TF (tuned)", "Transformer", "batch", None),
@@ -202,6 +197,10 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "harmonic-polynomial",
     ),
 }
+
+# The kinds of network that train on a GPU when one is given. The torch MLP
+# could, but it is small, so it stays on the CPU.
+GPU_KINDS = ("Transformer", "GRU")
 
 # The arms that run only when ``--arms`` names them: the language models,
 # since Astra bills by the token and Qwen and Gemma need a Linux GPU.

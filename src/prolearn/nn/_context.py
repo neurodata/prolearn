@@ -21,7 +21,7 @@ from numpy.typing import ArrayLike, NDArray
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
 from prolearn._validation import check_validation_loss, validation_losses
-from prolearn.nn._device import resolve_device
+from prolearn.nn._device import DeviceMixin, resolve_device
 from prolearn.nn._size import network_size
 
 
@@ -33,7 +33,7 @@ class _TimeFeatures(Protocol):
     def transform(self, t: ArrayLike) -> NDArray[np.float64]: ...
 
 
-class _ContextClassifier:
+class _ContextClassifier(DeviceMixin):
     """The shared part of a learner that predicts queries from a context.
 
     A subclass sets the training parameters as attributes in its
@@ -76,19 +76,6 @@ class _ContextClassifier:
     def _make_optimizers(self, torch: Any) -> list[Any]:
         """The optimizers of the network's parameters."""
         raise NotImplementedError
-
-    @property
-    def device_(self) -> str:
-        """The device the network runs on, set when the model is set up."""
-        try:
-            return self._device
-        except AttributeError:
-            raise AttributeError("device_ is set by fit or partial_fit") from None
-
-    def _resolve_device(self, torch: Any) -> str:
-        """The device ``device`` names: with ``"auto"``, CUDA, then MPS, then
-        the CPU."""
-        return resolve_device(torch, self.device)
 
     def _sequences(
         self,
@@ -235,7 +222,7 @@ class _ContextClassifier:
             self._network = self._build(torch, n_features, classes.size)
         # The weights are drawn on the CPU and then moved, so a seed gives the
         # same initial weights on every device.
-        self._device = self._resolve_device(torch)
+        self._device = resolve_device(torch, self.device)
         self._network.to(self._device)
         self._optimizers = self._make_optimizers(torch)
         self.classes_ = classes

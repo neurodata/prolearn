@@ -1,1 +1,1 @@
-The torch MLP takes a `device` and defaults to a GPU when one is available, working in float32 on MPS. The MLP, GRU and Transformer share one rule for `"auto"`, and tests run on the CPU unless they name a device (#235)
+The torch MLP takes a `device`, default `"cpu"`, and works in float32 on MPS. The MLP, GRU and Transformer share one rule for `"auto"` and one `device_`, and tests run on the CPU unless they name a device (#235)

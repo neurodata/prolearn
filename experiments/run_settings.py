@@ -60,10 +60,10 @@ import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
-from arms import ARMS, NAMED_ONLY, SETTING_ARMS
+from arms import ARMS, GPU_KINDS, NAMED_ONLY, SETTING_ARMS
 from run_folder import RunFolder
 from run_output import RunOutput
 from scipy.stats import poisson
@@ -92,6 +92,7 @@ from prolearn.nn import (
     TorchMLPClassifier,
     TorchTransformerClassifier,
 )
+from prolearn.nn._device import resolve_device
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter, hardware
@@ -235,15 +236,21 @@ SMALL_GRU: dict[str, int] = {
     "head_width": 8,
     "context_length": 64,
 }
+
+
+def fixed_epochs(n: int) -> dict[str, int]:
+    """Train ``n`` epochs: a patience as long keeps the training loss from
+    stopping training sooner."""
+    return {"max_iter": n, "n_iter_no_change": n}
+
+
 # The periodic-drift recipe, one for every time encoding (#235): AdaGrad at
-# rate 3 and weight decay 1e-4, a fixed 500 epochs with no early stopping. A
-# patience of 500 epochs keeps the training loss from stopping it sooner.
+# rate 3 and weight decay 1e-4, for 500 epochs with no early stopping.
 LONG_MLP: dict[str, Any] = {
     "solver": "adagrad",
     "learning_rate_init": 3.0,
     "weight_decay": 1e-4,
-    "max_iter": 500,
-    "n_iter_no_change": 500,
+    **fixed_epochs(500),
 }
 # Each tuned arm's optimizer and rate, in place of the defaults.
 ARM_OPTIONS: dict[str, dict[str, Any]] = {
@@ -479,19 +486,16 @@ for _slug in ("batch-transformer-tuned", "batch-gbt-tuned", "batch-ydf-tuned"):
 # Pro-GRU takes the tuned GRU's recipe (#274, #281 Q57).
 ARM_OPTIONS["batch-gru-tuned-harmonic"] = ARM_OPTIONS["batch-gru-tuned"]
 # The typical GRU and Transformer, each within 5% of Pro-MLP's 2,786
-# parameters: AdamW at 3e-3 for a fixed TYPICAL_EPOCHS epochs, with no early
-# stopping. A patience as long keeps the training loss from stopping them sooner.
-TYPICAL_EPOCHS = 100
-FIXED_EPOCHS: dict[str, Any] = {
+# parameters: AdamW at 3e-3 for 100 epochs, with no early stopping.
+TYPICAL: dict[str, Any] = {
     "context_length": 64,
     "weight_decay": 0.0,
-    "max_iter": TYPICAL_EPOCHS,
-    "n_iter_no_change": TYPICAL_EPOCHS,
+    **fixed_epochs(100),
     "early_stopping": False,
 }
 # Two GRU layers of 16 and a head of 8, 2,850 parameters.
 ARM_OPTIONS["batch-gru-step"] = {
-    **FIXED_EPOCHS,
+    **TYPICAL,
     "rollout": True,
     "hidden_size": 16,
     "num_layers": 2,
@@ -500,10 +504,9 @@ ARM_OPTIONS["batch-gru-step"] = {
     "learning_rate": 0.003,
 }
 # One block of width 16 with one head and a feedforward of 48, 2,658
-# parameters. Its 8 rotary frequencies are pi / j for j = 1, 4, ..., 22: a
-# harmonic ladder like Pro-MLP's, spread over periods of 2 to 44 steps.
+# parameters, with the harmonic rotary ladder of its pseudocode.
 ARM_OPTIONS["batch-transformer-rope"] = {
-    **FIXED_EPOCHS,
+    **TYPICAL,
     "d_model": 16,
     "nhead": 1,
     "num_layers": 1,
@@ -776,15 +779,15 @@ def job_gpu(slugs: list[str], device: str) -> str | None:
     """Name the GPU that the job's arms train on, or None if they use none.
 
     The job's ``resources`` come from a meter on the CPU, so they name no GPU
-    unless this does. A Transformer, GRU or MLP trains on the device
-    `transformer_device` picks from ``device``. A Qwen or Gemma arm's vLLM
+    unless this does. A network of a kind in ``GPU_KINDS`` trains on the
+    device `network_device` picks from ``device``. A Qwen or Gemma arm's vLLM
     server, not this process, runs on the GPU, so the driver names it. A job
     of several arms records one GPU, as it records one machine.
     """
     if any(ARMS[slug][0] in GPU_LANGUAGE_MODELS for slug in slugs):
         return nvidia_gpu()
-    if any(ARMS[slug][1] in ("Transformer", "GRU", "MLP") for slug in slugs):
-        chosen = transformer_device(device)
+    if any(ARMS[slug][1] in GPU_KINDS for slug in slugs):
+        chosen = network_device(device)
         if chosen != "cpu":
             return hardware(chosen).get("gpu")
     return None
@@ -864,10 +867,8 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
             "learning_rate_init": model.learning_rate_init,
             "weight_decay": model.weight_decay,
             "hidden_layer_sizes": list(model.hidden_layer_sizes),
-            "device": model.device,
         }
     return {
-        "device": model.device,
         "max_iter": model.max_iter,
         "tol": model.tol,
         "n_iter_no_change": model.n_iter_no_change,
@@ -883,21 +884,13 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
     }
 
 
-def transformer_device(choice: str = "auto") -> Literal["cpu", "cuda", "mps"]:
-    """The device a Transformer, GRU or MLP runs on here.
-
-    With ``"cpu"``, the CPU. With ``"auto"``, CUDA, then MPS, then the CPU,
-    the rule of the Transformer's ``device="auto"``. The script picks the
-    device itself, so the meter and the run record the same one.
-    """
+def network_device(choice: str = "auto") -> str:
+    """The device a network of a kind in ``GPU_KINDS`` runs on here, by the
+    networks' own rule. The script picks it itself, so the meter and the run
+    record the same one."""
     if choice == "cpu":
         return "cpu"
-    torch = importlib.import_module("torch")
-    if torch.cuda.is_available():
-        return "cuda"
-    if torch.backends.mps.is_available():
-        return "mps"
-    return "cpu"
+    return resolve_device(importlib.import_module("torch"), choice)
 
 
 def transformer_params(
@@ -1101,7 +1094,7 @@ def run(
     ``callback``, if given, gets one dict per step from `evaluate_over_time`.
     ``on_checkpoint``, if given, gets the run as its file entry would hold it
     after each checkpoint, with the checkpoints and series so far.
-    ``device`` is ``"auto"`` or ``"cpu"``, as `transformer_device` takes it.
+    ``device`` is ``"auto"`` or ``"cpu"``, as `network_device` takes it.
 
     ``folder``, if given, is the run's `RunFolder`, which saves each
     checkpoint. A run picks up after the last checkpoint saved there, unless
@@ -1139,7 +1132,16 @@ def run(
         futures = {key: value[keep] for key, value in futures.items()}
         grid = grid[-1:]
     model: Any
-    torch_device: Literal["cpu", "cuda", "mps"] = "cpu"
+    torch_device = network_device(device) if kind in GPU_KINDS else "cpu"
+    if kind in GPU_KINDS:
+        context_arguments: dict[str, Any] = {
+            "weights": UniformWeights(horizon),
+            "n_queries": ONLINE_QUERIES if mode == "online" else 8,
+            "early_stopping": mode == "batch",
+            "time_features": time_features(slug, setting),
+            "random_state": seed,
+            "device": torch_device,
+        }
     if kind == "YDF":
         model = YDFObliqueClassifier(random_state=seed, **options)
         params = ydf_params(model)
@@ -1152,17 +1154,11 @@ def run(
         )
         params = gbt_params(model)
     elif kind == "Transformer":
-        torch_device = transformer_device(device)
         arguments: dict[str, Any] = {
+            **context_arguments,
             "positions": "step" if feature_kind == "rotary" else "index",
-            "time_features": time_features(slug, setting),
-            "weights": UniformWeights(horizon),
             "solver": "muon",
             "learning_rate_scale": TRANSFORMER_RATE_SCALE,
-            "n_queries": ONLINE_QUERIES if mode == "online" else 8,
-            "early_stopping": mode == "batch",
-            "random_state": seed,
-            "device": torch_device,
             **SMALL_TRANSFORMER_SETTINGS.get(slug, {}),
             **patience,
             **options,
@@ -1170,14 +1166,8 @@ def run(
         model = TorchTransformerClassifier(**arguments)
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
-        torch_device = transformer_device(device)
         gru_arguments: dict[str, Any] = {
-            "weights": UniformWeights(horizon),
-            "n_queries": ONLINE_QUERIES if mode == "online" else 8,
-            "early_stopping": mode == "batch",
-            "time_features": time_features(slug, setting),
-            "random_state": seed,
-            "device": torch_device,
+            **context_arguments,
             **patience,
             **options,
         }
@@ -1232,12 +1222,10 @@ def run(
             **patience,
             **options,
         }
-        torch_device = transformer_device(device)
         model = TorchMLPClassifier(
             **recipe,
             early_stopping=EARLY_STOPPING[algorithm],
             random_state=seed,
-            device=torch_device,
         )
         params = mlp_params(model, mode)
     # The Transformer, the GRU, the forecasters and the language models read

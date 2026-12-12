@@ -30,3 +30,17 @@ def resolve_device(torch: Any, device: str) -> str:
         raise ValueError(
             f"device must be 'auto' or a torch device, not {device!r}"
         ) from error
+
+
+class DeviceMixin:
+    """Gives a torch learner ``device_``, the device its network runs on."""
+
+    _device: str
+
+    @property
+    def device_(self) -> str:
+        """The device the network runs on, set when the network is set up."""
+        try:
+            return self._device
+        except AttributeError:
+            raise AttributeError("device_ is set by fit or partial_fit") from None

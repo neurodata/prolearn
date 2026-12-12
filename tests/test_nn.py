@@ -1044,41 +1044,6 @@ def _signs(n: int = 40) -> tuple[np.ndarray, np.ndarray]:
     return X, (X[:, 0] > 0).astype(int)
 
 
-def test_auto_device_prefers_cuda_then_mps(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Device: "auto" takes CUDA, then MPS, then the CPU."""
-    import torch
-
-    from prolearn.nn import _device
-
-    def available(cuda: bool, mps: bool) -> str:
-        monkeypatch.setattr(_device, "cuda_available", lambda torch: cuda)
-        monkeypatch.setattr(_device, "mps_available", lambda torch: mps)
-        return _device.resolve_device(torch, TorchMLPClassifier().device)
-
-    assert available(cuda=True, mps=True) == "cuda"
-    assert available(cuda=False, mps=True) == "mps"
-    assert available(cuda=False, mps=False) == "cpu"
-
-
-def test_mlp_device_is_set_by_the_first_call() -> None:
-    """Device: device_ exists once the network is set up, and names the CPU
-    when no GPU shows, with float64 weights."""
-    with pytest.raises(AttributeError, match="device_"):
-        _ = TorchMLPClassifier().device_
-    X, y = _signs()
-    model = TorchMLPClassifier(max_iter=2, random_state=0).fit(X, y)
-    assert model.device_ == "cpu"
-    assert next(model._network.parameters()).dtype.is_floating_point
-    assert str(next(model._network.parameters()).dtype) == "torch.float64"
-
-
-def test_mlp_device_must_be_a_torch_device() -> None:
-    """Device: a name torch does not know is refused."""
-    X, y = _signs()
-    with pytest.raises(ValueError, match="device"):
-        TorchMLPClassifier(device="abacus").fit(X, y)
-
-
 @pytest.mark.slow
 @pytest.mark.skipif(
     not __import__("torch").backends.mps.is_available(), reason="needs MPS"

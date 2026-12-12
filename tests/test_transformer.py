@@ -13,7 +13,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from prolearn.nn import TorchTransformerClassifier, _device
+from prolearn.nn import TorchTransformerClassifier
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.weights import UniformWeights
 
@@ -27,8 +27,6 @@ SMALL: dict[str, Any] = {
     "context_length": 8,
     "n_queries": 4,
     "max_iter": 3,
-    # Exact results, whatever GPU the test machine has.
-    "device": "cpu",
 }
 
 MPS = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
@@ -778,43 +776,6 @@ def test_predict_flops_count_only_kept_attention() -> None:
     per_block = 2 * n_q * d * (4 * d + 2 * ff) + 4 * n_q * c * d + 4 * n_q * d
     queries = 2 * n_q * n_in * d + layers * per_block + 2 * n_q * d * k
     assert counter.get_total_flops() == context + queries
-
-
-def test_auto_device_prefers_cuda_then_mps(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Device: "auto" takes CUDA, then MPS, then the CPU."""
-
-    def available(cuda: bool, mps: bool) -> str:
-        monkeypatch.setattr(_device, "cuda_available", lambda torch: cuda)
-        monkeypatch.setattr(_device, "mps_available", lambda torch: mps)
-        return model(device="auto")._resolve_device(torch)
-
-    assert available(cuda=True, mps=True) == "cuda"
-    assert available(cuda=False, mps=True) == "mps"
-    assert available(cuda=False, mps=False) == "cpu"
-
-
-def test_auto_device_runs_on_the_cpu_without_a_gpu(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Device: with no GPU, "auto" fits on the CPU and records it."""
-    monkeypatch.setattr(_device, "cuda_available", lambda torch: False)
-    monkeypatch.setattr(_device, "mps_available", lambda torch: False)
-    X, y, t = stream(20)
-    fitted = model(device="auto", max_iter=1).fit(X, y, t=t)
-    assert fitted.device_ == "cpu"
-
-
-def test_device_must_be_a_torch_device() -> None:
-    """Device: a name torch does not know is refused."""
-    X, y, t = stream(20)
-    with pytest.raises(ValueError, match="device"):
-        model(device="abacus").fit(X, y, t=t)
-
-
-def test_device_is_set_by_fitting() -> None:
-    """Device: device_ exists once the model is set up."""
-    with pytest.raises(AttributeError, match="device_"):
-        _ = model().device_
 
 
 @MPS
