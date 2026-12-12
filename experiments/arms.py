@@ -30,9 +30,14 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-gru-tuned": ("GRU (tuned)", "GRU", "batch", None),
     # The tuned GRU with Fourier features in its inputs (#274).
     "batch-gru-tuned-harmonic": ("Pro-GRU (tuned)", "GRU", "batch", "harmonic"),
-    # The tuned GRU without time features, reaching each query by ticking on
-    # through the steps up to it, in place of the offset embedding.
-    "batch-gru-tuned-step": ("Step-GRU (tuned)", "GRU", "batch", None),
+    # The typical GRU, about Pro-MLP's size and without time features. It
+    # reaches each query by ticking on through the steps up to it, with no
+    # parameter that depends on the horizon.
+    "batch-gru-step": ("GRU", "GRU", "batch", None),
+    # The typical Transformer, about Pro-MLP's size and without time
+    # features: rotary attention by step, so a query sees its offset to each
+    # context sample, and no parameter that depends on the horizon.
+    "batch-transformer-rope": ("TF", "Transformer", "batch", "rotary"),
     # The same recipes without time features (#281 Q60).
     "batch-transformer-tuned": ("TF (tuned)", "Transformer", "batch", None),
     "batch-gbt-tuned": ("Forest (tuned)", "GBT", "batch", None),
@@ -52,7 +57,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-arf": ("OForest", "ARF", "online", None),
     "batch-transformer-harmonic": ("Pro-TF", "Transformer", "batch", "harmonic"),
     "batch-transformer-rotary": ("RoPE-TF", "Transformer", "batch", "rotary"),
-    "batch-transformer": ("TF", "Transformer", "batch", None),
+    "batch-transformer": ("TF (no query place)", "Transformer", "batch", None),
     "batch-transformer-small-harmonic": (
         "Pro-TF (small)",
         "Transformer",
@@ -75,7 +80,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-transformer-harmonic": ("Pro-OTF", "Transformer", "online", "harmonic"),
     "online-transformer-rotary": ("RoPE-OTF", "Transformer", "online", "rotary"),
     "online-transformer": ("OTF", "Transformer", "online", None),
-    "batch-gru": ("GRU", "GRU", "batch", None),
+    "batch-gru": ("GRU (offset table)", "GRU", "batch", None),
     "online-gru": ("OGRU", "GRU", "online", None),
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
     "batch-deepar": ("DeepAR", "DeepAR", "batch", None),
@@ -314,9 +319,8 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-astra",
         "batch-qwen",
         "batch-gemma",
-        "batch-gru-tuned",
-        "batch-gru-tuned-harmonic",
-        "batch-gru-tuned-step",
+        "batch-gru-step",
+        "batch-transformer-rope",
     ],
     "xor-trunk": [
         "batch-mlp-adagrad-0.03",

@@ -16,6 +16,8 @@ In the GRU, a recurrent network reads the context oldest first, one sample at a 
 - **Pro-GRU:** each context sample's input carries $\phi_{t}(s)$ of its step, and the query's input in the head carries $\phi_{t}(s)$ of the query's step, as in Pro-TF. The offset embedding stays.
 - **Step-GRU:** no time features and no offset embedding. The recurrent network ticks on from the context's last step to the query's step, one tick per step, on empty inputs, so any clock it keeps comes from its own state. {ref}`Its predictive distribution <step-gru>` is below.
 
+The switching experiments run the Step-GRU and RoPE-TF at about Pro-MLP's size, without time features, and their figures label them GRU and TF. There, the GRU with the offset embedding is labeled GRU (offset table), and the Transformer whose queries take the next place is labeled TF (no query place).
+
 GRU and OGRU are the GRU's batch and online versions.
 
 ## Algorithm: the context learner

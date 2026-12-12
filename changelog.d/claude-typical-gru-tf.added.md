@@ -1,0 +1,1 @@
+Add the typical GRU and Transformer on periodic-single, each about Pro-MLP's size and without time features: a GRU that rolls forward to each query's step, and a Transformer with rotary attention by step, each trained a fixed 300 epochs. Their figures label them GRU and TF, and the old GRU and TF arms now read GRU (offset table) and TF (no query place) (#235)
