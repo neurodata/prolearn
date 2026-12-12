@@ -1166,17 +1166,16 @@ def run(
         model = TorchTransformerClassifier(**arguments)
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
-        model = TorchGRUClassifier(
-            **{
-                "weights": UniformWeights(horizon),
-                "n_queries": ONLINE_QUERIES if mode == "online" else 8,
-                "early_stopping": mode == "batch",
-                "time_features": time_features(slug, setting),
-                "random_state": seed,
-                **patience,
-                **options,
-            }
-        )
+        gru_arguments: dict[str, Any] = {
+            "weights": UniformWeights(horizon),
+            "n_queries": ONLINE_QUERIES if mode == "online" else 8,
+            "early_stopping": mode == "batch",
+            "time_features": time_features(slug, setting),
+            "random_state": seed,
+            **patience,
+            **options,
+        }
+        model = TorchGRUClassifier(**gru_arguments)
         params = gru_params(model, mode, horizon)
     elif kind in FORECASTERS:
         if setting["samples_per_step"] != 1:
