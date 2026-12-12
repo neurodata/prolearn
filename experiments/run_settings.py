@@ -478,10 +478,39 @@ for _slug in ("batch-transformer-tuned", "batch-gbt-tuned", "batch-ydf-tuned"):
     ARM_OPTIONS[_slug] = ARM_OPTIONS[_slug + "-harmonic"]
 # Pro-GRU takes the tuned GRU's recipe (#274, #281 Q57).
 ARM_OPTIONS["batch-gru-tuned-harmonic"] = ARM_OPTIONS["batch-gru-tuned"]
-# Step-GRU takes the same recipe, and rolls forward to each query's step.
-ARM_OPTIONS["batch-gru-tuned-step"] = {
-    **ARM_OPTIONS["batch-gru-tuned"],
+# The typical GRU and Transformer, each within 5% of Pro-MLP's 2,786
+# parameters: AdamW at 3e-3 for a fixed 300 epochs, with no early stopping.
+# A patience of 300 epochs keeps the training loss from stopping them sooner.
+FIXED_300: dict[str, Any] = {
+    "context_length": 64,
+    "weight_decay": 0.0,
+    "max_iter": 300,
+    "n_iter_no_change": 300,
+    "early_stopping": False,
+}
+# Two GRU layers of 16 and a head of 8, 2,850 parameters.
+ARM_OPTIONS["batch-gru-step"] = {
+    **FIXED_300,
     "rollout": True,
+    "hidden_size": 16,
+    "num_layers": 2,
+    "head_width": 8,
+    "solver": "adamw",
+    "learning_rate": 0.003,
+}
+# One block of width 16 with one head and a feedforward of 48, 2,658
+# parameters. Its 8 rotary frequencies are pi / j for j = 1, 4, ..., 22: a
+# harmonic ladder like Pro-MLP's, spread over periods of 2 to 44 steps.
+ARM_OPTIONS["batch-transformer-rope"] = {
+    **FIXED_300,
+    "d_model": 16,
+    "nhead": 1,
+    "num_layers": 1,
+    "dim_feedforward": 48,
+    "rope_base": "harmonic",
+    "rope_stride": 3,
+    "solver": "adamw",
+    "learning_rate_init": 0.003,
 }
 # Each polynomial arm's basis. Every polynomial arm reads its features on a
 # window from step 1 to H steps past the latest checkpoint or update.
@@ -882,6 +911,7 @@ def transformer_params(
         "n_queries": model.n_queries,
         "positions": model.positions,
         "rope_base": model.rope_base,
+        "rope_stride": model.rope_stride,
     }
     # The Muon recipe records what its runs always have. A single solver
     # records its own name and rate in place of the recipe's (#281).
@@ -905,7 +935,7 @@ def transformer_params(
         "n_iter_no_change": model.n_iter_no_change,
         "min_iter": model.min_iter,
         "weight_decay": model.weight_decay,
-        "early_stopping": "prospective",
+        "early_stopping": "prospective" if model.early_stopping else False,
         "validation_fraction": model.validation_fraction,
         "validation_loss": model.validation_loss,
     }
@@ -937,7 +967,7 @@ def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, 
         "tol": model.tol,
         "n_iter_no_change": model.n_iter_no_change,
         "min_iter": model.min_iter,
-        "early_stopping": "prospective",
+        "early_stopping": "prospective" if model.early_stopping else False,
         "validation_fraction": model.validation_fraction,
         "validation_loss": model.validation_loss,
     }
@@ -1136,14 +1166,16 @@ def run(
         model = TorchTransformerClassifier(**arguments)
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
-        model = TorchGRUClassifier(
-            weights=UniformWeights(horizon),
-            n_queries=ONLINE_QUERIES if mode == "online" else 8,
-            early_stopping=mode == "batch",
-            time_features=time_features(slug, setting),
-            random_state=seed,
-            **{**patience, **options},
-        )
+        gru_arguments: dict[str, Any] = {
+            "weights": UniformWeights(horizon),
+            "n_queries": ONLINE_QUERIES if mode == "online" else 8,
+            "early_stopping": mode == "batch",
+            "time_features": time_features(slug, setting),
+            "random_state": seed,
+            **patience,
+            **options,
+        }
+        model = TorchGRUClassifier(**gru_arguments)
         params = gru_params(model, mode, horizon)
     elif kind in FORECASTERS:
         if setting["samples_per_step"] != 1:

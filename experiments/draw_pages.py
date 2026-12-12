@@ -352,6 +352,24 @@ PAGES: tuple[Page, ...] = (
                 dashed=("batch-transformer", "batch-gru"),
             ),
             RiskFigure(
+                "r3-typical",
+                (
+                    Panel(
+                        "periodic-single",
+                        ("batch-gru-step", "batch-transformer-rope"),
+                    ),
+                ),
+                caption=(
+                    "A GRU and a Transformer of about Pro-MLP's size, without "
+                    "time features, on the switching task."
+                ),
+                alt=(
+                    "Prospective risk over time on the switching task with one "
+                    "sample per step, for the GRU and TF at Pro-MLP's size"
+                ),
+                columns=1,
+            ),
+            RiskFigure(
                 "r3-gru",
                 (
                     Panel(

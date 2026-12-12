@@ -1752,11 +1752,43 @@ def test_periodic_drift_arms_have_about_the_same_number_of_weights(
 
 
 @pytest.mark.slow
-def test_step_gru_rolls_forward_at_the_tuned_recipe(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("slug", "expected"),
+    [
+        (
+            "batch-gru-step",
+            {
+                "rollout": True,
+                "hidden_size": 16,
+                "num_layers": 2,
+                "head_width": 8,
+                "solver": "adamw",
+                "learning_rate": 0.003,
+            },
+        ),
+        (
+            "batch-transformer-rope",
+            {
+                "positions": "step",
+                "d_model": 16,
+                "nhead": 1,
+                "dim_feedforward": 48,
+                "rope_base": "harmonic",
+                "rope_stride": 3,
+                "solver": "adamw",
+                "learning_rate_init": 0.003,
+            },
+        ),
+    ],
+)
+def test_typical_gru_and_tf_train_a_fixed_300_epochs(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    slug: str,
+    expected: dict[str, Any],
 ) -> None:
-    """Step-GRU on periodic-single trains with the tuned GRU's recipe, reads
-    no time features, rolls forward, and records that it does."""
+    """The typical GRU and TF on periodic-single read no time features, train
+    a fixed 300 epochs with no early stopping, and record their recipes."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
@@ -1767,13 +1799,41 @@ def test_step_gru_rolls_forward_at_the_tuned_recipe(
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["periodic-single"]
-    for slug in ("batch-gru-tuned", "batch-gru-tuned-harmonic"):
-        assert slug in setting["arms"]
-    run = script.run(setting, "batch-gru-tuned-step", 0, git, device="cpu")
+    assert slug in setting["arms"]
+    run = script.run(setting, slug, 0, git, device="cpu")
     model = seen["model"]
-    assert model.rollout is True
-    assert run["rollout"] is True
-    assert model.time_features is None
-    assert run["time_features"] is None
-    for name, value in script.ARM_OPTIONS["batch-gru-tuned"].items():
+    fixed = {"max_iter": 300, "n_iter_no_change": 300, "context_length": 64}
+    for name, value in {**expected, **fixed}.items():
         assert getattr(model, name) == value, name
+        assert run[name] == value, name
+    assert model.early_stopping is False
+    assert run["early_stopping"] is False
+    assert model.time_features is None
+    assert run["time_features"] == script.ARMS[slug][3]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("slug", ["batch-gru-step", "batch-transformer-rope"])
+def test_typical_gru_and_tf_fit_all_300_epochs(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
+) -> None:
+    """The typical GRU and TF, built as their runs build them, train every one
+    of their 300 epochs on a short stream, with no early stop."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = getattr(model, "estimator", model)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    script.run(script.SETTINGS["periodic-single"], slug, 0, git, device="cpu")
+    model = seen["model"]
+    # A short context keeps the fit fast. The epochs come from the recipe.
+    model.context_length = 4
+    rng = np.random.default_rng(0)
+    X = rng.uniform(1, 2, (12, 1)) * rng.choice([-1, 1], (12, 1))
+    y = (X[:, 0] > 0).astype(int)
+    model.fit(X, y, t=np.arange(1, 13))
+    assert model.n_iter_ == 300

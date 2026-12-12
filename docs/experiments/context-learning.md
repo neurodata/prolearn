@@ -11,6 +11,13 @@ The default Transformer has about a hundred thousand parameters. The small Trans
 
 RoPE-TF leaves chance first and falls steadily to the Bayes risk. Pro-TF stays at chance for most of the run, then drops to the Bayes risk within one checkpoint. TF, which reads no time, stays at chance. So does the GRU, which reads only each query's offset from its latest step.
 
+## A GRU and a Transformer without time features
+
+```{include} figures/r3-typical.inc
+```
+
+The GRU rolls forward to each query's step. TF rotates attention by each sample's step, at frequencies of the harmonic ladder that Pro-MLP's features use. Both have about Pro-MLP's number of parameters and read no time features.
+
 ## A GRU that reads time reaches the Bayes risk
 
 ```{include} figures/r3-gru.inc

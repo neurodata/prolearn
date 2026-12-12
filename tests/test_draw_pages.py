@@ -262,7 +262,7 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
     arms = [
         arm("Pro-TF", "batch Transformer", "harmonic", "batch"),
         arm("RoPE-TF", "batch Transformer", "rotary", "batch"),
-        arm("TF", "batch Transformer", None, "batch"),
+        arm("TF (no query place)", "batch Transformer", None, "batch"),
         arm("Pro-TF (small)", "batch Transformer", "harmonic", "batch"),
     ]
     spec = pages.RiskFigure(
@@ -279,14 +279,14 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
     }
     green = _draw.FAMILY_COLORS["batch Transformer"]
     assert {color for color, *_ in look.values()} == {green}
-    assert look["TF"][1] == "--"
+    assert look["TF (no query place)"][1] == "--"
     assert {look[n][1] for n in ("Pro-TF", "RoPE-TF", "Pro-TF (small)")} == {"-"}
     assert look["Pro-TF (small)"][3] == pages.THIN
-    assert look["Pro-TF"][3] == look["TF"][3] == pages.THICK
+    assert look["Pro-TF"][3] == look["TF (no query place)"][3] == pages.THICK
     # Pro-TF and RoPE-TF share color, style and width, so one takes a marker.
     assert look["Pro-TF"][2] == ""
     assert look["RoPE-TF"][2] != ""
-    assert look["TF"][2] == ""
+    assert look["TF (no query place)"][2] == ""
     assert look["Pro-TF (small)"][2] == ""
 
 
