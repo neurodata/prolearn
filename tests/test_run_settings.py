@@ -1728,3 +1728,31 @@ def test_periodic_drift_arms_have_about_the_same_number_of_weights(
         learner.fit(X, y, t=t)
         n = sum(p.numel() for p in learner.estimator_._network.parameters())
         assert abs(n - 2786) <= 0.01 * 2786, (slug, n)
+
+
+@pytest.mark.slow
+def test_step_gru_rolls_forward_at_the_tuned_recipe(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Step-GRU on periodic-single trains with the tuned GRU's recipe, reads
+    no time features, rolls forward, and records that it does."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = getattr(model, "estimator", model)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-single"]
+    for slug in ("batch-gru-tuned", "batch-gru-tuned-harmonic"):
+        assert slug in setting["arms"]
+    run = script.run(setting, "batch-gru-tuned-step", 0, git, device="cpu")
+    model = seen["model"]
+    assert model.rollout is True
+    assert run["rollout"] is True
+    assert model.time_features is None
+    assert run["time_features"] is None
+    for name, value in script.ARM_OPTIONS["batch-gru-tuned"].items():
+        assert getattr(model, name) == value, name

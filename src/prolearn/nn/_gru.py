@@ -29,6 +29,14 @@ class TorchGRUClassifier(_ContextClassifier):
     The GRU runs once per context, and every query on that context reuses its
     final state.
 
+    With ``rollout``, the head reads no offset embedding. The GRU instead
+    ticks on from its final state through the steps up to the query's step,
+    one tick per step, each on an empty input: zeros, with a last coordinate
+    of one that each context sample's input holds at zero. The head joins
+    the state at the query's step and the query's input. One roll forward
+    per context, to its farthest query, serves every query on it. The roll
+    forward counts steps, so it assumes one sample per step.
+
     Training is that of :class:`prolearn.nn.TorchTransformerClassifier`.
     Training pairs a context that ends at some step with a later sample as
     its query. The offset from the context's end to the query is drawn from
@@ -48,6 +56,10 @@ class TorchGRUClassifier(_ContextClassifier):
         The width of the offset embedding.
     head_width : int, default=64
         The width of the head's hidden layer.
+    rollout : bool, default=False
+        Reach each query by ticking the GRU forward on empty inputs to its
+        step, in place of the offset embedding. It takes no
+        ``time_features``, and ``offset_width`` goes unused.
     context_length : int, default=64
         The number of samples a context holds.
     n_queries : int, default=8
@@ -122,6 +134,7 @@ class TorchGRUClassifier(_ContextClassifier):
         *,
         offset_width: int = 64,
         head_width: int = 64,
+        rollout: bool = False,
         context_length: int = 64,
         n_queries: int = 8,
         weights: _Weights | None = None,
@@ -143,6 +156,7 @@ class TorchGRUClassifier(_ContextClassifier):
         self.num_layers = num_layers
         self.offset_width = offset_width
         self.head_width = head_width
+        self.rollout = rollout
         self.context_length = context_length
         self.n_queries = n_queries
         self.weights = weights
@@ -182,31 +196,36 @@ class TorchGRUClassifier(_ContextClassifier):
             )
         if not self.weight_decay >= 0:
             raise ValueError("weight_decay must be at least 0")
+        if self.rollout and self.time_features is not None:
+            raise ValueError("rollout takes no time_features")
 
     def _build(self, torch: Any, n_features: int, n_classes: int) -> Any:
-        """The GRU, the offset embedding and the head, at torch's initial weights."""
+        """The GRU, the offset embedding and the head, at torch's initial weights.
+
+        With ``rollout``, the GRU's input has one more coordinate, the empty
+        flag, and there is no offset embedding.
+        """
         nn = torch.nn
         horizon = self._offset_weights().size
         n_inputs = n_features + self._n_time_features()
-        return nn.ModuleDict(
-            {
-                "gru": nn.GRU(
-                    n_inputs + n_classes,
-                    self.hidden_size,
-                    self.num_layers,
-                    batch_first=True,
-                ),
-                "offsets": nn.Embedding(horizon, self.offset_width),
-                "head": nn.Sequential(
-                    nn.Linear(
-                        self.hidden_size + n_inputs + self.offset_width,
-                        self.head_width,
-                    ),
-                    nn.ReLU(),
-                    nn.Linear(self.head_width, n_classes),
-                ),
-            }
-        )
+        flag = 1 if self.rollout else 0
+        offset_width = 0 if self.rollout else self.offset_width
+        modules = {
+            "gru": nn.GRU(
+                n_inputs + n_classes + flag,
+                self.hidden_size,
+                self.num_layers,
+                batch_first=True,
+            ),
+            "head": nn.Sequential(
+                nn.Linear(self.hidden_size + n_inputs + offset_width, self.head_width),
+                nn.ReLU(),
+                nn.Linear(self.head_width, n_classes),
+            ),
+        }
+        if not self.rollout:
+            modules["offsets"] = nn.Embedding(horizon, self.offset_width)
+        return nn.ModuleDict(modules)
 
     def _make_optimizers(self, torch: Any) -> list[Any]:
         params = self._network.parameters()
@@ -258,7 +277,9 @@ class TorchGRUClassifier(_ContextClassifier):
             else np.empty((n_contexts, length, n_time))
         )
         one_hot = np.eye(self.classes_.size)[labels[rows]]
-        context = np.concatenate([scaled[rows], phi_context, one_hot], axis=2)
+        # step: stepwise_gru.embed
+        flag = np.zeros((*one_hot.shape[:2], 1 if self.rollout else 0))
+        context = np.concatenate([scaled[rows], phi_context, one_hot, flag], axis=2)
         query = np.concatenate([scaled[queries], phi_query], axis=2)
         latest = (
             steps[context_ends - 1] if length else np.zeros(context_ends.size, np.int64)
@@ -266,11 +287,12 @@ class TorchGRUClassifier(_ContextClassifier):
         offsets = steps[queries] - latest[:, None]
         if np.any(offsets < 1):
             raise ValueError("each query must come after the context's latest step")
-        horizon = self._offset_weights().size
+        if not self.rollout:
+            offsets = np.minimum(offsets, self._offset_weights().size)
         return (
             torch.from_numpy(context.astype(np.float32)),
             torch.from_numpy(query.astype(np.float32)),
-            torch.from_numpy(np.minimum(offsets, horizon).astype(np.int64) - 1),
+            torch.from_numpy(offsets.astype(np.int64) - 1),
         )
 
     def _query_logits(self, sequences: tuple[Any, Any, Any]) -> Any:
@@ -278,6 +300,8 @@ class TorchGRUClassifier(_ContextClassifier):
         context, queries, offsets = sequences
         network = self._network
         n_contexts, n_queries, _ = queries.shape
+        if self.rollout:
+            return self._rollout_logits(torch, context, queries, offsets)
         if context.shape[1]:
             # One GRU pass per context, its final state shared by its queries.
             _, final = network["gru"](context)
@@ -293,3 +317,24 @@ class TorchGRUClassifier(_ContextClassifier):
             dim=-1,
         )
         return network["head"](joined)
+
+    def _rollout_logits(
+        self, torch: Any, context: Any, queries: Any, offsets: Any
+    ) -> Any:
+        """The logits of each query, from the state the roll forward reaches."""
+        network = self._network
+        n_contexts = queries.shape[0]
+        # step: stepwise_gru.recur
+        final = network["gru"](context)[1] if context.shape[1] else None
+        # step: stepwise_gru.roll
+        n_ticks = int(offsets.max()) + 1
+        empty = torch.zeros(n_contexts, n_ticks, network["gru"].input_size)
+        empty[:, :, -1] = 1.0
+        states = network["gru"](empty.to(queries.device), final)[0]
+        # step: stepwise_gru.read
+        reached = torch.gather(
+            states,
+            1,
+            offsets.to(queries.device)[:, :, None].expand(-1, -1, self.hidden_size),
+        )
+        return network["head"](torch.cat([reached, queries], dim=-1))

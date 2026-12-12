@@ -53,6 +53,7 @@ def test_defaults_match_the_transformer_training() -> None:
         "num_layers": 2,
         "offset_width": 64,
         "head_width": 64,
+        "rollout": False,
         "context_length": 64,
         "n_queries": 8,
         "weights": None,
@@ -539,3 +540,92 @@ def test_online_inputs_carry_the_time_features_of_their_steps() -> None:
         query_rows = np.concatenate(heads)[:, 8:13]
         query_steps = _match_steps(query_rows, online, X, seen)
         assert set(query_steps) <= set(seen[-4:])
+
+
+def test_rollout_drops_the_offset_embedding() -> None:
+    """Embed: with rollout, the GRU reads x, one-hot y and the empty flag,
+    and the head reads the state and x, with no offset embedding."""
+    X, y, t = stream(20)
+    fitted = model(rollout=True, max_iter=1).fit(X, y, t=t)
+    assert fitted._network["gru"].input_size == 1 + 2 + 1
+    assert "offsets" not in fitted._network
+    assert fitted._network["head"][0].in_features == 8 + 1
+
+
+def test_rollout_refuses_time_features() -> None:
+    """A rollout GRU keeps its clock in its own state, so it takes no time
+    features."""
+    X, y, t = stream(20)
+    features = SinusoidalTimeFeatures(n_features=4)
+    with pytest.raises(ValueError, match="rollout"):
+        model(rollout=True, time_features=features).fit(X, y, t=t)
+
+
+def test_rollout_reads_the_state_at_the_query_step() -> None:
+    """Recur, roll forward and read out: a query Delta steps on reads the
+    state after the context and Delta empty ticks, past the horizon too."""
+    X, y, t = stream(30)
+    fitted = model(rollout=True, max_iter=1).fit(X, y, t=t)
+    offsets = [1, 3, 9]
+    proba = fitted.predict_proba(np.zeros((3, 1)), t=30 + np.array(offsets))
+    network = fitted._network
+    context = np.concatenate(
+        [fitted._scaled(X[-8:]), np.eye(2)[y[-8:]], np.zeros((8, 1))], axis=1
+    )
+    with torch.no_grad():
+        _, state = network["gru"](torch.tensor(context[None], dtype=torch.float32))
+        empty = torch.zeros(1, 1, 4)
+        empty[0, 0, -1] = 1.0
+        query = torch.tensor(fitted._scaled(np.zeros((1, 1)))[0], dtype=torch.float32)
+        rows = []
+        for tick in range(1, max(offsets) + 1):
+            out, state = network["gru"](empty, state)
+            if tick in offsets:
+                rows.append(torch.cat([out[0, 0], query]))
+        logits = network["head"](torch.stack(rows))
+        expected = torch.softmax(logits.double(), dim=-1).numpy()
+    np.testing.assert_allclose(proba, expected, rtol=1e-5, atol=1e-6)
+
+
+def test_rollout_tells_offsets_apart() -> None:
+    """Roll forward: the same input at two offsets can differ, with no time
+    features and no offset embedding."""
+    X, y, t = stream(30)
+    fitted = model(rollout=True, max_iter=1).fit(X, y, t=t)
+    proba = fitted.predict_proba(np.zeros((2, 1)), t=[31, 34])
+    assert not np.allclose(proba[0], proba[1])
+
+
+def test_rollout_predicts_from_an_empty_context() -> None:
+    """Roll forward: an empty context starts from a zero state at step 0."""
+    online = model(rollout=True).partial_fit(
+        np.empty((0, 1)), np.empty(0), t=[], classes=[0, 1]
+    )
+    proba = online.predict_proba(np.ones((2, 1)), t=[1, 4])
+    assert proba.shape == (2, 2)
+    np.testing.assert_allclose(proba.sum(axis=1), 1.0)
+
+
+@pytest.mark.parametrize("mode", ["batch", "online"])
+def test_rollout_runs_in_evaluate_over_time(mode: Literal["batch", "online"]) -> None:
+    """Perceive: the evaluation loop runs a rollout GRU in either mode."""
+    X, y, t = stream(30)
+    futures = {
+        "X": np.zeros((10, 1)),
+        "y": np.zeros(10, dtype=int),
+        "t": np.repeat([10, 30], 5) + np.tile(np.arange(1, 6), 2),
+        "checkpoint": np.repeat([10, 30], 5),
+        "future": np.zeros(10, dtype=int),
+    }
+    series = evaluate_over_time(
+        model(max_iter=1, rollout=True),
+        X,
+        y,
+        t,
+        futures,
+        UniformWeights(5),
+        mode=mode,
+        buffer_size=8 + 5 + 4,
+    )
+    assert [point["t"] for point in series] == [10, 30]
+    assert all(0 <= point["prospective_risk"] <= 1 for point in series)
