@@ -479,18 +479,18 @@ for _slug in ("batch-transformer-tuned", "batch-gbt-tuned", "batch-ydf-tuned"):
 # Pro-GRU takes the tuned GRU's recipe (#274, #281 Q57).
 ARM_OPTIONS["batch-gru-tuned-harmonic"] = ARM_OPTIONS["batch-gru-tuned"]
 # The typical GRU and Transformer, each within 5% of Pro-MLP's 2,786
-# parameters: AdamW at 3e-3 for a fixed 300 epochs, with no early stopping.
-# A patience of 300 epochs keeps the training loss from stopping them sooner.
-FIXED_300: dict[str, Any] = {
+# parameters: AdamW at 3e-3 for a fixed 100 epochs, with no early stopping.
+# A patience of 100 epochs keeps the training loss from stopping them sooner.
+FIXED_100: dict[str, Any] = {
     "context_length": 64,
     "weight_decay": 0.0,
-    "max_iter": 300,
-    "n_iter_no_change": 300,
+    "max_iter": 100,
+    "n_iter_no_change": 100,
     "early_stopping": False,
 }
 # Two GRU layers of 16 and a head of 8, 2,850 parameters.
 ARM_OPTIONS["batch-gru-step"] = {
-    **FIXED_300,
+    **FIXED_100,
     "rollout": True,
     "hidden_size": 16,
     "num_layers": 2,
@@ -502,7 +502,7 @@ ARM_OPTIONS["batch-gru-step"] = {
 # parameters. Its 8 rotary frequencies are pi / j for j = 1, 4, ..., 22: a
 # harmonic ladder like Pro-MLP's, spread over periods of 2 to 44 steps.
 ARM_OPTIONS["batch-transformer-rope"] = {
-    **FIXED_300,
+    **FIXED_100,
     "d_model": 16,
     "nhead": 1,
     "num_layers": 1,
@@ -775,14 +775,14 @@ def job_gpu(slugs: list[str], device: str) -> str | None:
     """Name the GPU that the job's arms train on, or None if they use none.
 
     The job's ``resources`` come from a meter on the CPU, so they name no GPU
-    unless this does. A Transformer trains on the device `transformer_device`
-    picks from ``device``. A Qwen or Gemma arm's vLLM server, not this process, runs on
-    the GPU, so the driver names it. A job of several arms records one GPU,
-    as it records one machine.
+    unless this does. A Transformer or GRU trains on the device
+    `transformer_device` picks from ``device``. A Qwen or Gemma arm's vLLM
+    server, not this process, runs on the GPU, so the driver names it. A job
+    of several arms records one GPU, as it records one machine.
     """
     if any(ARMS[slug][0] in GPU_LANGUAGE_MODELS for slug in slugs):
         return nvidia_gpu()
-    if any(ARMS[slug][1] == "Transformer" for slug in slugs):
+    if any(ARMS[slug][1] in ("Transformer", "GRU") for slug in slugs):
         chosen = transformer_device(device)
         if chosen != "cpu":
             return hardware(chosen).get("gpu")
@@ -881,7 +881,7 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
 
 
 def transformer_device(choice: str = "auto") -> Literal["cpu", "cuda", "mps"]:
-    """The device a Transformer runs on here.
+    """The device a Transformer or GRU runs on here.
 
     With ``"cpu"``, the CPU. With ``"auto"``, CUDA, then MPS, then the CPU,
     the rule of the Transformer's ``device="auto"``. The script picks the
@@ -951,6 +951,7 @@ def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, 
         "offset_width": model.offset_width,
         "head_width": model.head_width,
         "rollout": model.rollout,
+        "device": model.device,
         "solver": model.solver,
         "learning_rate": model.learning_rate,
         "weight_decay": model.weight_decay,
@@ -1166,12 +1167,14 @@ def run(
         model = TorchTransformerClassifier(**arguments)
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
+        torch_device = transformer_device(device)
         gru_arguments: dict[str, Any] = {
             "weights": UniformWeights(horizon),
             "n_queries": ONLINE_QUERIES if mode == "online" else 8,
             "early_stopping": mode == "batch",
             "time_features": time_features(slug, setting),
             "random_state": seed,
+            "device": torch_device,
             **patience,
             **options,
         }

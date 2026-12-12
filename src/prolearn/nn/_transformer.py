@@ -516,28 +516,6 @@ class TorchTransformerClassifier(_ContextClassifier):
 
     # The network.
 
-    @property
-    def device_(self) -> str:
-        """The device the network runs on, set when the model is set up."""
-        try:
-            return self._device
-        except AttributeError:
-            raise AttributeError("device_ is set by fit or partial_fit") from None
-
-    def _resolve_device(self, torch: Any) -> str:
-        if self.device == "auto":
-            if torch.cuda.is_available():
-                return "cuda"
-            if torch.backends.mps.is_available():
-                return "mps"
-            return "cpu"
-        try:
-            return str(torch.device(self.device))
-        except RuntimeError as error:
-            raise ValueError(
-                f"device must be 'auto' or a torch device, not {self.device!r}"
-            ) from error
-
     def _tensor(self, torch: Any, array: NDArray[Any]) -> Any:
         """``array`` as a tensor on the network's device."""
         return torch.from_numpy(array).to(self._device)

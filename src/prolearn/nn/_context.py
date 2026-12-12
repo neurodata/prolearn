@@ -39,7 +39,7 @@ class _ContextClassifier:
     ``__init__``: ``context_length``, ``n_queries``, ``weights``,
     ``batch_size``, ``max_iter``, ``tol``, ``n_iter_no_change``,
     ``early_stopping``, ``validation_fraction``, ``validation_loss``,
-    ``time_features`` and ``random_state``. It
+    ``time_features``, ``random_state`` and ``device``. It
     supplies the network through :meth:`_check_params`, :meth:`_build`,
     :meth:`_make_optimizers`, :meth:`_sequences` and :meth:`_query_logits`.
     """
@@ -61,6 +61,7 @@ class _ContextClassifier:
     validation_fraction: float
     validation_loss: str
     random_state: int | None
+    device: str
 
     # The network, which each subclass supplies.
 
@@ -75,9 +76,29 @@ class _ContextClassifier:
         """The optimizers of the network's parameters."""
         raise NotImplementedError
 
+    @property
+    def device_(self) -> str:
+        """The device the network runs on, set when the model is set up."""
+        try:
+            return self._device
+        except AttributeError:
+            raise AttributeError("device_ is set by fit or partial_fit") from None
+
     def _resolve_device(self, torch: Any) -> str:
-        """The device the network runs on."""
-        return "cpu"
+        """The device ``device`` names: with ``"auto"``, CUDA, then MPS, then
+        the CPU."""
+        if self.device == "auto":
+            if torch.cuda.is_available():
+                return "cuda"
+            if torch.backends.mps.is_available():
+                return "mps"
+            return "cpu"
+        try:
+            return str(torch.device(self.device))
+        except RuntimeError as error:
+            raise ValueError(
+                f"device must be 'auto' or a torch device, not {self.device!r}"
+            ) from error
 
     def _sequences(
         self,
