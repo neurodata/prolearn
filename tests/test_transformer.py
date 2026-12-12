@@ -13,7 +13,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from prolearn.nn import TorchTransformerClassifier
+from prolearn.nn import TorchTransformerClassifier, _device
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.weights import UniformWeights
 
@@ -784,8 +784,8 @@ def test_auto_device_prefers_cuda_then_mps(monkeypatch: pytest.MonkeyPatch) -> N
     """Device: "auto" takes CUDA, then MPS, then the CPU."""
 
     def available(cuda: bool, mps: bool) -> str:
-        monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda)
-        monkeypatch.setattr(torch.backends.mps, "is_available", lambda: mps)
+        monkeypatch.setattr(_device, "cuda_available", lambda torch: cuda)
+        monkeypatch.setattr(_device, "mps_available", lambda torch: mps)
         return model(device="auto")._resolve_device(torch)
 
     assert available(cuda=True, mps=True) == "cuda"
@@ -797,8 +797,8 @@ def test_auto_device_runs_on_the_cpu_without_a_gpu(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Device: with no GPU, "auto" fits on the CPU and records it."""
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+    monkeypatch.setattr(_device, "cuda_available", lambda torch: False)
+    monkeypatch.setattr(_device, "mps_available", lambda torch: False)
     X, y, t = stream(20)
     fitted = model(device="auto", max_iter=1).fit(X, y, t=t)
     assert fitted.device_ == "cpu"

@@ -776,14 +776,14 @@ def job_gpu(slugs: list[str], device: str) -> str | None:
     """Name the GPU that the job's arms train on, or None if they use none.
 
     The job's ``resources`` come from a meter on the CPU, so they name no GPU
-    unless this does. A Transformer or GRU trains on the device
+    unless this does. A Transformer, GRU or MLP trains on the device
     `transformer_device` picks from ``device``. A Qwen or Gemma arm's vLLM
     server, not this process, runs on the GPU, so the driver names it. A job
     of several arms records one GPU, as it records one machine.
     """
     if any(ARMS[slug][0] in GPU_LANGUAGE_MODELS for slug in slugs):
         return nvidia_gpu()
-    if any(ARMS[slug][1] in ("Transformer", "GRU") for slug in slugs):
+    if any(ARMS[slug][1] in ("Transformer", "GRU", "MLP") for slug in slugs):
         chosen = transformer_device(device)
         if chosen != "cpu":
             return hardware(chosen).get("gpu")
@@ -864,8 +864,10 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
             "learning_rate_init": model.learning_rate_init,
             "weight_decay": model.weight_decay,
             "hidden_layer_sizes": list(model.hidden_layer_sizes),
+            "device": model.device,
         }
     return {
+        "device": model.device,
         "max_iter": model.max_iter,
         "tol": model.tol,
         "n_iter_no_change": model.n_iter_no_change,
@@ -882,7 +884,7 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
 
 
 def transformer_device(choice: str = "auto") -> Literal["cpu", "cuda", "mps"]:
-    """The device a Transformer or GRU runs on here.
+    """The device a Transformer, GRU or MLP runs on here.
 
     With ``"cpu"``, the CPU. With ``"auto"``, CUDA, then MPS, then the CPU,
     the rule of the Transformer's ``device="auto"``. The script picks the
@@ -1230,10 +1232,12 @@ def run(
             **patience,
             **options,
         }
+        torch_device = transformer_device(device)
         model = TorchMLPClassifier(
             **recipe,
             early_stopping=EARLY_STOPPING[algorithm],
             random_state=seed,
+            device=torch_device,
         )
         params = mlp_params(model, mode)
     # The Transformer, the GRU, the forecasters and the language models read

@@ -116,6 +116,20 @@ def _read_git_once(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(resources, "_git_state", lambda: dict(_git_state_once()))
 
 
+@pytest.fixture(autouse=True)
+def _cpu_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hide the GPUs, so a network's ``device="auto"`` takes the CPU and a
+    test's numbers are exact on any machine.
+
+    A test that names a device, such as ``device="mps"``, still runs on it.
+    A test of ``"auto"`` replaces the same two checks itself.
+    """
+    from prolearn.nn import _device
+
+    monkeypatch.setattr(_device, "cuda_available", lambda torch: False)
+    monkeypatch.setattr(_device, "mps_available", lambda torch: False)
+
+
 SLOW_CALL = 1.0
 """Seconds a fast test may take before the summary names it. A worker's
 first torch call takes about 0.5 s, so a lower bar would name whichever

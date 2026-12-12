@@ -21,6 +21,7 @@ from numpy.typing import ArrayLike, NDArray
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
 from prolearn._validation import check_validation_loss, validation_losses
+from prolearn.nn._device import resolve_device
 from prolearn.nn._size import network_size
 
 
@@ -87,18 +88,7 @@ class _ContextClassifier:
     def _resolve_device(self, torch: Any) -> str:
         """The device ``device`` names: with ``"auto"``, CUDA, then MPS, then
         the CPU."""
-        if self.device == "auto":
-            if torch.cuda.is_available():
-                return "cuda"
-            if torch.backends.mps.is_available():
-                return "mps"
-            return "cpu"
-        try:
-            return str(torch.device(self.device))
-        except RuntimeError as error:
-            raise ValueError(
-                f"device must be 'auto' or a torch device, not {self.device!r}"
-            ) from error
+        return resolve_device(torch, self.device)
 
     def _sequences(
         self,
