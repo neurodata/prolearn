@@ -1052,3 +1052,54 @@ def test_transformer_min_iter_above_max_iter_is_refused() -> None:
     X, y, t = stream(20)
     with pytest.raises(ValueError, match="min_iter"):
         model(max_iter=3, min_iter=4).fit(X, y, t=t)
+
+
+def test_harmonic_rotary_ladder_turns_by_pi_over_j() -> None:
+    """Infer: the harmonic ladder rotates pair j of each head by pi / j per
+    step, so a step of 2j turns it a full circle."""
+    from prolearn.nn._transformer import _rotation
+
+    head_dim = 6
+    places = torch.tensor([[0.0, 1.0, 20.0]], dtype=torch.float64)
+    rotate = _rotation(torch, places, head_dim, ("harmonic", 1), torch.float64)
+    z = torch.zeros(1, 1, 3, head_dim, dtype=torch.float64)
+    z[..., :3] = 1.0
+    turned = rotate(z)[0, 0]
+    angles = torch.atan2(-turned[:, 3:], turned[:, :3])
+    expected = np.array(
+        [[0, 0, 0], np.pi / np.arange(1, 4), 20 * np.pi / np.arange(1, 4)]
+    )
+    np.testing.assert_allclose(np.cos(angles.numpy()), np.cos(expected), atol=1e-9)
+
+
+def test_harmonic_rotary_steps_see_only_offsets() -> None:
+    """Predict: with the harmonic ladder too, attention sees only offsets, so
+    shifting every step leaves predictions unchanged."""
+    X, y, t = stream(30)
+    fitted = model(rope_base="harmonic").fit(X, y, t=t)
+    queries = np.linspace(-1, 1, 5)[:, None]
+    before = fitted.predict_proba(queries, t=np.full(5, 33))
+    fitted.context_t_ = fitted.context_t_ + 500
+    after = fitted.predict_proba(queries, t=np.full(5, 533))
+    np.testing.assert_allclose(before, after, atol=1e-5)
+
+
+def test_rope_base_refuses_other_names() -> None:
+    """A string rope_base names the harmonic ladder, and nothing else."""
+    X, y, t = stream(30)
+    with pytest.raises(ValueError, match="rope_base"):
+        model(rope_base="linear").fit(X, y, t=t)
+
+
+def test_harmonic_stride_spreads_the_ladder() -> None:
+    """Infer: a stride of 3 gives pair k the frequency pi / (1 + 3k)."""
+    from prolearn.nn._transformer import _rotation
+
+    places = torch.tensor([[1.0]], dtype=torch.float64)
+    rotate = _rotation(torch, places, 6, ("harmonic", 3), torch.float64)
+    z = torch.zeros(1, 1, 1, 6, dtype=torch.float64)
+    z[..., :3] = 1.0
+    turned = rotate(z)[0, 0, 0]
+    np.testing.assert_allclose(
+        turned[:3].numpy(), np.cos(np.pi / np.array([1.0, 4.0, 7.0])), atol=1e-12
+    )
