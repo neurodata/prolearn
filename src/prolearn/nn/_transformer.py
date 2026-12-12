@@ -163,13 +163,28 @@ def _embed(torch: Any, network: Any, features: Any, labels: Any) -> Any:
 
 
 def _rotation(
-    torch: Any, places: Any, head_dim: int, rope_base: float, dtype: Any
+    torch: Any,
+    places: Any,
+    head_dim: int,
+    rope_base: float | tuple[str, int],
+    dtype: Any,
 ) -> Any:
-    """The rotary rotation of heads of shape (batch, nhead, tokens, head_dim)."""
+    """The rotary rotation of heads of shape (batch, nhead, tokens, head_dim).
+
+    A float ``rope_base`` gives the geometric ladder of frequencies
+    ``rope_base ** (-2i / head_dim)``. ``("harmonic", stride)`` gives
+    ``pi / j`` for ``j = 1, 1 + stride, 1 + 2 stride, ...``, one per pair of
+    the head: periods of ``2j`` steps.
+    """
     half = head_dim // 2
     work = torch.float32 if places.device.type == "mps" else torch.float64
-    steps = torch.arange(0, head_dim, 2, dtype=work, device=places.device)
-    inverse = rope_base ** (-steps / head_dim)
+    if isinstance(rope_base, tuple):
+        stride = rope_base[1]
+        j = 1 + stride * torch.arange(half, dtype=work, device=places.device)
+        inverse = math.pi / j
+    else:
+        steps = torch.arange(0, head_dim, 2, dtype=work, device=places.device)
+        inverse = float(rope_base) ** (-steps / head_dim)
     angles = places.to(work)[:, None, :, None] * inverse
     cos, sin = angles.cos().to(dtype), angles.sin().to(dtype)
 
@@ -221,7 +236,7 @@ def _forward(
     network: Any,
     sequences: tuple[Any, Any, Any, Any],
     nhead: int,
-    rope_base: float,
+    rope_base: float | tuple[str, int],
 ) -> Any:
     """Every token's capped logits, from features, labels, places and a mask."""
     features, labels, places, allowed = sequences
@@ -245,7 +260,7 @@ def _predict_forward(
     context: tuple[Any, Any, Any],
     queries: tuple[Any, Any, Any],
     nhead: int,
-    rope_base: float,
+    rope_base: float | tuple[str, int],
 ) -> Any:
     """Each query's capped logits against one context.
 
@@ -346,8 +361,16 @@ class TorchTransformerClassifier(_ContextClassifier):
         first, and gives every query the next place, so attention sees the
         order of the samples but not their steps. The model then sees steps
         only through ``time_features``.
-    rope_base : float, default=10000.0
-        The base of the rotary frequencies.
+    rope_base : float or "harmonic", default=10000.0
+        The rotary frequencies of each head. A float is the base of the usual
+        geometric ladder, ``rope_base ** (-2i / head_dim)``. ``"harmonic"``
+        is the ladder ``pi / j`` for ``j = 1, 1 + rope_stride, ...``, one
+        frequency per pair of each head: frequencies of
+        :class:`prolearn.preprocessing.SinusoidalTimeFeatures`, with periods
+        of ``2j`` steps.
+    rope_stride : int, default=1
+        The step between the harmonics of the ``"harmonic"`` ladder, so a
+        narrow head can span a wide range of periods. Unused otherwise.
     time_features : object, optional
         A transformer whose ``transform(t)`` returns the features of each
         step, such as :class:`prolearn.preprocessing.SinusoidalTimeFeatures`.
@@ -446,7 +469,8 @@ class TorchTransformerClassifier(_ContextClassifier):
         context_length: int = 64,
         n_queries: int = 8,
         positions: str = "step",
-        rope_base: float = 10000.0,
+        rope_base: float | str = 10000.0,
+        rope_stride: int = 1,
         time_features: _TimeFeatures | None = None,
         weights: _Weights | None = None,
         solver: str = "muon",
@@ -472,6 +496,7 @@ class TorchTransformerClassifier(_ContextClassifier):
         self.n_queries = n_queries
         self.positions = positions
         self.rope_base = rope_base
+        self.rope_stride = rope_stride
         self.time_features = time_features
         self.weights = weights
         self.solver = solver
@@ -517,6 +542,12 @@ class TorchTransformerClassifier(_ContextClassifier):
         """``array`` as a tensor on the network's device."""
         return torch.from_numpy(array).to(self._device)
 
+    def _ladder(self) -> float | tuple[str, int]:
+        """The rotary ladder: the geometric base, or the harmonic stride."""
+        if self.rope_base == "harmonic":
+            return ("harmonic", self.rope_stride)
+        return float(self.rope_base)
+
     def _place_dtype(self) -> type[np.floating[Any]]:
         """float64 places, except on MPS, which has no float64."""
         return np.float32 if self._device.startswith("mps") else np.float64
@@ -528,6 +559,12 @@ class TorchTransformerClassifier(_ContextClassifier):
             )
         if self.d_model % self.nhead or (self.d_model // self.nhead) % 2:
             raise ValueError("d_model / nhead must be an even integer")
+        if isinstance(self.rope_base, str) and self.rope_base != "harmonic":
+            raise ValueError(
+                f"rope_base must be a float or 'harmonic', not {self.rope_base!r}"
+            )
+        if self.rope_stride < 1:
+            raise ValueError("rope_stride must be at least 1")
         if self.num_layers < 1:
             raise ValueError("num_layers must be at least 1")
 
@@ -683,7 +720,7 @@ class TorchTransformerClassifier(_ContextClassifier):
 
     def _query_logits(self, sequences: tuple[Any, Any, Any, Any]) -> Any:
         torch = self._import_torch()
-        logits = _forward(torch, self._network, sequences, self.nhead, self.rope_base)
+        logits = _forward(torch, self._network, sequences, self.nhead, self._ladder())
         return logits[:, self.context_length :]
 
     # Predicting.
@@ -722,7 +759,7 @@ class TorchTransformerClassifier(_ContextClassifier):
                     (self.context_X_, self.context_y_, self.context_t_), inputs, steps
                 ),
                 self.nhead,
-                self.rope_base,
+                self._ladder(),
             )[0]
         return torch.softmax(logits.cpu().double(), dim=-1).numpy()
 
@@ -747,7 +784,7 @@ class TorchTransformerClassifier(_ContextClassifier):
             self._network,
             *self._prediction_tensors(context, X[held], steps[held]),
             self.nhead,
-            self.rope_base,
+            self._ladder(),
         )[0]
 
     def _prediction_tensors(

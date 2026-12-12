@@ -499,13 +499,16 @@ ARM_OPTIONS["batch-gru-step"] = {
     "learning_rate": 0.003,
 }
 # One block of width 16 with one head and a feedforward of 48, 2,658
-# parameters, at the default rotary base.
+# parameters. Its 8 rotary frequencies are pi / j for j = 1, 4, ..., 22: a
+# harmonic ladder like Pro-MLP's, spread over periods of 2 to 44 steps.
 ARM_OPTIONS["batch-transformer-rope"] = {
     **FIXED_300,
     "d_model": 16,
     "nhead": 1,
     "num_layers": 1,
     "dim_feedforward": 48,
+    "rope_base": "harmonic",
+    "rope_stride": 3,
     "solver": "adamw",
     "learning_rate_init": 0.003,
 }
@@ -908,6 +911,7 @@ def transformer_params(
         "n_queries": model.n_queries,
         "positions": model.positions,
         "rope_base": model.rope_base,
+        "rope_stride": model.rope_stride,
     }
     # The Muon recipe records what its runs always have. A single solver
     # records its own name and rate in place of the recipe's (#281).

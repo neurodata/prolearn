@@ -16,7 +16,7 @@ RoPE-TF leaves chance first and falls steadily to the Bayes risk. Pro-TF stays a
 ```{include} figures/r3-typical.inc
 ```
 
-The GRU rolls forward to each query's step, and TF rotates attention by each sample's step. Both have about Pro-MLP's number of parameters and read no time features.
+The GRU rolls forward to each query's step. TF rotates attention by each sample's step, at frequencies of the harmonic ladder that Pro-MLP's features use. Both have about Pro-MLP's number of parameters and read no time features.
 
 ## A GRU that reads time reaches the Bayes risk
 

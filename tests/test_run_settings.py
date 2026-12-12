@@ -1773,6 +1773,8 @@ def test_periodic_drift_arms_have_about_the_same_number_of_weights(
                 "d_model": 16,
                 "nhead": 1,
                 "dim_feedforward": 48,
+                "rope_base": "harmonic",
+                "rope_stride": 3,
                 "solver": "adamw",
                 "learning_rate_init": 0.003,
             },

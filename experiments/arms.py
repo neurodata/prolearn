@@ -35,8 +35,9 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     # parameter that depends on the horizon.
     "batch-gru-step": ("GRU", "GRU", "batch", None),
     # The typical Transformer, about Pro-MLP's size and without time
-    # features: rotary attention by step, so a query sees its offset to each
-    # context sample, and no parameter that depends on the horizon.
+    # features: rotary attention by step on a harmonic ladder, so a query
+    # sees its offset to each context sample, and no parameter that depends
+    # on the horizon.
     "batch-transformer-rope": ("TF", "Transformer", "batch", "rotary"),
     # The same recipes without time features (#281 Q60).
     "batch-transformer-tuned": ("TF (tuned)", "Transformer", "batch", None),
