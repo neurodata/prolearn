@@ -37,8 +37,14 @@ def test_auto_prefers_cuda_then_mps(monkeypatch: pytest.MonkeyPatch) -> None:
     """Device: "auto" takes CUDA, then MPS, then the CPU."""
 
     def available(cuda: bool, mps: bool) -> str:
-        monkeypatch.setattr(_device, "cuda_available", lambda torch: cuda)
-        monkeypatch.setattr(_device, "mps_available", lambda torch: mps)
+        def has_cuda(torch: Any) -> bool:
+            return cuda
+
+        def has_mps(torch: Any) -> bool:
+            return mps
+
+        monkeypatch.setattr(_device, "cuda_available", has_cuda)
+        monkeypatch.setattr(_device, "mps_available", has_mps)
         return _device.resolve_device(torch, "auto")
 
     assert available(cuda=True, mps=True) == "cuda"

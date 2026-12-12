@@ -126,8 +126,11 @@ def _cpu_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     from prolearn.nn import _device
 
-    monkeypatch.setattr(_device, "cuda_available", lambda torch: False)
-    monkeypatch.setattr(_device, "mps_available", lambda torch: False)
+    def hidden(torch: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(_device, "cuda_available", hidden)
+    monkeypatch.setattr(_device, "mps_available", hidden)
 
 
 SLOW_CALL = 1.0
