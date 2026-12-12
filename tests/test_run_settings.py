@@ -1808,3 +1808,30 @@ def test_typical_gru_and_tf_train_a_fixed_300_epochs(
     assert run["early_stopping"] is False
     assert model.time_features is None
     assert run["time_features"] == script.ARMS[slug][3]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("slug", ["batch-gru-step", "batch-transformer-rope"])
+def test_typical_gru_and_tf_fit_all_300_epochs(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
+) -> None:
+    """The typical GRU and TF, built as their runs build them, train every one
+    of their 300 epochs on a short stream, with no early stop."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = getattr(model, "estimator", model)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    script.run(script.SETTINGS["periodic-single"], slug, 0, git, device="cpu")
+    model = seen["model"]
+    # A short context keeps the fit fast. The epochs come from the recipe.
+    model.context_length = 4
+    rng = np.random.default_rng(0)
+    X = rng.uniform(1, 2, (12, 1)) * rng.choice([-1, 1], (12, 1))
+    y = (X[:, 0] > 0).astype(int)
+    model.fit(X, y, t=np.arange(1, 13))
+    assert model.n_iter_ == 300
