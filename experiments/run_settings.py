@@ -60,7 +60,7 @@ import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, cast
 
 import numpy as np
 from arms import ARMS, GPU_KINDS, NAMED_ONLY, SETTING_ARMS
@@ -884,13 +884,14 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
     }
 
 
-def network_device(choice: str = "auto") -> str:
+def network_device(choice: str = "auto") -> Literal["cpu", "cuda", "mps"]:
     """The device a network of a kind in ``GPU_KINDS`` runs on here, by the
     networks' own rule. The script picks it itself, so the meter and the run
     record the same one."""
     if choice == "cpu":
         return "cpu"
-    return resolve_device(importlib.import_module("torch"), choice)
+    chosen = resolve_device(importlib.import_module("torch"), choice)
+    return cast(Literal["cpu", "cuda", "mps"], chosen)
 
 
 def transformer_params(
@@ -1133,15 +1134,15 @@ def run(
         grid = grid[-1:]
     model: Any
     torch_device = network_device(device) if kind in GPU_KINDS else "cpu"
-    if kind in GPU_KINDS:
-        context_arguments: dict[str, Any] = {
-            "weights": UniformWeights(horizon),
-            "n_queries": ONLINE_QUERIES if mode == "online" else 8,
-            "early_stopping": mode == "batch",
-            "time_features": time_features(slug, setting),
-            "random_state": seed,
-            "device": torch_device,
-        }
+    # What the Transformer and GRU, the context learners, are built with.
+    context_arguments: dict[str, Any] = {
+        "weights": UniformWeights(horizon),
+        "n_queries": ONLINE_QUERIES if mode == "online" else 8,
+        "early_stopping": mode == "batch",
+        "time_features": time_features(slug, setting),
+        "random_state": seed,
+        "device": torch_device,
+    }
     if kind == "YDF":
         model = YDFObliqueClassifier(random_state=seed, **options)
         params = ydf_params(model)
