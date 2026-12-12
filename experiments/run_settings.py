@@ -479,18 +479,19 @@ for _slug in ("batch-transformer-tuned", "batch-gbt-tuned", "batch-ydf-tuned"):
 # Pro-GRU takes the tuned GRU's recipe (#274, #281 Q57).
 ARM_OPTIONS["batch-gru-tuned-harmonic"] = ARM_OPTIONS["batch-gru-tuned"]
 # The typical GRU and Transformer, each within 5% of Pro-MLP's 2,786
-# parameters: AdamW at 3e-3 for a fixed 100 epochs, with no early stopping.
-# A patience of 100 epochs keeps the training loss from stopping them sooner.
-FIXED_100: dict[str, Any] = {
+# parameters: AdamW at 3e-3 for a fixed TYPICAL_EPOCHS epochs, with no early
+# stopping. A patience as long keeps the training loss from stopping them sooner.
+TYPICAL_EPOCHS = 100
+FIXED_EPOCHS: dict[str, Any] = {
     "context_length": 64,
     "weight_decay": 0.0,
-    "max_iter": 100,
-    "n_iter_no_change": 100,
+    "max_iter": TYPICAL_EPOCHS,
+    "n_iter_no_change": TYPICAL_EPOCHS,
     "early_stopping": False,
 }
 # Two GRU layers of 16 and a head of 8, 2,850 parameters.
 ARM_OPTIONS["batch-gru-step"] = {
-    **FIXED_100,
+    **FIXED_EPOCHS,
     "rollout": True,
     "hidden_size": 16,
     "num_layers": 2,
@@ -502,7 +503,7 @@ ARM_OPTIONS["batch-gru-step"] = {
 # parameters. Its 8 rotary frequencies are pi / j for j = 1, 4, ..., 22: a
 # harmonic ladder like Pro-MLP's, spread over periods of 2 to 44 steps.
 ARM_OPTIONS["batch-transformer-rope"] = {
-    **FIXED_100,
+    **FIXED_EPOCHS,
     "d_model": 16,
     "nhead": 1,
     "num_layers": 1,

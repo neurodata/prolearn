@@ -9,6 +9,8 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Ask the maintainer about every other design decision a task needs, in the issue that holds the task. Do not settle a choice yourself, even one with a conventional default.
 - Three kinds of choice are the agent's to make without asking. Choose names for functions, files, arms and slugs. Reuse the hyperparameters the repo already uses for existing settings. Choose figure details within the rules under Results and figures. List these choices in the issue as decided, so the maintainer can object.
 - Write code only after every question the task needs is answered.
+- Every deep network built on torch takes a `device`, with the default `"auto"`: CUDA, then MPS, then the CPU. Tests pass `device="cpu"` for exact results.
+- State each setting's value once. Where two options must agree, such as a fixed epoch count and a patience as long, name the value and use the name for both.
 - Before writing an algorithm's code, write its pseudocode for its page in the docs' Algorithms section, and get the maintainer's confirmation.
 - Tag each implemented step with its pseudocode step id, write a property test per step, and give the second-lab reviewer the pseudocode page.
 
@@ -24,6 +26,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Run arms only through `runboard launch`, with neurodata/prolearn-dev's `experiments/launch.py`: `uv run --no-project ~/github/prolearn-dev/experiments/launch.py SETTING ARM... --seeds 0-4 --host skipjack`. It runs a snapshot of the checkout's working tree. No commit, review, issue or pull request is needed before a run.
 - Run on Skipjack by default. Run on the Mac, `--host mac`, only when the maintainer says to run locally. Skipjack's login needs the maintainer's MFA, and its shared socket often drops: check `ssh -O check skipjack` before each Skipjack step. If it is down, ask the maintainer to log in. Do not fall back to the Mac.
 - Each arm gets five seeds, `--seeds 0-4`, and counts as complete only when all five finish.
+- Launch arms with deep networks, such as Transformers, GRUs and language models, with `--gpu`. Run them on a CPU only to debug, or when the maintainer asks.
 - After a Skipjack sweep, check `sacct` before assuming its runs finished.
 - Each run writes its folder on the host, under `$RUNBOARD_RUNS/prolearn/folders/<snapshot>/<setting>/<arm>/seed<N>/`, with its checkpoints, so a stopped run resumes when the same snapshot runs it again.
 - `runboard keep` copies runs into neurodata/prolearn-dev's `runs/<snapshot>/`. Runs from any code may be kept there.
