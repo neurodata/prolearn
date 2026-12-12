@@ -1,0 +1,1 @@
+The seven result pages now make one point each, with one figure: a stream's samples above the risk of a learner with and without time, or the size figure. The stream panel draws any setting, above one or more risk panels.

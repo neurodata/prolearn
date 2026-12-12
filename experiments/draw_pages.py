@@ -1,4 +1,4 @@
-"""Draw the figures, the table and the reproduce commands of the result pages.
+"""Draw the figures and the reproduce commands of the result pages.
 
 Each result page under ``docs/experiments/`` makes one claim. :data:`PAGES`
 maps each page to its figures, and each figure to its panels, one setting
@@ -14,7 +14,6 @@ The script writes, into ``docs/experiments/figures/``:
   caption as Markdown, which the page includes. The caption ends with how
   many seeds the figure draws, so it stays true as seeds land.
 - ``<page>-reproduce.inc``, the page's ``run_settings.py`` commands.
-- ``generality.inc``, the table of where each learner works.
 
 A figure with nothing to draw writes an ``.inc`` that says so, so a page
 builds before its runs land. ``pages.json`` lists each page's figures, in
@@ -42,14 +41,14 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+from matplotlib.ticker import NullFormatter
 from result_folders import finished, read_runs, shown
-from run_settings import ARMS
-from scipy import stats
+from run_settings import ARMS, SETTINGS
 
 from prolearn import _draw
-from prolearn.datasets import make_periodic
 from prolearn.plotting import MARKERS, save_svg
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 
@@ -57,14 +56,7 @@ from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeature
 # above it. Single seeds above this are cut off at the top.
 RISK_TOP = 0.6
 
-# An arm beats chance when its prospective risk over the last quarter of its
-# run is below chance by a one-sided t-test over seeds at this level, and its
-# mean there is at least this margin below chance. Each seed gives its mean
-# over the checkpoints in that quarter, so one noisy checkpoint does not
-# decide. The margin keeps out arms at chance whose seeds happen to agree
-# closely, such as 0.497 to 0.498.
-ALPHA = 0.05
-MARGIN = 0.05
+# Late risk is the mean over the last quarter of a run's checkpoints.
 LAST_SHARE = 0.25
 
 
@@ -84,23 +76,6 @@ def late_risk(run: dict[str, Any]) -> float | None:
     return float(np.mean(values)) if values else None
 
 
-def beats_chance(runs: list[dict[str, Any]], chance: float) -> bool:
-    """Whether one arm's seeds end significantly below chance.
-
-    Each run gives one reading, its :func:`late_risk`. An arm with fewer than
-    two seeds, or with a run that has no reading, does not beat chance.
-    """
-    readings = [late_risk(run) for run in runs]
-    late = [value for value in readings if value is not None]
-    if len(late) < 2 or len(late) < len(readings):
-        return False
-    if np.mean(late) > chance - MARGIN:
-        return False
-    if np.ptp(late) == 0:
-        return True
-    return bool(stats.ttest_1samp(late, chance, alternative="less").pvalue < ALPHA)
-
-
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "experiments" / "figures"
 
@@ -108,18 +83,8 @@ OUT = ROOT / "docs" / "experiments" / "figures"
 SETTING_TITLES = {
     "periodic-single": "Switching, one sample per step",
     "periodic-poisson": "Switching, Poisson samples",
-    "linear-drift-steep": "Steep drift",
-    "linear-drift-steep-single": "Steep drift, one sample per step",
-}
-# Whether each setting has one sample per step. The forecasters read one
-# value per step, so they cannot run on the others. linear-drift-steep-single
-# is not in run_settings.SETTINGS until #233 merges, so this is stated here,
-# and a test checks it against SETTINGS where both have the setting.
-ONE_SAMPLE = {
-    "periodic-single": True,
-    "periodic-poisson": False,
-    "linear-drift-steep": False,
-    "linear-drift-steep-single": True,
+    "linear-drift-steep": "Drift",
+    "linear-drift-steep-single": "Drift, one sample per step",
 }
 DRIFT = ("linear-drift-steep", "linear-drift-steep-single")
 # The harmonic arms are named for their basis on a figure that also holds
@@ -149,9 +114,9 @@ class Panel:
 class RiskFigure:
     """Prospective risk of each panel's arms, against the step or FLOPs.
 
-    ``caption`` opens with the take-home message. ``tasks`` draws one
-    switching panel with a stream's samples above the risk, and task B's
-    steps shaded in both. ``renames``
+    ``caption`` opens with the take-home message. ``tasks`` draws a stream
+    of the first panel's setting above the risk panels, and on switching
+    shades task B's steps in each. ``renames``
     relabels algorithms in the legend.
     ``midway`` draws the risk of a boundary fitted midway on each drift
     panel. ``row_legends`` puts a legend under each row of panels, of that
@@ -198,7 +163,7 @@ class Page:
     figures: tuple[RiskFigure | SizeFigure, ...] = field(default_factory=tuple)
 
 
-# The size figures' arms: each class at its working encoding, in batch, on
+# The size figure's arms: each class at its working encoding, in batch, on
 # switching with one sample per step, where every class runs.
 SIZE_PANELS = (
     Panel(
@@ -208,7 +173,6 @@ SIZE_PANELS = (
             "batch-gbt-harmonic",
             "batch-transformer-harmonic",
             "batch-transformer-small-harmonic",
-            "batch-gru",
             "batch-deepar",
         ),
     ),
@@ -222,7 +186,7 @@ def online_row(
     Fourier features on switching and monomials on drift."""
     return (
         Panel("periodic-poisson", switching, f"Switching, {family}"),
-        Panel("linear-drift-steep", drift, f"Steep drift, {family}"),
+        Panel("linear-drift-steep", drift, f"Drift, {family}"),
     )
 
 
@@ -239,15 +203,11 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "An MLP that reads time approaches the Bayes risk on the "
-                    "switching task, and the same MLP without time stays at "
-                    "chance. Top: one stream's samples, input against step, "
-                    "filled for label 1 and hollow for label 0. The shaded "
-                    "steps flip each input's label. Bottom: Pro-MLP starts at "
-                    "chance, "
-                    "falls steeply, and levels off near the Bayes risk. MLP "
-                    "sees each input labeled both ways equally often, so it "
-                    "stays on the chance line."
+                    "Top: one stream's samples, filled for label 1 and hollow "
+                    "for label 0, with the steps of task B shaded. MLP sits on "
+                    "the chance line throughout, since each input is labeled "
+                    "both ways in equal measure. Pro-MLP leaves chance and ends "
+                    "near the Bayes risk."
                 ),
                 alt=(
                     "One stream of the switching setting, and prospective "
@@ -265,31 +225,27 @@ PAGES: tuple[Page, ...] = (
         "infinitely-many-tasks",
         (
             RiskFigure(
-                "r2-encoding",
+                "r2-drift",
                 (
                     Panel(
-                        "periodic-poisson",
-                        ("batch-mlp-harmonic", "batch-mlp-monomial-ahead"),
-                    ),
-                    Panel(
                         "linear-drift-steep",
-                        ("batch-mlp-harmonic", "batch-mlp-monomial-ahead"),
+                        ("batch-mlp-monomial-ahead", "batch-mlp"),
                     ),
                 ),
                 caption=(
-                    "Each time encoding works on one task and fails on the "
-                    "other. On the switching task (left), Fourier features "
-                    "reach the Bayes risk and monomials stay at chance. On "
-                    "steep drift (right), monomials let the MLP forecast the "
-                    "drift, and Fourier features do not."
+                    "Top: every fifth step of one stream. MLP stays near "
+                    "chance. Pro-MLP (monomial) falls below the line of a "
+                    "boundary fitted midway within a few checkpoints, and its "
+                    "seeds spread widely."
                 ),
                 alt=(
-                    "Prospective risk over time on the switching task and on "
-                    "steep drift, for the MLP with Fourier and with monomial "
-                    "time features"
+                    "One stream of drift, and prospective risk over time "
+                    "for the MLP with and without monomial time features"
                 ),
-                dashed=("batch-mlp-monomial-ahead",),
+                columns=1,
+                tasks=True,
                 midway=True,
+                dashed=("batch-mlp",),
             ),
         ),
     ),
@@ -301,25 +257,67 @@ PAGES: tuple[Page, ...] = (
                 (
                     Panel(
                         "periodic-poisson",
-                        ("batch-gbt-harmonic", "batch-gbt-monomial-ahead"),
-                    ),
-                    Panel(
-                        "linear-drift-steep",
-                        ("batch-gbt-harmonic", "batch-gbt-monomial-ahead"),
+                        (
+                            "batch-gbt-harmonic",
+                            "batch-gbt",
+                            "batch-ydf-tuned-harmonic",
+                            "batch-mlp-tuned-harmonic",
+                        ),
                     ),
                 ),
                 caption=(
-                    "With Fourier features the forest leaves chance on the "
-                    "switching task (left), and with monomials it does not. On "
-                    "steep drift (right), it stays at chance with either."
+                    "Forest stays at chance. Pro-Forest leaves chance and ends "
+                    "near the Bayes risk. Pro-Oblique Forest splits on sparse "
+                    "combinations of its inputs. Pro-MLP, from "
+                    "[the first page](prospective-learning.md), is drawn for "
+                    "comparison."
                 ),
                 alt=(
-                    "Prospective risk over time on the switching task and on "
-                    "steep drift, for the forest with Fourier and with "
-                    "monomial time features"
+                    "One stream of the switching setting, and prospective risk "
+                    "over time for the forest with and without Fourier "
+                    "features, for the oblique forest with them, and for "
+                    "Pro-MLP"
                 ),
-                dashed=("batch-gbt-monomial-ahead",),
-                midway=True,
+                columns=1,
+                tasks=True,
+                renames=(
+                    ("Pro-MLP (tuned)", "Pro-MLP"),
+                    ("Pro-Oblique Forest (tuned)", "Pro-Oblique Forest"),
+                ),
+                dashed=("batch-gbt",),
+            ),
+        ),
+    ),
+    Page(
+        "online-learning",
+        (
+            RiskFigure(
+                "r5-online",
+                (
+                    Panel(
+                        "periodic-poisson",
+                        (
+                            "online-mlp-harmonic",
+                            "online-mlp",
+                            "batch-mlp-tuned-harmonic",
+                        ),
+                    ),
+                ),
+                caption=(
+                    "OMLP stays at chance. Pro-OMLP leaves chance, and ends "
+                    "above the batch Pro-MLP of "
+                    "[the first page](prospective-learning.md), drawn for "
+                    "contrast."
+                ),
+                alt=(
+                    "One stream of the switching setting, and prospective risk "
+                    "over time for the online MLP with and without Fourier "
+                    "features, and for the batch Pro-MLP"
+                ),
+                columns=1,
+                tasks=True,
+                renames=(("Pro-MLP (tuned)", "Pro-MLP"),),
+                dashed=("online-mlp",),
             ),
         ),
     ),
@@ -327,109 +325,24 @@ PAGES: tuple[Page, ...] = (
         "context-learning",
         (
             RiskFigure(
-                "r3-switching",
-                (
-                    Panel(
-                        "periodic-single",
-                        (
-                            "batch-transformer-harmonic",
-                            "batch-transformer-rotary",
-                            "batch-transformer",
-                            "batch-gru",
-                        ),
-                    ),
-                ),
-                caption=(
-                    "The Transformers that read time leave chance, with Fourier "
-                    "features or rotary steps. TF and the GRU, without time, "
-                    "stay at chance."
-                ),
-                alt=(
-                    "Prospective risk over time on the switching task with one "
-                    "sample per step, for three batch Transformers and the GRU"
-                ),
-                columns=1,
-                dashed=("batch-transformer", "batch-gru"),
-            ),
-            RiskFigure(
-                "r3-gru",
+                "r3-context",
                 (
                     Panel(
                         "periodic-poisson",
-                        ("batch-gru-tuned-harmonic", "batch-gru-tuned"),
+                        ("batch-transformer-harmonic", "batch-transformer"),
                     ),
                 ),
                 caption=(
-                    "Pro-GRU leaves chance and ends near the Bayes risk. The "
-                    "GRU, without time features, stays at chance."
+                    "TF stays at chance. Pro-TF leaves chance and ends near "
+                    "the Bayes risk."
                 ),
                 alt=(
-                    "Prospective risk over time on the switching task with "
-                    "Poisson samples per step, for the tuned GRU with and "
-                    "without Fourier features"
+                    "One stream of the switching setting, and prospective risk "
+                    "over time for the Transformer with and without time"
                 ),
                 columns=1,
-                dashed=("batch-gru-tuned",),
-            ),
-            RiskFigure(
-                "r3-small",
-                (
-                    Panel(
-                        "periodic-single",
-                        (
-                            "batch-transformer-harmonic",
-                            "batch-transformer-small-harmonic",
-                        ),
-                        "Fourier features",
-                    ),
-                    Panel(
-                        "periodic-single",
-                        (
-                            "batch-transformer-rotary",
-                            "batch-transformer-small-rotary",
-                        ),
-                        "Rotary steps",
-                    ),
-                ),
-                caption=(
-                    "With Fourier features, a Transformer of about Pro-MLP's "
-                    "size (thin) learns as the full-size one (thick) does. "
-                    "With rotary steps, the small one stays at chance."
-                ),
-                alt=(
-                    "Prospective risk over time on the switching task with one "
-                    "sample per step, for full-size and small Transformers"
-                ),
-                thin=(
-                    "batch-transformer-small-harmonic",
-                    "batch-transformer-small-rotary",
-                ),
-            ),
-            RiskFigure(
-                "r3-drift",
-                (
-                    Panel(
-                        "linear-drift-steep",
-                        (
-                            "batch-transformer-monomial-ahead",
-                            "batch-transformer-rotary",
-                            "batch-transformer",
-                            "batch-gru",
-                        ),
-                    ),
-                ),
-                caption=(
-                    "On drift, Pro-TF (monomial) and the GRU reach the Bayes "
-                    "risk, and RoPE-TF swings between the Bayes risk and "
-                    "chance. TF ends near a boundary fitted midway."
-                ),
-                alt=(
-                    "Prospective risk over time on steep drift, for three batch "
-                    "Transformers and the GRU"
-                ),
-                columns=1,
-                midway=True,
-                dashed=("batch-transformer", "batch-gru"),
+                tasks=True,
+                dashed=("batch-transformer",),
             ),
         ),
     ),
@@ -441,95 +354,21 @@ PAGES: tuple[Page, ...] = (
                 (
                     Panel(
                         "periodic-single",
-                        (
-                            "batch-mlp-harmonic",
-                            "batch-deepar",
-                            "batch-deepar-small",
-                            "batch-chronos2",
-                        ),
-                    ),
-                    Panel(
-                        "linear-drift-steep-single",
-                        (
-                            "batch-mlp-monomial-ahead",
-                            "batch-deepar",
-                            "batch-deepar-small",
-                            "batch-chronos2",
-                        ),
+                        ("batch-mlp-harmonic", "batch-deepar", "batch-chronos2"),
                     ),
                 ),
                 caption=(
-                    "On the switching task (left), DeepAR leaves chance late, "
-                    "and DeepAR (small, thin) and Chronos-2 stay at chance. On "
-                    "steep drift (right), Chronos-2 is near the Bayes risk from "
-                    "its first checkpoint, and DeepAR gets there slowly."
+                    "Chronos-2 stays at chance. DeepAR leaves chance late and "
+                    "unevenly. Pro-MLP ends lowest, with about a millionth of "
+                    "DeepAR's training FLOPs."
                 ),
                 alt=(
-                    "Prospective risk over time on the switching task and on "
-                    "steep drift, both with one sample per step, for Pro-MLP, "
-                    "DeepAR at two sizes and Chronos-2"
+                    "One stream of the switching setting with one sample per "
+                    "step, and prospective risk over time for Pro-MLP, DeepAR "
+                    "and Chronos-2"
                 ),
-                midway=True,
-                thin=("batch-deepar-small",),
-            ),
-        ),
-    ),
-    Page(
-        "online-learning",
-        (
-            RiskFigure(
-                "r5-online",
-                (
-                    *online_row(
-                        "MLPs",
-                        ("batch-mlp-harmonic", "online-mlp-harmonic"),
-                        ("batch-mlp-monomial-ahead", "online-mlp-monomial-ahead"),
-                    ),
-                    *online_row(
-                        "forests",
-                        ("batch-gbt-harmonic", "online-arf-harmonic"),
-                        ("batch-gbt-monomial-ahead", "online-arf-monomial-ahead"),
-                    ),
-                    *online_row(
-                        "Transformers",
-                        ("batch-transformer-harmonic", "online-transformer-harmonic"),
-                        (
-                            "batch-transformer-monomial-ahead",
-                            "online-transformer-monomial-ahead",
-                        ),
-                    ),
-                    Panel(
-                        "periodic-poisson",
-                        ("batch-gru", "online-gru"),
-                        "Switching, GRUs",
-                    ),
-                    Panel(
-                        "linear-drift-steep",
-                        ("batch-gru", "online-gru"),
-                        "Steep drift, GRUs",
-                    ),
-                ),
-                caption=(
-                    "Online, each family does what it does in batch, except "
-                    "the GRU on drift. Batch is solid and online dashed. Rows: "
-                    "the MLPs, the forests, the Transformers and the GRUs."
-                ),
-                alt=(
-                    "Prospective risk over time, batch and online, of the MLPs, "
-                    "forests, Transformers and GRUs on the switching task and "
-                    "on steep drift"
-                ),
-                midway=True,
-                row_legends=True,
-                dashed=(
-                    "online-mlp-harmonic",
-                    "online-mlp-monomial-ahead",
-                    "online-arf-harmonic",
-                    "online-arf-monomial-ahead",
-                    "online-transformer-harmonic",
-                    "online-transformer-monomial-ahead",
-                    "online-gru",
-                ),
+                columns=1,
+                tasks=True,
             ),
         ),
     ),
@@ -540,99 +379,18 @@ PAGES: tuple[Page, ...] = (
                 "r6-flops",
                 SIZE_PANELS,
                 caption=(
-                    "Low risk comes at the cheap end of training FLOPs with the "
-                    "MLP and the forest. The Transformers sit far to their "
-                    "right, and DeepAR farthest."
+                    "Pro-TF (small) reaches the lowest late risk, at about a "
+                    "hundredth of Pro-TF's training FLOPs. Pro-MLP and "
+                    "Pro-Forest train cheapest. DeepAR costs the most and ends "
+                    "highest. A dot's area grows with the learner's size, "
+                    "which the legend gives."
                 ),
                 alt="Late prospective risk against total training FLOPs, per seed",
                 kind="flops",
             ),
-            SizeFigure(
-                "r6-weights",
-                SIZE_PANELS,
-                caption=(
-                    "Low risk comes at a few thousand parameters and at a "
-                    "hundred thousand. For the forest these are the split "
-                    "features, thresholds and leaf values that prediction reads."
-                ),
-                alt="Late prospective risk against parameter count, per seed",
-                kind="weights",
-            ),
         ),
     ),
 )
-
-# The generality table: each learner, by the arms that make it, one per time
-# encoding, and the columns, one per setting.
-# The generality table's columns, by title, and the setting each reads. The
-# forecasters run only with one sample per step, so their cells read the
-# same task with one sample per step instead.
-GENERALITY_COLUMNS = {
-    "Switching": "periodic-poisson",
-    "Steep drift": "linear-drift-steep",
-}
-FORECASTER_SETTINGS = {
-    "periodic-poisson": "periodic-single",
-    "linear-drift-steep": "linear-drift-steep-single",
-}
-# The generality table: a section per family, a row per time encoding, and
-# each row's batch arm and online arm, None where the family has none.
-GENERALITY_SECTIONS: tuple[tuple[str, tuple[tuple[str, str, str | None], ...]], ...] = (
-    (
-        "MLPs",
-        (
-            ("Fourier", "batch-mlp-harmonic", "online-mlp-harmonic"),
-            ("monomial", "batch-mlp-monomial-ahead", "online-mlp-monomial-ahead"),
-        ),
-    ),
-    (
-        "Forests",
-        (
-            ("Fourier", "batch-gbt-harmonic", "online-arf-harmonic"),
-            ("monomial", "batch-gbt-monomial-ahead", "online-arf-monomial-ahead"),
-        ),
-    ),
-    (
-        "Transformers",
-        (
-            ("Fourier", "batch-transformer-harmonic", "online-transformer-harmonic"),
-            (
-                "monomial",
-                "batch-transformer-monomial-ahead",
-                "online-transformer-monomial-ahead",
-            ),
-            ("rotary", "batch-transformer-rotary", "online-transformer-rotary"),
-        ),
-    ),
-    (
-        "Transformers (small)",
-        (
-            ("Fourier", "batch-transformer-small-harmonic", None),
-            ("monomial", "batch-transformer-small-monomial-ahead", None),
-            ("rotary", "batch-transformer-small-rotary", None),
-        ),
-    ),
-    ("GRUs", (("query offsets", "batch-gru", "online-gru"),)),
-    (
-        "Forecasters",
-        (
-            ("DeepAR", "batch-deepar", None),
-            ("DeepAR (small)", "batch-deepar-small", None),
-            ("Chronos-2", "batch-chronos2", None),
-        ),
-    ),
-    (
-        "Language models",
-        (
-            ("Qwen", "batch-qwen", None),
-            ("Gemma", "batch-gemma", None),
-            ("Astra", "batch-astra", None),
-        ),
-    ),
-)
-FORECASTERS = {"batch-deepar", "batch-deepar-small", "batch-chronos2"}
-ENCODING = {"harmonic": "Fourier", "rotary": "rotary"}
-
 
 # Reading the runs.
 
@@ -833,15 +591,17 @@ def panel_rows(
 LABEL_STYLES = ((0, "#8a8f99", "none"), (1, _draw.INK, _draw.INK))
 
 
-def task_grid() -> tuple[Figure, list[Any], list[Any]]:
-    """A figure 7.2 inches wide: a stream's samples above the risk panel.
-    Returns the figure, the risk axes, and the samples axes."""
+def task_grid(n: int = 1) -> tuple[Figure, list[Any], list[Any]]:
+    """A figure 7.2 inches wide: a stream's samples above ``n`` risk panels
+    side by side. Returns the figure, the risk axes, and the samples axes."""
     with _draw.style():
         figure = plt.figure(figsize=(_draw.MAX_WIDTH, 4.4), layout="constrained")
-        rows = figure.add_gridspec(2, 1, height_ratios=(2, 5))
-        risk = figure.add_subplot(rows[1])
-        samples = figure.add_subplot(rows[0], sharex=risk)
-    return figure, [risk], [samples]
+        rows = figure.add_gridspec(2, n, height_ratios=(2, 5))
+        risks = [figure.add_subplot(rows[1, i]) for i in range(n)]
+        samples = figure.add_subplot(rows[0, :], sharex=risks[0])
+        for ax in risks[1:]:
+            ax.sharex(risks[0])
+    return figure, risks, [samples]
 
 
 def shade_task_b(ax: Any, period: int, n_steps: int) -> None:
@@ -860,15 +620,25 @@ def shade_task_b(ax: Any, period: int, n_steps: int) -> None:
         )
 
 
-def draw_tasks(axes: Sequence[Any], risk: Any, params: Mapping[str, Any]) -> None:
-    """Draw one stream of the switching setting, input against step, and
-    shade task B's steps in it and behind the risk."""
+# On drift a stream has 20 samples a step, so the stream panel draws
+# every fifth step, and the drift reads as two bands.
+DRIFT_EVERY = 5
+
+
+def draw_tasks(axes: Sequence[Any], risks: Sequence[Any], setting: str) -> None:
+    """Draw one stream of a setting, as run_settings.py draws seed 0's, input
+    against step. On a switching setting, shade task B's steps in it and
+    behind each risk panel."""
     (samples,) = axes
-    period, n_steps = params["period"], params["n_steps"]
+    spec = SETTINGS[setting]
+    params, n_steps = spec["params"], spec["n_steps"]
     with _draw.style():
-        X, y, t = make_periodic(
-            n_steps, period, samples_per_step=stats.poisson(1), random_state=0
+        X, y, t = spec["generator"](
+            n_steps, **params, samples_per_step=spec["samples_per_step"], random_state=0
         )
+        if setting in DRIFT:
+            keep = t % DRIFT_EVERY == 0
+            X, y, t = X[keep], y[keep], t[keep]
         for label, edge, face in LABEL_STYLES:
             keep = y == label
             samples.scatter(
@@ -881,12 +651,14 @@ def draw_tasks(axes: Sequence[Any], risk: Any, params: Mapping[str, Any]) -> Non
                 linewidths=0.6,
                 label=f"y = {label}",
             )
-        samples.set_ylim(-2.4, 2.4)
-        samples.set_yticks([-2, 0, 2])
         samples.set_ylabel("Input")
         samples.tick_params(axis="x", labelbottom=False)
-        shade_task_b(samples, period, n_steps)
-        shade_task_b(risk, period, n_steps)
+        if "period" not in params:
+            return
+        samples.set_ylim(-2.4, 2.4)
+        samples.set_yticks([-2, 0, 2])
+        for ax in (samples, *risks):
+            shade_task_b(ax, params["period"], n_steps)
 
 
 def arm_key(arm: _draw.Arm) -> tuple[Any, ...]:
@@ -1064,7 +836,7 @@ def draw_risk(
     styles, labels, widths = contrast_styles(every, spec, names)
     task_axes: list[Any] = []
     if spec.tasks:
-        figure, axes, task_axes = task_grid()
+        figure, axes, task_axes = task_grid(len(spec.panels))
         rows = [(figure, axes)]
     elif spec.row_legends:
         figure, rows = panel_rows(len(spec.panels), spec.columns, 2.7)
@@ -1078,8 +850,7 @@ def draw_risk(
         ):
             draw_panel(ax, panel, group, result, styles, labels, spec, log, widths)
         if task_axes:
-            result = next(r for r, _ in parts if r is not None)
-            draw_tasks(task_axes, axes[0], result["setting"]["params"])
+            draw_tasks(task_axes, axes, spec.panels[0].setting)
         for _, row in rows:
             for ax in row[1:]:
                 ax.set_ylabel("")
@@ -1160,10 +931,23 @@ def risk_axis(ax: Any, levels: Sequence[float]) -> None:
 
 
 SIZE_LABELS = {
-    "flops": ("Total training FLOPs, log scale", "Late prospective risk"),
-    "weights": ("Parameters, log scale", "Late prospective risk"),
+    "flops": ("Total training FLOPs, log scale", "Late prospective risk, log scale"),
+    "weights": ("Parameters, log scale", "Late prospective risk, log scale"),
 }
 TREE_MARKER = "*"
+
+
+# The size figure's smallest dot, in points across, and the opacity of a
+# batch dot's fill, so a large dot does not hide the dots under it.
+DOT_SIZE = 5.0
+DOT_FILL = 0.3
+
+
+def size_label(count: float, tree: bool) -> str:
+    """A size for a legend entry: weights as parameters, a forest's count as
+    tree values."""
+    short = f"{count / 1000:.1f}k" if count < 10_000 else f"{count / 1000:.0f}k"
+    return f"{short} {'tree values' if tree else 'parameters'}"
 
 
 def size_points(run: Mapping[str, Any], kind: str) -> tuple[float, float] | None:
@@ -1183,7 +967,15 @@ def draw_size(
 ) -> tuple[Figure | None, str, dict[str, list[str]]]:
     """Draw a size figure: one dot per seed, the family's color, filled for
     batch arms and hollow for online, as their curves are solid and dashed,
-    trees as stars."""
+    trees as stars.
+
+    Late risk is on a log axis, so risks a decade apart read apart. The axis
+    has no place for 0, so it draws no Bayes line, and a seed whose late
+    risk is 0 sits at the bottom of the axis, as the caption says.
+
+    A dot's area is proportional to its run's size, by :func:`size_of`, and
+    each learner's legend entry gives its median size. A seed that records
+    no size takes its arm's median."""
     names = figure_names(spec)
     parts = [panel_result(root, p, names) for p in spec.panels]
     drawn = {p.setting: arms for p, (_, arms) in zip(spec.panels, parts, strict=True)}
@@ -1198,34 +990,49 @@ def draw_size(
     handles: dict[str, Any] = {}
     seeds: list[int] = []
     left_out = 0
+    at_zero = 0
+    counts: dict[str, tuple[float, bool]] = {}
     with _draw.style():
         for ax, panel, group, (result, _) in zip(
             axes, spec.panels, groups, parts, strict=True
         ):
             _draw.set_title(ax, SETTING_TITLES[panel.setting], loc="left")
             xs: list[float] = []
+            points: list[tuple[tuple[float, float], dict[str, Any]]] = []
             for arm in group:
                 color, _, marker = styles[arm_key(arm)]
+                runs = [{**v["run"], "series": v["series"]} for v in arm.results]
+                known = [n for n, _ in map(size_of, runs) if n is not None]
+                middle = float(np.median(known)) if known else None
+                if middle is not None:
+                    tree_count = size_of(runs[0])[1]
+                    counts[labels[arm_key(arm)]] = (middle, tree_count)
                 tree = arm.family.split(maxsplit=1)[1] in ("GBT", "ARF")
                 marker = TREE_MARKER if tree else (marker or "o")
                 fill = color if arm.mode == "batch" else "none"
                 seeds.append(len(arm.results))
-                for view in arm.results:
-                    point = size_points(
-                        {**view["run"], "series": view["series"]}, spec.kind
-                    )
+                for run in runs:
+                    point = size_points(run, spec.kind)
                     if point is None:
                         left_out += 1
                         continue
                     xs.append(point[0])
-                    ax.plot(
-                        *point,
-                        marker=marker,
-                        color=color,
-                        mfc=fill,
-                        markersize=_draw.MARKER_SIZE + 1,
-                        linestyle="none",
-                        label=labels[arm_key(arm)],
+                    size = size_of(run)[0] or middle
+                    points.append(
+                        (
+                            point,
+                            {
+                                "marker": marker,
+                                "color": color,
+                                "mfc": to_rgba(fill, DOT_FILL)
+                                if arm.mode == "batch"
+                                else fill,
+                                "mec": color,
+                                "size": size,
+                                "linestyle": "none",
+                                "label": labels[arm_key(arm)],
+                            },
+                        )
                     )
                 handles.setdefault(
                     labels[arm_key(arm)],
@@ -1239,29 +1046,46 @@ def draw_size(
                         linestyle="none",
                     ),
                 )
+            ys = np.array([y for (_, y), _ in points])
+            positive = ys[ys > 0]
+            floor = (
+                10 ** math.floor(math.log10(positive.min())) if positive.size else 1e-3
+            )
+            sizes = [st["size"] for _, st in points if st["size"]]
+            least = min(sizes) if sizes else 1.0
+            for (x, y), style in points:
+                at_zero += int(y <= 0)
+                size = style.pop("size") or least
+                style["markersize"] = DOT_SIZE * math.sqrt(size / least)
+                ax.plot(x, max(y, floor), **style)
             x_label = SIZE_LABELS[spec.kind][0]
             if xs:
                 _draw.bound(ax, "x", min(xs) / 2, max(xs) * 2, log=True)
+            _draw.bound(ax, "y", floor, RISK_TOP, log=True)
+            decades = [10.0**k for k in range(round(math.log10(floor)), 0)]
+            ax.set_yticks(decades, [f"{d:g}" for d in decades])
+            ax.yaxis.set_minor_formatter(NullFormatter())
             if result is not None:
-                reference = result["reference"]
-                chance = reference["chance"]["value"]
-                bayes = reference["bayes"]["value"]
+                chance = result["reference"]["chance"]["value"]
                 ax.axhline(chance, label=_draw.CHANCE_LABEL, **_draw.CHANCE_STYLE)
-                levels = [chance]
-                if bayes is not None:
-                    ax.axhline(bayes, label=_draw.BAYES_LABEL, **_draw.BAYES_STYLE)
-                    levels.append(bayes)
-                risk_axis(ax, levels)
             ax.set_xlabel(x_label)
         axes[0].set_ylabel(SIZE_LABELS[spec.kind][1])
         for ax in axes[1:]:
             ax.set_ylabel("")
     legend(figure, axes, every, handles)
+    for box in figure.legends:
+        for text in box.get_texts():
+            if text.get_text() in counts:
+                text.set_text(
+                    f"{text.get_text()}, {size_label(*counts[text.get_text()])}"
+                )
     low, high = (min(seeds), max(seeds)) if seeds else (0, 0)
     count = f"{low}" if low == high else f"{low} to {high}"
     note = f"One dot per seed, {count} seeds per arm."
     if left_out:
         note += f" {left_out} seeds have no reading for this figure and are left out."
+    if at_zero:
+        note += f" {at_zero} seeds with a late risk of 0 sit at the bottom of the axis."
     return figure, note, drawn
 
 
@@ -1371,135 +1195,6 @@ def draw_page(
     return drawn, entries
 
 
-def bar(setting: str, result: Mapping[str, Any]) -> float:
-    """The risk a learner must beat in a setting: what a learner without time
-    can reach.
-
-    On the switching tasks that is chance, since each input is labeled both
-    ways in equal measure. On drift it is the risk of a boundary fitted
-    midway, by :func:`midway_risk`, since a learner without time can track
-    where the classes are.
-    """
-    if setting in DRIFT:
-        slope = result["setting"]["params"]["slope"]
-        return midway_risk(slope, result["runs"][0]["horizon"])
-    return result["reference"]["chance"]["value"]
-
-
-def verdict(root: Path, setting: str, arms: Sequence[str]) -> str:
-    """A generality cell: whether a learner beats the setting's bar, and with
-    which time encoding.
-
-    "Cannot run" when the learner needs one sample per step and the setting
-    has more. "Not run" when none of its arms is shown with a finished run.
-    "Works" when an arm beats :func:`bar` by the pages' rule, as
-    :func:`beats_chance` decides it with the bar in place of
-    chance, naming the encodings that do. Otherwise "fails".
-    """
-    if set(arms) & FORECASTERS and not ONE_SAMPLE[setting]:
-        return "cannot run"
-    working: list[str] = []
-    ran = False
-    for arm in arms:
-        result = arm_result(root, setting, arm)
-        if result is None:
-            continue
-        ran = True
-        if beats_chance(result["runs"], bar(setting, result)):
-            working.append(encoding(arm))
-    if not ran:
-        return "not run"
-    if not working:
-        return "fails"
-    named = [w for w in working if w]
-    return "works" + (f" ({', '.join(named)})" if len(arms) > 1 and named else "")
-
-
-def encoding(arm: str) -> str:
-    """The name of an arm's time encoding, for the generality table."""
-    kind = ARMS[arm][3]
-    if kind == "polynomial":
-        return ARMS[arm][0].rsplit("(", 1)[1].rstrip(")")
-    return ENCODING.get(kind or "", "")
-
-
-# Each verdict's mark in the generality table, with the key the page shows.
-# A learner that did not run, or cannot, shows a dash.
-MARKS = {
-    "works": "🟢",
-    "fails": "🔴",
-    "cannot run": "\u2013",
-    "not run": "\u2013",
-}
-
-
-def mark(cell: str) -> str:
-    """A verdict as its colored mark, followed by the encodings that work."""
-    for verdict_, symbol in MARKS.items():
-        if cell == verdict_ or cell.startswith(f"{verdict_} ("):
-            named = cell.removeprefix(verdict_).strip(" ()")
-            return f"{symbol} {named}".strip()
-    raise ValueError(f"no mark for {cell!r}")
-
-
-def glyph(cell: str, mode: str) -> str:
-    """A verdict as an HTML span: a dot in the verdict's color, filled for the
-    batch arm and outlined for the online arm, or a dash for an arm that did
-    not run. The page's stylesheet draws the dots."""
-    kind = cell.split(" (")[0]
-    if kind in ("not run", "cannot run"):
-        return '<span class="none">\u2013</span>'
-    return f'<span class="dot {kind} {mode}"></span>'
-
-
-def generality(root: Path) -> str:
-    """The generality table, as an HTML block for the page: its key above it,
-    a section per family with a rule above each, a row per time encoding, and
-    in each cell the batch arm's mark, then the online arm's."""
-    titles = list(GENERALITY_COLUMNS)
-    key = (
-        "<ul>"
-        "<li>Color marks the verdict:<ul>"
-        f"<li>Green {glyph('works', 'batch')}: beats what a learner without "
-        "time reaches</li>"
-        f"<li>Red {glyph('fails', 'batch')}: does not</li></ul></li>"
-        "<li>Fill marks the mode:<ul>"
-        f"<li>Filled {glyph('works', 'batch')}: batch</li>"
-        f"<li>Outline {glyph('works', 'online')}: online</li></ul></li>"
-        f"<li>{glyph('not run', 'batch')}: not run</li>"
-        "</ul>"
-    )
-    head = "".join(f"<th>{t}</th>" for t in titles)
-    body: list[str] = []
-    for section, rows in GENERALITY_SECTIONS:
-        body.append(
-            f'<tr class="section"><th colspan="{len(titles) + 1}">{section}</th></tr>'
-        )
-        for label, batch, online in rows:
-            cells = []
-            for setting in GENERALITY_COLUMNS.values():
-                if batch in FORECASTERS:
-                    setting = FORECASTER_SETTINGS[setting]
-                marks = [
-                    glyph(verdict(root, setting, (arm,)), mode)
-                    if arm
-                    else glyph("not run", mode)
-                    for arm, mode in ((batch, "batch"), (online, "online"))
-                ]
-                cells.append(f"<td>{' '.join(marks)}</td>")
-            body.append(f"<tr><td>{label}</td>{''.join(cells)}</tr>")
-    table = (
-        '<table class="generality">'
-        f"<thead><tr><th></th>{head}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table>"
-    )
-    return (
-        "```{raw} html\n"
-        f'<div class="generality generality-key">{key}</div>\n{table}\n'
-        "```\n"
-    )
-
-
 def pages_and_arms() -> Iterator[tuple[str, str, str]]:
     """Every page, setting and arm the map names."""
     for page in PAGES:
@@ -1513,14 +1208,12 @@ PAGES_NAME = "pages.json"
 
 
 def draw_all(root: Path, out: Path) -> None:
-    """Draw every page and the generality table into ``out``, and list them
-    in ``pages.json``."""
+    """Draw every page into ``out``, and list them in ``pages.json``."""
     out.mkdir(parents=True, exist_ok=True)
     listed = []
     for page in PAGES:
         _, entries = draw_page(root, page, out)
         listed.append({"slug": page.slug, "figures": entries})
-    write_whole(out / "generality.inc", generality(root))
     drawn: dict[str, Any] = {
         "drawn": datetime.now(UTC).isoformat(timespec="seconds"),
         "pages": listed,
@@ -1530,7 +1223,7 @@ def draw_all(root: Path, out: Path) -> None:
 
 
 def main() -> None:
-    """Draw the result pages' figures, table and commands."""
+    """Draw the result pages' figures and commands."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--runs", type=Path, default=ROOT, help="the clone whose results/ to draw"

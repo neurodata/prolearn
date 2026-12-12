@@ -847,27 +847,6 @@ def test_one_sample_drift_runs_the_forecasters(script: ModuleType) -> None:
     assert script.PALETTES["linear-drift-steep-single"] is script.DRIFT_COLORS
 
 
-def test_beats_chance_needs_a_margin_and_a_test() -> None:
-    """Seeds that agree closely just below chance do not beat it, one seed
-    cannot, and a mean well below chance with consistent seeds does. Each
-    seed reads its mean over the last quarter of its checkpoints."""
-    sys.path.insert(0, str(ROOT / "experiments"))
-    try:
-        import draw_pages
-    finally:
-        sys.path.remove(str(ROOT / "experiments"))
-
-    def runs(*late: float | None) -> list[dict[str, Any]]:
-        return [{"series": [{"t": 100, "prospective_risk": v}]} for v in late]
-
-    assert not draw_pages.beats_chance(runs(0.497, 0.498, 0.498), 0.5)
-    assert not draw_pages.beats_chance(runs(0.0), 0.5)
-    assert not draw_pages.beats_chance(runs(0.46, 0.0, 0.5), 0.5)
-    assert not draw_pages.beats_chance(runs(0.1, None, 0.1), 0.5)
-    assert draw_pages.beats_chance(runs(0.0, 0.0, 0.0), 0.5)
-    assert draw_pages.beats_chance(runs(0.33, 0.26, 0.26), 0.5)
-
-
 def test_late_risk_averages_the_last_quarter() -> None:
     """A swing at the last checkpoint is averaged with the rest of the last
     quarter, and checkpoints before it are left out."""
