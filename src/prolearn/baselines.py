@@ -1036,6 +1036,9 @@ class WorkerClassifier:
     worker_name: ClassVar[str] = ""
     #: The worker's script, in its folder.
     worker_script: ClassVar[str] = "worker.py"
+    #: Whether the worker may label a sample outside ``classes_``, to count
+    #: a sample it could not label as an error.
+    labels_outside_classes: ClassVar[bool] = False
 
     # Defaults the meter reads before the worker reports. As class
     # attributes, they do not mark an instance as fitted.
@@ -1501,7 +1504,8 @@ class WorkerClassifier:
         Returns
         -------
         ndarray of shape (n_samples,)
-            The predicted labels, from ``classes_``.
+            The predicted labels, from ``classes_`` unless
+            ``labels_outside_classes`` is set.
         """
         self._check_fitted()
         inputs, steps, _ = self._check(X, t)
@@ -1512,7 +1516,9 @@ class WorkerClassifier:
                 f"the worker's labels have shape {labels.shape}, "
                 f"not {(inputs.shape[0],)}"
             )
-        if not np.all(np.isin(labels, self.classes_)):
+        if not self.labels_outside_classes and not np.all(
+            np.isin(labels, self.classes_)
+        ):
             raise WorkerError("the worker predicted a label outside classes_")
         return labels
 
@@ -1722,6 +1728,7 @@ class AstraClassifier(WorkerClassifier):
     """
 
     worker_name: ClassVar[str] = "astra"
+    labels_outside_classes: ClassVar[bool] = True
 
     def __init__(
         self,
@@ -1755,33 +1762,6 @@ class AstraClassifier(WorkerClassifier):
         super().__init__(
             baselines_dir=baselines_dir, timeout=timeout, log_file=log_file
         )
-
-    def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
-        """Return Astra's label of each sample.
-
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            The inputs.
-        t : array-like of shape (n_samples,)
-            The step of each sample.
-
-        Returns
-        -------
-        ndarray of shape (n_samples,)
-            The predicted labels. A sample left unlabeled after the retries
-            gets a label outside ``classes_``, so it counts as an error.
-        """
-        self._check_fitted()
-        inputs, steps, _ = self._check(X, t)
-        out = self._call("predict", {"X": inputs, "t": steps})
-        labels = np.asarray(out.get("y"))
-        if labels.shape != (inputs.shape[0],):
-            raise WorkerError(
-                f"the worker's labels have shape {labels.shape}, "
-                f"not {(inputs.shape[0],)}"
-            )
-        return labels
 
 
 class QwenClassifier(WorkerClassifier):
@@ -1840,6 +1820,7 @@ class QwenClassifier(WorkerClassifier):
     """
 
     worker_name: ClassVar[str] = "qwen"
+    labels_outside_classes: ClassVar[bool] = True
 
     def __init__(
         self,
@@ -1903,33 +1884,6 @@ class QwenClassifier(WorkerClassifier):
                 f"not {rows!r}"
             )
         super()._start()
-
-    def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
-        """Return Qwen's label of each sample.
-
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            The inputs.
-        t : array-like of shape (n_samples,)
-            The step of each sample.
-
-        Returns
-        -------
-        ndarray of shape (n_samples,)
-            The predicted labels. A sample left unlabeled after the retries
-            gets a label outside ``classes_``, so it counts as an error.
-        """
-        self._check_fitted()
-        inputs, steps, _ = self._check(X, t)
-        out = self._call("predict", {"X": inputs, "t": steps})
-        labels = np.asarray(out.get("y"))
-        if labels.shape != (inputs.shape[0],):
-            raise WorkerError(
-                f"the worker's labels have shape {labels.shape}, "
-                f"not {(inputs.shape[0],)}"
-            )
-        return labels
 
 
 class GemmaClassifier(QwenClassifier):
