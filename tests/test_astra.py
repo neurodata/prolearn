@@ -16,7 +16,6 @@ import re
 import shutil
 import stat
 import sys
-import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -24,6 +23,7 @@ from typing import Any
 import astra_model
 import numpy as np
 import pytest
+from _helpers import serve_locally
 from astra_model import (
     AstraModel,
     build_prompt,
@@ -426,19 +426,8 @@ class FakeAPI(http.server.BaseHTTPRequestHandler):
 def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     """Serve the fake API on a free local port, with a test key."""
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-    server: Any = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeAPI)
-    requests: list[Any] = []
-    server.requests = requests
-    server.modes = ["good"]
-    server.base = f"http://127.0.0.1:{server.server_address[1]}/v1"
-    # A short poll lets shutdown return at once, not after the default 0.5 s.
-    thread = threading.Thread(
-        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
-    )
-    thread.start()
-    yield server
-    server.shutdown()
-    server.server_close()
+    with serve_locally(FakeAPI) as server:
+        yield server
 
 
 def api_model(api: Any, **params: Any) -> AstraModel:

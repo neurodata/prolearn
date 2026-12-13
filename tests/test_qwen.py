@@ -16,7 +16,6 @@ import re
 import stat
 import subprocess
 import sys
-import threading
 import types
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,7 +24,7 @@ from typing import Any, ClassVar
 import numpy as np
 import pytest
 import qwen_model
-from _helpers import sign_stream
+from _helpers import serve_locally, sign_stream
 from astra_model import build_prompt
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -118,16 +117,8 @@ class FakeVLLM(http.server.BaseHTTPRequestHandler):
 @pytest.fixture
 def vllm() -> Iterator[Any]:
     """Serve the fake vLLM on a free local port."""
-    server: Any = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeVLLM)
-    requests: list[Any] = []
-    server.requests = requests
-    server.modes = ["good"]
-    server.base = f"http://127.0.0.1:{server.server_address[1]}/v1"
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield server
-    server.shutdown()
-    server.server_close()
+    with serve_locally(FakeVLLM) as server:
+        yield server
 
 
 def fitted(vllm: Any, **params: Any) -> QwenModel:
