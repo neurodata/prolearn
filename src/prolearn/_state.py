@@ -52,9 +52,7 @@ def describe(value: Any) -> Any:
         # Only an object's own parameters: a learner may fit one in place,
         # as the Transformer does its time features.
         own = {
-            name: item
-            for name, item in vars(value).items()
-            if not _is_learned(name)
+            name: item for name, item in vars(value).items() if not _is_learned(name)
         }
         return {"class": type(value).__qualname__, **describe(own)}
     return ["object", type(value).__qualname__]
