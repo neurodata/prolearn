@@ -14,12 +14,7 @@ from prolearn.nn._size import network_size
 
 
 class TorchBase(DeviceMixin):
-    """The shared part of a torch learner, with its network in ``_network``.
-
-    It imports torch, keeps the running moments that standardize the inputs,
-    maps labels to their indices in ``classes_``, checks ``min_iter`` and
-    reports the network's size.
-    """
+    """The shared part of a torch learner, with its network in ``_network``."""
 
     _network: Any
     _count: int

@@ -86,24 +86,8 @@ def check_early_stopping(
 ) -> str | None:
     """The early-stopping rule, or None, checking its settings.
 
-    Parameters
-    ----------
-    early_stopping : {False, True, "prospective", "classical"} or None
-        The rule. ``True`` means ``"prospective"``, and ``False`` or None
-        means no early stopping.
-    validation_fraction : float
-        The share held out, strictly between 0 and 1.
-    validation_loss : str
-        The loss scored on the held-out samples, checked by
-        :func:`check_validation_loss`.
-    refit : bool, default=True
-        Whether the fit refits on every sample.
-
-    Returns
-    -------
-    str or None
-        ``"prospective"``, ``"classical"``, or None without early stopping.
-        The other settings are checked only with a rule.
+    ``True`` means ``"prospective"``, and ``False`` or None means no early
+    stopping. The other settings are checked only with a rule.
     """
     rule = early_stopping
     if rule is True:
@@ -126,28 +110,10 @@ def check_early_stopping(
 def check_batch_fit(
     n_samples: int, y: Any, classes: Any, steps: Any
 ) -> tuple[NDArray[Any], NDArray[Any], NDArray[Any]]:
-    """Check the labels, classes and steps a batch ``fit`` takes.
+    """Check a batch fit's ``y``, ``classes`` and ``steps``.
 
-    Parameters
-    ----------
-    n_samples : int
-        The rows of ``X``.
-    y : array-like of shape (n_samples,)
-        The labels.
-    classes : array-like or None
-        Every label. None takes the labels in ``y``.
-    steps : array-like of shape (n_samples,) or None
-        The step of each sample, nondecreasing. None makes each row its own
-        step.
-
-    Returns
-    -------
-    labels : ndarray of shape (n_samples,)
-        ``y`` as an array.
-    classes : ndarray of shape (n_classes,)
-        The classes, sorted and unique.
-    order : ndarray of shape (n_samples,)
-        The step of each sample.
+    Returns the labels, the sorted unique classes, by default those in ``y``,
+    and each sample's step, by default its row.
     """
     labels = np.asarray(y)
     if labels.shape != (n_samples,):
@@ -170,25 +136,11 @@ def hold_out(
     rule: str,
     rng: np.random.Generator | None = None,
 ) -> NDArray[np.bool_] | None:
-    """Which samples a batch fit holds out, whole steps at a time.
+    """Which samples a batch fit holds out, as whole steps.
 
-    Parameters
-    ----------
-    order : ndarray of shape (n_samples,)
-        The step of each sample, nondecreasing.
-    validation_fraction : float
-        The share of distinct steps held out, rounded up.
-    rule : {"prospective", "classical"}
-        ``"prospective"`` holds out the latest steps, and ``"classical"``
-        steps drawn at random from ``rng``.
-    rng : numpy.random.Generator, optional
-        The caller's generator, which draws the steps under ``"classical"``.
-
-    Returns
-    -------
-    ndarray of shape (n_samples,) or None
-        True for each held-out sample, or None when the share rounds to no
-        step or leaves no step to train on.
+    ``"prospective"`` holds out the latest steps, ``"classical"`` steps drawn
+    from ``rng``. Returns None when the share leaves no step to hold out or
+    none to train on.
     """
     distinct = np.unique(order)
     r = math.ceil(validation_fraction * distinct.size)
@@ -201,39 +153,13 @@ def hold_out(
 
 
 def step_means(steps: NDArray[Any], losses: NDArray[np.float64]) -> NDArray[Any]:
-    """Each step's mean loss, in the order of the sorted steps.
-
-    Parameters
-    ----------
-    steps : ndarray of shape (n_samples,)
-        The step of each sample.
-    losses : ndarray of shape (n_samples,)
-        Each sample's loss.
-
-    Returns
-    -------
-    ndarray of shape (n_steps,)
-        The mean loss of each distinct step.
-    """
+    """Each distinct step's mean loss, in the order of the sorted steps."""
     _, position = np.unique(steps, return_inverse=True)
     return np.bincount(position, weights=losses) / np.bincount(position)
 
 
 def label_index(classes: NDArray[Any], labels: NDArray[Any]) -> NDArray[np.int64]:
-    """Each label's index in ``classes``, refusing unknown labels.
-
-    Parameters
-    ----------
-    classes : ndarray of shape (n_classes,)
-        The classes, sorted.
-    labels : ndarray of shape (n_samples,)
-        The labels.
-
-    Returns
-    -------
-    ndarray of shape (n_samples,)
-        The index of each label in ``classes``.
-    """
+    """Each label's index in the sorted ``classes``, refusing unknown labels."""
     index = np.searchsorted(classes, labels)
     if np.any(index >= classes.size) or np.any(
         classes[np.minimum(index, classes.size - 1)] != labels

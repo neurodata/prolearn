@@ -1,9 +1,4 @@
-"""A model that keeps the stream's history and labels two classes.
-
-:class:`prolearn_worker.forecast.ForecasterModel` and the Astra worker's model
-share how :meth:`HistoryModel.fit` and :meth:`HistoryModel.partial_fit` check
-their samples and start or extend the history. This module needs only NumPy.
-"""
+"""The history that the forecasters and the Astra model keep."""
 
 from __future__ import annotations
 
@@ -16,12 +11,8 @@ __all__ = ["HistoryModel"]
 
 
 class HistoryModel:
-    """Keeps the history of samples, one label of two classes each.
-
-    A subclass sets ``classes``, ``history_X``, ``history_y``,
-    ``history_t`` and ``_fitted`` in its ``__init__``, and adds samples to
-    the history in :meth:`_extend`.
-    """
+    """Keeps the history of samples of two classes. A subclass adds to it in
+    ``_extend``."""
 
     #: The error :meth:`fit` raises when the classes are not two.
     two_classes_message: ClassVar[str] = "a model needs exactly two classes"

@@ -1,10 +1,4 @@
-"""The parts the boosted-tree learners share.
-
-:class:`prolearn.ensemble.HistGradientBoostingClassifier` and
-:class:`prolearn.baselines.YDFObliqueClassifier` read the inputs and the time
-features as one matrix, count FLOPs when first read, report their size, and
-predict a constant when they hold no trees.
-"""
+"""The code that the HGB and YDF boosted-tree learners share."""
 
 from __future__ import annotations
 
@@ -16,10 +10,7 @@ from numpy.typing import ArrayLike, NDArray
 
 
 class BoostedTreesMixin:
-    """The shared part of a boosted-tree learner.
-
-    A subclass sets ``classes_`` in ``fit`` and supplies :meth:`_size`.
-    """
+    """A boosted-tree learner's shared part. A subclass supplies ``_size``."""
 
     classes_: NDArray[Any]
 
@@ -65,11 +56,7 @@ class BoostedTreesMixin:
         return self._size()[1]
 
     def _constant_proba(self, n: int, only: Any) -> NDArray[np.float64]:
-        """The probabilities of a model with no trees, which costs no FLOPs.
-
-        With ``only``, the one label seen, it has probability 1. Otherwise
-        each class has the same probability.
-        """
+        """Predict ``only``, the one label seen, or else every class equally."""
         self._set_flops(lambda: 0.0, exact=True)
         if only is not None:
             proba = (self.classes_ == only)[None, :].repeat(n, axis=0)

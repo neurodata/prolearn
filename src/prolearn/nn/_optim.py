@@ -25,32 +25,9 @@ def make_optimizer(
     nesterov: bool = NESTEROV,
     **adamw: Any,
 ) -> Any:
-    """The optimizer that ``solver`` names, over ``params``.
+    """The SGD, AdamW or Adagrad optimizer that ``solver`` names.
 
-    Parameters
-    ----------
-    torch : module
-        torch.
-    solver : {"sgd", "adamw", "adagrad"}
-        SGD with momentum, PyTorch's ``AdamW``, or PyTorch's ``Adagrad``.
-    params : iterable
-        The parameters to train.
-    lr : float
-        The step size.
-    weight_decay : float
-        The weight decay, as PyTorch applies it.
-    momentum : float, default=MOMENTUM
-        The SGD momentum.
-    nesterov : bool, default=NESTEROV
-        Whether SGD uses Nesterov momentum.
-    **adamw
-        More arguments of ``AdamW``, such as ``betas`` and ``eps``. Without
-        them, it takes PyTorch's defaults.
-
-    Returns
-    -------
-    torch.optim.Optimizer
-        The optimizer.
+    ``adamw`` passes more arguments to ``AdamW``, such as ``betas`` and ``eps``.
     """
     if solver == "sgd":
         return torch.optim.SGD(
