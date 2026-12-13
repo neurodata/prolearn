@@ -1,0 +1,92 @@
+{
+  "arm": "batch-ydf-tuned-harmonic",
+  "seed": 1,
+  "tree": "b8417c5e2893344660df589c225d8b0abfebe0bb",
+  "run": {
+    "algorithm": "Pro-Oblique Forest (tuned)",
+    "family": "batch YDF",
+    "time_features": "harmonic",
+    "mode": "batch",
+    "seed": 1,
+    "checkpoints": [
+      0,
+      50,
+      100,
+      150,
+      200,
+      250,
+      300,
+      350,
+      400,
+      450,
+      500
+    ],
+    "checkpoint_spacing": "linear",
+    "weights": "uniform",
+    "horizon": 200,
+    "n_futures": 100,
+    "learner": "YDF GradientBoostedTreesLearner, sparse oblique splits",
+    "max_iter": 45,
+    "early_stopping": "prospective",
+    "validation_fraction": 0.2,
+    "validation_loss": "zero_one_loss",
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 5,
+    "projection_density": 2.0,
+    "n_directions": 1000,
+    "git": {
+      "sha": "dcad394cc15e9d0861b3aa0eaa00f8b282440e67",
+      "dirty": false
+    }
+  },
+  "setting": {
+    "name": "periodic-poisson",
+    "params": {
+      "n_steps": 500,
+      "period": 10,
+      "samples_per_step": "poisson(1)"
+    }
+  },
+  "reference": {
+    "bayes": {
+      "value": 0.0
+    },
+    "chance": {
+      "value": 0.5
+    }
+  },
+  "resources": {
+    "energy": {
+      "source": null,
+      "idle_watts": {
+        "value": null,
+        "status": "absent"
+      },
+      "other_load": true
+    },
+    "hardware": {
+      "chip": "Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz",
+      "gpu": null,
+      "memory_bytes": 202471886848,
+      "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
+    },
+    "versions": {
+      "python": "3.12.16",
+      "prolearn": "0.1.0.dev0",
+      "numpy": "2.5.5",
+      "scikit-learn": "1.9.1",
+      "torch": "2.15.0+cpu",
+      "jsonschema": "4.26.0",
+      "zeus": null
+    },
+    "git": {
+      "sha": "dcad394cc15e9d0861b3aa0eaa00f8b282440e67",
+      "dirty": false
+    }
+  },
+  "environment": {
+    "torch_threads": 4,
+    "uv_lock_sha256": "54ef446a737067903674fa82680d9ea4d335cf6b972699ddde7eaf2186332739"
+  }
+}
