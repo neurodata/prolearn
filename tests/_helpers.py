@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import http.server
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ def sign_stream(
 
 
 @contextlib.contextmanager
-def serve_locally(handler: type[http.server.BaseHTTPRequestHandler]) -> Iterator[Any]:
+def serve_locally(handler: type[http.server.BaseHTTPRequestHandler]) -> Generator[Any]:
     """Serve ``handler`` on a free local port, for as long as the block runs.
 
     The server keeps each request in ``requests``, answers with the modes in
