@@ -327,21 +327,28 @@ PAGES: tuple[Page, ...] = (
                 "r3-context",
                 (
                     Panel(
-                        "periodic-poisson",
-                        ("batch-transformer-harmonic", "batch-transformer"),
+                        "periodic-single",
+                        (
+                            "batch-transformer-rope",
+                            "batch-gru-step",
+                            "batch-mlp-harmonic",
+                        ),
                     ),
                 ),
                 caption=(
-                    "TF stays at chance. Pro-TF leaves chance and ends near "
-                    "the Bayes risk."
+                    "TF and the GRU, each about Pro-MLP's size and without time "
+                    "features, leave chance before Pro-MLP and approach the "
+                    "Bayes risk. TF leaves chance first. On some seeds the "
+                    "GRU's risk jumps back toward chance late in the run. "
+                    "Pro-MLP is the baseline."
                 ),
                 alt=(
-                    "One stream of the switching setting, and prospective risk "
-                    "over time for the Transformer with and without time"
+                    "One stream of the switching setting with one sample per "
+                    "step, and prospective risk over time for TF, the GRU and "
+                    "Pro-MLP"
                 ),
                 columns=1,
                 tasks=True,
-                dashed=("batch-transformer",),
             ),
         ),
     ),
@@ -353,19 +360,20 @@ PAGES: tuple[Page, ...] = (
                 (
                     Panel(
                         "periodic-single",
-                        ("batch-mlp-harmonic", "batch-deepar", "batch-chronos2"),
+                        ("batch-mlp-harmonic", "batch-deepar-small", "batch-chronos2"),
                     ),
                 ),
                 caption=(
-                    "Chronos-2 stays at chance. DeepAR leaves chance late and "
-                    "unevenly. Pro-MLP ends lowest, with about a millionth of "
-                    "DeepAR's training FLOPs."
+                    "Chronos-2 stays at chance. DeepAR, at about Pro-MLP's "
+                    "size, stays near chance on most seeds. Pro-MLP leaves "
+                    "chance and ends near the Bayes risk."
                 ),
                 alt=(
                     "One stream of the switching setting with one sample per "
                     "step, and prospective risk over time for Pro-MLP, DeepAR "
                     "and Chronos-2"
                 ),
+                renames=(("DeepAR (small)", "DeepAR"),),
                 columns=1,
                 tasks=True,
             ),
@@ -518,8 +526,8 @@ def weight_count(run: Mapping[str, Any]) -> int | None:
     return None
 
 
-def size_of(run: Mapping[str, Any]) -> float | None:
-    """The run's size.
+def size_of(run: Mapping[str, Any]) -> tuple[float | None, bool]:
+    """The run's size, and whether it is a tree count.
 
     A network's size is its weight count, from :func:`weight_count`. A
     forest's is the count its runs record at their last checkpoint, which
@@ -528,11 +536,12 @@ def size_of(run: Mapping[str, Any]) -> float | None:
     """
     count = weight_count(run)
     if count is not None:
-        return float(count)
-    # A forest records its count, and a forecaster's worker the weights it
-    # predicts with.
+        return float(count), False
     value = (run["series"][-1].get("parameters") or {}).get("value")
-    return float(value) if value else None
+    if run["family"].split(maxsplit=1)[1] in ("GBT", "ARF"):
+        return (float(value) if value else None), True
+    # A forecaster's worker records the weights it predicts with.
+    return (float(value) if value else None), False
 
 
 def total_flops(run: Mapping[str, Any]) -> float | None:
@@ -946,7 +955,8 @@ def size_label(count: float, tree: bool) -> str:
 
 def size_points(run: Mapping[str, Any], kind: str) -> tuple[float, float] | None:
     """The run's dot on a size figure, or ``None`` if it has no reading."""
-    x = total_flops(run) if kind == "flops" else size_of(run)
+    size, _ = size_of(run)
+    x = total_flops(run) if kind == "flops" else size
     y = late_risk(dict(run))
     if x is None or y is None or x <= 0:
         return None

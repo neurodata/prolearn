@@ -116,7 +116,7 @@ def test_trees_and_forecasters_have_no_weight_count(pages: ModuleType) -> None:
     assert pages.weight_count(run(family="batch GBT")) is None
     assert pages.weight_count(run(family="batch DeepAR")) is None
     tree = run(family="online ARF", series=[{"parameters": {"value": 7}}])
-    assert pages.size_of(tree) == 7.0
+    assert pages.size_of(tree) == (7.0, True)
 
 
 @pytest.mark.slow
