@@ -10,6 +10,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn.nn._context import _ContextClassifier, _TimeFeatures, _Weights
+from prolearn.nn._optim import WEIGHT_DECAY, make_optimizer
 
 # nanochat's rates (karpathy/nanochat, nanochat/gpt.py), each scaled by
 # ``learning_rate_scale``. The AdamW rates for the embeddings and the head are
@@ -18,8 +19,6 @@ _MATRIX_RATE = 0.02
 _HEAD_RATE = 0.004
 _EMBEDDING_RATE = 0.2
 _SCALAR_RATE = 0.5
-# The weight decay of the single-optimizer solvers, the MLP's (#281).
-_SOLVER_WEIGHT_DECAY = 1e-5
 _SOLVERS = ("muon", "sgd", "adagrad", "adamw")
 _LOGIT_CAP = 15.0
 _QK_SCALE = 1.2
@@ -569,21 +568,13 @@ class TorchTransformerClassifier(_ContextClassifier):
 
     def _make_solver(self, torch: Any) -> Any:
         """One optimizer over every parameter, as the MLP sets it."""
-        params = self._network.parameters()
-        rate = self.learning_rate_init
-        if self.solver == "sgd":
-            return torch.optim.SGD(
-                params,
-                lr=rate,
-                momentum=0.9,
-                nesterov=True,
-                weight_decay=_SOLVER_WEIGHT_DECAY,
-            )
-        if self.solver == "adagrad":
-            return torch.optim.Adagrad(
-                params, lr=rate, weight_decay=_SOLVER_WEIGHT_DECAY
-            )
-        return torch.optim.AdamW(params, lr=rate, weight_decay=_SOLVER_WEIGHT_DECAY)
+        return make_optimizer(
+            torch,
+            self.solver,
+            self._network.parameters(),
+            lr=self.learning_rate_init,
+            weight_decay=WEIGHT_DECAY,
+        )
 
     def _make_muon(self, torch: Any) -> list[Any]:
         """Muon on the blocks' matrices, AdamW on the rest, as nanochat."""

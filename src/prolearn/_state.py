@@ -25,6 +25,12 @@ TORCH_NAME = "torch.pt"
 """The ``state_dict`` of each torch module and optimizer."""
 
 
+def _is_learned(name: str) -> bool:
+    """Whether an attribute is learned or private: its name starts or ends
+    with an underscore."""
+    return name.startswith("_") or name.endswith("_")
+
+
 def describe(value: Any) -> Any:
     """A plain description of a parameter, to compare two learners' by.
 
@@ -46,9 +52,7 @@ def describe(value: Any) -> Any:
         # Only an object's own parameters: a learner may fit one in place,
         # as the Transformer does its time features.
         own = {
-            name: item
-            for name, item in vars(value).items()
-            if not (name.startswith("_") or name.endswith("_"))
+            name: item for name, item in vars(value).items() if not _is_learned(name)
         }
         return {"class": type(value).__qualname__, **describe(own)}
     return ["object", type(value).__qualname__]
@@ -60,7 +64,7 @@ def params(learner: Any) -> dict[str, Any]:
     return {
         name: describe(value)
         for name, value in vars(learner).items()
-        if not (name.startswith("_") or name.endswith("_"))
+        if not _is_learned(name)
     }
 
 
@@ -83,7 +87,7 @@ def _learned(learner: Any, skip: Iterable[str]) -> dict[str, Any]:
     return {
         name: value
         for name, value in state.items()
-        if (name.startswith("_") or name.endswith("_")) and name not in skipped
+        if _is_learned(name) and name not in skipped
     }
 
 

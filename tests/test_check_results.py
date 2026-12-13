@@ -9,9 +9,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from _helpers import ROOT
 from check_results import problems
 
-ROOT = Path(__file__).resolve().parents[1]
 ARM = Path("results") / "periodic-poisson" / "batch-mlp"
 SEEDS = range(5)
 

@@ -389,6 +389,7 @@ def test_steps_must_not_decrease() -> None:
         )
 
 
+@pytest.mark.slow
 def test_batch_mlp_learns_alternating_labels_with_time() -> None:
     """The batch MLP with harmonic time features learns parity-flipped labels."""
     pytest.importorskip("torch")
@@ -415,6 +416,7 @@ def test_batch_mlp_learns_alternating_labels_with_time() -> None:
     assert 1 <= series[0]["epochs"] <= 100
 
 
+@pytest.mark.slow
 def test_online_mlp_reaches_bayes_on_iid_labels() -> None:
     """The online MLP's prospective risk on IID labels nears the Bayes risk."""
     pytest.importorskip("torch")

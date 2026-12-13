@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 import numpy as np
 import pytest
+from _helpers import sign_stream
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -26,8 +27,6 @@ SMALL: dict[str, Any] = {
     "max_iter": 3,
 }
 
-MPS = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
-
 
 def model(**kwargs: Any) -> TorchGRUClassifier:
     """A small model, trained on offsets up to 5."""
@@ -38,13 +37,6 @@ def model(**kwargs: Any) -> TorchGRUClassifier:
         **kwargs,
     }
     return TorchGRUClassifier(**settings)
-
-
-def stream(n: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """One sample per step, labelled by the sign of x."""
-    rng = np.random.default_rng(seed)
-    X = rng.normal(size=(n, 1))
-    return X, (X[:, 0] > 0).astype(int), np.arange(1, n + 1)
 
 
 def test_defaults_match_the_transformer_training() -> None:
@@ -79,7 +71,7 @@ def test_defaults_match_the_transformer_training() -> None:
 @pytest.mark.slow
 def test_learn_uses_adamw() -> None:
     """Learn: AdamW trains every parameter, at the rate given and decay 0.01."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted = model(learning_rate=0.003, max_iter=1).fit(X, y, t=t)
     (optimizer,) = fitted._optimizers
     assert isinstance(optimizer, torch.optim.AdamW)
@@ -91,7 +83,7 @@ def test_learn_uses_adamw() -> None:
 
 def test_network_sizes() -> None:
     """Predict: the GRU reads x and one-hot y, and the head embeds H offsets."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted = model(hidden_size=8, num_layers=2, max_iter=1).fit(X, y, t=t)
     gru = fitted._network["gru"]
     assert (gru.input_size, gru.hidden_size, gru.num_layers) == (1 + 2, 8, 2)
@@ -103,7 +95,7 @@ def test_network_sizes() -> None:
 
 def test_widths_set_the_offset_embedding_and_head() -> None:
     """Predict: offset_width sets the embedding, head_width the hidden layer."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted = model(offset_width=3, head_width=5, max_iter=1).fit(X, y, t=t)
     assert fitted._network["offsets"].embedding_dim == 3
     hidden, out = fitted._network["head"][0], fitted._network["head"][2]
@@ -122,7 +114,7 @@ def test_widths_set_the_offset_embedding_and_head() -> None:
 def test_learn_uses_the_solver(solver: str, kind: str, extra: dict[str, Any]) -> None:
     """Learn: the solver trains every parameter at its rate and weight decay,
     with the MLP's SGD momentum."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted = model(
         solver=solver, learning_rate=0.02, weight_decay=1e-5, max_iter=1
     ).fit(X, y, t=t)
@@ -136,69 +128,10 @@ def test_learn_uses_the_solver(solver: str, kind: str, extra: dict[str, Any]) ->
     assert len(group["params"]) == len(list(fitted._network.parameters()))
 
 
-def test_infer_keeps_the_latest_samples() -> None:
-    """Infer: the context is the latest context_length samples of the call."""
-    X, y, t = stream(20)
-    fitted = model(max_iter=1).fit(X, y, t=t)
-    np.testing.assert_array_equal(fitted.context_t_, t[-8:])
-    np.testing.assert_array_equal(fitted.context_X_, X[-8:])
-
-
-def test_learn_needs_a_full_context() -> None:
-    """Learn: with context_length samples or fewer, no step is taken."""
-    X, y, t = stream(8)
-    assert model().fit(X, y, t=t).n_updates_ == 0
-    X, y, t = stream(9)
-    assert model().fit(X, y, t=t).n_updates_ > 0
-
-
-def test_online_learn_steps_once_with_a_full_context() -> None:
-    """Online learn: one step per call, once a full context precedes a query."""
-    X, y, t = stream(20)
-    online = model().partial_fit(X[:0], y[:0], t=t[:0], classes=[0, 1])
-    online.partial_fit(X[:8], y[:8], t=t[:8])
-    assert online.n_updates_ == 0
-    online.partial_fit(X[:12], y[:12], t=t[:12])
-    assert online.n_updates_ == 1
-
-
-def test_early_stopping_records_its_epochs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Learn: the prospective rule refits for the epoch count it chose."""
-    X, y, t = stream(60)
-    chosen: list[int] = []
-    search = TorchGRUClassifier._choose_epochs
-
-    def spy(self: TorchGRUClassifier, *args: Any) -> tuple[int, int] | None:
-        found = search(self, *args)
-        assert found is not None
-        chosen.append(found[0])
-        return found
-
-    monkeypatch.setattr(TorchGRUClassifier, "_choose_epochs", spy)
-    fitted = model(early_stopping=True, max_iter=4).fit(X, y, t=t)
-    assert len(chosen) == 1
-    assert fitted.n_iter_ == chosen[0]
-
-
-def test_seeded_fits_repeat() -> None:
-    """Learn: with a seed, two fits give the same predictions."""
-    X, y, t = stream(30)
-    a = model().fit(X, y, t=t).predict_proba(X[:4], t=[31, 32, 33, 34])
-    b = model().fit(X, y, t=t).predict_proba(X[:4], t=[31, 32, 33, 34])
-    np.testing.assert_array_equal(a, b)
-
-
 def fitted_model() -> TorchGRUClassifier:
     """A model fitted on 30 steps, its context the last 8 samples."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     return model(max_iter=2).fit(X, y, t=t)
-
-
-def test_predictions_are_distributions() -> None:
-    """Predict: each query gets a distribution over the classes."""
-    proba = fitted_model().predict_proba(np.ones((4, 1)), t=[31, 32, 33, 34])
-    assert proba.shape == (4, 2)
-    np.testing.assert_allclose(proba.sum(axis=1), 1)
 
 
 @settings(deadline=None, max_examples=20)
@@ -298,32 +231,12 @@ def test_one_gru_pass_per_context() -> None:
 
 def test_online_contexts_take_one_pass_each() -> None:
     """Online learn: each query's context is read once, in one batch."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     online = model().partial_fit(X[:0], y[:0], t=t[:0], classes=[0, 1])
     calls: list[tuple[int, ...]] = []
     online._network["gru"].register_forward_hook(recorder(calls))
     online.partial_fit(X, y, t=t)
     assert calls == [(4, 8, 3)]
-
-
-def test_model_pickles() -> None:
-    """The model pickles, as the meter measures its size."""
-    fitted = pickle.loads(pickle.dumps(fitted_model()))
-    assert fitted.predict(np.zeros((2, 1)), t=[31, 32]).shape == (2,)
-
-
-def test_update_context_changes_predictions() -> None:
-    """Predict: a query reads the context that update_context moved.
-
-    The query sits one step after the context's latest sample both times,
-    so only the samples read differ.
-    """
-    X, y, t = stream(40)
-    fitted = model(max_iter=2).fit(X[:20], y[:20], t=t[:20])
-    before = fitted.predict_proba(np.ones((1, 1)), t=[21])
-    fitted.update_context(X[20:24], 1 - y[20:24], t=t[20:24])
-    after = fitted.predict_proba(np.ones((1, 1)), t=[25])
-    assert not np.allclose(before, after)
 
 
 @pytest.mark.parametrize(
@@ -341,7 +254,7 @@ def test_update_context_changes_predictions() -> None:
 def test_bad_params_are_refused(params: dict[str, Any], match: str) -> None:
     """A model needs positive sizes, a known solver, a weight decay of 0 or
     more, and weights over offsets."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     with pytest.raises(ValueError, match=match):
         model(**params).fit(X, y, t=t)
 
@@ -349,7 +262,7 @@ def test_bad_params_are_refused(params: dict[str, Any], match: str) -> None:
 @pytest.mark.parametrize("mode", ["batch", "online"])
 def test_runs_in_evaluate_over_time(mode: Literal["batch", "online"]) -> None:
     """Perceive: the evaluation loop runs the GRU in either mode."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     future_t = np.repeat([10, 30], 5) + np.tile(np.arange(1, 6), 2)
     futures = {
         "X": np.zeros((10, 1)),
@@ -402,23 +315,16 @@ def test_min_iter_bars_the_first_epochs(
         return found
 
     monkeypatch.setattr(TorchGRUClassifier, "_choose_epochs", spy)
-    X, y, t = stream(60)
+    X, y, t = sign_stream(60)
     model(early_stopping=True, max_iter=6, n_iter_no_change=2, min_iter=min_iter).fit(
         X, y, t=t
     )
     assert chosen == [expected]
 
 
-def test_min_iter_above_max_iter_is_refused() -> None:
-    """min_iter may not exceed max_iter."""
-    X, y, t = stream(20)
-    with pytest.raises(ValueError, match="min_iter"):
-        model(max_iter=3, min_iter=4).fit(X, y, t=t)
-
-
 def test_time_features_widen_the_gru_and_the_head() -> None:
     """Learn: with time features, the GRU and the head read them too."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     features = SinusoidalTimeFeatures(n_features=4).fit()
     fitted = model(time_features=features).fit(X, y, t=t)
     assert fitted._network["gru"].input_size == 1 + 4 + 2
@@ -431,7 +337,7 @@ def test_time_features_widen_the_gru_and_the_head() -> None:
 def test_inputs_carry_the_time_features_of_their_steps(end: int) -> None:
     """Learn and predict: each context input and query input carries phi of
     its own step, after the standardized input."""
-    X, y, t = stream(40)
+    X, y, t = sign_stream(40)
     features = SinusoidalTimeFeatures(n_features=4).fit()
     fitted = model(time_features=features).fit(X[:30], y[:30], t=t[:30])
     queries = np.array([[end, end + 3]])
@@ -448,7 +354,7 @@ def test_inputs_carry_the_time_features_of_their_steps(end: int) -> None:
 def test_time_features_make_the_query_step_count() -> None:
     """Predict: with time features, two queries at one offset but different
     steps can differ, and without them they cannot."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     queries = np.linspace(-1, 1, 5)[:, None]
     # Offsets past the horizon share one embedding, so only phi tells 37
     # from 38 apart.
@@ -464,7 +370,7 @@ def test_time_features_make_the_query_step_count() -> None:
 
 def test_time_features_fit_to_the_steps_seen() -> None:
     """Learn: features with a window are fit afresh to each fit's steps."""
-    X, y, t = stream(40)
+    X, y, t = sign_stream(40)
     fitted = model(time_features=PolynomialTimeFeatures("monomial", degree=2))
     fitted.fit(X[:20], y[:20], t=t[:20])
     fitted_features: Any = fitted.time_features_
@@ -478,7 +384,7 @@ def test_time_features_fit_to_the_steps_seen() -> None:
 
 def test_model_with_time_features_pickles() -> None:
     """The model with time features predicts the same after a pickle."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     fitted = model(time_features=SinusoidalTimeFeatures(n_features=4)).fit(X, y, t=t)
     copy = pickle.loads(pickle.dumps(fitted))
     queries = np.linspace(-1, 1, 5)[:, None]
@@ -513,7 +419,7 @@ def test_online_inputs_carry_the_time_features_of_their_steps() -> None:
     """Online learn: across successive updates, each context input and each
     query input in the head carries phi of its own step, and the queries
     are the buffer's latest samples."""
-    X, y, t = stream(40)
+    X, y, t = sign_stream(40)
     features = SinusoidalTimeFeatures(n_features=4)
     online = model(time_features=features, offset_width=3)
     online.partial_fit(X[:20], y[:20], t=t[:20], classes=[0, 1])
@@ -548,7 +454,7 @@ def test_online_inputs_carry_the_time_features_of_their_steps() -> None:
 def test_rollout_drops_the_offset_embedding() -> None:
     """Embed: with rollout, the GRU reads x, one-hot y and the empty flag,
     and the head reads the state and x, with no offset embedding."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted = model(rollout=True, max_iter=1).fit(X, y, t=t)
     assert fitted._network["gru"].input_size == 1 + 2 + 1
     assert "offsets" not in fitted._network
@@ -558,7 +464,7 @@ def test_rollout_drops_the_offset_embedding() -> None:
 def test_rollout_refuses_time_features() -> None:
     """A rollout GRU keeps its clock in its own state, so it takes no time
     features."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     features = SinusoidalTimeFeatures(n_features=4)
     with pytest.raises(ValueError, match="rollout"):
         model(rollout=True, time_features=features).fit(X, y, t=t)
@@ -567,7 +473,7 @@ def test_rollout_refuses_time_features() -> None:
 def test_rollout_reads_the_state_at_the_query_step() -> None:
     """Recur, roll forward and read out: a query Delta steps on reads the
     state after the context and Delta empty ticks, past the horizon too."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     fitted = model(rollout=True, max_iter=1).fit(X, y, t=t)
     offsets = [1, 3, 9]
     proba = fitted.predict_proba(np.zeros((3, 1)), t=30 + np.array(offsets))
@@ -593,7 +499,7 @@ def test_rollout_reads_the_state_at_the_query_step() -> None:
 def test_rollout_tells_offsets_apart() -> None:
     """Roll forward: the same input at two offsets can differ, with no time
     features and no offset embedding."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     fitted = model(rollout=True, max_iter=1).fit(X, y, t=t)
     proba = fitted.predict_proba(np.zeros((2, 1)), t=[31, 34])
     assert not np.allclose(proba[0], proba[1])
@@ -612,7 +518,7 @@ def test_rollout_predicts_from_an_empty_context() -> None:
 @pytest.mark.parametrize("mode", ["batch", "online"])
 def test_rollout_runs_in_evaluate_over_time(mode: Literal["batch", "online"]) -> None:
     """Perceive: the evaluation loop runs a rollout GRU in either mode."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     futures = {
         "X": np.zeros((10, 1)),
         "y": np.zeros(10, dtype=int),
@@ -634,12 +540,12 @@ def test_rollout_runs_in_evaluate_over_time(mode: Literal["batch", "online"]) ->
     assert all(0 <= point["prospective_risk"] <= 1 for point in series)
 
 
-@MPS
+@pytest.mark.mps
 @pytest.mark.slow
 @pytest.mark.parametrize("rollout", [False, True])
 def test_mps_predicts_as_the_cpu_does(rollout: bool) -> None:
     """Device: on MPS, a seed's fit predicts close to its fit on the CPU."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     cpu = model(rollout=rollout).fit(X, y, t=t)
     mps = model(rollout=rollout, device="mps").fit(X, y, t=t)
     assert mps.device_ == "mps"

@@ -44,8 +44,10 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn import _arf_flops, _tree_size, _ydf_trees
+from prolearn._boosted import BoostedTreesMixin
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
+from prolearn._validation import check_batch_fit, hold_out, label_index, step_means
 from prolearn.resources import _run
 
 __all__ = [
@@ -298,11 +300,7 @@ class ARFClassifier:
                 seed=self.random_state,
             )
             self.n_updates_ = 0
-        index = np.searchsorted(self.classes_, labels)
-        if np.any(index >= self.classes_.size) or np.any(
-            self.classes_[np.minimum(index, self.classes_.size - 1)] != labels
-        ):
-            raise ValueError("y has a label outside classes_")
+        index = label_index(self.classes_, labels)
         forest = self._forest
         start = _arf_flops.before(forest)
         n, n_classes = inputs.shape[0], self.classes_.size
@@ -369,8 +367,6 @@ class ARFClassifier:
         return self.classes_[np.argmax(proba, axis=1)]
 
 
-# The calls a worker answers, besides "close" (the protocol of WorkerClassifier).
-_CALLS = ("fit", "partial_fit", "predict", "predict_proba")
 # The parameters that start a worker, kept out of the worker's own.
 _LAUNCH_PARAMS = ("baselines_dir", "timeout", "log_file")
 # Exceptions that mean the pipe or the worker's reply is broken.
@@ -396,7 +392,7 @@ def _import_ydf() -> Any:
     return ydf
 
 
-class YDFObliqueClassifier:
+class YDFObliqueClassifier(BoostedTreesMixin):
     """Gradient-boosted trees on sparse oblique splits, from YDF.
 
     Each tree is grown by YDF's ``GradientBoostedTreesLearner`` with
@@ -524,17 +520,6 @@ class YDFObliqueClassifier:
             data["y"] = labels.astype(str)
         return data
 
-    def _features(self, X: ArrayLike, phi: ArrayLike | None) -> NDArray[np.float64]:
-        inputs = np.asarray(X, dtype=np.float64)
-        if inputs.ndim != 2:
-            raise ValueError("X must be two-dimensional")
-        if phi is None:
-            return inputs
-        time = np.asarray(phi, dtype=np.float64)
-        if time.ndim != 2 or time.shape[0] != inputs.shape[0]:
-            raise ValueError("phi must have one row per row of X")
-        return np.hstack([inputs, time])
-
     def _grow(
         self, features: NDArray[np.float64], labels: NDArray[Any], num_trees: int
     ) -> tuple[Any, Any]:
@@ -555,20 +540,6 @@ class YDFObliqueClassifier:
         for column, name in enumerate(model.label_classes()):
             proba[:, names.index(name)] = raw[:, column]
         return proba
-
-    def _set_flops(self, count: Callable[[], float], exact: bool) -> None:
-        self._count = count
-        self._counted: float | None = None
-        self.flops_status_ = "measured" if exact else "estimated"
-
-    @property
-    def flops_(self) -> float:
-        """The FLOPs of the last call, counted on first read."""
-        if getattr(self, "_counted", None) is None and not hasattr(self, "_count"):
-            raise AttributeError("flops_ is set by the first call")
-        if self._counted is None:
-            self._counted = float(self._count())
-        return self._counted
 
     def __getstate__(self) -> dict[str, Any]:
         """Pickle with the model as YDF serializes it, and no pending count.
@@ -602,16 +573,6 @@ class YDFObliqueClassifier:
             return 0, 0
         initial = np.asarray(self._model.initial_predictions()).size
         return _ydf_trees.size(self._fitted_trees(), initial)
-
-    @property
-    def parameters_(self) -> int:
-        """The learned numbers prediction reads, set by :meth:`fit`."""
-        return self._size()[0]
-
-    @property
-    def model_bytes_(self) -> int:
-        """The bytes of what prediction reads, set by :meth:`fit`."""
-        return self._size()[1]
 
     def fit(
         self,
@@ -647,24 +608,12 @@ class YDFObliqueClassifier:
             This model.
         """
         features = self._features(X, phi)
-        labels = np.asarray(y)
         n = features.shape[0]
-        if labels.shape != (n,):
-            raise ValueError("y must have one label per row of X")
-        if classes is None:
-            if labels.size == 0:
-                raise ValueError("classes must be given when y is empty")
-            classes = labels
-        self.classes_ = np.unique(classes)
+        labels, self.classes_, order = check_batch_fit(n, y, classes, steps)
         if self.classes_.size > 2:
             raise ValueError("YDFObliqueClassifier takes two classes at most")
         if not np.isin(labels, self.classes_).all():
             raise ValueError("y holds a label that is not in classes")
-        order = np.arange(n) if steps is None else np.asarray(steps)
-        if order.shape != (n,):
-            raise ValueError("steps must have one step per row of X")
-        if np.any(np.diff(order) < 0):
-            raise ValueError("steps must never decrease")
         self._model: Any = None
         self._trees: list[_ydf_trees.Tree] | None = None
         self._only: Any = None
@@ -680,9 +629,9 @@ class YDFObliqueClassifier:
             "density": self.projection_density,
             "min_examples": self.min_samples_leaf,
         }
-        distinct = np.unique(order)
-        r = math.ceil(self.validation_fraction * distinct.size)
-        if r == 0 or distinct.size - r < 1:
+        # step: batch.hold_out
+        held = hold_out(order, self.validation_fraction, "prospective")
+        if held is None:
             self._model, self._only = self._grow(features, labels, self.max_iter)
             self.n_iter_ = self.n_updates_ = self._count_trees(self._model)
             grown = self._fitted_trees() if self._model is not None else []
@@ -690,8 +639,6 @@ class YDFObliqueClassifier:
                 lambda: _ydf_trees.fit_flops(grown, features, **settings), exact=False
             )
             return self
-        # step: batch.hold_out
-        held = order >= distinct[-r]
         # step: batch.choose_iterations
         search, _ = self._grow(features[~held], labels[~held], self.max_iter)
         searched: list[_ydf_trees.Tree] = []
@@ -737,13 +684,11 @@ class YDFObliqueClassifier:
         mean 0-1 loss. Trees are removed from the end, which leaves the model
         a fit of fewer trees would give.
         """
-        _, position = np.unique(order, return_inverse=True)
-        counts = np.bincount(position)
         losses = []
         for k in range(search.num_trees(), 0, -1):
             guess = self.classes_[np.argmax(self._proba(search, features), axis=1)]
             wrong = (guess != labels).astype(np.float64)
-            losses.append(float(np.mean(np.bincount(position, wrong) / counts)))
+            losses.append(float(np.mean(step_means(order, wrong))))
             search.remove_tree(k - 1)
         return losses[::-1]
 
@@ -769,12 +714,7 @@ class YDFObliqueClassifier:
         features = self._features(X, phi)
         n = features.shape[0]
         if self._model is None:
-            self._set_flops(lambda: 0.0, exact=True)
-            proba = np.full((n, self.classes_.size), 1.0 / self.classes_.size)
-            if self._only is not None:
-                proba = (self.classes_ == self._only)[None, :].repeat(n, axis=0)
-                return proba.astype(np.float64)
-            return proba
+            return self._constant_proba(n, self._only)
         fitted = self._fitted_trees()
         self._set_flops(lambda: _ydf_trees.predict_flops(fitted, features), exact=True)
         return self._proba(self._model, features)
@@ -1038,6 +978,9 @@ class WorkerClassifier:
     worker_name: ClassVar[str] = ""
     #: The worker's script, in its folder.
     worker_script: ClassVar[str] = "worker.py"
+    #: Whether the worker may label a sample outside ``classes_``, to count
+    #: a sample it could not label as an error.
+    labels_outside_classes: ClassVar[bool] = False
 
     # Defaults the meter reads before the worker reports. As class
     # attributes, they do not mark an instance as fitted.
@@ -1206,14 +1149,6 @@ class WorkerClassifier:
             finalizer.detach()
         self.__dict__.pop("_launched", None)
         return self.__dict__.pop("_worker", None)
-
-    def _kill(self) -> int | None:
-        """Kill the worker's process group, and return its exit code."""
-        worker = self._detach()
-        if worker is None:
-            return None
-        _signal_group(worker)
-        return _reap(worker)
 
     def _lost(self, reason: str, *, wait: bool = True) -> WorkerError:
         """Clean up after a worker that is gone or hung, and describe it.
@@ -1511,7 +1446,8 @@ class WorkerClassifier:
         Returns
         -------
         ndarray of shape (n_samples,)
-            The predicted labels, from ``classes_``.
+            The predicted labels, from ``classes_`` unless
+            ``labels_outside_classes`` is set.
         """
         self._check_fitted()
         inputs, steps, _ = self._check(X, t)
@@ -1522,7 +1458,9 @@ class WorkerClassifier:
                 f"the worker's labels have shape {labels.shape}, "
                 f"not {(inputs.shape[0],)}"
             )
-        if not np.all(np.isin(labels, self.classes_)):
+        if not self.labels_outside_classes and not np.all(
+            np.isin(labels, self.classes_)
+        ):
             raise WorkerError("the worker predicted a label outside classes_")
         return labels
 
@@ -1732,6 +1670,7 @@ class AstraClassifier(WorkerClassifier):
     """
 
     worker_name: ClassVar[str] = "astra"
+    labels_outside_classes: ClassVar[bool] = True
 
     def __init__(
         self,
@@ -1765,33 +1704,6 @@ class AstraClassifier(WorkerClassifier):
         super().__init__(
             baselines_dir=baselines_dir, timeout=timeout, log_file=log_file
         )
-
-    def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
-        """Return Astra's label of each sample.
-
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            The inputs.
-        t : array-like of shape (n_samples,)
-            The step of each sample.
-
-        Returns
-        -------
-        ndarray of shape (n_samples,)
-            The predicted labels. A sample left unlabeled after the retries
-            gets a label outside ``classes_``, so it counts as an error.
-        """
-        self._check_fitted()
-        inputs, steps, _ = self._check(X, t)
-        out = self._call("predict", {"X": inputs, "t": steps})
-        labels = np.asarray(out.get("y"))
-        if labels.shape != (inputs.shape[0],):
-            raise WorkerError(
-                f"the worker's labels have shape {labels.shape}, "
-                f"not {(inputs.shape[0],)}"
-            )
-        return labels
 
 
 class QwenClassifier(WorkerClassifier):
@@ -1850,6 +1762,7 @@ class QwenClassifier(WorkerClassifier):
     """
 
     worker_name: ClassVar[str] = "qwen"
+    labels_outside_classes: ClassVar[bool] = True
 
     def __init__(
         self,
@@ -1913,33 +1826,6 @@ class QwenClassifier(WorkerClassifier):
                 f"not {rows!r}"
             )
         super()._start()
-
-    def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
-        """Return Qwen's label of each sample.
-
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            The inputs.
-        t : array-like of shape (n_samples,)
-            The step of each sample.
-
-        Returns
-        -------
-        ndarray of shape (n_samples,)
-            The predicted labels. A sample left unlabeled after the retries
-            gets a label outside ``classes_``, so it counts as an error.
-        """
-        self._check_fitted()
-        inputs, steps, _ = self._check(X, t)
-        out = self._call("predict", {"X": inputs, "t": steps})
-        labels = np.asarray(out.get("y"))
-        if labels.shape != (inputs.shape[0],):
-            raise WorkerError(
-                f"the worker's labels have shape {labels.shape}, "
-                f"not {(inputs.shape[0],)}"
-            )
-        return labels
 
 
 class GemmaClassifier(QwenClassifier):

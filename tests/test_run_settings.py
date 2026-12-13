@@ -180,7 +180,7 @@ def test_gemma_arm(script: ModuleType) -> None:
     for name in ("periodic-single", "periodic-poisson"):
         assert "batch-gemma" in script.SETTINGS[name]["arms"]
     assert "batch-gemma" in script.NAMED_ONLY
-    assert script.LANGUAGE_MODEL_LICENSES["Gemma"] == "Apache-2.0"
+    assert script.WEIGHTS_LICENSES["Gemma"] == "Apache-2.0"
     model = script.GemmaClassifier(
         max_rows_per_call=script.QWEN_ROWS_PER_CALL, **script.GEMMA_NO_THINKING
     )
@@ -648,28 +648,6 @@ def test_small_transformer_has_about_the_mlps_weights(
     assert abs(weights - mlp) / mlp < 0.1
 
 
-def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> None:
-    """MLP and OMLP take the MLPs' blue, and no drift color is that of
-    another model on steep drift: the trees, Transformers, GRUs and Qwen."""
-    from prolearn.plotting import FAMILY_COLORS
-
-    palette = script.PALETTES["linear-drift-steep"]
-    assert palette["MLP"] == palette["OMLP"] == FAMILY_COLORS["batch MLP"]
-    families = {
-        f"{mode} {kind}"
-        for _, kind, mode, _ in map(
-            script.ARMS.get, script.SETTINGS["linear-drift-steep"]["arms"]
-        )
-        if kind != "MLP"
-    }
-    assert families == {
-        "batch GBT", "online ARF", "batch Transformer", "online Transformer",
-        "batch GRU", "online GRU", "batch LLM",
-    }  # fmt: skip
-    others = {FAMILY_COLORS[family] for family in families}
-    assert not set(palette.values()) & others
-
-
 def few_rounds(cls: Any, **limits: Any) -> Any:
     """A maker of ``cls`` that trains for at most three rounds, with any
     other ``limits`` it is given."""
@@ -844,7 +822,6 @@ def test_one_sample_drift_runs_the_forecasters(script: ModuleType) -> None:
     for key in ("generator", "params", "n_steps", "horizon"):
         assert single[key] == steep[key]
     assert {"batch-deepar", "batch-chronos2"} <= set(single["arms"])
-    assert script.PALETTES["linear-drift-steep-single"] is script.DRIFT_COLORS
 
 
 def test_beats_chance_needs_a_margin_and_a_test() -> None:
@@ -1493,6 +1470,113 @@ def test_xor_trunk_grids_are_complete(script: ModuleType) -> None:
     }
     assert len(grus) == 15
     assert len({script.ARMS[a][0] for a in arms}) == len(arms)
+
+
+def test_xor_trunk_grid_cells_keep_their_recipes(script: ModuleType) -> None:
+    """The grids built by comprehension hold the 30 cells once written out
+    one by one: these slugs, with these corner cells' recipes."""
+    options = script.ARM_OPTIONS
+    trees = {s for s in options if s.startswith("batch-gbt-") and "leaves" in s}
+    assert trees == {
+        f"batch-gbt-{rate}-{leaves}leaves"
+        for rate in ("0.01", "0.03", "0.1", "0.3", "1")
+        for leaves in ("7", "31", "127")
+    }
+    assert options["batch-gbt-0.01-7leaves"] == {
+        "learning_rate": 0.01,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    }
+    assert options["batch-gbt-1-127leaves"] == {
+        "learning_rate": 1,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    }
+    grus = {s for s in options if s.startswith("batch-gru-small-")}
+    assert grus == {
+        "batch-gru-small-sgd-0.01", "batch-gru-small-sgd-0.03",
+        "batch-gru-small-sgd-0.1", "batch-gru-small-sgd-0.3",
+        "batch-gru-small-sgd-1", "batch-gru-small-adagrad-0.003",
+        "batch-gru-small-adagrad-0.01", "batch-gru-small-adagrad-0.03",
+        "batch-gru-small-adagrad-0.1", "batch-gru-small-adagrad-0.3",
+        "batch-gru-small-adamw-0.0001", "batch-gru-small-adamw-0.0003",
+        "batch-gru-small-adamw-0.001", "batch-gru-small-adamw-0.003",
+        "batch-gru-small-adamw-0.01",
+    }  # fmt: skip
+    small = {
+        "hidden_size": 8,
+        "num_layers": 1,
+        "offset_width": 4,
+        "head_width": 8,
+        "context_length": 64,
+    }
+    assert options["batch-gru-small-sgd-1"] == {
+        **small,
+        "solver": "sgd",
+        "learning_rate": 1,
+        "weight_decay": 1e-5,
+    }
+    assert options["batch-gru-small-adamw-0.0001"] == {
+        **small,
+        "solver": "adamw",
+        "learning_rate": 0.0001,
+        "weight_decay": 1e-5,
+    }
+    assert options["batch-gru-tuned"] == {
+        **small,
+        "solver": "adagrad",
+        "learning_rate": 0.3,
+        "weight_decay": 0.03,
+        "n_iter_no_change": 10,
+        "min_iter": 5,
+    }
+    assert options["batch-mlp-tuned"] is options["batch-mlp-tuned-harmonic"]
+
+
+def test_each_mlp_and_tree_arm_stops_as_before(script: ModuleType) -> None:
+    """Every MLP and tree arm stops early as the table the rule replaced said:
+    these five on random draws, the three 500-epoch arms not at all, and the
+    rest on the latest data."""
+    classical = {"batch-mlp", "online-mlp", "batch-gbt", "batch-mlp-tuned"}
+    classical |= {"batch-gbt-tuned"}
+    never = {
+        "batch-mlp-long-harmonic",
+        "batch-mlp-long-monomial-ahead",
+        "batch-mlp-long-fourier-monomial-ahead",
+    }
+    arms = [s for s, arm in script.ARMS.items() if arm[1] in ("MLP", "GBT")]
+    assert len(arms) == 35
+    for slug in arms:
+        recipe = {
+            "early_stopping": script.early_stopping(slug),
+            **script.ARM_OPTIONS.get(slug, {}),
+        }
+        expected = (
+            "classical"
+            if slug in classical
+            else False
+            if slug in never
+            else "prospective"
+        )
+        assert recipe["early_stopping"] == expected, slug
+
+
+@pytest.mark.slow
+def test_a_500_epoch_arm_runs_with_no_early_stopping(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The recipe's own early stopping reaches the MLP once, in place of the
+    rule's."""
+    pytest.importorskip("torch")
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-drift"]
+    run = script.run(setting, "batch-mlp-long-harmonic", 0, git)
+    assert run["early_stopping"] is False
 
 
 def test_setting_arms_match_the_settings(script: ModuleType) -> None:

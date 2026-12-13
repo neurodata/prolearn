@@ -234,7 +234,7 @@ def evaluate_over_time(
     def learn(rows: NDArray[np.int64], *, refit: bool, now: int = 0) -> None:
         # A fit starts its count of updates from zero. A batch fit at step
         # now has seen steps 1 to now, whether or not they hold samples.
-        before = 0 if refit else (_updates(estimator) or 0)
+        before = 0 if refit else (_count(estimator, "n_updates_") or 0)
         with meter.measure("learn"):
             if refit and now:
                 estimator.fit(
@@ -247,7 +247,7 @@ def evaluate_over_time(
             else:
                 call = estimator.fit if refit else estimator.partial_fit
                 call(inputs[rows], labels[rows], t=steps[rows], classes=classes)
-            after = _updates(estimator)
+            after = _count(estimator, "n_updates_")
             if after is not None:
                 meter.add_updates(after - before)
         _declare_flops(meter, estimator)
@@ -327,7 +327,7 @@ def evaluate_over_time(
             if refit:
                 # step: batch.learn
                 learn(buffer, refit=True, now=s)
-                epochs = _epochs(estimator)
+                epochs = _count(estimator, "n_iter_")
                 fitted = True
         elif s:
             # step: evaluate.learn
@@ -397,13 +397,8 @@ def _declare_flops(meter: ResourceMeter, estimator: Any) -> None:
         meter.add_flops(inner.flops_, status=status)
 
 
-def _epochs(estimator: Any) -> int | None:
+def _count(estimator: Any, name: str) -> int | None:
+    """The int attribute ``name`` of the estimator, or of its ``estimator_``."""
     inner = getattr(estimator, "estimator_", estimator)
-    value = getattr(inner, "n_iter_", None)
-    return value if isinstance(value, int) else None
-
-
-def _updates(estimator: Any) -> int | None:
-    inner = getattr(estimator, "estimator_", estimator)
-    value = getattr(inner, "n_updates_", None)
+    value = getattr(inner, name, None)
     return value if isinstance(value, int) else None

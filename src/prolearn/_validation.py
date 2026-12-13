@@ -1,4 +1,4 @@
-"""The validation loss that early stopping scores on held-out samples.
+"""The checks and the held-out split that the learners share.
 
 Every learner with early stopping trains on its training loss, the
 cross-entropy, and scores its held-out samples by the validation loss
@@ -8,6 +8,7 @@ chosen by its ``validation_loss`` parameter. The names follow
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -75,3 +76,93 @@ def validation_losses(
     rows = np.arange(column.size)
     label = np.where(column >= 0, log_proba[rows, np.maximum(column, 0)], -np.inf)
     return -np.maximum(label, np.log(_EPS))
+
+
+def check_early_stopping(
+    early_stopping: Any,
+    validation_fraction: float,
+    validation_loss: Any,
+    refit: Any = True,
+) -> str | None:
+    """The early-stopping rule, or None, checking its settings.
+
+    ``True`` means ``"prospective"``, and ``False`` or None means no early
+    stopping. The other settings are checked only with a rule.
+    """
+    rule = early_stopping
+    if rule is True:
+        rule = "prospective"
+    if rule is False or rule is None:
+        return None
+    if rule not in ("prospective", "classical"):
+        raise ValueError(
+            "early_stopping must be False, True, 'prospective' or "
+            f"'classical', not {rule!r}"
+        )
+    if not 0 < validation_fraction < 1:
+        raise ValueError("validation_fraction must lie strictly between 0 and 1")
+    check_validation_loss(validation_loss)
+    if not isinstance(refit, bool):
+        raise ValueError(f"refit must be True or False, not {refit!r}")
+    return str(rule)
+
+
+def check_batch_fit(
+    n_samples: int, y: Any, classes: Any, steps: Any
+) -> tuple[NDArray[Any], NDArray[Any], NDArray[Any]]:
+    """Check a batch fit's ``y``, ``classes`` and ``steps``.
+
+    Returns the labels, the sorted unique classes, by default those in ``y``,
+    and each sample's step, by default its row.
+    """
+    labels = np.asarray(y)
+    if labels.shape != (n_samples,):
+        raise ValueError("y must have one label per row of X")
+    if classes is None:
+        if labels.size == 0:
+            raise ValueError("classes must be given when y is empty")
+        classes = labels
+    order = np.arange(n_samples) if steps is None else np.asarray(steps)
+    if order.shape != (n_samples,):
+        raise ValueError("steps must have one step per row of X")
+    if np.any(np.diff(order) < 0):
+        raise ValueError("steps must never decrease")
+    return labels, np.unique(classes), order
+
+
+def hold_out(
+    order: NDArray[Any],
+    validation_fraction: float,
+    rule: str,
+    rng: np.random.Generator | None = None,
+) -> NDArray[np.bool_] | None:
+    """Which samples a batch fit holds out, as whole steps.
+
+    ``"prospective"`` holds out the latest steps, ``"classical"`` steps drawn
+    from ``rng``. Returns None when the share leaves no step to hold out or
+    none to train on.
+    """
+    distinct = np.unique(order)
+    r = math.ceil(validation_fraction * distinct.size)
+    if r == 0 or distinct.size - r < 1:
+        return None
+    if rule == "prospective":
+        return order >= distinct[-r]
+    assert rng is not None
+    return np.isin(order, rng.choice(distinct, size=r, replace=False))
+
+
+def step_means(steps: NDArray[Any], losses: NDArray[np.float64]) -> NDArray[Any]:
+    """Each distinct step's mean loss, in the order of the sorted steps."""
+    _, position = np.unique(steps, return_inverse=True)
+    return np.bincount(position, weights=losses) / np.bincount(position)
+
+
+def label_index(classes: NDArray[Any], labels: NDArray[Any]) -> NDArray[np.int64]:
+    """Each label's index in the sorted ``classes``, refusing unknown labels."""
+    index = np.searchsorted(classes, labels)
+    if np.any(index >= classes.size) or np.any(
+        classes[np.minimum(index, classes.size - 1)] != labels
+    ):
+        raise ValueError("y has a label outside classes_")
+    return index.astype(np.int64)

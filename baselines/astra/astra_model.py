@@ -1,6 +1,7 @@
 """GPT-6.2 Astra, labeling each future in context.
 
-This module needs only NumPy, so the tests import it without the worker.
+This module needs only NumPy and ``prolearn_worker``, so the tests import it
+without starting the worker.
 
 The model reads the history as rows of a step, an input and a label, then
 one future's rows of a step and an input, each numbered by ``i``, and
@@ -37,6 +38,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+from prolearn_worker.history import HistoryModel
 
 # The items of a reply that are not tool use: the answer and the reasoning.
 ANSWER_ITEMS = frozenset({"agent_message", "reasoning"})
@@ -276,7 +278,7 @@ class Usage:
         self.totals[name] += value
 
 
-class AstraModel:
+class AstraModel(HistoryModel):
     """GPT-6.2 Astra's labels for each future, from the history in context.
 
     Parameters
@@ -318,6 +320,9 @@ class AstraModel:
         with its rows numbered from 1, and its own retries. By default each
         future is one call.
     """
+
+    two_classes_message = "Astra labels exactly two classes"
+    history_dtype = np.int64
 
     def __init__(
         self,
@@ -370,33 +375,6 @@ class AstraModel:
         self._fitted = False
 
     # The history.
-
-    def _check(self, X: Any, t: Any) -> tuple[np.ndarray, np.ndarray]:
-        inputs = np.asarray(X, dtype=np.float64)
-        steps = np.asarray(t, dtype=np.int64)
-        if inputs.ndim != 2 or steps.shape != (inputs.shape[0],):
-            raise ValueError("X must be two-dimensional, with one step per row")
-        return inputs, steps
-
-    def fit(self, X: Any, y: Any, t: Any, classes: Any = None) -> None:
-        """Keep these samples as the history, in place of any before."""
-        inputs, steps = self._check(X, t)
-        self.classes = np.unique(np.asarray(y if classes is None else classes))
-        if self.classes.size != 2:
-            raise ValueError("Astra labels exactly two classes")
-        self.history_X = inputs[:0]
-        self.history_y = np.zeros(0, dtype=np.int64)
-        self.history_t = steps[:0]
-        self._fitted = True
-        self._extend(inputs, y, steps)
-
-    def partial_fit(self, X: Any, y: Any, t: Any, classes: Any = None) -> None:
-        """Add these samples to the history."""
-        inputs, steps = self._check(X, t)
-        if not self._fitted:
-            self.fit(inputs, y, steps, classes)
-            return
-        self._extend(inputs, y, steps)
 
     def _extend(self, inputs: np.ndarray, y: Any, steps: np.ndarray) -> None:
         # step: in_context.learn

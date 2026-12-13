@@ -10,9 +10,9 @@ each runs with ``# step: id``. A step on one side only fails.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from _helpers import ROOT
+
 PAGE_TAG = re.compile(r"<!-- step: ([a-z][a-z_]*\.[a-z][a-z_]*) -->")
 CODE_TAG = re.compile(r"# step: ([a-z][a-z_]*\.[a-z][a-z_]*)")
 

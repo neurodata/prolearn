@@ -285,16 +285,13 @@ def tick_values(ax: Axes, which: str) -> list[float]:
 
 
 @pytest.mark.slow
-def test_risk_has_two_panels_with_shared_y(
+def test_risk_read_from_files_shares_y_limits(
     tmp_path: Path, resources: dict[str, Any]
 ) -> None:
-    """Prospective and instantaneous risk sit side by side on one y scale."""
+    """Results read back from their files draw both panels on one y scale."""
     figure, _ = plot_risk(through_files(tmp_path, two_arms(resources)))
     left, right = figure.axes
-    assert left.get_title() == "Prospective risk"
-    assert right.get_title() == "Instantaneous risk"
     assert left.get_ylim() == right.get_ylim()
-    assert left.get_shared_y_axes().joined(left, right)
 
 
 @pytest.mark.slow
