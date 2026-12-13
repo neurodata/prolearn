@@ -31,7 +31,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - `runboard keep` copies runs into neurodata/prolearn-dev's `runs/<snapshot>/`. Runs from any code may be kept there.
 - A figure draws only runs whose prolearn code tree is the tree of a commit on `main`. `runboard publish` copies kept runs into `results/` and refuses any other run.
 - `experiments/arms.py` defines every arm and each setting's arms, as plain literals that import only the standard library. `run_settings.py` builds its settings from it, and the maintainer's run tools load it by its path. Keep the path, and keep its imports to the standard library.
-- Every arm published under `results/<setting>/` is shown, and the next docs build draws it. Publishing an arm, or removing its folder, goes through a pull request. The site builds only when the maintainer asks, with `gh workflow run docs.yml`.
+- Every arm published under `results/<setting>/` is shown, and the next docs build draws it. Publishing an arm, or removing its folder, goes through a pull request. The site builds on every push to main.
 - Check a finding that looks too good to trust before showing its arm.
 - When an arm's seeds finish, show the maintainer its setting's page on the runboard dashboard, which plots every arm against t and against FLOPs.
 - When the maintainer asks to prototype, launch from the working tree with `--last-only`, which scores each run at t = T alone. Drop `--last-only` only when the maintainer asks for every checkpoint.

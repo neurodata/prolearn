@@ -1,0 +1,1 @@
+- The docs site rebuilds and deploys on every push to main, with no manual step.
