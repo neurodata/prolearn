@@ -70,7 +70,7 @@ PLOTTING_NAMES = (
 """Names whose use in a test's own body marks it a figure test."""
 
 
-COMMITTED_NAMES = ("committed(", "shown_runs(ROOT", "read_runs(ROOT")
+COMMITTED_NAMES = ("read_runs(ROOT",)
 """Calls whose use in a test's own body marks it as reading the published
 runs under ``results/``."""
 
