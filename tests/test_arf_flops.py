@@ -8,8 +8,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-import numpy as np
 import pytest
+from _helpers import sign_stream
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -93,19 +93,12 @@ def stump(active_counts: list[float], inactive_counts: list[float]) -> list[Any]
     ]
 
 
-def stream(n: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """Inputs, and labels by the first input's sign."""
-    rng = np.random.default_rng(seed)
-    X = rng.normal(size=(n, 3))
-    return X, (X[:, 0] > 0).astype(int)
-
-
 def test_river_is_pinned_native_and_has_what_the_count_reads() -> None:
     """The count follows River 0.27.0's Rust trees and reads its private state."""
     import river
 
     assert river.__version__ == "0.27.0"
-    X, y = stream(200)
+    X, y, _ = sign_stream(200, 3)
     model = ARFClassifier(n_models=3, random_state=0).partial_fit(X, y, classes=[0, 1])
     forest = model._forest
     assert len(forest._background) == len(forest._drift_detectors) == 3
@@ -441,12 +434,12 @@ def test_the_wrapper_sets_estimated_flops_after_each_call(n: int, seed: int) -> 
     """Steps arf_flops.learn and arf_flops.predict on a real forest: labeled
     estimated, between the per-sample Python work and a bound with every leaf
     active at the deepest path."""
-    X, y = stream(n, seed)
+    X, y, _ = sign_stream(n, 3, seed)
     model = ARFClassifier(n_models=4, random_state=seed)
     model.partial_fit(X[:0], y[:0], classes=[0, 1])
     assert model.flops_ == 0.0
     assert model.flops_status_ == "estimated"
-    model.predict_proba(stream(3, seed)[0])
+    model.predict_proba(sign_stream(3, 3, seed)[0])
     # River builds the trees on the first sample and gives it no vote. Then
     # four untrained trees add their accuracy weights only.
     assert model.flops_ == 3 * 2 * 2 + 2 * 4 * 2
@@ -473,7 +466,7 @@ def test_flops_are_unset_before_a_call_and_kept_in_a_pickle() -> None:
     model = ARFClassifier(n_models=2, random_state=0)
     with pytest.raises(AttributeError, match="first call"):
         _ = model.flops_
-    X, y = stream(30)
+    X, y, _ = sign_stream(30, 3)
     model.partial_fit(X, y, classes=[0, 1])
     copy = pickle.loads(pickle.dumps(model))
     assert not hasattr(copy, "_count")

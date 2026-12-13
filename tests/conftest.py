@@ -29,6 +29,26 @@ os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
 from prolearn.resources import _git_state as _REAL_GIT_STATE  # noqa: E402
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Register the ``mps`` marker, which :func:`pytest_runtest_setup` reads."""
+    config.addinivalue_line("markers", "mps: needs an MPS device; skipped without")
+
+
+@functools.cache
+def _mps_available() -> bool:
+    """Whether torch sees an MPS device. Read once, and only when a test
+    marked ``mps`` runs, so modules without torch never import it."""
+    import torch
+
+    return bool(torch.backends.mps.is_available())
+
+
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Skip a test marked ``mps`` where torch sees no MPS device."""
+    if item.get_closest_marker("mps") and not _mps_available():
+        pytest.skip("needs MPS")
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     """Add ``--runslow``, which runs the tests marked slow as well."""
     parser.addoption(

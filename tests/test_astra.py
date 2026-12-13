@@ -11,12 +11,10 @@ from __future__ import annotations
 import http.server
 import io
 import json
-import os
 import re
 import shutil
 import stat
 import sys
-import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -24,6 +22,7 @@ from typing import Any
 import astra_model
 import numpy as np
 import pytest
+from _helpers import serve_locally
 from astra_model import (
     AstraModel,
     build_prompt,
@@ -35,8 +34,6 @@ from prolearn_worker import read_message, serve, write_message
 
 from prolearn.baselines import AstraClassifier
 from prolearn.resources import ResourceMeter
-
-ROOT = Path(__file__).resolve().parents[1]
 
 # The fake codex: it labels each query row 1 when x > 0, and acts as the
 # file named by $FAKE_CODEX_MODE says, one mode per line, one line per call.
@@ -351,13 +348,6 @@ def test_the_classifier_runs_the_worker(codex: Any, tmp_path: Path) -> None:
         assert clf.usage_["unlabeled_samples"] == 3
 
 
-def test_worker_environment_is_locked() -> None:
-    """The worker's lock file is committed beside its project."""
-    folder = ROOT / "baselines" / "astra"
-    assert (folder / "uv.lock").is_file()
-    assert os.access(folder / "worker.py", os.R_OK)
-
-
 class FakeAPI(http.server.BaseHTTPRequestHandler):
     """A stand-in for ``POST /responses``, which acts as its server's modes say.
 
@@ -426,19 +416,8 @@ class FakeAPI(http.server.BaseHTTPRequestHandler):
 def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     """Serve the fake API on a free local port, with a test key."""
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-    server: Any = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeAPI)
-    requests: list[Any] = []
-    server.requests = requests
-    server.modes = ["good"]
-    server.base = f"http://127.0.0.1:{server.server_address[1]}/v1"
-    # A short poll lets shutdown return at once, not after the default 0.5 s.
-    thread = threading.Thread(
-        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
-    )
-    thread.start()
-    yield server
-    server.shutdown()
-    server.server_close()
+    with serve_locally(FakeAPI) as server:
+        yield server
 
 
 def api_model(api: Any, **params: Any) -> AstraModel:

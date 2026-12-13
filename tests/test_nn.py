@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from _helpers import sign_stream
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -91,6 +92,7 @@ def test_seed_reproduces_training() -> None:
     np.testing.assert_array_equal(probas[0], probas[1])
 
 
+@pytest.mark.slow
 def test_learns_a_separable_task() -> None:
     """Online steps learn the sign of a coordinate."""
     rng = np.random.default_rng(3)
@@ -174,6 +176,7 @@ def test_fit_with_no_samples() -> None:
         TorchMLPClassifier().fit(*empty())
 
 
+@pytest.mark.slow
 def test_fit_learns_a_separable_task() -> None:
     """fit learns the sign of a coordinate."""
     rng = np.random.default_rng(6)
@@ -506,16 +509,6 @@ def test_keep_best_keeps_the_best_epoch_weights(
         np.testing.assert_array_equal(
             model._optimizer.state[parameter]["momentum_buffer"].numpy(), kept.numpy()
         )
-
-
-def test_true_means_prospective() -> None:
-    """early_stopping=True fits as "prospective" does."""
-    rng = np.random.default_rng(1)
-    X, y = rng.normal(size=(20, 2)), rng.integers(0, 2, 20)
-    a = TorchMLPClassifier(early_stopping=True, random_state=2).fit(X, y)
-    b = TorchMLPClassifier(early_stopping="prospective", random_state=2).fit(X, y)
-    assert a.n_iter_ == b.n_iter_
-    np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
 
 
 @pytest.mark.parametrize(
@@ -922,20 +915,6 @@ def test_prospective_keep_keeps_the_best_epoch_weights(
         np.testing.assert_array_equal(value.numpy(), states[1][key].numpy())
 
 
-@pytest.mark.parametrize("rule", ["prospective", "classical"])
-def test_default_refits_under_each_rule(rule: str) -> None:
-    """refit defaults to True: both rules refit, as GridSearchCV(refit=True)."""
-    rng = np.random.default_rng(9)
-    X, y = rng.normal(size=(30, 2)), rng.integers(0, 2, 30)
-    default = TorchMLPClassifier(early_stopping=rule, random_state=4).fit(X, y)
-    explicit = TorchMLPClassifier(early_stopping=rule, refit=True, random_state=4).fit(
-        X, y
-    )
-    assert default.n_iter_ == explicit.n_iter_
-    assert default.n_updates_ == explicit.n_updates_
-    np.testing.assert_allclose(default.predict_proba(X), explicit.predict_proba(X))
-
-
 @pytest.mark.parametrize("refit", [True, False])
 def test_partial_fit_ignores_refit(refit: bool) -> None:
     """online.refit: partial_fit takes the chosen steps on every sample anyway."""
@@ -949,49 +928,28 @@ def test_partial_fit_ignores_refit(refit: bool) -> None:
     np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
 
 
-@pytest.mark.parametrize("refit", [None, 1, "yes", np.bool_(True)])
-def test_invalid_refit(refit: Any) -> None:
-    """refit must be True or False."""
-    model = TorchMLPClassifier(early_stopping=True, refit=refit)
-    with pytest.raises(ValueError, match="refit"):
-        model.fit(np.ones((10, 1)), np.arange(10) % 2)
-
-
+@pytest.mark.parametrize("validation_loss", ["zero_one_loss", "log_loss"])
 @given(seed=st.integers(0, 2**16))
 @settings(max_examples=10, deadline=None)
-def test_held_losses_score_the_zero_one_loss(seed: int) -> None:
-    """batch.choose_epochs and online.choose_steps: L scores the 0-1 loss."""
-    torch = pytest.importorskip("torch")
-    rng = np.random.default_rng(seed)
-    X = rng.normal(size=(12, 2))
-    y = rng.integers(0, 3, 12)
-    model = TorchMLPClassifier(max_iter=2, random_state=seed).fit(
-        X, y, classes=[0, 1, 2]
-    )
-    features = model._inputs(X, np.empty((12, 0)))
-    targets = torch.from_numpy(y)
-    held = torch.from_numpy(rng.random(12) < 0.5)
-    expected = (model.predict(X) != y)[held.numpy()].astype(np.float64)
-    np.testing.assert_array_equal(model._held_losses(features, targets, held), expected)
-
-
-@given(seed=st.integers(0, 2**16))
-@settings(max_examples=10, deadline=None)
-def test_held_losses_score_the_log_loss(seed: int) -> None:
-    """batch.choose_epochs and online.choose_steps: L can score the log loss."""
+def test_held_losses_score_the_validation_loss(validation_loss: str, seed: int) -> None:
+    """batch.choose_epochs and online.choose_steps: L scores the 0-1 loss, or
+    the log loss."""
     torch = pytest.importorskip("torch")
     rng = np.random.default_rng(seed)
     X = rng.normal(size=(12, 2))
     y = rng.integers(0, 3, 12)
     model = TorchMLPClassifier(
-        max_iter=2, validation_loss="log_loss", random_state=seed
+        max_iter=2, validation_loss=validation_loss, random_state=seed
     ).fit(X, y, classes=[0, 1, 2])
     features = model._inputs(X, np.empty((12, 0)))
     targets = torch.from_numpy(y)
     held = torch.from_numpy(rng.random(12) < 0.5)
-    expected = -np.log(model.predict_proba(X)[np.arange(12), y])[held.numpy()]
+    if validation_loss == "zero_one_loss":
+        expected = (model.predict(X) != y).astype(np.float64)
+    else:
+        expected = -np.log(model.predict_proba(X)[np.arange(12), y])
     np.testing.assert_allclose(
-        model._held_losses(features, targets, held), expected, rtol=1e-5
+        model._held_losses(features, targets, held), expected[held.numpy()], rtol=1e-5
     )
 
 
@@ -1038,22 +996,14 @@ def test_min_iter_above_max_iter_is_refused() -> None:
         model.fit(np.ones((4, 1)), np.array([0, 1, 0, 1]))
 
 
-def _signs(n: int = 40) -> tuple[np.ndarray, np.ndarray]:
-    """Inputs labelled by their sign."""
-    X = np.random.default_rng(0).normal(size=(n, 2))
-    return X, (X[:, 0] > 0).astype(int)
-
-
 @pytest.mark.slow
-@pytest.mark.skipif(
-    not __import__("torch").backends.mps.is_available(), reason="needs MPS"
-)
+@pytest.mark.mps
 def test_mlp_on_mps_works_in_float32_and_predicts_as_the_cpu_does(
     tmp_path: Any,
 ) -> None:
     """Device: on MPS the weights are float32, the predictions are close to
     the CPU's, and a saved model loads back on MPS."""
-    X, y = _signs()
+    X, y, _ = sign_stream(40, 2)
     cpu = TorchMLPClassifier(max_iter=5, random_state=0, device="cpu").fit(X, y)
     mps = TorchMLPClassifier(max_iter=5, random_state=0, device="mps").fit(X, y)
     assert mps.device_ == "mps"

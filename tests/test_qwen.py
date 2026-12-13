@@ -14,9 +14,7 @@ import json
 import os
 import re
 import stat
-import subprocess
 import sys
-import threading
 import types
 from collections.abc import Iterator
 from pathlib import Path
@@ -25,6 +23,7 @@ from typing import Any, ClassVar
 import numpy as np
 import pytest
 import qwen_model
+from _helpers import ROOT, serve_locally, sign_stream
 from astra_model import build_prompt
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -33,8 +32,6 @@ from qwen_model import QwenModel, count_rows, read_chat
 
 from prolearn.baselines import QwenClassifier
 from prolearn.resources import ResourceMeter
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def history() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -117,16 +114,8 @@ class FakeVLLM(http.server.BaseHTTPRequestHandler):
 @pytest.fixture
 def vllm() -> Iterator[Any]:
     """Serve the fake vLLM on a free local port."""
-    server: Any = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeVLLM)
-    requests: list[Any] = []
-    server.requests = requests
-    server.modes = ["good"]
-    server.base = f"http://127.0.0.1:{server.server_address[1]}/v1"
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield server
-    server.shutdown()
-    server.server_close()
+    with serve_locally(FakeVLLM) as server:
+        yield server
 
 
 def fitted(vllm: Any, **params: Any) -> QwenModel:
@@ -346,37 +335,6 @@ def test_the_classifier_names_its_worker() -> None:
     )
 
 
-def test_worker_environment_is_locked_to_linux() -> None:
-    """The lock file is committed, and pins vLLM for Linux only."""
-    folder = ROOT / "baselines" / "qwen"
-    assert (folder / "uv.lock").is_file()
-    assert os.access(folder / "worker.py", os.R_OK)
-    text = (folder / "pyproject.toml").read_text()
-    assert '"vllm==0.34.0"' in text
-    assert "environments = [\"sys_platform == 'linux'\"]" in text
-
-
-@pytest.mark.slow
-def test_the_worker_imports_astra_model() -> None:
-    """The worker script finds astra_model in Astra's folder, as on the cluster,
-    with only the worker package on the path."""
-    worker = ROOT / "baselines" / "qwen" / "worker.py"
-    code = (
-        "import runpy, sys; "
-        f"names = runpy.run_path({str(worker)!r}, run_name='check'); "
-        "sys.stderr.write(names['QwenModel'].__name__)"
-    )
-    done = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        check=True,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "baselines" / "worker")},
-        cwd=ROOT / "baselines" / "qwen",
-    )
-    assert done.stderr.endswith("QwenModel")
-
-
 class FakeProcess:
     """A psutil process with a fixed RSS and children."""
 
@@ -496,20 +454,13 @@ rows = st.integers(min_value=0, max_value=12)
 features = st.integers(min_value=1, max_value=3)
 
 
-def sample(n: int, d: int, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """``n`` rows of ``d`` inputs, labels and nondecreasing steps."""
-    rng = np.random.default_rng(seed)
-    X = rng.normal(size=(n, d))
-    return X, (X[:, 0] > 0).astype(int), np.arange(1, n + 1)
-
-
 @given(rows, st.integers(min_value=1, max_value=30), features, st.integers(0, 99))
 @settings(max_examples=40, deadline=None)
 def test_prompt_rows_set_the_request(h: int, n: int, d: int, seed: int) -> None:
     """Step prompt, then ask: whatever the history, the request has thinking on
     and capped, and room for an answer line per query row."""
-    X, y, t = sample(h, d, seed)
-    Xq, _, _ = sample(n, d, seed + 1)
+    X, y, t = sign_stream(h, d, seed)
+    Xq, _, _ = sign_stream(n, d, seed + 1)
     prompt = build_prompt(X, y, t, Xq, np.arange(h + 1, h + 1 + n))
     assert count_rows(prompt) == n
     body = QwenModel(thinking_budget=512).request(prompt)

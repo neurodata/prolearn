@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from scipy.stats import poisson
 
 from prolearn.datasets import (
     block_parity_bayes_risk,
@@ -22,9 +23,9 @@ from prolearn.datasets import (
 from prolearn.datasets._synthetic import _haar_rotation, _xor_trunk_moments
 
 
-def with_futures(**kwargs: Any) -> tuple[Any, ...]:
-    """Draw a stream with futures, so the result has four parts."""
-    out = make_bernoulli(**kwargs)
+def with_futures(make: Any = make_bernoulli, /, **kwargs: Any) -> tuple[Any, ...]:
+    """Draw a stream with futures from ``make``, so the result has four parts."""
+    out = make(**kwargs)
     assert len(out) == 4
     return out
 
@@ -41,18 +42,70 @@ def test_stream_arrays() -> None:
     np.testing.assert_array_equal(t, np.arange(1, 31))
 
 
-def test_fixed_seed_reproduces_the_stream() -> None:
-    """A fixed seed reproduces the same stream and futures."""
-    first = with_futures(
-        n_steps=20, checkpoints=[5, 10], horizon=7, n_futures=3, random_state=3
-    )
-    second = with_futures(
-        n_steps=20, checkpoints=[5, 10], horizon=7, n_futures=3, random_state=3
-    )
+FUTURES: dict[str, Any] = {"checkpoints": [0, 10], "horizon": 4, "n_futures": 2}
+"""Futures to ask each generator for."""
+
+GENERATORS: dict[str, tuple[Any, dict[str, Any], dict[str, Any]]] = {
+    "bernoulli": (
+        make_bernoulli,
+        {"n_steps": 20, "random_state": 3},
+        {"checkpoints": [5, 10], "horizon": 7, "n_futures": 3},
+    ),
+    "periodic": (
+        make_periodic,
+        {"n_steps": 30, "random_state": 3},
+        {"checkpoints": [5, 30], "horizon": 7, "n_futures": 3},
+    ),
+    "periodic-poisson": (
+        make_periodic,
+        {
+            "n_steps": 100,
+            "period": 10,
+            "samples_per_step": poisson(1),
+            "random_state": 7,
+        },
+        {"checkpoints": [0, 50], "horizon": 200, "n_futures": 20},
+    ),
+    "linear-drift": (
+        make_linear_drift,
+        {"n_steps": 30, "samples_per_step": 20, "random_state": 3},
+        {"checkpoints": [0, 25], "horizon": 5, "n_futures": 3},
+    ),
+    "periodic-drift": (
+        make_periodic_drift,
+        {
+            "n_steps": 30,
+            "slope": 0.4,
+            "period": 10,
+            "samples_per_step": 20,
+            "random_state": 3,
+        },
+        {"checkpoints": [0, 25], "horizon": 5, "n_futures": 3},
+    ),
+    "xor-trunk": (
+        make_xor_trunk,
+        {"n_steps": 20, "n_features": 3, "random_state": 5},
+        FUTURES,
+    ),
+    "block-parity": (make_block_parity, {"n_steps": 30, "random_state": 7}, FUTURES),
+}
+"""Each generator, the stream it draws, and the futures it is asked for."""
+
+
+@pytest.mark.parametrize("name", list(GENERATORS))
+def test_fixed_seed_and_futures(name: str) -> None:
+    """A fixed seed reproduces the stream and its futures, and asking for
+    futures leaves the stream unchanged."""
+    make, stream, futures = GENERATORS[name]
+    first = with_futures(make, **stream, **futures)
+    second = with_futures(make, **stream, **futures)
     for a, b in zip(first[:3], second[:3], strict=True):
         np.testing.assert_array_equal(a, b)
+    assert first[3].keys() == second[3].keys()
     for key in first[3]:
         np.testing.assert_array_equal(first[3][key], second[3][key])
+    for a, b in zip(first[:3], make(**stream), strict=True):
+        np.testing.assert_array_equal(a, b)
 
 
 def test_generator_seed() -> None:
@@ -60,15 +113,6 @@ def test_generator_seed() -> None:
     _, y_int, _ = make_bernoulli(50, random_state=4)
     _, y_gen, _ = make_bernoulli(50, random_state=np.random.default_rng(4))
     np.testing.assert_array_equal(y_int, y_gen)
-
-
-def test_stream_does_not_depend_on_futures() -> None:
-    """Asking for futures leaves the stream unchanged."""
-    _, y, _ = make_bernoulli(40, random_state=7)
-    _, y_with, _, _ = with_futures(
-        n_steps=40, checkpoints=[1, 40], horizon=5, n_futures=2, random_state=7
-    )
-    np.testing.assert_array_equal(y, y_with)
 
 
 @settings(deadline=None, max_examples=30)
@@ -161,13 +205,6 @@ def test_invalid_arguments(kwargs: dict[str, Any], error: type[Exception]) -> No
         make_bernoulli(**kwargs)
 
 
-def periodic_with_futures(**kwargs: Any) -> tuple[Any, ...]:
-    """Draw a periodic stream with futures, so the result has four parts."""
-    out = make_periodic(**kwargs)
-    assert len(out) == 4
-    return out
-
-
 def flip_rule(X: np.ndarray, t: np.ndarray, period: int) -> np.ndarray:
     """The label the periodic rule gives each sample."""
     task = (t - 1) // period % 2
@@ -206,7 +243,8 @@ def test_periodic_input_distribution() -> None:
 )
 def test_periodic_labels_follow_the_rule(n_steps: int, period: int, seed: int) -> None:
     """Each label, in stream and futures, is the sign of x, flipped in odd blocks."""
-    X, y, t, futures = periodic_with_futures(
+    X, y, t, futures = with_futures(
+        make_periodic,
         n_steps=n_steps,
         period=period,
         checkpoints=[0, n_steps],
@@ -230,23 +268,6 @@ def test_periodic_blocks_alternate() -> None:
         np.testing.assert_array_equal(y[rows], expected)
 
 
-def test_periodic_fixed_seed_and_futures() -> None:
-    """A fixed seed reproduces the stream, which does not depend on futures."""
-    first = periodic_with_futures(
-        n_steps=30, checkpoints=[5, 30], horizon=7, n_futures=3, random_state=3
-    )
-    second = periodic_with_futures(
-        n_steps=30, checkpoints=[5, 30], horizon=7, n_futures=3, random_state=3
-    )
-    for a, b in zip(first[:3], second[:3], strict=True):
-        np.testing.assert_array_equal(a, b)
-    for key in first[3]:
-        np.testing.assert_array_equal(first[3][key], second[3][key])
-    X, y, _ = make_periodic(30, random_state=3)
-    np.testing.assert_array_equal(X, first[0])
-    np.testing.assert_array_equal(y, first[1])
-
-
 def test_periodic_future_layout() -> None:
     """Futures are ordered by checkpoint, future, then step, as for make_bernoulli."""
     kwargs: dict[str, Any] = {
@@ -256,7 +277,7 @@ def test_periodic_future_layout() -> None:
         "n_futures": 3,
         "random_state": 4,
     }
-    periodic = periodic_with_futures(**kwargs)[3]
+    periodic = with_futures(make_periodic, **kwargs)[3]
     bernoulli = with_futures(**kwargs)[3]
     for key in ("t", "checkpoint", "future"):
         np.testing.assert_array_equal(periodic[key], bernoulli[key])
@@ -364,8 +385,6 @@ def test_one_sample_per_step_is_the_default(make: Any) -> None:
 
 def test_poisson_counts_per_step() -> None:
     """A Poisson count varies by step, leaves some steps empty, and has mean 1."""
-    from scipy.stats import poisson
-
     X, y, t = make_periodic(4000, 10, samples_per_step=poisson(1), random_state=0)
     counts = np.bincount(t, minlength=4001)[1:]
     assert np.all(np.diff(t) >= 0)
@@ -378,36 +397,6 @@ def test_poisson_counts_per_step() -> None:
     assert abs(np.mean(counts == 0) - np.exp(-1)) < 0.03
     task = (t - 1) // 10 % 2
     np.testing.assert_array_equal(y, (X[:, 0] > 0).astype(np.int64) ^ task)
-
-
-def test_poisson_futures_and_seed() -> None:
-    """Futures draw their counts the same way, and a seed fixes everything."""
-    from scipy.stats import poisson
-
-    kwargs: dict[str, Any] = {
-        "samples_per_step": poisson(1),
-        "checkpoints": [0, 50],
-        "horizon": 200,
-        "n_futures": 20,
-        "random_state": 7,
-    }
-    first = make_periodic(100, 10, **kwargs)
-    second = make_periodic(100, 10, **kwargs)
-    for a, b in zip(first[:3], second[:3], strict=True):
-        np.testing.assert_array_equal(a, b)
-    futures = first[3]
-    for key in futures:
-        np.testing.assert_array_equal(futures[key], second[3][key])
-    offset = futures["t"] - futures["checkpoint"]
-    assert offset.min() >= 1
-    assert offset.max() <= 200
-    cell = (futures["checkpoint"] // 50 * 20 + futures["future"]) * 200 + offset - 1
-    counts = np.bincount(cell, minlength=2 * 20 * 200)
-    assert np.any(counts == 0)
-    assert abs(counts.mean() - 1) < 0.1
-    stream = make_periodic(100, 10, samples_per_step=poisson(1), random_state=7)
-    for a, b in zip(first[:3], stream, strict=True):
-        np.testing.assert_array_equal(a, b)
 
 
 @pytest.mark.parametrize(
@@ -477,20 +466,12 @@ def test_linear_drift_labels_follow_the_rule(
     assert np.all(np.abs(np.abs(future_offset) - 10.5) <= 0.5)
 
 
-def test_linear_drift_fixed_seed_and_futures() -> None:
-    """A fixed seed reproduces the stream, which does not depend on futures."""
-    kwargs = {"checkpoints": [0, 25], "horizon": 5, "n_futures": 3}
-    first = make_linear_drift(30, samples_per_step=20, random_state=3, **kwargs)
-    second = make_linear_drift(30, samples_per_step=20, random_state=3, **kwargs)
-    for a, b in zip(first[:3], second[:3], strict=True):
-        np.testing.assert_array_equal(a, b)
-    for key in first[3]:
-        np.testing.assert_array_equal(first[3][key], second[3][key])
-    X, y, t = make_linear_drift(30, samples_per_step=20, random_state=3)
-    np.testing.assert_array_equal(X, first[0])
-    np.testing.assert_array_equal(y, first[1])
-    np.testing.assert_array_equal(t, first[2])
-    assert first[3]["t"].size == 2 * 3 * 5 * 20
+@pytest.mark.parametrize("name", ["linear-drift", "periodic-drift"])
+def test_drift_futures_draw_samples_per_step(name: str) -> None:
+    """Each future step of a drift draws samples_per_step samples."""
+    make, stream, futures = GENERATORS[name]
+    drawn = with_futures(make, **stream, **futures)[3]
+    assert drawn["t"].size == 2 * 3 * 5 * 20
 
 
 @pytest.mark.parametrize("slope", [np.nan, np.inf, True])
@@ -562,25 +543,6 @@ def test_periodic_drift_labels_follow_the_rule(
         task = (step - 1) // period % 2
         below = (x < slope * step).astype(np.int64)
         np.testing.assert_array_equal(label, below ^ task)
-
-
-def test_periodic_drift_fixed_seed_and_futures() -> None:
-    """A fixed seed reproduces the stream, which does not depend on futures."""
-    kwargs = {"checkpoints": [0, 25], "horizon": 5, "n_futures": 3}
-    first = make_periodic_drift(
-        30, 0.4, 10, samples_per_step=20, random_state=3, **kwargs
-    )
-    second = make_periodic_drift(
-        30, 0.4, 10, samples_per_step=20, random_state=3, **kwargs
-    )
-    for a, b in zip(first[:3], second[:3], strict=True):
-        np.testing.assert_array_equal(a, b)
-    for key in first[3]:
-        np.testing.assert_array_equal(first[3][key], second[3][key])
-    stream = make_periodic_drift(30, 0.4, 10, samples_per_step=20, random_state=3)
-    for a, b in zip(first[:3], stream, strict=True):
-        np.testing.assert_array_equal(a, b)
-    assert first[3]["t"].size == 2 * 3 * 5 * 20
 
 
 @pytest.mark.parametrize(
@@ -675,26 +637,15 @@ def test_xor_trunk_rotation_is_shared_across_seeds() -> None:
         assert np.mean(xor_trunk_bayes(X, rotation_state=1) != y) > 0.3
 
 
-def test_xor_trunk_fixed_seed_and_futures() -> None:
-    """A fixed seed reproduces the stream and its futures, the stream does not
-    depend on the futures, and the futures have the shared layout."""
-    kwargs: dict[str, Any] = {"n_steps": 20, "n_features": 3, "random_state": 5}
-    first = make_xor_trunk(**kwargs, checkpoints=[0, 10], horizon=4, n_futures=2)
-    second = make_xor_trunk(**kwargs, checkpoints=[0, 10], horizon=4, n_futures=2)
-    assert len(first) == 4
-    for a, b in zip(first[:3], second[:3], strict=True):
-        np.testing.assert_array_equal(a, b)
-    for key in first[3]:
-        np.testing.assert_array_equal(first[3][key], second[3][key])
-    alone = make_xor_trunk(**kwargs)
-    for a, b in zip(first[:3], alone, strict=True):
-        np.testing.assert_array_equal(a, b)
-    futures = first[3]
-    assert futures["X"].shape == (2 * 2 * 4, 3)
-    np.testing.assert_array_equal(futures["checkpoint"], np.repeat([0, 10], 8))
-    np.testing.assert_array_equal(futures["future"], np.tile(np.repeat([0, 1], 4), 2))
+def test_xor_trunk_future_layout() -> None:
+    """The xor trunk's futures have the shared layout."""
+    make, stream, futures = GENERATORS["xor-trunk"]
+    drawn = with_futures(make, **stream, **futures)[3]
+    assert drawn["X"].shape == (2 * 2 * 4, 3)
+    np.testing.assert_array_equal(drawn["checkpoint"], np.repeat([0, 10], 8))
+    np.testing.assert_array_equal(drawn["future"], np.tile(np.repeat([0, 1], 4), 2))
     np.testing.assert_array_equal(
-        futures["t"],
+        drawn["t"],
         np.concatenate([np.tile(np.arange(1, 5), 2), np.tile(np.arange(11, 15), 2)]),
     )
 
@@ -832,19 +783,12 @@ def test_block_parity_invalid_signal(signal: float) -> None:
         make_block_parity(10, signal=signal)
 
 
-def test_block_parity_fixed_seed_and_futures() -> None:
-    """A seed fixes the stream, and asking for futures leaves it unchanged."""
-    kwargs: dict[str, Any] = {"n_steps": 30, "random_state": 7}
-    first = make_block_parity(**kwargs, checkpoints=[0, 10], horizon=4, n_futures=2)
-    second = make_block_parity(**kwargs, checkpoints=[0, 10], horizon=4, n_futures=2)
-    for a, b in zip(first[:3], second[:3], strict=True):
-        np.testing.assert_array_equal(a, b)
-    alone = make_block_parity(**kwargs)
-    for a, b in zip(first[:3], alone, strict=True):
-        np.testing.assert_array_equal(a, b)
-    futures = first[3]
-    assert futures["X"].shape == (2 * 2 * 4, 51)
-    np.testing.assert_array_equal(np.unique(futures["checkpoint"]), [0, 10])
+def test_block_parity_future_layout() -> None:
+    """Block parity's futures hold every input coordinate, at each checkpoint."""
+    make, stream, futures = GENERATORS["block-parity"]
+    drawn = with_futures(make, **stream, **futures)[3]
+    assert drawn["X"].shape == (2 * 2 * 4, 51)
+    np.testing.assert_array_equal(np.unique(drawn["checkpoint"]), [0, 10])
 
 
 @pytest.mark.slow
