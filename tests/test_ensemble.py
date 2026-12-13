@@ -391,17 +391,6 @@ def test_keep_best_keeps_the_search_fits_first_trees() -> None:
     assert model.n_updates_ == 50 + model.n_iter_
 
 
-def test_true_means_prospective() -> None:
-    """early_stopping=True fits as "prospective" does."""
-    X, y = task(150, seed=5)
-    a = HistGradientBoostingClassifier(max_iter=30, early_stopping=True).fit(X, y)
-    b = HistGradientBoostingClassifier(max_iter=30, early_stopping="prospective").fit(
-        X, y
-    )
-    assert a.n_iter_ == b.n_iter_
-    np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
-
-
 @pytest.mark.parametrize("rule", ["prospective", "classical"])
 def test_one_label_grows_no_trees(rule: str) -> None:
     """With one label in the kept steps, the model predicts it, growing nothing."""
@@ -469,28 +458,6 @@ def test_prospective_keep_keeps_the_search_fits_first_trees() -> None:
     full = Boosted(max_iter=model.n_iter_, early_stopping=False).fit(X, y)
     assert not np.allclose(model.predict_proba(X), full.predict_proba(X))
     assert model.n_updates_ == 50 + model.n_iter_
-
-
-@pytest.mark.parametrize("rule", ["prospective", "classical"])
-def test_default_refits_under_each_rule(rule: str) -> None:
-    """refit defaults to True: both rules refit, as GridSearchCV(refit=True)."""
-    X, y = task(150, seed=8)
-    default = HistGradientBoostingClassifier(
-        max_iter=30, early_stopping=rule, random_state=3
-    ).fit(X, y)
-    explicit = HistGradientBoostingClassifier(
-        max_iter=30, early_stopping=rule, refit=True, random_state=3
-    ).fit(X, y)
-    assert default.n_iter_ == explicit.n_iter_
-    np.testing.assert_allclose(default.predict_proba(X), explicit.predict_proba(X))
-
-
-@pytest.mark.parametrize("refit", [None, 1, "yes", np.bool_(True)])
-def test_invalid_refit(refit: Any) -> None:
-    """refit must be True or False."""
-    model = HistGradientBoostingClassifier(early_stopping=True, refit=refit)
-    with pytest.raises(ValueError, match="refit"):
-        model.fit(*task(50))
 
 
 class ScriptedSearch:

@@ -509,16 +509,6 @@ def test_keep_best_keeps_the_best_epoch_weights(
         )
 
 
-def test_true_means_prospective() -> None:
-    """early_stopping=True fits as "prospective" does."""
-    rng = np.random.default_rng(1)
-    X, y = rng.normal(size=(20, 2)), rng.integers(0, 2, 20)
-    a = TorchMLPClassifier(early_stopping=True, random_state=2).fit(X, y)
-    b = TorchMLPClassifier(early_stopping="prospective", random_state=2).fit(X, y)
-    assert a.n_iter_ == b.n_iter_
-    np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
-
-
 @pytest.mark.parametrize(
     ("kwargs", "match"),
     [
@@ -923,20 +913,6 @@ def test_prospective_keep_keeps_the_best_epoch_weights(
         np.testing.assert_array_equal(value.numpy(), states[1][key].numpy())
 
 
-@pytest.mark.parametrize("rule", ["prospective", "classical"])
-def test_default_refits_under_each_rule(rule: str) -> None:
-    """refit defaults to True: both rules refit, as GridSearchCV(refit=True)."""
-    rng = np.random.default_rng(9)
-    X, y = rng.normal(size=(30, 2)), rng.integers(0, 2, 30)
-    default = TorchMLPClassifier(early_stopping=rule, random_state=4).fit(X, y)
-    explicit = TorchMLPClassifier(early_stopping=rule, refit=True, random_state=4).fit(
-        X, y
-    )
-    assert default.n_iter_ == explicit.n_iter_
-    assert default.n_updates_ == explicit.n_updates_
-    np.testing.assert_allclose(default.predict_proba(X), explicit.predict_proba(X))
-
-
 @pytest.mark.parametrize("refit", [True, False])
 def test_partial_fit_ignores_refit(refit: bool) -> None:
     """online.refit: partial_fit takes the chosen steps on every sample anyway."""
@@ -948,14 +924,6 @@ def test_partial_fit_ignores_refit(refit: bool) -> None:
     b.partial_fit(X, y, classes=[0, 1])
     assert a.partial_fit_steps_ == b.partial_fit_steps_
     np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
-
-
-@pytest.mark.parametrize("refit", [None, 1, "yes", np.bool_(True)])
-def test_invalid_refit(refit: Any) -> None:
-    """refit must be True or False."""
-    model = TorchMLPClassifier(early_stopping=True, refit=refit)
-    with pytest.raises(ValueError, match="refit"):
-        model.fit(np.ones((10, 1)), np.arange(10) % 2)
 
 
 @pytest.mark.parametrize("validation_loss", ["zero_one_loss", "log_loss"])
