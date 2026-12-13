@@ -888,32 +888,25 @@ def test_an_unknown_solver_is_refused() -> None:
         model(solver="lbfgs").fit(X, y, t=t)
 
 
+@pytest.mark.parametrize("validation_loss", ["zero_one_loss", "log_loss"])
 @pytest.mark.parametrize("end", [0, 16])
-def test_held_out_losses_score_the_zero_one_loss(end: int) -> None:
-    """batch_transformer.learn: each held-out row scores the 0-1 loss."""
+def test_held_out_losses_score_the_validation_loss(
+    validation_loss: str, end: int
+) -> None:
+    """batch_transformer.learn: each held-out row scores the 0-1 loss, or under
+    log_loss the cross-entropy."""
     fitted = _fitted_arm("TF", "batch")
+    fitted.validation_loss = validation_loss
     X, y, steps, held = _held_out_rows(end)
     y = fitted._labels(10 + 10 * y)
     with torch.no_grad():
         logits = fitted._held_out_logits(X, y, steps, end, held)
-    expected = (logits.argmax(dim=1).numpy() != y[held]).astype(np.float64)
-    losses = fitted._held_out_losses(X, y, steps, end, held)
-    np.testing.assert_array_equal(losses, expected)
-    assert set(np.unique(losses)) <= {0.0, 1.0}
-
-
-@pytest.mark.parametrize("end", [0, 16])
-def test_held_out_losses_score_the_log_loss(end: int) -> None:
-    """batch_transformer.learn: under log_loss, each row scores the cross-entropy."""
-    fitted = _fitted_arm("TF", "batch")
-    fitted.validation_loss = "log_loss"
-    X, y, steps, held = _held_out_rows(end)
-    y = fitted._labels(10 + 10 * y)
-    with torch.no_grad():
-        logits = fitted._held_out_logits(X, y, steps, end, held)
-        expected = torch.nn.functional.cross_entropy(
-            logits.double(), torch.from_numpy(y[held]), reduction="none"
-        ).numpy()
+        if validation_loss == "zero_one_loss":
+            expected = (logits.argmax(dim=1).numpy() != y[held]).astype(np.float64)
+        else:
+            expected = torch.nn.functional.cross_entropy(
+                logits.double(), torch.from_numpy(y[held]), reduction="none"
+            ).numpy()
     losses = fitted._held_out_losses(X, y, steps, end, held)
     np.testing.assert_allclose(losses, expected, rtol=1e-6)
 

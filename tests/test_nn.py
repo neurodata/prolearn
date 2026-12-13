@@ -957,41 +957,28 @@ def test_invalid_refit(refit: Any) -> None:
         model.fit(np.ones((10, 1)), np.arange(10) % 2)
 
 
+@pytest.mark.parametrize("validation_loss", ["zero_one_loss", "log_loss"])
 @given(seed=st.integers(0, 2**16))
 @settings(max_examples=10, deadline=None)
-def test_held_losses_score_the_zero_one_loss(seed: int) -> None:
-    """batch.choose_epochs and online.choose_steps: L scores the 0-1 loss."""
-    torch = pytest.importorskip("torch")
-    rng = np.random.default_rng(seed)
-    X = rng.normal(size=(12, 2))
-    y = rng.integers(0, 3, 12)
-    model = TorchMLPClassifier(max_iter=2, random_state=seed).fit(
-        X, y, classes=[0, 1, 2]
-    )
-    features = model._inputs(X, np.empty((12, 0)))
-    targets = torch.from_numpy(y)
-    held = torch.from_numpy(rng.random(12) < 0.5)
-    expected = (model.predict(X) != y)[held.numpy()].astype(np.float64)
-    np.testing.assert_array_equal(model._held_losses(features, targets, held), expected)
-
-
-@given(seed=st.integers(0, 2**16))
-@settings(max_examples=10, deadline=None)
-def test_held_losses_score_the_log_loss(seed: int) -> None:
-    """batch.choose_epochs and online.choose_steps: L can score the log loss."""
+def test_held_losses_score_the_validation_loss(validation_loss: str, seed: int) -> None:
+    """batch.choose_epochs and online.choose_steps: L scores the 0-1 loss, or
+    the log loss."""
     torch = pytest.importorskip("torch")
     rng = np.random.default_rng(seed)
     X = rng.normal(size=(12, 2))
     y = rng.integers(0, 3, 12)
     model = TorchMLPClassifier(
-        max_iter=2, validation_loss="log_loss", random_state=seed
+        max_iter=2, validation_loss=validation_loss, random_state=seed
     ).fit(X, y, classes=[0, 1, 2])
     features = model._inputs(X, np.empty((12, 0)))
     targets = torch.from_numpy(y)
     held = torch.from_numpy(rng.random(12) < 0.5)
-    expected = -np.log(model.predict_proba(X)[np.arange(12), y])[held.numpy()]
+    if validation_loss == "zero_one_loss":
+        expected = (model.predict(X) != y).astype(np.float64)
+    else:
+        expected = -np.log(model.predict_proba(X)[np.arange(12), y])
     np.testing.assert_allclose(
-        model._held_losses(features, targets, held), expected, rtol=1e-5
+        model._held_losses(features, targets, held), expected[held.numpy()], rtol=1e-5
     )
 
 

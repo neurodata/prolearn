@@ -120,12 +120,18 @@ def test_one_step_boosts_every_iteration_on_all_samples(rule: str) -> None:
     assert model.n_iter_ == model.n_updates_ == 7
 
 
-def test_held_out_label_unseen_in_training() -> None:
-    """batch.choose_iterations: the earliest least 0-1 loss, with an unseen label.
+@pytest.mark.parametrize(
+    ("validation_loss", "expected"), [("zero_one_loss", 3), ("log_loss", 8)]
+)
+def test_held_out_label_unseen_in_training(validation_loss: str, expected: int) -> None:
+    """batch.choose_iterations: the earliest least validation loss, with an
+    unseen label.
 
-    A held-out label the search never saw is wrong at every iteration. On
-    this fixture the least 0-1 loss falls at iteration 3 and the least log
-    loss at iteration 8, so scoring the log loss instead fails.
+    A held-out label the search never saw is wrong at every iteration under
+    the 0-1 loss. Under log_loss it has probability 0, clipped at 1e-15 as
+    scikit-learn's log_loss clips. On this fixture the least 0-1 loss falls
+    at iteration 3 and the least log loss at iteration 8, so scoring the
+    other loss fails.
     """
     from sklearn.ensemble import HistGradientBoostingClassifier as Theirs
 
@@ -135,34 +141,10 @@ def test_held_out_label_unseen_in_training() -> None:
     held_y = y[40:].copy()
     held_y[::3] = 2  # a label the search never saw
     chosen = HistGradientBoostingClassifier._choose_iterations(
-        search, held_X, held_y, held_steps, validation_loss="zero_one_loss"
+        search, held_X, held_y, held_steps, validation_loss=validation_loss
     )
-    risks = [
-        float(np.mean(search.classes_[proba.argmax(axis=1)] != held_y))
-        for proba in search.staged_predict_proba(held_X)
-    ]
-    assert chosen == int(np.argmin(risks)) + 1 == 3
-
-
-def test_log_validation_loss_with_an_unseen_label() -> None:
-    """batch.choose_iterations: under log_loss, the earliest least log loss.
-
-    A held-out label the search never saw has probability 0, clipped at
-    1e-15 as scikit-learn's log_loss clips. The fixture is the one above, so
-    the choice differs from the 0-1 loss's.
-    """
-    from sklearn.ensemble import HistGradientBoostingClassifier as Theirs
-
-    X, y = task(60, seed=3)
-    search = Theirs(max_iter=8, early_stopping=False).fit(X[:40], y[:40])
-    held_X, held_steps = X[40:], np.arange(20)
-    held_y = y[40:].copy()
-    held_y[::3] = 2
-    chosen = HistGradientBoostingClassifier._choose_iterations(
-        search, held_X, held_y, held_steps, validation_loss="log_loss"
-    )
-    risks = held_out_risk(search, held_X, held_y, held_steps, "log_loss")
-    assert chosen == int(np.argmin(risks)) + 1 == 8
+    risks = held_out_risk(search, held_X, held_y, held_steps, validation_loss)
+    assert chosen == int(np.argmin(risks)) + 1 == expected
 
 
 @pytest.mark.parametrize("validation_loss", ["zero_one_loss", "log_loss"])
