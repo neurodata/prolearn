@@ -24,7 +24,11 @@ SMALL: dict[str, Any] = {
     "context_length": 8,
     "n_queries": 4,
     "max_iter": 3,
+    # Exact results, whatever GPU the test machine has.
+    "device": "cpu",
 }
+
+MPS = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
 
 
 def model(**kwargs: Any) -> TorchGRUClassifier:
@@ -70,6 +74,7 @@ def test_defaults_match_the_transformer_training() -> None:
         "validation_fraction": 0.2,
         "validation_loss": "zero_one_loss",
         "random_state": None,
+        "device": "auto",
     }
 
 
@@ -629,3 +634,48 @@ def test_rollout_runs_in_evaluate_over_time(mode: Literal["batch", "online"]) ->
     )
     assert [point["t"] for point in series] == [10, 30]
     assert all(0 <= point["prospective_risk"] <= 1 for point in series)
+
+
+def test_auto_device_prefers_cuda_then_mps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Device: "auto" takes CUDA, then MPS, then the CPU."""
+
+    def available(cuda: bool, mps: bool) -> str:
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda)
+        monkeypatch.setattr(torch.backends.mps, "is_available", lambda: mps)
+        return model(device="auto")._resolve_device(torch)
+
+    assert available(cuda=True, mps=True) == "cuda"
+    assert available(cuda=False, mps=True) == "mps"
+    assert available(cuda=False, mps=False) == "cpu"
+
+
+def test_device_must_be_a_torch_device() -> None:
+    """Device: a name torch does not know is refused."""
+    X, y, t = stream(20)
+    with pytest.raises(ValueError, match="device"):
+        model(device="abacus").fit(X, y, t=t)
+
+
+def test_device_is_set_by_fitting() -> None:
+    """Device: device_ exists once the model is set up, and names the CPU."""
+    with pytest.raises(AttributeError, match="device_"):
+        _ = model().device_
+    X, y, t = stream(20)
+    assert model().fit(X, y, t=t).device_ == "cpu"
+
+
+@MPS
+@pytest.mark.slow
+@pytest.mark.parametrize("rollout", [False, True])
+def test_mps_predicts_as_the_cpu_does(rollout: bool) -> None:
+    """Device: on MPS, a seed's fit predicts close to its fit on the CPU."""
+    X, y, t = stream(20)
+    cpu = model(rollout=rollout).fit(X, y, t=t)
+    mps = model(rollout=rollout, device="mps").fit(X, y, t=t)
+    assert mps.device_ == "mps"
+    queries = np.linspace(-1, 1, 5)[:, None]
+    np.testing.assert_allclose(
+        mps.predict_proba(queries, t=np.full(5, 23)),
+        cpu.predict_proba(queries, t=np.full(5, 23)),
+        atol=1e-3,
+    )

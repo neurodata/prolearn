@@ -232,14 +232,14 @@ def test_the_job_names_the_gpu_its_arms_train_on(
     monkeypatch.setattr(script, "transformer_device", transformer_device)
     monkeypatch.setattr(script, "hardware", hardware)
     monkeypatch.setattr(script, "nvidia_gpu", nvidia_gpu)
-    # Every arm, by what it runs: Qwen on the driver's GPU, a Transformer on
-    # the device torch picks, and the rest on the CPU.
+    # Every arm, by what it runs: Qwen on the driver's GPU, a Transformer or
+    # GRU on the device torch picks, and the rest on the CPU.
     for slug, (algorithm, kind, _, _) in script.ARMS.items():
         expected = (
             "NVIDIA L40S"
             if algorithm in ("Qwen", "Gemma")
             else "GPU on cuda"
-            if kind == "Transformer"
+            if kind in ("Transformer", "GRU")
             else None
         )
         assert script.job_gpu([slug], "auto") == expected, slug
@@ -1781,14 +1781,14 @@ def test_periodic_drift_arms_have_about_the_same_number_of_weights(
         ),
     ],
 )
-def test_typical_gru_and_tf_train_a_fixed_300_epochs(
+def test_typical_gru_and_tf_train_fixed_epochs(
     script: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     slug: str,
     expected: dict[str, Any],
 ) -> None:
     """The typical GRU and TF on periodic-single read no time features, train
-    a fixed 300 epochs with no early stopping, and record their recipes."""
+    a fixed number of epochs with no early stopping, and record their recipes."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
@@ -1802,7 +1802,8 @@ def test_typical_gru_and_tf_train_a_fixed_300_epochs(
     assert slug in setting["arms"]
     run = script.run(setting, slug, 0, git, device="cpu")
     model = seen["model"]
-    fixed = {"max_iter": 300, "n_iter_no_change": 300, "context_length": 64}
+    epochs = script.TYPICAL_EPOCHS
+    fixed = {"max_iter": epochs, "n_iter_no_change": epochs, "context_length": 64}
     for name, value in {**expected, **fixed}.items():
         assert getattr(model, name) == value, name
         assert run[name] == value, name
@@ -1814,11 +1815,11 @@ def test_typical_gru_and_tf_train_a_fixed_300_epochs(
 
 @pytest.mark.slow
 @pytest.mark.parametrize("slug", ["batch-gru-step", "batch-transformer-rope"])
-def test_typical_gru_and_tf_fit_all_300_epochs(
+def test_typical_gru_and_tf_fit_every_epoch(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
 ) -> None:
     """The typical GRU and TF, built as their runs build them, train every one
-    of their 300 epochs on a short stream, with no early stop."""
+    of their epochs on a short stream, with no early stop."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
@@ -1836,4 +1837,4 @@ def test_typical_gru_and_tf_fit_all_300_epochs(
     X = rng.uniform(1, 2, (12, 1)) * rng.choice([-1, 1], (12, 1))
     y = (X[:, 0] > 0).astype(int)
     model.fit(X, y, t=np.arange(1, 13))
-    assert model.n_iter_ == 300
+    assert model.n_iter_ == script.TYPICAL_EPOCHS
