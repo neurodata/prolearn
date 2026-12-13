@@ -17,7 +17,7 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn._span import check_span
-from prolearn._state import check_params, params
+from prolearn._state import STATE_NAME, check_params, params
 
 __all__ = ["ProspectiveClassifier"]
 
@@ -198,7 +198,7 @@ class ProspectiveClassifier:
             "steps_seen_": self.steps_seen_,
             "classes_": self.classes_,
         }
-        with open(folder / "state.pkl", "wb") as file:
+        with open(folder / STATE_NAME, "wb") as file:
             pickle.dump(state, file)
 
     def load(self, path: str | Path) -> Self:
@@ -219,7 +219,7 @@ class ProspectiveClassifier:
             This learner.
         """
         folder = Path(path)
-        with open(folder / "state.pkl", "rb") as file:
+        with open(folder / STATE_NAME, "rb") as file:
             state = pickle.load(file)
         check_params(self, state["params"], folder)
         self.estimator_ = copy.deepcopy(self.estimator).load(folder / "estimator")
