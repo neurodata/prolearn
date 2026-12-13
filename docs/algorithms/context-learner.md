@@ -2,19 +2,7 @@
 
 A context learner runs the cycle of {doc}`the prospective learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context, so any model of a sequence can supply it. Each step's comment says how it differs from the same step of the prospective learner. Its notation is in the context learners section of {doc}`the notation <notation>`.
 
-The experiments fill $f$ with a Transformer or a GRU. In the Transformer, each context sample is one token, and the query is one more token whose label is replaced by a learned embedding. Three arms differ only in how time enters $f$:
-
-- **TF:** no time. Rotary attention sees each token's place in the context.
-- **RoPE-TF:** rotary attention sees each token's step, so the query sees its offset to every context sample.
-- **Pro-TF:** each token carries the time features $\phi_{t}(s)$ of its step, as in the MLP. Rotary attention sees places, as in TF.
-
-Each runs in batch and online modes. OTF, RoPE-OTF and Pro-OTF are the online versions.
-
-In the GRU, a recurrent network reads the context oldest first, one sample at a time, as its input and label. It reads no time features. From the context's last step it ticks on to the query's step, one tick per step, on empty inputs, so any clock it keeps comes from its own state. A head joins its final state and the query's input. It trains as the Transformer does. {ref}`Its predictive distribution <step-gru>` is below.
-
-An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each of the $H$ offsets, in place of the ticks. Figures label it GRU (offset table).
-
-The switching experiments run the GRU and RoPE-TF at about Pro-MLP's size, labeled GRU and TF. That TF's rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features, set by `rope_base="harmonic"` and `rope_stride=3`. There, the Transformer whose queries take the next place is labeled TF (large, no query place).
+The experiments fill $f$ with {doc}`the GRU <gru>` or {doc}`TF <tf>`, a Transformer. Each runs in batch and online modes. Neither reads time features, except Pro-TF, whose tokens carry the time features $\phi_{t}(s)$ of their steps.
 
 ## Algorithm: the context learner
 
@@ -24,7 +12,7 @@ Keeps the samples of its latest $m$ steps, each with its raw step, updates its p
 
 - $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
 - $f(\cdot \mid s, x, \mathcal K; \theta)$: a predictive distribution from a sequence model, such as a Transformer
-- $\phi$: time features, for Pro-TF. Some fit a window to the steps seen, such as polynomial features
+- $\phi$: time features, for Pro-TF, or none. Some fit a window to the steps seen, such as polynomial features
 - $C$: the context length
 - $H$ and $w_{\Delta}$: the horizon and the offset weights
 - a mode: batch or online
@@ -86,51 +74,3 @@ $$\ell\big(f(\cdot \mid s, x_{s}, \mathcal K_{s - \Delta_{s}}; \theta), \ y_{s}\
 Each $\Delta_{s} \le H$ is drawn with probability proportional to $w_{\Delta}$, among the offsets $\mathcal S$ holds. The buffer holds a fixed $C + H + B$ samples. With one sample per step, each query can take a context that ends up to $H$ steps before it. With $k$ samples per step, the buffer spans fewer steps, so it reaches about $H \mathbin{/} k$ steps back and longer offsets drop out.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier` or {class}`prolearn.nn.TorchGRUClassifier`, which share these steps. Its `fit` takes `early_stopping`, `validation_fraction`, `validation_loss`, `tol`, `n_iter_no_change` and `max_iter`, and `n_queries` is $B$. Online, its `buffer_size` is $C + H + B$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps. Prediction, and the scoring of held-out samples in `fit`, compute each context token once per block, and each query attends to the context and to itself, so they compute only the attention the mask keeps.
-
-(step-gru)=
-## Algorithm: the GRU's predictive distribution
-
-The GRU reaches each query by ticking on through the steps up to the query's step. It fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as above, with the same losses. It assumes one sample per step.
-
-**Input:**
-
-- $s$ and $x$: a query's step and input, with $s > t$
-- $\mathcal K_{t}$: a context, the latest $C$ samples through step $t$, the oldest at step $t_{0}$
-- $\theta = (\theta^{c}, \theta^{h})$: the cell's and the head's parameters
-
-**Output:** the distribution $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ in $\mathcal P(\mathcal Y)$
-
-<!-- step: stepwise_gru.embed -->
-<!-- step: stepwise_gru.recur -->
-<!-- step: stepwise_gru.roll -->
-<!-- step: stepwise_gru.read -->
-
-1. **embed:** $v_{r} = (x_{r}, e(y_{r}), 0)$ for $r = t_{0}, \ldots, t$
-2. **recur:** $z_{r} = \gamma(z_{r-1}, v_{r}; \theta^{c})$ for $r = t_{0}, \ldots, t$, from $z_{t_{0}-1} = 0$
-3. **roll forward:** $z_{r} = \gamma(z_{r-1}, v^{\varnothing}; \theta^{c})$ for $r = t + 1, \ldots, s$
-4. **read out:** $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ is the softmax of $\eta(z_{s}, x; \theta^{h})$
-
-A query at offset $\Delta$ reads $z_{t+\Delta}$, which does not depend on its input. So one roll forward per context, to its farthest query, serves all its queries, in training and in prediction. The roll forward feeds empty inputs, though the future's inputs are known at prediction, so each query's prediction stays independent of the others.
-
-**Code.** {class}`prolearn.nn.TorchGRUClassifier` with `rollout=True`. The comments `# step: stepwise_gru.embed`, `# step: stepwise_gru.recur`, `# step: stepwise_gru.roll` and `# step: stepwise_gru.read` mark the steps.
-
-(rope-tf)=
-## Algorithm: TF's predictive distribution
-
-TF reaches each query by attention that sees only offsets. It fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as above, with the same losses. It assumes one sample per step.
-
-**Input:**
-
-- $s$ and $x$: a query's step and input, with $s > t$
-- $\mathcal K_{t}$: a context, the latest $C$ samples through step $t$, the oldest at step $t_{0}$
-- $\theta = (\theta^{a}, \theta^{b}, \theta^{h})$: the embedding's, the block's and the head's parameters
-
-**Output:** the distribution $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ in $\mathcal P(\mathcal Y)$
-
-1. **embed:** $a_{r} = \alpha(x_{r}, e(y_{r}); \theta^{a})$ for $r = t_{0}, \ldots, t$, and $a_{s} = \alpha(x, m; \theta^{a})$
-2. **attend:** $q = \beta(a_{s}, \mathcal A_{s}; \theta^{b})$
-3. **read out:** $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ is the softmax of $\eta(q; \theta^{h})$
-
-The block $\beta$ is one Transformer block: attention from the query's token to the context tokens and to itself, then a feedforward layer, with residuals. Attention rotates pair $k$ of each query and key by the angle $\omega_{k} \Delta$, for a token at offset $\Delta$ from the query, so it sees only offsets. The angles follow the harmonic ladder $\omega_{k} = \pi / (1 + 3k)$, for $k = 0, \ldots, 7$, with periods of 2 to 44 steps. With one block, the query reads the context tokens themselves, and nothing encodes the context first.
-
-**Code.** {class}`prolearn.nn.TorchTransformerClassifier` with `rope_base="harmonic"` and `rope_stride=3`.

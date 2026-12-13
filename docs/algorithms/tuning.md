@@ -1,8 +1,31 @@
 # Tuning a learner family
 
-Each learner family is tuned once, at a target size, on a tuning setting that no experiment uses. The tuned values become the family's recipe in every experiment. {ref}`Block parity <block-parity>` is the tuning setting.
+A learner family can be tuned once, at a target size, on a tuning setting that no experiment uses. {ref}`Block parity <block-parity>` is the tuning setting. Two tuned recipes appear in figures: Pro-MLP and MLP on the switching task with Poisson samples, and Pro-Oblique Forest. The other learners take the defaults that {doc}`the algorithms page <index>` gives.
 
 ## Algorithm: tuning at a target size
+
+The symbols below are the tuning's own. The rest are on {doc}`the notation page <notation>`.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $a$ | an architecture: a network's layers and widths, or the trees' leaves and count |
+| $P(a) \in \mathbb Z_{>0}$ | the size of architecture $a$: a network's parameters at the setting's input width, or the trees' nodes |
+| $P^{\ast} \in \mathbb Z_{>0}$ | the target size |
+| $\varepsilon \in [0, 1)$ | the size tolerance, as a share of $P^{\ast}$ |
+| $\nu \in \mathbb Z_{>0}$ | leaves per tree |
+| $u \in \lbrace 1, 2\rbrace$ | the round of the search |
+| $j \in \lbrace 1, 2, 3\rbrace$ | the axis of the grid |
+| $\Lambda_{j}^{(u)} \subset \mathbb R$ | the values of axis $j$ in round $u$ |
+| $\rho_{j} \in (1, \infty)$ | the ratio between neighboring values of $\Lambda_{j}^{(1)}$ |
+| $\mathcal G_{u}$ | the grid of round $u$, the product of its three axes' values |
+| $\lambda \in \mathcal G_{u}$ | a cell, one value on each axis |
+| $E_{u} \in \mathbb Z_{>0}$, $e \in \lbrace 1, \ldots, E_{u}\rbrace$ | the seeds per cell in round $u$, and the seed |
+| $\hat R(\lambda, e) \in [0, 1]$ | the risk of cell $\lambda$ with seed $e$, on fresh test samples |
+| $\bar R(\lambda) \in [0, 1]$ | the mean of $\hat R(\lambda, e)$ over seeds |
+| $\lambda^{(u)}$, $\lambda^{\ast}$ | the best cell of round $u$, and the recipe |
+```
+
 
 Searches two rounds of grids over three axes, each cell at a parameter count near a target. Round 2 centers on round 1's best cell.
 
@@ -43,18 +66,13 @@ Every fit stops early as the [learner](learner.md) does. It holds out the latest
 
 ## Recipes
 
-Each family's hyperparameters come from the algorithm above, run on {ref}`block parity <block-parity>` at its defaults. The target size $P^{\ast}$ is 2,786, Pro-MLP's parameter count, and the size tolerance $\varepsilon$ is 0.075. Round 1 searches five rates and three values on each other axis, 45 cells at 3 seeds each. Round 2 searches three values per axis, 27 cells at 5 seeds each.
+Each recipe comes from the algorithm above, run on {ref}`block parity <block-parity>` at its defaults. The target size $P^{\ast}$ is 2,786, Pro-MLP's parameter count, and the size tolerance $\varepsilon$ is 0.075. Round 1 searches five rates and three values on each other axis, 45 cells at 3 seeds each. Round 2 searches three values per axis, 27 cells at 5 seeds each.
 
 | Family | Rate | Second axis | Third axis | Recipe |
 | --- | --- | --- | --- | --- |
 | MLP | AdaGrad rate | weight decay | hidden layers, one to three deep | one layer of 52, rate 0.3, weight decay 0.03 |
-| GRU | AdaGrad rate | weight decay | hidden width, head width and layers | hidden 8, head 8, rate 0.3, weight decay 0.03 |
-| Transformer | Muon rate scale | weight decay | width, feedforward width and blocks | width 20, feedforward 4, scale 16, weight decay 0.1 |
-| Axis-aligned GBT | rate | least samples per leaf | leaves per tree, with the trees capped by the target | 31 leaves, 45 trees, rate 0.3, at least 10 samples per leaf |
 | Oblique GBT | rate | projection density | directions per node | 31 leaves, 45 trees, rate 0.05, density 2, 1000 directions |
-
-The search chose 7 leaves, 214 trees and rate 1 for the axis-aligned GBT. At rate 1, the tree count chosen on the latest steps was unstable on the switching task with Poisson samples. So its recipe is round 1's best cell with a rate below 1 (#281).
 
 Every network fit stops early with patience 10, after at least 5 epochs.
 
-DeepAR is not tuned. It is a likelihood forecaster built for real-valued series, so a recipe that makes it learn parity says little about the series it is built for. It takes `neuralforecast`'s defaults: Adam at a rate of 0.001, no weight decay, 1000 steps and no early stopping. It has two layers, at the width whose parameter count is closest to $P^{\ast}$.
+DeepAR is not tuned. It is a likelihood forecaster built for real-valued series, so a recipe that makes it learn parity says little about the series it is built for. It takes `neuralforecast`'s defaults: Adam at a rate of 0.001, no weight decay, 1000 steps and no early stopping. DeepAR has one recurrent layer of 24 units, about Pro-MLP's size, and DeepAR (large) has the default two layers of 128.
