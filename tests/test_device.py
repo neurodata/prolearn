@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
 import pytest
+from _helpers import sign_stream
 
 torch = pytest.importorskip("torch")
 
@@ -17,9 +17,7 @@ from prolearn.nn import (  # noqa: E402
 )
 from prolearn.weights import UniformWeights  # noqa: E402
 
-X = np.random.default_rng(0).normal(size=(20, 1))
-Y = (X[:, 0] > 0).astype(int)
-T = np.arange(1, 21)
+X, Y, T = sign_stream(20)
 
 
 def fit(cls: type, **kwargs: Any) -> Any:

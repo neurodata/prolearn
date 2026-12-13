@@ -25,6 +25,7 @@ from typing import Any, ClassVar
 import numpy as np
 import pytest
 import qwen_model
+from _helpers import sign_stream
 from astra_model import build_prompt
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -496,20 +497,13 @@ rows = st.integers(min_value=0, max_value=12)
 features = st.integers(min_value=1, max_value=3)
 
 
-def sample(n: int, d: int, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """``n`` rows of ``d`` inputs, labels and nondecreasing steps."""
-    rng = np.random.default_rng(seed)
-    X = rng.normal(size=(n, d))
-    return X, (X[:, 0] > 0).astype(int), np.arange(1, n + 1)
-
-
 @given(rows, st.integers(min_value=1, max_value=30), features, st.integers(0, 99))
 @settings(max_examples=40, deadline=None)
 def test_prompt_rows_set_the_request(h: int, n: int, d: int, seed: int) -> None:
     """Step prompt, then ask: whatever the history, the request has thinking on
     and capped, and room for an answer line per query row."""
-    X, y, t = sample(h, d, seed)
-    Xq, _, _ = sample(n, d, seed + 1)
+    X, y, t = sign_stream(h, d, seed)
+    Xq, _, _ = sign_stream(n, d, seed + 1)
     prompt = build_prompt(X, y, t, Xq, np.arange(h + 1, h + 1 + n))
     assert count_rows(prompt) == n
     body = QwenModel(thinking_budget=512).request(prompt)
