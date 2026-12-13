@@ -22,14 +22,13 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
 from prolearn.results import _validator
 
 __all__ = [
-    "export_result",
     "finished",
     "read_runs",
     "shown",
@@ -94,11 +93,9 @@ def read_runs(
     root: str | Path,
     setting: str,
     *,
-    only_finished: bool = True,
-    with_failed: bool = True,
     arms: Collection[str] | None = None,
 ) -> dict[str, Any]:
-    """A setting's runs, as a result file holds them.
+    """A setting's finished runs, as a result file holds them.
 
     Parameters
     ----------
@@ -106,10 +103,6 @@ def read_runs(
         The clone, which holds ``results/``.
     setting : str
         The setting's name.
-    only_finished : bool, default=True
-        Leave out runs that have not reached every checkpoint.
-    with_failed : bool, default=True
-        Keep runs that raised. Only matters with ``only_finished=False``.
     arms : collection of str, optional
         Keep only these arms' runs. By default, every arm's.
 
@@ -129,9 +122,7 @@ def read_runs(
         folder = stored.parent
         if arms is not None and folder.parent.name not in arms:
             continue
-        if only_finished and not finished(folder):
-            continue
-        if not with_failed and (folder / FAILED_NAME).exists():
+        if not finished(folder):
             continue
         config = json.loads(stored.read_text())
         environment = config.get("environment")
@@ -161,46 +152,3 @@ def shown(root: str | Path, setting: str) -> set[str]:
         return set()
     return {p.name for p in folder.iterdir() if p.is_dir()}
 
-
-def export_result(
-    result: dict[str, Any], root: str | Path, arm_of: Callable[[dict[str, Any]], str]
-) -> list[Path]:
-    """Write each run of a result file as a published run's folder.
-
-    Parameters
-    ----------
-    result : dict
-        A result file's contents.
-    root : str or Path
-        The clone, which holds ``results/``.
-    arm_of : callable
-        Gives a run's arm name, as the experiment script names it, from its
-        entry.
-
-    Returns
-    -------
-    list of Path
-        Each run's folder.
-    """
-    header = {key: result[key] for key in ("setting", "reference", "resources")}
-    folders = []
-    for entry in result["runs"]:
-        run = {k: v for k, v in entry.items() if k not in ("series", "environment")}
-        arm = arm_of(entry)
-        folder = Path(root) / FOLDER / header["setting"]["name"] / arm
-        folder = folder / f"seed{entry['seed']}"
-        folder.mkdir(parents=True, exist_ok=True)
-        config = {
-            "arm": arm,
-            "seed": entry["seed"],
-            "tree": None,
-            "run": run,
-            **header,
-            "environment": entry.get("environment"),
-        }
-        (folder / CONFIG_NAME).write_text(json.dumps(config, indent=2))
-        (folder / METRICS_NAME).write_text(
-            "".join(json.dumps(record) + "\n" for record in entry["series"])
-        )
-        folders.append(folder)
-    return folders
