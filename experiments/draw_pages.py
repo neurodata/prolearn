@@ -361,21 +361,33 @@ PAGES: tuple[Page, ...] = (
                     Panel(
                         "periodic-single",
                         ("batch-mlp-harmonic", "batch-deepar-small", "batch-chronos2"),
+                        "Switching",
+                    ),
+                    Panel(
+                        "linear-drift-steep-single",
+                        (
+                            "batch-mlp-monomial-ahead",
+                            "batch-deepar-small",
+                            "batch-chronos2",
+                        ),
+                        "Drift",
                     ),
                 ),
                 caption=(
-                    "Chronos-2 stays at chance. DeepAR, at about Pro-MLP's "
-                    "size, stays near chance on most seeds. Pro-MLP leaves "
-                    "chance and ends near the Bayes risk."
+                    "Left: on switching, Chronos-2 and DeepAR stay near chance, "
+                    "and Pro-MLP (Fourier) ends near the Bayes risk. Right: on "
+                    "drift, Chronos-2 reaches the Bayes risk by step 100, "
+                    "before Pro-MLP (monomial). DeepAR stays near the line of "
+                    "a boundary fitted midway."
                 ),
                 alt=(
-                    "One stream of the switching setting with one sample per "
-                    "step, and prospective risk over time for Pro-MLP, DeepAR "
-                    "and Chronos-2"
+                    "Prospective risk over time on switching and on drift, "
+                    "each with one sample per step, for Pro-MLP, DeepAR and "
+                    "Chronos-2"
                 ),
                 renames=(("DeepAR (small)", "DeepAR"),),
-                columns=1,
-                tasks=True,
+                columns=2,
+                midway=True,
             ),
         ),
     ),
