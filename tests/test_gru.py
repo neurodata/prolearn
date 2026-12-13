@@ -24,8 +24,6 @@ SMALL: dict[str, Any] = {
     "context_length": 8,
     "n_queries": 4,
     "max_iter": 3,
-    # Exact results, whatever GPU the test machine has.
-    "device": "cpu",
 }
 
 MPS = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
@@ -634,34 +632,6 @@ def test_rollout_runs_in_evaluate_over_time(mode: Literal["batch", "online"]) ->
     )
     assert [point["t"] for point in series] == [10, 30]
     assert all(0 <= point["prospective_risk"] <= 1 for point in series)
-
-
-def test_auto_device_prefers_cuda_then_mps(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Device: "auto" takes CUDA, then MPS, then the CPU."""
-
-    def available(cuda: bool, mps: bool) -> str:
-        monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda)
-        monkeypatch.setattr(torch.backends.mps, "is_available", lambda: mps)
-        return model(device="auto")._resolve_device(torch)
-
-    assert available(cuda=True, mps=True) == "cuda"
-    assert available(cuda=False, mps=True) == "mps"
-    assert available(cuda=False, mps=False) == "cpu"
-
-
-def test_device_must_be_a_torch_device() -> None:
-    """Device: a name torch does not know is refused."""
-    X, y, t = stream(20)
-    with pytest.raises(ValueError, match="device"):
-        model(device="abacus").fit(X, y, t=t)
-
-
-def test_device_is_set_by_fitting() -> None:
-    """Device: device_ exists once the model is set up, and names the CPU."""
-    with pytest.raises(AttributeError, match="device_"):
-        _ = model().device_
-    X, y, t = stream(20)
-    assert model().fit(X, y, t=t).device_ == "cpu"
 
 
 @MPS

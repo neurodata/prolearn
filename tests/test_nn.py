@@ -1036,3 +1036,30 @@ def test_min_iter_above_max_iter_is_refused() -> None:
     model = TorchMLPClassifier(max_iter=3, min_iter=4)
     with pytest.raises(ValueError, match="min_iter"):
         model.fit(np.ones((4, 1)), np.array([0, 1, 0, 1]))
+
+
+def _signs(n: int = 40) -> tuple[np.ndarray, np.ndarray]:
+    """Inputs labelled by their sign."""
+    X = np.random.default_rng(0).normal(size=(n, 2))
+    return X, (X[:, 0] > 0).astype(int)
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(
+    not __import__("torch").backends.mps.is_available(), reason="needs MPS"
+)
+def test_mlp_on_mps_works_in_float32_and_predicts_as_the_cpu_does(
+    tmp_path: Any,
+) -> None:
+    """Device: on MPS the weights are float32, the predictions are close to
+    the CPU's, and a saved model loads back on MPS."""
+    X, y = _signs()
+    cpu = TorchMLPClassifier(max_iter=5, random_state=0, device="cpu").fit(X, y)
+    mps = TorchMLPClassifier(max_iter=5, random_state=0, device="mps").fit(X, y)
+    assert mps.device_ == "mps"
+    assert str(next(mps._network.parameters()).dtype) == "torch.float32"
+    np.testing.assert_allclose(mps.predict_proba(X), cpu.predict_proba(X), atol=1e-3)
+    mps.save(tmp_path)
+    loaded = TorchMLPClassifier(max_iter=5, random_state=0, device="mps")
+    loaded.load(tmp_path)
+    np.testing.assert_allclose(loaded.predict_proba(X), mps.predict_proba(X))
