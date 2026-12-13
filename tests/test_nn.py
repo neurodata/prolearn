@@ -605,10 +605,10 @@ def scripted_held_losses(
     """Make each held-out evaluation of partial_fit return the next loss."""
     queue = iter(losses)
 
-    def fake(*args: Any) -> float:
-        return next(queue)
+    def fake(*args: Any) -> np.ndarray:
+        return np.array([next(queue)])
 
-    monkeypatch.setattr(model, "_held_loss", fake)
+    monkeypatch.setattr(model, "_held_losses", fake)
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from prolearn.nn._context import _ContextClassifier, _TimeFeatures, _Weights
+from prolearn.nn._optim import make_optimizer
 
 _SOLVERS = ("adamw", "sgd", "adagrad")
 
@@ -183,10 +184,6 @@ class TorchGRUClassifier(_ContextClassifier):
         self.random_state = random_state
         self.device = device
 
-    # The GRU's prediction reads each context once, so every query on a
-    # context is scored in one pass.
-    _predict_chunk = 2**31 - 1
-
     # The network.
 
     def _check_params(self) -> None:
@@ -237,17 +234,15 @@ class TorchGRUClassifier(_ContextClassifier):
         return nn.ModuleDict(modules)
 
     def _make_optimizers(self, torch: Any) -> list[Any]:
-        params = self._network.parameters()
-        rate, decay = self.learning_rate, self.weight_decay
-        if self.solver == "sgd":
-            optimizer = torch.optim.SGD(
-                params, lr=rate, momentum=0.9, nesterov=True, weight_decay=decay
+        return [
+            make_optimizer(
+                torch,
+                self.solver,
+                self._network.parameters(),
+                lr=self.learning_rate,
+                weight_decay=self.weight_decay,
             )
-        elif self.solver == "adagrad":
-            optimizer = torch.optim.Adagrad(params, lr=rate, weight_decay=decay)
-        else:
-            optimizer = torch.optim.AdamW(params, lr=rate, weight_decay=decay)
-        return [optimizer]
+        ]
 
     def _sequences(
         self,

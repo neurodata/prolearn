@@ -592,7 +592,9 @@ def _masked_proba(
     fitted._network.eval()
     out = []
     with torch.no_grad():
-        chunk = fitted._predict_chunk
+        from prolearn.nn import _transformer
+
+        chunk = _transformer._PREDICT_CHUNK
         for start in range(0, t.size, chunk):
             rows = n_context + np.arange(start, min(start + chunk, t.size))
             sequences = fitted._sequences(
@@ -611,10 +613,8 @@ N_QUERIES = 40
 def small_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
     """Predict and score in chunks of 16 rows, so few queries cross them."""
     from prolearn.nn import _transformer
-    from prolearn.nn._context import _ContextClassifier
 
     monkeypatch.setattr(_transformer, "_PREDICT_CHUNK", 16)
-    monkeypatch.setattr(_ContextClassifier, "_predict_chunk", 16)
 
 
 ARMS = {
