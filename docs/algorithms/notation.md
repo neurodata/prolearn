@@ -97,6 +97,25 @@ Used by {ref}`the GRU <step-gru>`.
 | $\Theta^{c}$, $\Theta^{h}$ | the cell's and the head's parameter spaces, with $\Theta = \Theta^{c} \times \Theta^{h}$ |
 ```
 
+## TF only
+
+Used by {ref}`TF <rope-tf>`. It also uses $L$, $t_{0}$ and $e$ from the GRU table.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $D \in \mathbb Z_{>0}$ | the token width |
+| $m \in \mathbb R^{L}$ | the learned code that stands in for the query's unknown label |
+| $\alpha$ | the embedding, from $\mathcal X \times \mathbb R^{L} \times \Theta^{a}$ to $\mathbb R^{D}$ |
+| $a_{r} \in \mathbb R^{D}$ | the token of the context sample at step $r$, or of the query when $r = s$ |
+| $\mathcal A_{s}$ | the tokens $a_{r}$ for $r = t_{0}, \ldots, t$ and $r = s$, each with its offset $s - r$ from the query |
+| $\beta$ | one Transformer block with rotary attention, from $\mathbb R^{D} \times (\mathbb R^{D} \times \mathbb Z_{\ge 0})^{\ast} \times \Theta^{b}$ to $\mathbb R^{D}$ |
+| $\omega_{k} \in (0, \pi]$ | the rotary frequency of pair $k$ of each query and key |
+| $q \in \mathbb R^{D}$ | the query's summary that the head reads |
+| $\eta$ | the head, from $\mathbb R^{D} \times \Theta^{h}$ to $\mathbb R^{L}$, which returns logits |
+| $\Theta^{a}$, $\Theta^{b}$, $\Theta^{h}$ | the embedding's, the block's and the head's parameter spaces |
+```
+
 ## Tuning only
 
 Used by {doc}`the tuning <tuning>`.
