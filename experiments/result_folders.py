@@ -60,11 +60,14 @@ def _records(folder: Path) -> list[dict[str, Any]]:
 
 
 def _number(value: object) -> bool:
-    return (
-        isinstance(value, int | float)
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-    )
+    """Whether ``value`` is a finite number. An integer too large for a float,
+    such as 10**400 read from JSON, is not."""
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def finished(folder: str | Path) -> bool:
