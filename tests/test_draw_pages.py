@@ -194,10 +194,10 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
         return _draw.Arm(name, family, features, mode, (0,), ())
 
     arms = [
+        arm("Pro-TF (large)", "batch Transformer", "harmonic", "batch"),
+        arm("RoPE-TF (large)", "batch Transformer", "rotary", "batch"),
+        arm("TF (large, no query place)", "batch Transformer", None, "batch"),
         arm("Pro-TF", "batch Transformer", "harmonic", "batch"),
-        arm("RoPE-TF", "batch Transformer", "rotary", "batch"),
-        arm("TF (no query place)", "batch Transformer", None, "batch"),
-        arm("Pro-TF (small)", "batch Transformer", "harmonic", "batch"),
     ]
     spec = pages.RiskFigure(
         "x",
@@ -213,15 +213,21 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
     }
     green = _draw.FAMILY_COLORS["batch Transformer"]
     assert {color for color, *_ in look.values()} == {green}
-    assert look["TF (no query place)"][1] == "--"
-    assert {look[n][1] for n in ("Pro-TF", "RoPE-TF", "Pro-TF (small)")} == {"-"}
-    assert look["Pro-TF (small)"][3] == pages.THIN
-    assert look["Pro-TF"][3] == look["TF (no query place)"][3] == pages.THICK
-    # Pro-TF and RoPE-TF share color, style and width, so one takes a marker.
+    assert look["TF (large, no query place)"][1] == "--"
+    assert {look[n][1] for n in ("Pro-TF (large)", "RoPE-TF (large)", "Pro-TF")} == {
+        "-"
+    }
+    assert look["Pro-TF"][3] == pages.THIN
+    assert (
+        look["Pro-TF (large)"][3]
+        == look["TF (large, no query place)"][3]
+        == pages.THICK
+    )
+    # The two large arms share color, style and width, so one takes a marker.
+    assert look["Pro-TF (large)"][2] == ""
+    assert look["RoPE-TF (large)"][2] != ""
+    assert look["TF (large, no query place)"][2] == ""
     assert look["Pro-TF"][2] == ""
-    assert look["RoPE-TF"][2] != ""
-    assert look["TF (no query place)"][2] == ""
-    assert look["Pro-TF (small)"][2] == ""
 
 
 def test_contrast_styles_refuse_more_arms_than_markers(pages: ModuleType) -> None:
@@ -263,15 +269,17 @@ def test_pages_json_lists_every_page_in_order(
 def test_stream_panel_draws_any_setting_above_its_risk_panels(
     pages: ModuleType, setting: str, n: int, shaded: bool
 ) -> None:
-    """The stream panel draws seed 0's stream of a setting above ``n`` risk
-    panels, and shades task B's steps only on a switching setting. On steep
-    drift it draws every fifth step."""
+    """Each of ``n`` risk panels has a stream panel above it. A stream panel
+    draws seed 0's stream of a setting, and shades task B's steps only on a
+    switching setting. On steep drift it draws every fifth step."""
     import matplotlib.pyplot as plt
 
     figure, risks, samples = pages.task_grid(n)
-    assert len(risks) == n
-    pages.draw_tasks(samples, risks, setting)
-    (ax,) = samples
+    assert len(risks) == len(samples) == n
+    ax = samples[0]
+    pages.draw_tasks(ax, setting)
+    for risk in risks:
+        pages.shade_switching(risk, setting)
     drawn = sum(len(c.get_offsets()) for c in ax.collections)
     spec = pages.SETTINGS[setting]
     _, _, t = spec["generator"](
@@ -290,6 +298,6 @@ def test_stream_panel_draws_any_setting_above_its_risk_panels(
 def test_size_labels_name_parameters_or_tree_values(pages: ModuleType) -> None:
     """A legend size reads in thousands, as parameters for a network and as
     tree values for a forest."""
-    assert pages.size_label(2786, False) == "2.8k parameters"
-    assert pages.size_label(101892, False) == "102k parameters"
-    assert pages.size_label(5124, True) == "5.1k tree values"
+    assert pages.size_label(2786, False) == "3k parameters"
+    assert pages.size_label(101892, False) == "100k parameters"
+    assert pages.size_label(5124, True) == "5k tree values"

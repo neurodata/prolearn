@@ -94,7 +94,7 @@ FOURIER = {
     "Pro-OMLP": "Pro-OMLP (Fourier)",
     "Pro-TF": "Pro-TF (Fourier)",
     "Pro-OTF": "Pro-OTF (Fourier)",
-    "Pro-TF (small)": "Pro-TF (Fourier, small)",
+    "Pro-TF (large)": "Pro-TF (Fourier, large)",
     "Pro-Forest": "Pro-Forest (Fourier)",
     "Pro-OForest": "Pro-OForest (Fourier)",
 }
@@ -360,13 +360,19 @@ PAGES: tuple[Page, ...] = (
                 (
                     Panel(
                         "periodic-single",
-                        ("batch-mlp-harmonic", "batch-deepar-small", "batch-chronos2"),
+                        (
+                            "batch-mlp-harmonic",
+                            "batch-deepar",
+                            "batch-deepar-small",
+                            "batch-chronos2",
+                        ),
                         "Switching",
                     ),
                     Panel(
                         "linear-drift-steep-single",
                         (
                             "batch-mlp-monomial-ahead",
+                            "batch-deepar",
                             "batch-deepar-small",
                             "batch-chronos2",
                         ),
@@ -374,18 +380,22 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "Left: on switching, Chronos-2 and DeepAR stay near chance, "
-                    "and Pro-MLP (Fourier) ends near the Bayes risk. Right: on "
+                    "Top: one stream of each setting, with the steps of task B "
+                    "shaded on switching. Left: on switching, Chronos-2 and "
+                    "DeepAR stay at chance, DeepAR (large) leaves it late, and "
+                    "Pro-MLP (Fourier) ends near the Bayes risk. Right: on "
                     "drift, Chronos-2 reaches the Bayes risk by step 100, "
-                    "before Pro-MLP (monomial). DeepAR stays near the line of "
-                    "a boundary fitted midway."
+                    "before Pro-MLP (monomial). DeepAR (large) reaches it by "
+                    "step 500, and DeepAR stays near the line of a boundary "
+                    "fitted midway."
                 ),
                 alt=(
-                    "Prospective risk over time on switching and on drift, "
-                    "each with one sample per step, for Pro-MLP, DeepAR and "
-                    "Chronos-2"
+                    "One stream each of switching and drift, with one sample "
+                    "per step, and prospective risk over time on each for "
+                    "Pro-MLP, DeepAR at two sizes and Chronos-2"
                 ),
-                renames=(("DeepAR (small)", "DeepAR"),),
+                tasks=True,
+                thin=("batch-deepar-small",),
                 columns=2,
                 midway=True,
             ),
@@ -398,9 +408,9 @@ PAGES: tuple[Page, ...] = (
                 "r6-flops",
                 SIZE_PANELS,
                 caption=(
-                    "Pro-TF (small) reaches the lowest late risk, at about a "
-                    "hundredth of Pro-TF's training FLOPs. Pro-MLP and "
-                    "Pro-Forest train cheapest. DeepAR costs the most and ends "
+                    "Pro-TF reaches the lowest late risk, at about a "
+                    "hundredth of Pro-TF (large)'s training FLOPs. Pro-MLP and "
+                    "Pro-Forest train cheapest. DeepAR (large) costs the most and ends "
                     "highest. A dot's area grows with the learner's size, "
                     "which the legend gives."
                 ),
@@ -619,16 +629,17 @@ LABEL_STYLES = ((0, "#8a8f99", "none"), (1, _draw.INK, _draw.INK))
 
 
 def task_grid(n: int = 1) -> tuple[Figure, list[Any], list[Any]]:
-    """A figure 7.2 inches wide: a stream's samples above ``n`` risk panels
-    side by side. Returns the figure, the risk axes, and the samples axes."""
+    """A figure 7.2 inches wide: ``n`` risk panels side by side, each below a
+    stream of its setting. Returns the figure, the risk axes, and the samples
+    axes."""
     with _draw.style():
         figure = plt.figure(figsize=(_draw.MAX_WIDTH, 4.4), layout="constrained")
         rows = figure.add_gridspec(2, n, height_ratios=(2, 5))
         risks = [figure.add_subplot(rows[1, i]) for i in range(n)]
-        samples = figure.add_subplot(rows[0, :], sharex=risks[0])
-        for ax in risks[1:]:
-            ax.sharex(risks[0])
-    return figure, risks, [samples]
+        samples = [
+            figure.add_subplot(rows[0, i], sharex=risk) for i, risk in enumerate(risks)
+        ]
+    return figure, risks, samples
 
 
 def shade_task_b(ax: Any, period: int, n_steps: int) -> None:
@@ -652,11 +663,17 @@ def shade_task_b(ax: Any, period: int, n_steps: int) -> None:
 DRIFT_EVERY = 5
 
 
-def draw_tasks(axes: Sequence[Any], risks: Sequence[Any], setting: str) -> None:
-    """Draw one stream of a setting, as run_settings.py draws seed 0's, input
-    against step. On a switching setting, shade task B's steps in it and
-    behind each risk panel."""
-    (samples,) = axes
+def shade_switching(ax: Any, setting: str) -> None:
+    """Shade task B's steps on ``ax`` when ``setting`` switches tasks."""
+    spec = SETTINGS[setting]
+    if "period" in spec["params"]:
+        shade_task_b(ax, spec["params"]["period"], spec["n_steps"])
+
+
+def draw_tasks(samples: Any, setting: str) -> None:
+    """Draw one stream of a setting on ``samples``, as run_settings.py draws
+    seed 0's, input against step. On a switching setting, shade task B's
+    steps."""
     spec = SETTINGS[setting]
     params, n_steps = spec["params"], spec["n_steps"]
     with _draw.style():
@@ -684,8 +701,7 @@ def draw_tasks(axes: Sequence[Any], risks: Sequence[Any], setting: str) -> None:
             return
         samples.set_ylim(-2.4, 2.4)
         samples.set_yticks([-2, 0, 2])
-        for ax in (samples, *risks):
-            shade_task_b(ax, params["period"], n_steps)
+        shade_switching(samples, setting)
 
 
 def arm_key(arm: _draw.Arm) -> tuple[Any, ...]:
@@ -871,9 +887,9 @@ def draw_risk(
             axes, spec.panels, groups, parts, strict=True
         ):
             draw_panel(ax, panel, group, result, styles, labels, spec, widths)
-        if task_axes:
-            draw_tasks(task_axes, axes, spec.panels[0].setting)
-        for _, row in rows:
+        for samples, panel in zip(task_axes, spec.panels, strict=True):
+            draw_tasks(samples, panel.setting)
+        for row in [*(row for _, row in rows), task_axes]:
             for ax in row[1:]:
                 ax.set_ylabel("")
     start = 0
@@ -902,6 +918,7 @@ def draw_panel(
         ax.text(0.5, 0.5, "No shown runs yet", ha="center", transform=ax.transAxes)
         ax.set_xticks([])
         return
+    shade_switching(ax, panel.setting)
     xs = {arm_key(a): _draw.values(a, "t") for a in arms}
     for arm in arms:
         color, dash, marker = styles[arm_key(arm)]
@@ -962,8 +979,9 @@ DOT_FILL = 0.3
 
 def size_label(count: float, tree: bool) -> str:
     """A size for a legend entry: weights as parameters, a forest's count as
-    tree values."""
-    short = f"{count / 1000:.1f}k" if count < 10_000 else f"{count / 1000:.0f}k"
+    tree values, to one significant figure."""
+    rounded = float(f"{count:.1g}")
+    short = f"{rounded / 1000:g}k" if rounded >= 1000 else f"{rounded:g}"
     return f"{short} {'tree values' if tree else 'parameters'}"
 
 
@@ -1026,7 +1044,9 @@ def draw_size(
                     counts[labels[arm_key(arm)]] = (middle, tree_count)
                 tree = arm.family.split(maxsplit=1)[1] in ("GBT", "ARF")
                 marker = TREE_MARKER if tree else (marker or "o")
-                fill = color if arm.mode == "batch" else "none"
+                # Batch dots fill faintly, so overlapping seeds stay apart.
+                # The legend's marker takes the same fill.
+                fill = to_rgba(color, DOT_FILL) if arm.mode == "batch" else "none"
                 seeds.append(len(arm.results))
                 for run in runs:
                     point = size_points(run, spec.kind)
@@ -1041,9 +1061,7 @@ def draw_size(
                             {
                                 "marker": marker,
                                 "color": color,
-                                "mfc": to_rgba(fill, DOT_FILL)
-                                if arm.mode == "batch"
-                                else fill,
+                                "mfc": fill,
                                 "mec": color,
                                 "size": size,
                                 "linestyle": "none",

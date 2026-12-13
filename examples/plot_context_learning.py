@@ -8,7 +8,8 @@ one sample per step, beside TF, the same Transformer reading only the order
 of its tokens. The
 Transformer reads its context of recent samples with each query, as
 :class:`prolearn.nn.TorchTransformerClassifier` describes. The `Prospective
-context learning` page of the experiments runs it on longer streams.
+context learning` page of the experiments runs it on longer streams. The
+shaded steps are task B.
 """
 
 import matplotlib.pyplot as plt
@@ -19,11 +20,11 @@ from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import TorchTransformerClassifier
 from prolearn.weights import UniformWeights
 
-n_steps, horizon = 200, 50
+n_steps, period, horizon = 200, 10, 50
 checkpoints = [0, 100, 200]
 X, y, t, futures = make_periodic(
     n_steps,
-    period=10,
+    period=period,
     checkpoints=checkpoints,
     horizon=horizon,
     n_futures=20,
@@ -32,6 +33,9 @@ X, y, t, futures = make_periodic(
 learners = {"RoPE-TF": "step", "TF": "index"}
 with _draw.style():
     figure, ax = plt.subplots(figsize=(7.2, 3.0), layout="constrained")
+    # Shade the steps of task B.
+    for start in range(period, n_steps, 2 * period):
+        ax.axvspan(start + 0.5, start + period + 0.5, color=_draw.INK, alpha=0.22, lw=0)
     for (name, positions), marker in zip(learners.items(), ("", "x"), strict=True):
         learner = TorchTransformerClassifier(
             positions=positions,

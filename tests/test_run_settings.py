@@ -631,7 +631,7 @@ def test_small_transformer_has_about_the_mlps_weights(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["periodic-single"]
     run = script.run(setting, "batch-transformer-small-harmonic", 0, git, device="cpu")
-    assert run["algorithm"] == "Pro-TF (small)"
+    assert run["algorithm"] == "Pro-TF"
     for name, value in script.SMALL_TRANSFORMER.items():
         assert run[name] == value
         assert getattr(seen["model"], name) == value
@@ -739,7 +739,7 @@ def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["linear-drift-steep"]
     run = script.run(setting, "batch-transformer-monomial-ahead", 0, git, device="cpu")
-    assert run["algorithm"] == "Pro-TF (monomial)"
+    assert run["algorithm"] == "Pro-TF (large, monomial)"
     assert seen["mode"] == "batch"
     assert run["checkpoints"] == list(range(50, 501, 50))
     assert run["time_feature_params"] == {
@@ -1081,7 +1081,7 @@ def test_main_with_folders_saves_in_each_run_folder_and_keeps_it(
 def test_small_rotary_transformer_runs_with_the_default_context(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RoPE-TF (small, context 64) records the small sizes and the default
+    """RoPE-TF (context 64) records the small sizes and the default
     context of 64 on the periodic task with one sample per step (#180)."""
     pytest.importorskip("torch")
     from prolearn.nn import TorchTransformerClassifier
@@ -1098,7 +1098,7 @@ def test_small_rotary_transformer_runs_with_the_default_context(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["periodic-single"]
     run = script.run(setting, slug, 0, git, device="cpu")
-    assert run["algorithm"] == "RoPE-TF (small, context 64)"
+    assert run["algorithm"] == "RoPE-TF (context 64)"
     assert run["positions"] == "step"
     default = TorchTransformerClassifier().context_length
     expected = {**script.SMALL_TRANSFORMER, "context_length": default}
@@ -1106,7 +1106,7 @@ def test_small_rotary_transformer_runs_with_the_default_context(
     for name, value in expected.items():
         assert run[name] == value
         assert getattr(seen["model"], name) == value
-    # Only the context differs from RoPE-TF (small).
+    # Only the context differs from RoPE-TF.
     small = script.SMALL_TRANSFORMER_SETTINGS["batch-transformer-small-rotary"]
     differs = {k for k in expected if expected[k] != small[k]}
     assert differs == {"context_length"}
@@ -1116,7 +1116,7 @@ def test_small_rotary_transformer_runs_with_the_default_context(
 def test_small_rotary_transformer_predicts_past_a_full_context(
     script: ModuleType,
 ) -> None:
-    """RoPE-TF (small, context 64) trains and predicts on a stream of 80
+    """RoPE-TF (context 64) trains and predicts on a stream of 80
     steps, one sample each, so its context fills before the last checkpoint
     (#180)."""
     pytest.importorskip("torch")
