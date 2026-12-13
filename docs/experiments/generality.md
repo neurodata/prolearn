@@ -2,9 +2,9 @@
 
 The table says where each family, with each time encoding, beats what a learner without time can reach. On the switching tasks that bar is chance, since each input is labeled both ways in equal measure. On drift it is the risk of a boundary fitted midway, since a learner without time can track where the classes are but not where they will be. [Settings](settings.md) defines the tasks.
 
-A learner beats the bar when its risk over the last quarter of the run sits below it. Each seed gives its mean over those checkpoints. The mean over seeds must be at least 0.05 below the bar, and a one-sided $t$-test over seeds must put it below the bar at level 0.05. Beating the bar is not reaching the Bayes risk. The result pages show how far each learner falls.
+A learner beats the bar when its risk over the last quarter of the run sits below it. Each seed gives its mean over those checkpoints. The mean over seeds must be at least 0.05 below the bar, and a one-sided $t$ test over seeds must put it below the bar at level 0.05. Beating the bar is not reaching the Bayes risk. The result pages show how far each learner falls.
 
-The switching column reads the task with Poisson samples, and the drift column the task with 20 samples per step. The forecasters read one value per step, so their cells read each task with one sample per step. They have no online arms. The language models run only on the switching tasks.
+The switching column reads the task with Poisson samples, and the drift column the task with 20 samples per step. The forecasters read one value per step, so their cells read each task with one sample per step. They have no online arms. Qwen runs on both tasks, and Gemma and Astra only on switching.
 
 Every family but the forecasters can read more than one sample per step.
 

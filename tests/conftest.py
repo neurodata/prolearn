@@ -71,8 +71,8 @@ PLOTTING_NAMES = (
 
 
 COMMITTED_NAMES = ("committed(", "shown_runs(ROOT", "read_runs(ROOT")
-"""Calls whose use in a test's own body marks it as reading the committed
-runs, which the pushers change on ``main`` with no pull request."""
+"""Calls whose use in a test's own body marks it as reading the published
+runs under ``results/``."""
 
 
 def _source(item: pytest.Item) -> str:

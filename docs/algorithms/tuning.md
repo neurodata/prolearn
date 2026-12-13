@@ -50,8 +50,10 @@ Each family's hyperparameters come from the algorithm above, run on {ref}`block 
 | MLP | AdaGrad rate | weight decay | hidden layers, one to three deep | one layer of 52, rate 0.3, weight decay 0.03 |
 | GRU | AdaGrad rate | weight decay | hidden width, head width and layers | hidden 8, head 8, rate 0.3, weight decay 0.03 |
 | Transformer | Muon rate scale | weight decay | width, feedforward width and blocks | width 20, feedforward 4, scale 16, weight decay 0.1 |
-| Axis-aligned GBT | rate | least samples per leaf | leaves per tree, with the trees capped by the target | 7 leaves, 214 trees, rate 1, at least 10 samples per leaf |
+| Axis-aligned GBT | rate | least samples per leaf | leaves per tree, with the trees capped by the target | 31 leaves, 45 trees, rate 0.3, at least 10 samples per leaf |
 | Oblique GBT | rate | projection density | directions per node | 31 leaves, 45 trees, rate 0.05, density 2, 1000 directions |
+
+The search chose 7 leaves, 214 trees and rate 1 for the axis-aligned GBT. At rate 1, the tree count chosen on the latest steps was unstable on the switching task with Poisson samples. So its recipe is round 1's best cell with a rate below 1 (#281).
 
 Every network fit stops early with patience 10, after at least 5 epochs.
 

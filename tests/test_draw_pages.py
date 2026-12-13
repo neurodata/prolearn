@@ -115,7 +115,7 @@ def test_trees_and_forecasters_have_no_weight_count(pages: ModuleType) -> None:
     assert pages.weight_count(run(family="batch GBT")) is None
     assert pages.weight_count(run(family="batch DeepAR")) is None
     tree = run(family="online ARF", series=[{"parameters": {"value": 7}}])
-    assert pages.size_of(tree) == (7.0, True)
+    assert pages.size_of(tree) == 7.0
 
 
 @pytest.mark.slow
@@ -214,16 +214,13 @@ def test_generality_cells(pages: ModuleType, monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_the_map_names_known_arms_and_settings(pages: ModuleType) -> None:
-    """Every arm of the map is one run_settings.py knows, on a setting with a title,
-    and the one-sample settings agree with the run script's."""
-    from run_settings import ARMS, SETTINGS
+    """Every arm of the map is one run_settings.py knows, on a setting with a
+    title."""
+    from run_settings import ARMS
 
     for _, setting, arm in pages.pages_and_arms():
         assert arm in ARMS
         assert setting in pages.SETTING_TITLES
-    for name, one in pages.ONE_SAMPLE.items():
-        if name in SETTINGS:
-            assert (SETTINGS[name]["samples_per_step"] == 1) == one
 
 
 def test_generality_marks(pages: ModuleType) -> None:

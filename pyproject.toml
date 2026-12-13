@@ -40,7 +40,7 @@ energy = [
 
 [project.urls]
 Homepage = "https://github.com/neurodata/prolearn"
-Documentation = "https://neurodata.github.io/prolearn/"
+Documentation = "https://docs.neurodata.io/prolearn/"
 Source = "https://github.com/neurodata/prolearn"
 Issues = "https://github.com/neurodata/prolearn/issues"
 

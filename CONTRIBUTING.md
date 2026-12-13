@@ -20,13 +20,15 @@ uv run pre-commit install
 - Branch from the latest `main`. Keep each pull request to one purpose.
 - Write numpydoc docstrings on every public module, class and function.
 - Add tests. CI fails a pull request that lowers coverage by more than 1% from `main`.
-- Add your user-facing changes as files in `changelog.d/`, as `changelog.d/README.md` says.
+- Add your user-facing changes as files in `changelog.d/`, named as `changelog.d/README.md` says, and leave `CHANGELOG.md` alone.
 
 Run the checks before opening a pull request:
 
 ```bash
+uv sync --compile-bytecode
 uv run pre-commit run --all-files
 uv run pytest --cov
+uv run python experiments/draw_pages.py
 uv run sphinx-build -W --keep-going docs docs/_build/html
 ```
 
