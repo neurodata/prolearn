@@ -154,4 +154,3 @@ def shown(root: str | Path, setting: str) -> set[str]:
     if not folder.is_dir():
         return set()
     return {p.name for p in folder.iterdir() if p.is_dir()}
-

@@ -1568,7 +1568,11 @@ def test_a_500_epoch_arm_runs_with_no_early_stopping(
     """The recipe's own early stopping reaches the MLP once, in place of the
     rule's."""
     pytest.importorskip("torch")
-    monkeypatch.setattr(script, "evaluate_over_time", lambda *a, **k: [{"t": 0}])
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["periodic-drift"]
     run = script.run(setting, "batch-mlp-long-harmonic", 0, git)

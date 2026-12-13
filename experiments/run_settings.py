@@ -954,10 +954,12 @@ def run(
         model = YDFObliqueClassifier(random_state=seed, **options)
         params = ydf_params(model)
     elif kind == "GBT":
-        model = HistGradientBoostingClassifier(
-            **{"early_stopping": early_stopping(slug), **patience, **options},
-            random_state=seed,
-        )
+        tree_arguments: dict[str, Any] = {
+            "early_stopping": early_stopping(slug),
+            **patience,
+            **options,
+        }
+        model = HistGradientBoostingClassifier(**tree_arguments, random_state=seed)
         params = gbt_params(model)
     elif kind == "Transformer":
         arguments: dict[str, Any] = {
