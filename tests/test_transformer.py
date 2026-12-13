@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import copy
 import functools
-import pickle
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from _helpers import sign_stream
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -29,8 +29,6 @@ SMALL: dict[str, Any] = {
     "max_iter": 3,
 }
 
-MPS = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs MPS")
-
 
 def model(**kwargs: Any) -> TorchTransformerClassifier:
     """A small model, trained on offsets up to 5."""
@@ -41,29 +39,6 @@ def model(**kwargs: Any) -> TorchTransformerClassifier:
         **kwargs,
     }
     return TorchTransformerClassifier(**settings)
-
-
-def stream(n: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """One sample per step, labelled by the sign of x."""
-    rng = np.random.default_rng(seed)
-    X = rng.normal(size=(n, 1))
-    return X, (X[:, 0] > 0).astype(int), np.arange(1, n + 1)
-
-
-def test_infer_keeps_the_latest_samples() -> None:
-    """Infer: the context is the latest context_length samples of the call."""
-    X, y, t = stream(20)
-    fitted = model(max_iter=1).fit(X, y, t=t)
-    np.testing.assert_array_equal(fitted.context_t_, t[-8:])
-    np.testing.assert_array_equal(fitted.context_X_, X[-8:])
-
-
-def test_learn_needs_a_full_context() -> None:
-    """Learn: with context_length samples or fewer, no step is taken."""
-    X, y, t = stream(8)
-    assert model().fit(X, y, t=t).n_updates_ == 0
-    X, y, t = stream(9)
-    assert model().fit(X, y, t=t).n_updates_ > 0
 
 
 class _Decaying:
@@ -149,7 +124,7 @@ def test_learn_draws_queries_by_their_weight() -> None:
 
 def test_queries_do_not_see_each_other() -> None:
     """Predict: a query's probabilities do not depend on the other queries."""
-    X, y, t = stream(40)
+    X, y, t = sign_stream(40)
     fitted = model().fit(X, y, t=t)
     queries = np.random.default_rng(1).normal(size=(6, 1))
     steps = np.arange(41, 47)
@@ -162,7 +137,7 @@ def test_queries_do_not_see_each_other() -> None:
 
 def test_rotary_steps_see_only_offsets() -> None:
     """Predict: shifting every step leaves rotary predictions unchanged."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     fitted = model().fit(X, y, t=t)
     queries = np.linspace(-1, 1, 5)[:, None]
     before = fitted.predict_proba(queries, t=np.full(5, 33))
@@ -173,7 +148,7 @@ def test_rotary_steps_see_only_offsets() -> None:
 
 def test_index_positions_ignore_offsets() -> None:
     """Predict: the no-time arm gives a query the same answer at any step."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     fitted = model(positions="index").fit(X, y, t=t)
     queries = np.linspace(-1, 1, 5)[:, None]
     near = fitted.predict_proba(queries, t=np.full(5, 31))
@@ -183,7 +158,7 @@ def test_index_positions_ignore_offsets() -> None:
 
 def test_time_features_join_the_tokens() -> None:
     """Predict: with harmonic features, the query's step changes its input."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     fitted = model(time_features=SinusoidalTimeFeatures(n_features=4).fit()).fit(
         X, y, t=t
     )
@@ -192,7 +167,7 @@ def test_time_features_join_the_tokens() -> None:
 
 def test_time_features_on_places_see_the_query_step() -> None:
     """Predict: with harmonic features and attention on places, the step counts."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     features = SinusoidalTimeFeatures(n_features=4)
     fitted = model(positions="index", time_features=features).fit(X, y, t=t)
     queries = np.linspace(-1, 1, 5)[:, None]
@@ -218,7 +193,7 @@ def test_fit_fits_a_copy_of_the_time_features_to_its_steps() -> None:
 
     The features passed in stay unfit, and a later fit refits the copy.
     """
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     features = PolynomialTimeFeatures("monomial", degree=2)
     fitted = model(positions="index", time_features=features).fit(X[5:], y[5:], t=t[5:])
     assert not hasattr(features, "window_")
@@ -231,7 +206,7 @@ def test_fit_fits_a_copy_of_the_time_features_to_its_steps() -> None:
 
 def test_partial_fit_fits_the_time_features_to_every_step_seen() -> None:
     """Learn: online, the window starts at the first step seen, past the buffer."""
-    X, y, t = stream(40)
+    X, y, t = sign_stream(40)
     online = model(
         positions="index",
         time_features=PolynomialTimeFeatures("monomial", degree=2),
@@ -244,7 +219,7 @@ def test_partial_fit_fits_the_time_features_to_every_step_seen() -> None:
 
 def test_a_fit_on_no_samples_sets_up_before_the_window_exists() -> None:
     """Learn: set up on no samples, as the loop does before step 1, then fit."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted = model(
         positions="index", time_features=PolynomialTimeFeatures("monomial", degree=2)
     ).fit(X[:0], y[:0], t=t[:0], classes=[0, 1])
@@ -265,7 +240,7 @@ class _FitFirst:
 
 def test_set_up_on_no_samples_needs_no_n_features() -> None:
     """Learn: features without n_features also set up on no samples."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     online = model(positions="index", time_features=_FitFirst()).partial_fit(
         X[:0], y[:0], t=t[:0], classes=[0, 1]
     )
@@ -276,7 +251,7 @@ def test_set_up_on_no_samples_needs_no_n_features() -> None:
 
 def test_a_rejected_partial_fit_leaves_the_window() -> None:
     """Learn: a call that fails its checks does not move the window."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     online = model(
         positions="index", time_features=PolynomialTimeFeatures("monomial", degree=2)
     ).partial_fit(X[:10], y[:10], t=t[:10], classes=[0, 1])
@@ -287,7 +262,7 @@ def test_a_rejected_partial_fit_leaves_the_window() -> None:
 
 def test_a_loaded_learner_keeps_the_window_it_saved(tmp_path: Path) -> None:
     """Learn: load restores the fitted copy, so the window and predictions resume."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
 
     def make() -> TorchTransformerClassifier:
         return model(
@@ -322,7 +297,7 @@ class _WidthFromWindow:
 
 def test_a_loaded_learner_rebuilds_from_the_window_it_saved(tmp_path: Path) -> None:
     """Learn: load builds the network from the saved fitted copy, not a probe."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     online = model(positions="index", time_features=_WidthFromWindow()).partial_fit(
         X, y, t=t, classes=[0, 1]
     )
@@ -334,7 +309,7 @@ def test_a_loaded_learner_rebuilds_from_the_window_it_saved(tmp_path: Path) -> N
 
 def test_harmonic_features_are_unchanged_by_the_fit() -> None:
     """Learn: features with no window compute as given, so seeded fits repeat."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     features = SinusoidalTimeFeatures(n_features=4).fit()
     first = model(positions="index", time_features=features).fit(X, y, t=t)
     second = model(positions="index", time_features=features).fit(X, y, t=t)
@@ -346,40 +321,6 @@ def test_harmonic_features_are_unchanged_by_the_fit() -> None:
     np.testing.assert_array_equal(_features(first).transform(t), features.transform(t))
 
 
-def test_predictions_are_distributions() -> None:
-    """Predict: probabilities sum to 1, and labels come from classes_."""
-    X, y, t = stream(30)
-    fitted = model().fit(X, y, t=t, classes=[0, 1])
-    proba = fitted.predict_proba(X[:7], t=np.full(7, 31))
-    np.testing.assert_allclose(proba.sum(axis=1), 1)
-    assert set(fitted.predict(X[:7], t=np.full(7, 31))) <= {0, 1}
-
-
-def test_early_stopping_records_its_epochs() -> None:
-    """Learn: early stopping refits for the epoch count it chose."""
-    X, y, t = stream(60)
-    fitted = model(early_stopping=True, max_iter=4).fit(X, y, t=t)
-    assert 1 <= fitted.n_iter_ <= 4
-
-
-def test_seeded_fits_repeat() -> None:
-    """A seeded fit gives the same predictions twice."""
-    X, y, t = stream(30)
-    a = model().fit(X, y, t=t).predict_proba(X[:5], t=np.full(5, 31))
-    b = model().fit(X, y, t=t).predict_proba(X[:5], t=np.full(5, 31))
-    np.testing.assert_array_equal(a, b)
-
-
-def test_online_learn_steps_once_with_a_full_context() -> None:
-    """Online learn: one step per call, once a full context precedes a query."""
-    X, y, t = stream(20)
-    online = model().partial_fit(X[:0], y[:0], t=t[:0], classes=[0, 1])
-    online.partial_fit(X[:8], y[:8], t=t[:8])
-    assert online.n_updates_ == 0
-    online.partial_fit(X[:12], y[:12], t=t[:12])
-    assert online.n_updates_ == 1
-
-
 def test_untrained_model_predicts() -> None:
     """Predict: before any step, the initial weights give a distribution."""
     online = model().partial_fit(np.empty((0, 1)), np.empty(0), t=[], classes=[0, 1])
@@ -387,16 +328,9 @@ def test_untrained_model_predicts() -> None:
     np.testing.assert_allclose(proba.sum(axis=1), 1)
 
 
-def test_model_pickles() -> None:
-    """The model pickles, as the meter measures its size."""
-    X, y, t = stream(20)
-    fitted = pickle.loads(pickle.dumps(model(max_iter=1).fit(X, y, t=t)))
-    assert fitted.predict(X[:2], t=[21, 22]).shape == (2,)
-
-
 def test_training_needs_weights() -> None:
     """Training without weights over offsets is refused."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     with pytest.raises(ValueError, match="weights"):
         model(weights=None).fit(X, y, t=t)
 
@@ -405,7 +339,7 @@ def test_early_stopping_scales_by_the_training_steps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Learn: the epoch search scales inputs by its training steps alone."""
-    X, y, t = stream(60)
+    X, y, t = sign_stream(60)
     X[48:] += 10.0
     seen: list[tuple[int, float, float]] = []
     score = TorchTransformerClassifier._held_out_losses
@@ -440,21 +374,21 @@ def test_early_stopping_without_reachable_held_out_steps() -> None:
 
 def test_short_data_still_needs_weights() -> None:
     """Training without weights is refused, even before a full context."""
-    X, y, t = stream(4)
+    X, y, t = sign_stream(4)
     with pytest.raises(ValueError, match="weights"):
         model(weights=None).fit(X, y, t=t)
 
 
 def test_layers_must_be_positive() -> None:
     """A model needs at least one block."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     with pytest.raises(ValueError, match="num_layers"):
         model(num_layers=0).fit(X, y, t=t)
 
 
 def bad_input_cases() -> list[tuple[str, Any]]:
     """Calls that must be refused, each with the message it raises."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     return [
         ("positions", lambda: model(positions="bad").fit(X, y, t=t)),
         ("even integer", lambda: model(d_model=16, nhead=3).fit(X, y, t=t)),
@@ -491,7 +425,7 @@ def test_bad_inputs_are_refused(case: int) -> None:
 
 def test_partial_fit_checks_columns_and_labels() -> None:
     """Later calls keep the first call's columns and classes."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     online = model().partial_fit(X, y, t=t, classes=[0, 1])
     with pytest.raises(ValueError, match="columns"):
         online.partial_fit(np.hstack([X, X]), y, t=t + 20)
@@ -507,14 +441,14 @@ def test_predict_needs_a_fit() -> None:
 
 def test_predict_no_queries() -> None:
     """Predict: no queries give an empty array with one column per class."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted = model().fit(X, y, t=t)
     assert fitted.predict_proba(np.empty((0, 1)), t=[]).shape == (0, 2)
 
 
 def test_online_skips_queries_without_a_context() -> None:
     """Online learn: samples all at one step give no query a context."""
-    X, y, _ = stream(12)
+    X, y, _ = sign_stream(12)
     online = model().partial_fit(X, y, t=np.ones(12, dtype=int), classes=[0, 1])
     assert online.n_updates_ == 0
 
@@ -532,7 +466,7 @@ def test_batch_infer_keeps_the_latest_samples_between_refits(
     The weights, the input scaler and the update count stay as the fit left
     them.
     """
-    X, y, t = stream(n_fit + sum(sizes))
+    X, y, t = sign_stream(n_fit + sum(sizes))
     fitted = model(max_iter=1).fit(X[:n_fit], y[:n_fit], t=t[:n_fit], classes=[0, 1])
     weights = {k: v.clone() for k, v in fitted._network.state_dict().items()}
     scaler = (fitted._count, fitted._mean.copy(), fitted._m2.copy())
@@ -553,20 +487,9 @@ def test_batch_infer_keeps_the_latest_samples_between_refits(
     assert fitted.n_updates_ == updates
 
 
-def test_update_context_changes_predictions() -> None:
-    """Predict: a query reads the context that update_context moved."""
-    X, y, t = stream(40)
-    fitted = model(max_iter=2).fit(X[:20], y[:20], t=t[:20])
-    query = (np.ones((1, 1)), [25])
-    before = fitted.predict_proba(*query[:1], t=query[1])
-    fitted.update_context(X[20:24], 1 - y[20:24], t=t[20:24])
-    after = fitted.predict_proba(*query[:1], t=query[1])
-    assert not np.allclose(before, after)
-
-
 def test_update_context_checks_its_inputs() -> None:
     """update_context needs a fit, the fit's columns and classes, and order."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     with pytest.raises(RuntimeError, match="before update_context"):
         model().update_context(X, y, t=t)
     fitted = model(max_iter=1).fit(X, y, t=t)
@@ -670,7 +593,7 @@ def _train_arm(arm: str, mode: str) -> TorchTransformerClassifier:
         settings["time_features"] = SinusoidalTimeFeatures(n_features=4).fit()
     batch = mode == "batch"
     fitted = model(num_layers=3, context_length=16, early_stopping=batch, **settings)
-    X, y, t = stream(40)
+    X, y, t = sign_stream(40)
     y = 10 + 10 * y
     if batch:
         fitted.fit(X, y, t=t)
@@ -689,7 +612,7 @@ def _held_out_rows(
 
     The labels are class indices, as `fit` passes them to held-out scoring.
     """
-    X, y, t = stream(end + N_QUERIES, seed=2)
+    X, y, t = sign_stream(end + N_QUERIES, seed=2)
     rng = np.random.default_rng(3)
     later = end + 1 + np.sort(rng.integers(0, 5, N_QUERIES))
     return X, y, np.concatenate([t[:end], later]), np.arange(end, end + N_QUERIES)
@@ -763,7 +686,7 @@ def test_predict_flops_count_only_kept_attention() -> None:
 
     d, layers, ff, width, n_in, k = 16, 3, 32, 8, 1, 2
     fitted = model(num_layers=layers, context_length=width)
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted.fit(X, y, t=t)
     n_q = 7
     with flop_counter.FlopCounterMode(display=False) as counter:
@@ -778,10 +701,10 @@ def test_predict_flops_count_only_kept_attention() -> None:
     assert counter.get_total_flops() == context + queries
 
 
-@MPS
+@pytest.mark.mps
 def test_mps_starts_from_the_cpu_weights() -> None:
     """Device: a seed draws the same initial weights on MPS as on the CPU."""
-    X, y, t = stream(8)
+    X, y, t = sign_stream(8)
     cpu = model().fit(X, y, t=t)
     mps = model(device="mps").fit(X, y, t=t)
     assert mps.device_ == "mps"
@@ -794,11 +717,11 @@ def test_mps_starts_from_the_cpu_weights() -> None:
     )
 
 
-@MPS
+@pytest.mark.mps
 @pytest.mark.parametrize("positions", ["step", "index"])
 def test_mps_predicts_as_the_cpu_does(positions: str) -> None:
     """Device: the same trained weights predict the same on MPS and the CPU."""
-    X, y, t = stream(40)
+    X, y, t = sign_stream(40)
     fitted = model(positions=positions).fit(X, y, t=t)
     queries, steps = X[:6], np.arange(41, 47)
     on_cpu = fitted.predict_proba(queries, t=steps)
@@ -809,11 +732,11 @@ def test_mps_predicts_as_the_cpu_does(positions: str) -> None:
     )
 
 
-@MPS
+@pytest.mark.mps
 @pytest.mark.slow
 def test_mps_trains_online_and_in_batch() -> None:
     """Device: fit, partial_fit and early stopping run on MPS."""
-    X, y, t = stream(40)
+    X, y, t = sign_stream(40)
     batch = model(device="mps", early_stopping=True).fit(X, y, t=t)
     online = model(device="mps").partial_fit(X, y, t=t, classes=[0, 1])
     for fitted in (batch, online):
@@ -855,12 +778,12 @@ def test_label_rows_match_the_embedding_lookup() -> None:
     torch.testing.assert_close(weight.grad, lookup.weight.grad, rtol=1e-4, atol=0)
 
 
-@MPS
+@pytest.mark.mps
 @pytest.mark.slow
 def test_mps_fits_repeat() -> None:
     """Device: two seeded fits on MPS train the same weights, in batch with
     early stopping and online, and so predict the same."""
-    X, y, t = stream(60)
+    X, y, t = sign_stream(60)
     queries, steps = X[:6], np.arange(61, 67)
 
     def fits() -> list[TorchTransformerClassifier]:
@@ -903,7 +826,7 @@ def test_label_rows_are_defined_once() -> None:
 
 def test_fit_fits_the_time_features_to_the_span() -> None:
     """Learn: a span reaches past the samples' steps."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     features = PolynomialTimeFeatures("monomial", degree=2)
     learner = model(positions="index", time_features=features)
     assert _window(learner.fit(X[5:], y[5:], t=t[5:], span=(1, 40))) == (1.0, 40.0)
@@ -922,7 +845,7 @@ def test_fit_fits_the_time_features_to_the_span() -> None:
 def test_a_single_solver_trains_every_parameter(solver: str, kind: str) -> None:
     """Learn: a single solver holds every parameter, at its one rate and the
     MLP's weight decay."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted = model(solver=solver, learning_rate_init=0.05, max_iter=1).fit(X, y, t=t)
     (optimizer,) = fitted._optimizers
     assert type(optimizer).__name__ == kind
@@ -939,7 +862,7 @@ def test_a_single_solver_trains_every_parameter(solver: str, kind: str) -> None:
 def test_muon_is_the_default_recipe() -> None:
     """Learn: by default, Muon holds the blocks' matrices and AdamW the rest,
     and learning_rate_init changes nothing."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     a = model(max_iter=1).fit(X, y, t=t)
     b = model(max_iter=1, learning_rate_init=0.5).fit(X, y, t=t)
     assert [type(o).__name__ for o in a._optimizers] == ["Muon", "AdamW"]
@@ -950,7 +873,7 @@ def test_muon_is_the_default_recipe() -> None:
 
 def test_a_single_solver_ignores_the_rate_scale() -> None:
     """Learn: learning_rate_scale changes nothing under a single solver."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     a = model(solver="adamw", max_iter=1).fit(X, y, t=t)
     b = model(solver="adamw", max_iter=1, learning_rate_scale=7.0).fit(X, y, t=t)
     np.testing.assert_array_equal(
@@ -960,7 +883,7 @@ def test_a_single_solver_ignores_the_rate_scale() -> None:
 
 def test_an_unknown_solver_is_refused() -> None:
     """Learn: a solver outside the four is refused."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     with pytest.raises(ValueError, match="solver"):
         model(solver="lbfgs").fit(X, y, t=t)
 
@@ -998,7 +921,7 @@ def test_held_out_losses_score_the_log_loss(end: int) -> None:
 @pytest.mark.parametrize("decay", [0.0, 0.05])
 def test_muon_takes_the_weight_decay(decay: float) -> None:
     """Learn: weight_decay sets Muon's decay, and AdamW's stays as it was."""
-    X, y, t = stream(20)
+    X, y, t = sign_stream(20)
     fitted = model(max_iter=1, weight_decay=decay).fit(X, y, t=t)
     muon, adamw = fitted._optimizers
     assert {group["weight_decay"] for group in muon.param_groups} == {decay}
@@ -1006,13 +929,6 @@ def test_muon_takes_the_weight_decay(decay: float) -> None:
     assert [g["weight_decay"] for g in adamw.param_groups] == [
         g["weight_decay"] for g in reference.param_groups
     ]
-
-
-def test_transformer_min_iter_above_max_iter_is_refused() -> None:
-    """min_iter may not exceed max_iter."""
-    X, y, t = stream(20)
-    with pytest.raises(ValueError, match="min_iter"):
-        model(max_iter=3, min_iter=4).fit(X, y, t=t)
 
 
 def test_harmonic_rotary_ladder_turns_by_pi_over_j() -> None:
@@ -1036,7 +952,7 @@ def test_harmonic_rotary_ladder_turns_by_pi_over_j() -> None:
 def test_harmonic_rotary_steps_see_only_offsets() -> None:
     """Predict: with the harmonic ladder too, attention sees only offsets, so
     shifting every step leaves predictions unchanged."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     fitted = model(rope_base="harmonic").fit(X, y, t=t)
     queries = np.linspace(-1, 1, 5)[:, None]
     before = fitted.predict_proba(queries, t=np.full(5, 33))
@@ -1047,7 +963,7 @@ def test_harmonic_rotary_steps_see_only_offsets() -> None:
 
 def test_rope_base_refuses_other_names() -> None:
     """A string rope_base names the harmonic ladder, and nothing else."""
-    X, y, t = stream(30)
+    X, y, t = sign_stream(30)
     with pytest.raises(ValueError, match="rope_base"):
         model(rope_base="linear").fit(X, y, t=t)
 
