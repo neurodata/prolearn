@@ -1,0 +1,1 @@
+- The forecasters page shows drift beside switching: Chronos-2 reaches the Bayes risk on drift and stays at chance on switching.

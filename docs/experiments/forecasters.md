@@ -1,11 +1,11 @@
-# Forecasters fall short of a prospective MLP
+# Chronos-2 tracks drift but not switching
 
-DeepAR and Chronos-2 read past labels as a series and forecast the next ones. On the switching task, neither matches an MLP that reads time. DeepAR here is about Pro-MLP's size. [Switching](../settings/switching.md) defines the task with one sample per step.
+DeepAR and Chronos-2 read past labels as a series and forecast the next ones. On drift, Chronos-2 reaches the Bayes risk before a prospective MLP does, and without training. On switching, neither forecaster leaves chance, while the MLP does. DeepAR here is about Pro-MLP's size. [Switching](../settings/switching.md) and [Drift](../settings/steep-drift.md) define the tasks, here with one sample per step.
 
 ```{include} figures/r4-risk.inc
 ```
 
-**Limits.** A forecaster reads one value per step, so it cannot run on the streams with several samples per step. On drift, Chronos-2 sits near the Bayes risk from its first checkpoint.
+**Limits.** A forecaster reads one value per step, so it cannot run on the streams with several samples per step.
 
 **Reproduce.**
 
