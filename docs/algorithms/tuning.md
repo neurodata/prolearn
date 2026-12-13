@@ -1,6 +1,6 @@
 # Tuning a learner family
 
-A learner family can be tuned once, at a target size, on a tuning setting that no experiment uses. {ref}`Block parity <block-parity>` is the tuning setting. One tuned recipe appears in figures: the MLP's, for Pro-MLP and MLP on the switching task with Poisson samples. The other learners take the defaults that {doc}`the algorithms page <index>` gives.
+A learner family can be tuned once, at a target size, on a tuning setting that no experiment uses. {ref}`Block parity <block-parity>` is the tuning setting. Two tuned recipes appear in figures: Pro-MLP and MLP on the switching task with Poisson samples, and Pro-Oblique Forest. The other learners take the defaults that {doc}`the algorithms page <index>` gives.
 
 ## Algorithm: tuning at a target size
 
@@ -66,11 +66,12 @@ Every fit stops early as the [learner](learner.md) does. It holds out the latest
 
 ## Recipes
 
-The recipe comes from the algorithm above, run on {ref}`block parity <block-parity>` at its defaults. The target size $P^{\ast}$ is 2,786, Pro-MLP's parameter count, and the size tolerance $\varepsilon$ is 0.075. Round 1 searches five rates and three values on each other axis, 45 cells at 3 seeds each. Round 2 searches three values per axis, 27 cells at 5 seeds each.
+Each recipe comes from the algorithm above, run on {ref}`block parity <block-parity>` at its defaults. The target size $P^{\ast}$ is 2,786, Pro-MLP's parameter count, and the size tolerance $\varepsilon$ is 0.075. Round 1 searches five rates and three values on each other axis, 45 cells at 3 seeds each. Round 2 searches three values per axis, 27 cells at 5 seeds each.
 
 | Family | Rate | Second axis | Third axis | Recipe |
 | --- | --- | --- | --- | --- |
 | MLP | AdaGrad rate | weight decay | hidden layers, one to three deep | one layer of 52, rate 0.3, weight decay 0.03 |
+| Oblique GBT | rate | projection density | directions per node | 31 leaves, 45 trees, rate 0.05, density 2, 1000 directions |
 
 Every network fit stops early with patience 10, after at least 5 epochs.
 

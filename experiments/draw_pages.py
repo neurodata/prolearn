@@ -259,24 +259,30 @@ PAGES: tuple[Page, ...] = (
                         (
                             "batch-gbt-harmonic",
                             "batch-gbt",
+                            "batch-ydf-tuned-harmonic",
                             "batch-mlp-tuned-harmonic",
                         ),
                     ),
                 ),
                 caption=(
                     "Forest stays at chance. Pro-Forest leaves chance and ends "
-                    "near the Bayes risk. Pro-MLP, from "
+                    "near the Bayes risk. Pro-Oblique Forest splits on sparse "
+                    "combinations of its inputs. Pro-MLP, from "
                     "[the first page](prospective-learning.md), is drawn for "
                     "comparison."
                 ),
                 alt=(
                     "One stream of the switching setting, and prospective risk "
                     "over time for the forest with and without Fourier "
-                    "features, and for Pro-MLP"
+                    "features, for the oblique forest with them, and for "
+                    "Pro-MLP"
                 ),
                 columns=1,
                 tasks=True,
-                renames=(("Pro-MLP (tuned)", "Pro-MLP"),),
+                renames=(
+                    ("Pro-MLP (tuned)", "Pro-MLP"),
+                    ("Pro-Oblique Forest (tuned)", "Pro-Oblique Forest"),
+                ),
                 dashed=("batch-gbt",),
             ),
         ),
