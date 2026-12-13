@@ -1,6 +1,7 @@
 """Settings shared by every test module."""
 
 import functools
+import importlib
 import inspect
 import os
 import sys
@@ -38,8 +39,7 @@ def pytest_configure(config: pytest.Config) -> None:
 def _mps_available() -> bool:
     """Whether torch sees an MPS device. Read once, and only when a test
     marked ``mps`` runs, so modules without torch never import it."""
-    import torch
-
+    torch = importlib.import_module("torch")
     return bool(torch.backends.mps.is_available())
 
 
