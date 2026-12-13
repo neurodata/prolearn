@@ -1,6 +1,6 @@
 # Notation
 
-The pseudocode pages use these symbols.
+These symbols are shared by more than one pseudocode page. A symbol that only one algorithm uses is defined on that algorithm's page.
 
 ## Learners and evaluation
 
@@ -63,7 +63,7 @@ The pseudocode pages use these symbols.
 
 ## Context learners
 
-Used by {doc}`the context learners <transformer>`. A context learner also uses $H$ and $w_{\Delta}$ from the evaluation table, to choose its training offsets. The symbol $f$ keeps its role, with the signature below. A sample keeps its raw step in place of its time features: $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$.
+Used by {doc}`the context learner <context-learner>`, {doc}`the GRU <gru>` and {doc}`TF <tf>`. A context learner also uses $H$ and $w_{\Delta}$ from the evaluation table, to choose its training offsets. The symbol $f$ keeps its role, with the signature below. A sample keeps its raw step in place of its time features: $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$.
 
 ```{container} notation
 | Symbol | Meaning |
@@ -74,68 +74,10 @@ Used by {doc}`the context learners <transformer>`. A context learner also uses $
 | $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal T^{\ast} \times \Theta \to \mathcal P(\mathcal Y)$ | the context learner's predictive distribution of a query's label at step $s$ with input $x$, given a context $\mathcal K$, written $f(\cdot \mid s, x, \mathcal K; \theta)$ |
 | $B \in \mathbb Z_{>0}$ | the number of queries in an online update |
 | $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online context learner's training query at step $s$ |
-```
-
-## GRU only
-
-Used by {ref}`the GRU <step-gru>`.
-
-```{container} notation
-| Symbol | Meaning |
-| --- | --- |
-| $P \in \mathbb Z_{>0}$ | the input's width, with $\mathcal X \subseteq \mathbb R^{P}$ |
-| $L = \vert \mathcal Y \vert \in \mathbb Z_{>0}$ | the number of labels |
-| $M \in \mathbb Z_{>0}$ | the cell's state size |
 | $t_{0} \in \lbrace 1, \ldots, t\rbrace$ | the step of the context's oldest sample |
+| $L = \vert \mathcal Y \vert \in \mathbb Z_{>0}$ | the number of labels |
 | $e : \mathcal Y \to \lbrace 0, 1\rbrace^{L}$ | one-hot code of a label |
-| $\mathcal V$ | step inputs, the set $\mathbb R^{P} \times \lbrace 0, 1\rbrace^{L} \times \lbrace 0, 1\rbrace$ |
-| $v_{r} \in \mathcal V$ | the input of step $r$. Its last coordinate, the empty flag, is zero |
-| $v^{\varnothing} \in \mathcal V$ | the empty input: zeros, with an empty flag of one |
-| $z_{r} \in \mathbb R^{M}$ | the cell's state after step $r$ |
-| $\gamma$ | the GRU cell, from $\mathbb R^{M} \times \mathcal V \times \Theta^{c}$ to $\mathbb R^{M}$ |
-| $\eta$ | the head, from $\mathbb R^{M} \times \mathcal X \times \Theta^{h}$ to $\mathbb R^{L}$, a network that returns logits, for example an MLP |
-| $\Theta^{c}$, $\Theta^{h}$ | the cell's and the head's parameter spaces, with $\Theta = \Theta^{c} \times \Theta^{h}$ |
-```
-
-## TF only
-
-Used by {ref}`TF <rope-tf>`. It also uses $L$, $t_{0}$ and $e$ from the GRU table.
-
-```{container} notation
-| Symbol | Meaning |
-| --- | --- |
-| $D \in \mathbb Z_{>0}$ | the token width |
-| $m \in \mathbb R^{L}$ | the learned code that stands in for the query's unknown label |
-| $\alpha$ | the embedding, from $\mathcal X \times \mathbb R^{L} \times \Theta^{a}$ to $\mathbb R^{D}$ |
-| $a_{r} \in \mathbb R^{D}$ | the token of the context sample at step $r$, or of the query when $r = s$ |
-| $\mathcal A_{s}$ | the tokens $a_{r}$ for $r = t_{0}, \ldots, t$ and $r = s$, each with its offset $s - r$ from the query |
-| $\beta$ | one Transformer block with rotary attention, from $\mathbb R^{D} \times (\mathbb R^{D} \times \mathbb Z_{\ge 0})^{\ast} \times \Theta^{b}$ to $\mathbb R^{D}$ |
-| $\omega_{k} \in (0, \pi]$ | the rotary frequency of pair $k$ of each query and key |
-| $q \in \mathbb R^{D}$ | the query's summary that the head reads |
-| $\eta$ | the head, from $\mathbb R^{D} \times \Theta^{h}$ to $\mathbb R^{L}$, which returns logits |
-| $\Theta^{a}$, $\Theta^{b}$, $\Theta^{h}$ | the embedding's, the block's and the head's parameter spaces |
-```
-
-## Tuning only
-
-Used by {doc}`the tuning <tuning>`.
-
-```{container} notation
-| Symbol | Meaning |
-| --- | --- |
-| $a$ | an architecture: a network's layers and widths, or the trees' leaves and count |
-| $P(a) \in \mathbb Z_{>0}$ | the size of architecture $a$: a network's parameters at the setting's input width, or the trees' nodes |
-| $P^{\ast} \in \mathbb Z_{>0}$ | the target size |
-| $\varepsilon \in [0, 1)$ | the size tolerance, as a share of $P^{\ast}$ |
-| $\nu \in \mathbb Z_{>0}$ | leaves per tree |
-| $u \in \lbrace 1, 2\rbrace$ | the round of the search |
-| $j \in \lbrace 1, 2, 3\rbrace$ | the axis of the grid |
-| $\Lambda_{j}^{(u)} \subset \mathbb R$ | the values of axis $j$ in round $u$ |
-| $\rho_{j} \in (1, \infty)$ | the ratio between neighboring values of $\Lambda_{j}^{(1)}$ |
-| $\mathcal G_{u}$ | the grid of round $u$, the product of its three axes' values |
-| $\lambda \in \mathcal G_{u}$ | a cell, one value on each axis |
-| $E_{u} \in \mathbb Z_{>0}$, $e \in \lbrace 1, \ldots, E_{u}\rbrace$ | the seeds per cell in round $u$, and the seed |
-| $\hat R(\lambda, e) \in [0, 1]$ | the risk of cell $\lambda$ with seed $e$, on fresh test samples |
-| $\bar R(\lambda) \in [0, 1]$ | the mean of $\hat R(\lambda, e)$ over seeds |
-| $\lambda^{(u)}$, $\lambda^{\ast}$ | the best cell of round $u$, and the recipe |
+| $M \in \mathbb Z_{>0}$ | the model's width: the GRU's state size, or TF's token width |
+| $\eta$ | the head, a network that returns logits in $\mathbb R^{L}$ from the model's summary of a query, for example an MLP |
+| $\Theta^{h}$ | the head's parameter space |
 ```

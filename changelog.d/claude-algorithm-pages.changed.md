@@ -1,0 +1,2 @@
+- The algorithms pages give the GRU and TF a page each, beside the context-learner page they share. Each page defines the symbols only it uses, and the notation page keeps the shared ones.
+- The tuning page lists only the recipes figures use, MLP and oblique forest, and gives DeepAR's sizes as run.

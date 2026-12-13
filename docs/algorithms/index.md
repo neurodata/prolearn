@@ -1,10 +1,10 @@
 # Algorithms
 
-The Learners section names the learners the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it, in the symbols of [the notation page](notation.md).
+The Learners section names the learners the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, and [the notation page](notation.md) defines those shared across pages.
 
 ## Learners
 
-An arm's name is its learner class, with prefixes and suffixes for its time features, its size and its mode. The tables below define each class once, as a model. The lists after them define the prefixes and suffixes, and how each class trains in batch and online. The learners follow [the learner pseudocode](learner.md), and the context learners follow [the context-learner pseudocode](transformer.md).
+An arm's name is its learner class, with prefixes and suffixes for its time features, its size and its mode. The tables below define each class once, as a model. The lists after them define the prefixes and suffixes, and how each class trains in batch and online. The learners follow [the learner pseudocode](learner.md), and the context learners follow [the context-learner pseudocode](context-learner.md), with [the GRU](gru.md) or [TF](tf.md) as the model.
 
 **Feedforward learners.** Each predicts a sample from its own $x$ and time features.
 
@@ -20,7 +20,7 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 ```{container} learners
 | Class | Learner |
 | --- | --- |
-| TF | A Transformer, {class}`prolearn.nn.TorchTransformerClassifier`. Each token holds one sample's $x$ and label, and a query token hides its label. It predicts from its latest 64 samples. Its attention sees only the order of the tokens |
+| TF | A Transformer, {class}`prolearn.nn.TorchTransformerClassifier`. Each token holds one sample's $x$ and label, and a query token hides its label. Its attention rotates by each token's offset from the query, so it reads no time features |
 | GRU | A gated recurrent network, {class}`prolearn.nn.TorchGRUClassifier`. It reads its context oldest first, one sample per step, then ticks on empty inputs from the context's last step to the query's step. A head joins its final state and the query's $x$. It reads no time features |
 ```
 
@@ -79,7 +79,9 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 
 notation
 learner
-transformer
+context-learner
+gru
+tf
 in-context
 tuning
 ```
