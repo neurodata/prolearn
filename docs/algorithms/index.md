@@ -81,6 +81,5 @@ notation
 learner
 transformer
 in-context
-evaluate
 tuning
 ```

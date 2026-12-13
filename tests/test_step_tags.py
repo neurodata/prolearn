@@ -37,8 +37,8 @@ def code_steps() -> set[str]:
 
 
 def test_pages_have_steps() -> None:
-    """The pages mark at least the online learner's and evaluation's steps."""
-    assert {"online.learn", "evaluate.prospective"} <= page_steps()
+    """The pages mark at least the online learner's steps."""
+    assert "online.learn" in page_steps()
 
 
 def test_every_step_is_tagged_on_both_sides() -> None:

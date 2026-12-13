@@ -251,7 +251,7 @@ def test_learn_counts_one_update_per_step_with_samples() -> None:
 
 
 def test_instantaneous_uses_the_previous_parameters() -> None:
-    """evaluate.instantaneous: step t is predicted before learning on it."""
+    """Step t is predicted before learning on it."""
     X, y, t = stream_from([(1, 1), (2, 0), (3, 1)])
     series = evaluate_over_time(
         ParityMemory(),
@@ -276,7 +276,7 @@ def test_instantaneous_is_null_without_samples() -> None:
 
 
 def test_prospective_equals_test_error_on_iid_data() -> None:
-    """evaluate.prospective: uniform weights on IID data give test error."""
+    """Uniform weights on IID data give test error."""
     X, y, t, futures = make_bernoulli(
         5, 0.3, checkpoints=[5], horizon=50, n_futures=40, random_state=0
     )
