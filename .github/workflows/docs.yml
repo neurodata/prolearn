@@ -1,8 +1,10 @@
 name: Docs
 
-# The site rebuilds only when the maintainer asks, with
-# `gh workflow run docs.yml`. Pushes to main start no build.
+# The site rebuilds on every push to main, and on request with
+# `gh workflow run docs.yml`. Builds queue and run in order.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
