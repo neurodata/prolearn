@@ -9,8 +9,9 @@ The symbols below are TF's own. The rest are in the context learners section of 
 ```{container} notation
 | Symbol | Meaning |
 | --- | --- |
-| $\mu \in \mathbb R^{L}$ | the learned code that stands in for the query's unknown label |
-| $\alpha$ | the embedding, from $\mathcal X \times \mathbb R^{L} \times \Theta^{a}$ to $\mathbb R^{M}$ |
+| $\star$ | the query's unknown label, a symbol outside $\mathcal Y$ |
+| $\bar e : \mathcal Y \cup \lbrace \star \rbrace \to \lbrace 0, 1\rbrace^{L+1}$ | the one-hot code of a label or of $\star$, so the query's label row is learned on its own |
+| $\alpha$ | the embedding, from $\mathcal X \times \lbrace 0, 1\rbrace^{L+1} \times \Theta^{a}$ to $\mathbb R^{M}$ |
 | $a_{r} \in \mathbb R^{M}$ | the token of the context sample at step $r$, or of the query when $r = s$ |
 | $\mathcal A_{s}$ | the tokens $a_{r}$ for $r = t_{0}, \ldots, t$ and $r = s$, each with its offset $s - r$ from the query |
 | $\beta$ | one Transformer block with rotary attention, from $\mathbb R^{M} \times (\mathbb R^{M} \times \mathbb Z_{\ge 0})^{\ast} \times \Theta^{b}$ to $\mathbb R^{M}$ |
@@ -32,7 +33,7 @@ TF reaches each query by attention that sees only offsets. It fills only $f$: pe
 
 **Output:** the distribution $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ in $\mathcal P(\mathcal Y)$
 
-1. **embed:** $a_{r} = \alpha(x_{r}, e(y_{r}); \theta^{a})$ for $r = t_{0}, \ldots, t$, and $a_{s} = \alpha(x, \mu; \theta^{a})$
+1. **embed:** $a_{r} = \alpha(x_{r}, \bar e(y_{r}); \theta^{a})$ for $r = t_{0}, \ldots, t$, and $a_{s} = \alpha(x, \bar e(\star); \theta^{a})$
 2. **attend:** $q = \beta(a_{s}, \mathcal A_{s}; \theta^{b})$
 3. **read out:** $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ is the softmax of $\eta(q; \theta^{h})$, where the head $\eta$ reads the summary alone
 

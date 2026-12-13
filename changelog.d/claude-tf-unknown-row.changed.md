@@ -1,0 +1,1 @@
+- The TF pseudocode gives the query's unknown label its own one-hot code, as the code's label table does.
