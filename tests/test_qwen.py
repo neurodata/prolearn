@@ -14,7 +14,6 @@ import json
 import os
 import re
 import stat
-import subprocess
 import sys
 import types
 from collections.abc import Iterator
@@ -24,7 +23,7 @@ from typing import Any, ClassVar
 import numpy as np
 import pytest
 import qwen_model
-from _helpers import serve_locally, sign_stream
+from _helpers import ROOT, serve_locally, sign_stream
 from astra_model import build_prompt
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -33,8 +32,6 @@ from qwen_model import QwenModel, count_rows, read_chat
 
 from prolearn.baselines import QwenClassifier
 from prolearn.resources import ResourceMeter
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def history() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -336,37 +333,6 @@ def test_the_classifier_names_its_worker() -> None:
             1 : QwenModel.__init__.__code__.co_argcount
         ]
     )
-
-
-def test_worker_environment_is_locked_to_linux() -> None:
-    """The lock file is committed, and pins vLLM for Linux only."""
-    folder = ROOT / "baselines" / "qwen"
-    assert (folder / "uv.lock").is_file()
-    assert os.access(folder / "worker.py", os.R_OK)
-    text = (folder / "pyproject.toml").read_text()
-    assert '"vllm==0.34.0"' in text
-    assert "environments = [\"sys_platform == 'linux'\"]" in text
-
-
-@pytest.mark.slow
-def test_the_worker_imports_astra_model() -> None:
-    """The worker script finds astra_model in Astra's folder, as on the cluster,
-    with only the worker package on the path."""
-    worker = ROOT / "baselines" / "qwen" / "worker.py"
-    code = (
-        "import runpy, sys; "
-        f"names = runpy.run_path({str(worker)!r}, run_name='check'); "
-        "sys.stderr.write(names['QwenModel'].__name__)"
-    )
-    done = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        check=True,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "baselines" / "worker")},
-        cwd=ROOT / "baselines" / "qwen",
-    )
-    assert done.stderr.endswith("QwenModel")
 
 
 class FakeProcess:

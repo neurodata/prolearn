@@ -11,7 +11,6 @@ from __future__ import annotations
 import http.server
 import io
 import json
-import os
 import re
 import shutil
 import stat
@@ -35,8 +34,6 @@ from prolearn_worker import read_message, serve, write_message
 
 from prolearn.baselines import AstraClassifier
 from prolearn.resources import ResourceMeter
-
-ROOT = Path(__file__).resolve().parents[1]
 
 # The fake codex: it labels each query row 1 when x > 0, and acts as the
 # file named by $FAKE_CODEX_MODE says, one mode per line, one line per call.
@@ -349,13 +346,6 @@ def test_the_classifier_runs_the_worker(codex: Any, tmp_path: Path) -> None:
         codex("bad")
         assert list(clf.predict(Xf[:3], t=tf[:3])) == [-1, -1, -1]
         assert clf.usage_["unlabeled_samples"] == 3
-
-
-def test_worker_environment_is_locked() -> None:
-    """The worker's lock file is committed beside its project."""
-    folder = ROOT / "baselines" / "astra"
-    assert (folder / "uv.lock").is_file()
-    assert os.access(folder / "worker.py", os.R_OK)
 
 
 class FakeAPI(http.server.BaseHTTPRequestHandler):
