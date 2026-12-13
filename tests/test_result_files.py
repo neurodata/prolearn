@@ -3,14 +3,12 @@ valid."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
+from _helpers import ROOT
 from result_folders import FAILED_NAME, FOLDER, finished, read_runs, shown
 
 from prolearn.results import _validate
 
-ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / FOLDER
 SETTINGS = sorted(p.name for p in BASE.iterdir() if p.is_dir()
                   and not p.name.startswith("_")) if BASE.is_dir() else []  # fmt: skip

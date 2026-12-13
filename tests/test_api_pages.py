@@ -7,8 +7,9 @@ import re
 from pathlib import Path
 
 import pytest
+from _helpers import ROOT
 
-API = Path(__file__).resolve().parents[1] / "docs" / "api"
+API = ROOT / "docs" / "api"
 PAGES = sorted(API.glob("*.rst"))
 
 
