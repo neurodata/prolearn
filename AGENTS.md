@@ -63,7 +63,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 - Each figure draws the fewest arms that make its point. The runs of the rest stay in `results/`.
 - Color marks the model, such as the MLPs, the trees or the Transformers, with no shades. The palette in `prolearn.plotting` fixes each family's color, the same in every figure and in every mode, whether it holds one family or several.
 - Line style marks the one contrast a figure draws, such as time against no time, Fourier against monomial, or batch against online: the second of the two is dashed. The caption or legend names it.
-- Line width marks size, where a figure contrasts it: thick for full size, thin for small.
+- Line width marks size, where a figure contrasts it: thick for large, thin for the rest.
 - Markers only tell apart arms that share a color, line style and width, and carry no other meaning.
 - Call the numbers a model learns its parameters, in prose, labels and captions. Do not call them weights or learned numbers.
 

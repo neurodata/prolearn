@@ -8,7 +8,8 @@ same network without time, on a short switching stream from
 checkpoint, as the batch arms of the experiments do, and
 :func:`prolearn.model_selection.evaluate_over_time` scores its prospective
 risk. Both take the recipe of the `Prospective learning works` page. Pro-MLP
-stops early on the latest steps, and MLP on steps drawn at random.
+stops early on the latest steps, and MLP on steps drawn at random. The
+shaded steps are task B.
 """
 
 import matplotlib.pyplot as plt
@@ -23,11 +24,11 @@ from prolearn.preprocessing import SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.weights import UniformWeights
 
-n_steps, horizon = 200, 40
+n_steps, period, horizon = 200, 10, 40
 checkpoints = [0, 50, 100, 150, 200]
 X, y, t, futures = make_periodic(
     n_steps,
-    period=10,
+    period=period,
     samples_per_step=stats.poisson(1),
     checkpoints=checkpoints,
     horizon=horizon,
@@ -50,6 +51,9 @@ learners = (
 )
 with _draw.style():
     figure, ax = plt.subplots(figsize=(7.2, 3.0), layout="constrained")
+    # Shade the steps of task B.
+    for start in range(period, n_steps, 2 * period):
+        ax.axvspan(start + 0.5, start + period + 0.5, color=_draw.INK, alpha=0.22, lw=0)
     for name, features, stopping, style in learners:
         model = TorchMLPClassifier(**recipe, early_stopping=stopping, random_state=0)
         records = evaluate_over_time(

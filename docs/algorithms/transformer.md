@@ -14,7 +14,7 @@ In the GRU, a recurrent network reads the context oldest first, one sample at a 
 
 An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each of the $H$ offsets, in place of the ticks. Figures label it GRU (offset table).
 
-The switching experiments run the GRU and RoPE-TF at about Pro-MLP's size, labeled GRU and TF. That TF's rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features, set by `rope_base="harmonic"` and `rope_stride=3`. There, the Transformer whose queries take the next place is labeled TF (no query place).
+The switching experiments run the GRU and RoPE-TF at about Pro-MLP's size, labeled GRU and TF. That TF's rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features, set by `rope_base="harmonic"` and `rope_stride=3`. There, the Transformer whose queries take the next place is labeled TF (large, no query place).
 
 ## Algorithm: the context learner
 

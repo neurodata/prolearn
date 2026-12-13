@@ -1,0 +1,6 @@
+- Each panel of a risk figure has the stream of its own setting above it, and every switching panel shades the steps of task B, as do the gallery examples on switching.
+- The forecasters page draws DeepAR at both sizes.
+- Size labels give one significant figure.
+- The size figure's legend markers take the dots' faint fill.
+- Labels mark the large networks "(large)", and the rest carry no size: Pro-TF (small) is now Pro-TF, and Pro-TF is now Pro-TF (large). DeepAR follows the same rule.
+- The algorithms page no longer describes Legendre time features, which no figure draws.
