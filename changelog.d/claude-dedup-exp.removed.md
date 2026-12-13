@@ -1,0 +1,1 @@
+Unused code leaves the experiment scripts: `result_folders.export_result`, the `only_finished` and `with_failed` options of `read_runs`, `run_settings.DRIFT_COLORS` and `PALETTES`, and the `against` field of `draw_pages.RiskFigure`, which every figure left at `t`. `run_settings.EARLY_STOPPING` and `LANGUAGE_MODEL_LICENSES` go too, replaced as the changed entry says.
