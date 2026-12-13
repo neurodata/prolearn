@@ -1,4 +1,4 @@
-# Steep drift
+# Drift
 
 Two classes sit on either side of a boundary $\epsilon t$ that rises at a constant rate $\epsilon$, so the rule that maps an input to its label changes at every step and never repeats. A fair coin $c_{t}$ picks the class, and each class fills a unit interval 10 above or below the boundary:
 

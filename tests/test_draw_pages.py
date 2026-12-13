@@ -7,6 +7,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,7 +116,7 @@ def test_trees_and_forecasters_have_no_weight_count(pages: ModuleType) -> None:
     assert pages.weight_count(run(family="batch GBT")) is None
     assert pages.weight_count(run(family="batch DeepAR")) is None
     tree = run(family="online ARF", series=[{"parameters": {"value": 7}}])
-    assert pages.size_of(tree) == 7.0
+    assert pages.size_of(tree) == (7.0, True)
 
 
 @pytest.mark.slow
@@ -173,13 +174,14 @@ def test_harmonic_arms_are_named_fourier_beside_polynomial_ones(
 
 
 def test_the_map_names_known_arms_and_settings(pages: ModuleType) -> None:
-    """Every arm of the map is one run_settings.py knows, on a setting with a
-    title."""
-    from run_settings import ARMS
+    """Every arm of the map is one run_settings.py knows, on a setting it
+    knows and with a title."""
+    from run_settings import ARMS, SETTINGS
 
     for _, setting, arm in pages.pages_and_arms():
         assert arm in ARMS
         assert setting in pages.SETTING_TITLES
+        assert setting in SETTINGS
 
 
 def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> None:
@@ -252,3 +254,42 @@ def test_pages_json_lists_every_page_in_order(
     listed = json.loads((tmp_path / "pages.json").read_text())
     assert [p["slug"] for p in listed["pages"]] == [p.slug for p in pages.PAGES]
     assert listed["pages"][0]["figures"][0]["stem"] == pages.PAGES[0].figures[0].stem
+
+
+@pytest.mark.parametrize(
+    ("setting", "n", "shaded"),
+    [("periodic-poisson", 2, True), ("linear-drift-steep", 1, False)],
+)
+def test_stream_panel_draws_any_setting_above_its_risk_panels(
+    pages: ModuleType, setting: str, n: int, shaded: bool
+) -> None:
+    """The stream panel draws seed 0's stream of a setting above ``n`` risk
+    panels, and shades task B's steps only on a switching setting. On steep
+    drift it draws every fifth step."""
+    import matplotlib.pyplot as plt
+
+    figure, risks, samples = pages.task_grid(n)
+    assert len(risks) == n
+    pages.draw_tasks(samples, risks, setting)
+    (ax,) = samples
+    drawn = sum(len(c.get_offsets()) for c in ax.collections)
+    spec = pages.SETTINGS[setting]
+    _, _, t = spec["generator"](
+        spec["n_steps"],
+        **spec["params"],
+        samples_per_step=spec["samples_per_step"],
+        random_state=0,
+    )
+    every = pages.DRIFT_EVERY if setting in pages.DRIFT else 1
+    assert drawn == int(np.sum(t % every == 0))
+    for axes in (ax, *risks):
+        assert bool(axes.patches) is shaded
+    plt.close(figure)
+
+
+def test_size_labels_name_parameters_or_tree_values(pages: ModuleType) -> None:
+    """A legend size reads in thousands, as parameters for a network and as
+    tree values for a forest."""
+    assert pages.size_label(2786, False) == "2.8k parameters"
+    assert pages.size_label(101892, False) == "102k parameters"
+    assert pages.size_label(5124, True) == "5.1k tree values"

@@ -8,8 +8,8 @@ Each page makes one claim and shows the runs behind it. [Settings](../settings/i
 prospective-learning
 infinitely-many-tasks
 trees
+online-learning
 context-learning
 forecasters
-online-learning
 size-and-cost
 ```

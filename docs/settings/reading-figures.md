@@ -9,7 +9,6 @@
   - Orange: GRUs
   - Purple: DeepAR
   - Yellow: Chronos-2
-  - Wine: language models
 - Each figure draws only the arms its point needs.
 - Line style marks the one contrast a figure draws, and its legend names the arms:
   - Solid: the first, such as the arm with time, Fourier features or batch
