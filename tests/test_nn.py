@@ -92,6 +92,7 @@ def test_seed_reproduces_training() -> None:
     np.testing.assert_array_equal(probas[0], probas[1])
 
 
+@pytest.mark.slow
 def test_learns_a_separable_task() -> None:
     """Online steps learn the sign of a coordinate."""
     rng = np.random.default_rng(3)
@@ -175,6 +176,7 @@ def test_fit_with_no_samples() -> None:
         TorchMLPClassifier().fit(*empty())
 
 
+@pytest.mark.slow
 def test_fit_learns_a_separable_task() -> None:
     """fit learns the sign of a coordinate."""
     rng = np.random.default_rng(6)
