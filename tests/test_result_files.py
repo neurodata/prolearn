@@ -29,7 +29,10 @@ def test_committed_runs(setting: str) -> None:
         seeds = sorted((base / arm).glob("seed*"))
         assert any(finished(folder) for folder in seeds), arm
         assert not any((folder / FAILED_NAME).exists() for folder in seeds), arm
-    # A new setting may have no finished run yet, and the schema needs one.
-    result = read_runs(ROOT, setting)
-    if result["runs"]:
-        _validate(result)
+    # Each arm is its own result, as check_results reads it: two arms may
+    # record the same algorithm and seeds. A new arm may have no finished run
+    # yet, and the schema needs one.
+    for arm in sorted(p.name for p in base.iterdir() if p.is_dir()):
+        result = read_runs(ROOT, setting, arms=[arm])
+        if result["runs"]:
+            _validate(result)

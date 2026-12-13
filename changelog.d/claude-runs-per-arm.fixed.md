@@ -1,0 +1,1 @@
+- The runs-data check validates each arm's runs on its own, so two arms that record the same algorithm and seeds no longer fail it.
