@@ -4,7 +4,7 @@ A result rests on two things: the experiments that generate the data, and the ev
 
 ## Synthetic experiments
 
-Five simulated streams test the claims of the result pages, and a sixth tunes the learners. Two switch between two tasks, and two drift without repeating. Each pair has one sample per step in one setting, so the forecasters can read it as a series, and more in the other. The fifth switches and drifts at once.
+Five simulated streams test the claims of the result pages, and a sixth tunes the learners. Two switch between two tasks, and two drift without repeating. Each pair has one sample per step in one setting, so the forecasters can read it as a series, and more in the other. The fifth switches and drifts at once. Each run lasts $T = 500$ steps and is scored every 50 steps from step 0.
 
 ### Switching
 
@@ -13,7 +13,7 @@ Two tasks take turns. Each sees the same inputs, one number from one of two sepa
 - **`periodic-single`** holds one sample per step.
 - **`periodic-poisson`** holds a Poisson number of samples per step, with mean 1, so some steps hold none.
 
-Each run lasts $T = 500$ steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of $H = 200$ steps.
+Prospective risk weighs a horizon of $H = 200$ steps.
 
 ### Steep drift
 
@@ -22,7 +22,7 @@ Two classes sit on either side of a boundary that moves up at a constant rate, s
 - **`linear-drift-steep`** holds 20 samples per step.
 - **`linear-drift-steep-single`** holds one sample per step.
 
-Each run lasts $T = 500$ steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of $H = 50$ steps, over which the boundary moves the whole gap between the classes. A boundary fitted midway between the classes at a checkpoint misplaces the lower class in the second half of the horizon. Its risk is a reference line on the drift figures. Tracking the drift without reading time does not beat it. Polynomial time features fit a window to the steps seen, so those arms skip the checkpoint at step 0.
+Prospective risk weighs a horizon of $H = 50$ steps, over which the boundary moves the whole gap between the classes. A boundary fitted midway between the classes at a checkpoint misplaces the lower class in the second half of the horizon. Its risk is a reference line on the drift figures. Tracking the drift without reading time does not beat it. Polynomial time features fit a window to the steps seen, so those arms skip the checkpoint at step 0.
 
 ### Periodic drift
 
@@ -30,7 +30,7 @@ Two classes drift and switch at once. A fair coin picks a side $s_{t} = \pm 1$, 
 
 - **`periodic-drift`** takes $\epsilon = 0.4$, $P = 10$ and $\mu = 2$, with 20 samples per step.
 
-Each run lasts $T = 500$ steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of $H = 50$ steps. The Bayes rule labels by the side of the boundary and the task, and its risk is $\Phi(-\mu)$, 2.275%, at every step. Its arms are Pro-MLP with Fourier features, with monomials, and with both. The arms with monomials skip the checkpoint at step 0.
+Prospective risk weighs a horizon of $H = 50$ steps. The Bayes rule labels by the side of the boundary and the task, and its risk is $\Phi(-\mu)$, 2.275%, at every step. Its arms are Pro-MLP with Fourier features, with monomials, and with both. The arms with monomials skip the checkpoint at step 0.
 
 ### XOR Trunk
 
@@ -72,13 +72,15 @@ At each checkpoint, the learner stops and predicts the future. Prospective risk 
 ## Reading the figures
 
 - Curves show the median over seeds, and bands show the interquartile range. Neither is smoothed.
-- Color marks the model:
+- Color marks the model, as {data}`prolearn.plotting.FAMILY_COLORS` fixes it:
   - Blue: MLPs
-  - Red: trees
+  - Olive: boosted trees
+  - Red: oblique and online trees
   - Green: Transformers
   - Orange: GRUs
   - Purple: DeepAR
   - Yellow: Chronos-2
+  - Wine: language models
 - Each figure draws only the arms its point needs. [Generality](generality.md) holds the rest.
 - Line style marks the one contrast a figure draws, and its legend names the arms:
   - Solid: the first, such as the arm with time, Fourier features or batch

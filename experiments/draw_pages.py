@@ -143,7 +143,8 @@ class Panel:
 class RiskFigure:
     """Prospective risk of each panel's arms, against the step.
 
-    ``caption`` opens with the take-home message. ``tasks`` draws one
+    ``caption`` reads the figure: its axes, panels and line styles. The
+    page's text makes the claim. ``tasks`` draws one
     switching panel with a stream's samples above the risk, and task B's
     steps shaded in both. ``renames``
     relabels algorithms in the legend.
@@ -232,15 +233,10 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "An MLP that reads time approaches the Bayes risk on the "
-                    "switching task, and the same MLP without time stays at "
-                    "chance. Top: one stream's samples, input against step, "
-                    "filled for label 1 and hollow for label 0. The shaded "
-                    "steps flip each input's label. Bottom: Pro-MLP starts at "
-                    "chance, "
-                    "falls steeply, and levels off near the Bayes risk. MLP "
-                    "sees each input labeled both ways equally often, so it "
-                    "stays on the chance line."
+                    "Top: one stream's samples, input against step, filled for "
+                    "label 1 and hollow for label 0. The shaded steps flip each "
+                    "input's label. Bottom: prospective risk against step. MLP, "
+                    "without time, is dashed."
                 ),
                 alt=(
                     "One stream of the switching setting, and prospective "
@@ -270,11 +266,8 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "Each time encoding works on one task and fails on the "
-                    "other. On the switching task (left), Fourier features "
-                    "reach the Bayes risk and monomials stay at chance. On "
-                    "steep drift (right), monomials let the MLP forecast the "
-                    "drift, and Fourier features do not."
+                    "Prospective risk against step on the switching task (left) "
+                    "and steep drift (right). Pro-MLP (monomial) is dashed."
                 ),
                 alt=(
                     "Prospective risk over time on the switching task and on "
@@ -302,9 +295,8 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "With Fourier features the forest leaves chance on the "
-                    "switching task (left), and with monomials it does not. On "
-                    "steep drift (right), it stays at chance with either."
+                    "Prospective risk against step on the switching task (left) "
+                    "and steep drift (right). Pro-Forest (monomial) is dashed."
                 ),
                 alt=(
                     "Prospective risk over time on the switching task and on "
@@ -333,9 +325,9 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "The Transformers that read time leave chance, with Fourier "
-                    "features or rotary steps. TF and the GRU, without time, "
-                    "stay at chance."
+                    "Prospective risk against step on the switching task with "
+                    "one sample per step. TF and the GRU, without time, are "
+                    "dashed."
                 ),
                 alt=(
                     "Prospective risk over time on the switching task with one "
@@ -371,8 +363,9 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "Pro-GRU leaves chance and ends near the Bayes risk. The "
-                    "GRU, without time features, stays at chance."
+                    "Prospective risk against step on the switching task with "
+                    "Poisson samples per step. The GRU, without time features, "
+                    "is dashed."
                 ),
                 alt=(
                     "Prospective risk over time on the switching task with "
@@ -403,9 +396,10 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "With Fourier features, a Transformer of about Pro-MLP's "
-                    "size (thin) learns as the full-size one (thick) does. "
-                    "With rotary steps, the small one stays at chance."
+                    "Prospective risk against step, with Fourier features "
+                    "(left) and rotary steps (right). Thin lines are the "
+                    "Transformers of about Pro-MLP's size, and thick lines the "
+                    "full-size ones."
                 ),
                 alt=(
                     "Prospective risk over time on the switching task with one "
@@ -430,9 +424,8 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "On drift, Pro-TF (monomial) and the GRU reach the Bayes "
-                    "risk, and RoPE-TF swings between the Bayes risk and "
-                    "chance. TF ends near a boundary fitted midway."
+                    "Prospective risk against step on steep drift. TF and the "
+                    "GRU, without time, are dashed."
                 ),
                 alt=(
                     "Prospective risk over time on steep drift, for three batch "
@@ -470,10 +463,9 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "On the switching task (left), DeepAR leaves chance late, "
-                    "and DeepAR (small, thin) and Chronos-2 stay at chance. On "
-                    "steep drift (right), Chronos-2 is near the Bayes risk from "
-                    "its first checkpoint, and DeepAR gets there slowly."
+                    "Prospective risk against step on the switching task (left) "
+                    "and steep drift (right), both with one sample per step. "
+                    "DeepAR (small) is thin."
                 ),
                 alt=(
                     "Prospective risk over time on the switching task and on "
@@ -521,9 +513,11 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "Online, each family does what it does in batch, except "
-                    "the GRU on drift. Batch is solid and online dashed. Rows: "
-                    "the MLPs, the forests, the Transformers and the GRUs."
+                    "Prospective risk against step on the switching task (left) "
+                    "and steep drift (right). Rows: the MLPs, the forests, the "
+                    "Transformers and the GRUs. Batch is solid and online "
+                    "dashed. The arms read Fourier features on switching and "
+                    "monomials on drift."
                 ),
                 alt=(
                     "Prospective risk over time, batch and online, of the MLPs, "
@@ -551,9 +545,7 @@ PAGES: tuple[Page, ...] = (
                 "r6-flops",
                 SIZE_PANELS,
                 caption=(
-                    "Low risk comes at the cheap end of training FLOPs with the "
-                    "MLP and the forest. The Transformers sit far to their "
-                    "right, and DeepAR farthest."
+                    "Late prospective risk against total training FLOPs, on a log axis."
                 ),
                 alt="Late prospective risk against total training FLOPs, per seed",
                 kind="flops",
@@ -562,9 +554,7 @@ PAGES: tuple[Page, ...] = (
                 "r6-weights",
                 SIZE_PANELS,
                 caption=(
-                    "Low risk comes at a few thousand parameters and at a "
-                    "hundred thousand. For the forest these are the split "
-                    "features, thresholds and leaf values that prediction reads."
+                    "Late prospective risk against parameter count, on a log axis."
                 ),
                 alt="Late prospective risk against parameter count, per seed",
                 kind="weights",

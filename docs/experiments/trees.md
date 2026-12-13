@@ -7,6 +7,8 @@ A tree splits on thresholds of its inputs, so it predicts a constant past the la
 ```{include} figures/r7-trees.inc
 ```
 
+With Fourier features the forest leaves chance on the switching task, and with monomials it does not. On steep drift, it stays at chance with either.
+
 **Reproduce.**
 
 ```{include} figures/trees-reproduce.inc
