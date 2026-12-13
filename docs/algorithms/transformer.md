@@ -113,3 +113,24 @@ The GRU reaches each query by ticking on through the steps up to the query's ste
 A query at offset $\Delta$ reads $z_{t+\Delta}$, which does not depend on its input. So one roll forward per context, to its farthest query, serves all its queries, in training and in prediction. The roll forward feeds empty inputs, though the future's inputs are known at prediction, so each query's prediction stays independent of the others.
 
 **Code.** {class}`prolearn.nn.TorchGRUClassifier` with `rollout=True`. The comments `# step: stepwise_gru.embed`, `# step: stepwise_gru.recur`, `# step: stepwise_gru.roll` and `# step: stepwise_gru.read` mark the steps.
+
+(rope-tf)=
+## Algorithm: TF's predictive distribution
+
+TF reaches each query by attention that sees only offsets. It fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as above, with the same losses. It assumes one sample per step.
+
+**Input:**
+
+- $s$ and $x$: a query's step and input, with $s > t$
+- $\mathcal K_{t}$: a context, the latest $C$ samples through step $t$, the oldest at step $t_{0}$
+- $\theta = (\theta^{a}, \theta^{b}, \theta^{h})$: the embedding's, the block's and the head's parameters
+
+**Output:** the distribution $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ in $\mathcal P(\mathcal Y)$
+
+1. **embed:** $a_{r} = \alpha(x_{r}, e(y_{r}); \theta^{a})$ for $r = t_{0}, \ldots, t$, and $a_{s} = \alpha(x, m; \theta^{a})$
+2. **attend:** $q = \beta(a_{s}, \mathcal A_{s}; \theta^{b})$
+3. **read out:** $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ is the softmax of $\eta(q; \theta^{h})$
+
+The block $\beta$ is one Transformer block: attention from the query's token to the context tokens and to itself, then a feedforward layer, with residuals. Attention rotates pair $k$ of each query and key by the angle $\omega_{k} \Delta$, for a token at offset $\Delta$ from the query, so it sees only offsets. The angles follow the harmonic ladder $\omega_{k} = \pi / (1 + 3k)$, for $k = 0, \ldots, 7$, with periods of 2 to 44 steps. With one block, the query reads the context tokens themselves, and nothing encodes the context first.
+
+**Code.** {class}`prolearn.nn.TorchTransformerClassifier` with `rope_base="harmonic"` and `rope_stride=3`.

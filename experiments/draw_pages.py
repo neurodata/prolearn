@@ -432,8 +432,10 @@ def panel_result(
             continue
         base = base or result
         drawn.append(arm)
+        # A run keeps the name its arm had when it ran. The legend takes the
+        # arm's name now, so a renamed arm draws under its new name.
+        name = ARMS[arm][0]
         for run in result["runs"]:
-            name = run["algorithm"]
             runs.append({**run, "algorithm": (names or {}).get(name, name)})
     if base is None:
         return None, []
