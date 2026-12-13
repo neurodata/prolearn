@@ -40,7 +40,7 @@ NSF 2020312, 2031985, 2145164, 2212519, 2229929 and MoDL. ONR N00014-22-1-2255. 
 :maxdepth: 1
 :hidden:
 
-auto_examples/index
+settings/index
 experiments/index
 algorithms/index
 api

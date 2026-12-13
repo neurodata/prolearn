@@ -1,0 +1,1 @@
+The docs site's top bar reads Settings, Experiments, Algorithms and API reference. Settings is its own section, with one page per stream, the eval and how to read the figures. Experiments groups its pages under captions. The examples leave the top bar. Each experiment page and API page still links its example, which no longer opens with a note (#345).

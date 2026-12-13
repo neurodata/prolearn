@@ -1,6 +1,6 @@
 # Prospective learning works, no time fails
 
-A learner that reads time approaches the Bayes risk on a task whose rule switches with time. The same learner without time stays at chance. The figure shows it for an MLP. [Settings](settings.md) defines the switching task and {ref}`the eval <evals>`, prospective risk.
+A learner that reads time approaches the Bayes risk on a task whose rule switches with time. The same learner without time stays at chance. The figure shows it for an MLP. [Settings](../settings/index.md) defines the switching task and {ref}`the eval <evals>`, prospective risk.
 
 ```{include} figures/r1-risk.inc
 ```

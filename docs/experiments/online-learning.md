@@ -1,6 +1,6 @@
 # Online learning
 
-An online learner updates on each step's new samples and never refits on the whole past. Online, each family does what it does in batch, except the GRU on drift. [Settings](settings.md) defines both tasks.
+An online learner updates on each step's new samples and never refits on the whole past. Online, each family does what it does in batch, except the GRU on drift. [Settings](../settings/index.md) defines both tasks.
 
 ## Online MLPs and Transformers come near the Bayes risk on both tasks
 

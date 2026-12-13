@@ -1,6 +1,6 @@
 # Size and cost
 
-Reaching low prospective risk does not take a large model or much computation. On the switching task with one sample per step, where every family runs, learners with a few thousand parameters reach risk as low as learners with a hundred thousand. The small ones spend far fewer training FLOPs to get there. Each family appears in batch, with Fourier features where it reads time. [Settings](settings.md) defines the task.
+Reaching low prospective risk does not take a large model or much computation. On the switching task with one sample per step, where every family runs, learners with a few thousand parameters reach risk as low as learners with a hundred thousand. The small ones spend far fewer training FLOPs to get there. Each family appears in batch, with Fourier features where it reads time. [Settings](../settings/index.md) defines the task.
 
 Each dot is one seed. Its late risk is the mean over the last quarter of its checkpoints, as in the pages' rule for leaving chance. The networks count their parameters from each run's architecture. The forest counts the split features, thresholds and leaf values its prediction reads, as its runs record them, and takes star markers. Some of its runs recorded no count, so they are missing from Figure 2 until they rerun (#275).
 

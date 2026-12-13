@@ -1,6 +1,6 @@
 # Generality
 
-The table says where each family, with each time encoding, beats what a learner without time can reach. On the switching tasks that bar is chance, since each input is labeled both ways in equal measure. On drift it is the risk of a boundary fitted midway, since a learner without time can track where the classes are but not where they will be. [Settings](settings.md) defines the tasks.
+The table says where each family, with each time encoding, beats what a learner without time can reach. On the switching tasks that bar is chance, since each input is labeled both ways in equal measure. On drift it is the risk of a boundary fitted midway, since a learner without time can track where the classes are but not where they will be. [Settings](../settings/index.md) defines the tasks.
 
 A learner beats the bar when its risk over the last quarter of the run sits below it. Each seed gives its mean over those checkpoints. The mean over seeds must be at least 0.05 below the bar, and a one-sided $t$ test over seeds must put it below the bar at level 0.05. Beating the bar is not reaching the Bayes risk. The result pages show how far each learner falls.
 

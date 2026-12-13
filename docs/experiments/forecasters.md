@@ -1,6 +1,6 @@
 # Forecasters
 
-A forecaster reads a window of past values and predicts the next ones. DeepAR (Salinas et al. 2020) is a recurrent forecaster trained on the stream, and Chronos-2 a pretrained one. Each reads one value per step, so they run only on the settings with one sample per step. [Settings](settings.md) defines them.
+A forecaster reads a window of past values and predicts the next ones. DeepAR (Salinas et al. 2020) is a recurrent forecaster trained on the stream, and Chronos-2 a pretrained one. Each reads one value per step, so they run only on the settings with one sample per step. [Settings](../settings/index.md) defines them.
 
 ## Forecasters come near the Bayes risk on drift
 
