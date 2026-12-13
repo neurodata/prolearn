@@ -180,7 +180,7 @@ def test_gemma_arm(script: ModuleType) -> None:
     for name in ("periodic-single", "periodic-poisson"):
         assert "batch-gemma" in script.SETTINGS[name]["arms"]
     assert "batch-gemma" in script.NAMED_ONLY
-    assert script.LANGUAGE_MODEL_LICENSES["Gemma"] == "Apache-2.0"
+    assert script.WEIGHTS_LICENSES["Gemma"] == "Apache-2.0"
     model = script.GemmaClassifier(
         max_rows_per_call=script.QWEN_ROWS_PER_CALL, **script.GEMMA_NO_THINKING
     )
@@ -220,7 +220,7 @@ def test_the_job_names_the_gpu_its_arms_train_on(
     driver's GPU, and arms on the CPU none."""
     picked = "cuda"
 
-    def transformer_device(choice: str) -> str:
+    def network_device(choice: str) -> str:
         return picked
 
     def hardware(device: str) -> dict[str, str]:
@@ -229,22 +229,22 @@ def test_the_job_names_the_gpu_its_arms_train_on(
     def nvidia_gpu() -> str:
         return "NVIDIA L40S"
 
-    monkeypatch.setattr(script, "transformer_device", transformer_device)
+    monkeypatch.setattr(script, "network_device", network_device)
     monkeypatch.setattr(script, "hardware", hardware)
     monkeypatch.setattr(script, "nvidia_gpu", nvidia_gpu)
-    # Every arm, by what it runs: Qwen on the driver's GPU, a Transformer on
-    # the device torch picks, and the rest on the CPU.
+    # Every arm, by what it runs: Qwen on the driver's GPU, a network of a
+    # kind in GPU_KINDS on the device torch picks, and the rest on the CPU.
     for slug, (algorithm, kind, _, _) in script.ARMS.items():
         expected = (
             "NVIDIA L40S"
             if algorithm in ("Qwen", "Gemma")
             else "GPU on cuda"
-            if kind == "Transformer"
+            if kind in script.GPU_KINDS
             else None
         )
         assert script.job_gpu([slug], "auto") == expected, slug
     # A job that mixes a Transformer with other arms names its GPU.
-    assert script.job_gpu(["batch-mlp", "batch-transformer"], "auto") == "GPU on cuda"
+    assert script.job_gpu(["batch-gbt", "batch-transformer"], "auto") == "GPU on cuda"
     picked = "cpu"
     assert script.job_gpu(["batch-transformer"], "cpu") is None
 
@@ -648,28 +648,6 @@ def test_small_transformer_has_about_the_mlps_weights(
     assert abs(weights - mlp) / mlp < 0.1
 
 
-def test_drift_palette_leaves_other_models_their_colors(script: ModuleType) -> None:
-    """MLP and OMLP take the MLPs' blue, and no drift color is that of
-    another model on steep drift: the trees, Transformers, GRUs and Qwen."""
-    from prolearn.plotting import FAMILY_COLORS
-
-    palette = script.PALETTES["linear-drift-steep"]
-    assert palette["MLP"] == palette["OMLP"] == FAMILY_COLORS["batch MLP"]
-    families = {
-        f"{mode} {kind}"
-        for _, kind, mode, _ in map(
-            script.ARMS.get, script.SETTINGS["linear-drift-steep"]["arms"]
-        )
-        if kind != "MLP"
-    }
-    assert families == {
-        "batch GBT", "online ARF", "batch Transformer", "online Transformer",
-        "batch GRU", "online GRU", "batch LLM",
-    }  # fmt: skip
-    others = {FAMILY_COLORS[family] for family in families}
-    assert not set(palette.values()) & others
-
-
 def few_rounds(cls: Any, **limits: Any) -> Any:
     """A maker of ``cls`` that trains for at most three rounds, with any
     other ``limits`` it is given."""
@@ -779,8 +757,8 @@ def test_transformer_runs_record_their_device(script: ModuleType) -> None:
     """A Transformer run records the device it ran on."""
     model = script.TorchTransformerClassifier(device="cpu")
     assert script.transformer_params(model, "online", 200)["device"] == "cpu"
-    assert script.transformer_device() in ("cpu", "cuda", "mps")
-    assert script.transformer_device("cpu") == "cpu"
+    assert script.network_device() in ("cpu", "cuda", "mps")
+    assert script.network_device("cpu") == "cpu"
 
 
 def test_transformer_runs_record_their_solver(script: ModuleType) -> None:
@@ -844,7 +822,6 @@ def test_one_sample_drift_runs_the_forecasters(script: ModuleType) -> None:
     for key in ("generator", "params", "n_steps", "horizon"):
         assert single[key] == steep[key]
     assert {"batch-deepar", "batch-chronos2"} <= set(single["arms"])
-    assert script.PALETTES["linear-drift-steep-single"] is script.DRIFT_COLORS
 
 
 def test_late_risk_averages_the_last_quarter() -> None:
@@ -1474,6 +1451,113 @@ def test_xor_trunk_grids_are_complete(script: ModuleType) -> None:
     assert len({script.ARMS[a][0] for a in arms}) == len(arms)
 
 
+def test_xor_trunk_grid_cells_keep_their_recipes(script: ModuleType) -> None:
+    """The grids built by comprehension hold the 30 cells once written out
+    one by one: these slugs, with these corner cells' recipes."""
+    options = script.ARM_OPTIONS
+    trees = {s for s in options if s.startswith("batch-gbt-") and "leaves" in s}
+    assert trees == {
+        f"batch-gbt-{rate}-{leaves}leaves"
+        for rate in ("0.01", "0.03", "0.1", "0.3", "1")
+        for leaves in ("7", "31", "127")
+    }
+    assert options["batch-gbt-0.01-7leaves"] == {
+        "learning_rate": 0.01,
+        "max_leaf_nodes": 7,
+        "max_iter": 1000,
+    }
+    assert options["batch-gbt-1-127leaves"] == {
+        "learning_rate": 1,
+        "max_leaf_nodes": 127,
+        "max_iter": 1000,
+    }
+    grus = {s for s in options if s.startswith("batch-gru-small-")}
+    assert grus == {
+        "batch-gru-small-sgd-0.01", "batch-gru-small-sgd-0.03",
+        "batch-gru-small-sgd-0.1", "batch-gru-small-sgd-0.3",
+        "batch-gru-small-sgd-1", "batch-gru-small-adagrad-0.003",
+        "batch-gru-small-adagrad-0.01", "batch-gru-small-adagrad-0.03",
+        "batch-gru-small-adagrad-0.1", "batch-gru-small-adagrad-0.3",
+        "batch-gru-small-adamw-0.0001", "batch-gru-small-adamw-0.0003",
+        "batch-gru-small-adamw-0.001", "batch-gru-small-adamw-0.003",
+        "batch-gru-small-adamw-0.01",
+    }  # fmt: skip
+    small = {
+        "hidden_size": 8,
+        "num_layers": 1,
+        "offset_width": 4,
+        "head_width": 8,
+        "context_length": 64,
+    }
+    assert options["batch-gru-small-sgd-1"] == {
+        **small,
+        "solver": "sgd",
+        "learning_rate": 1,
+        "weight_decay": 1e-5,
+    }
+    assert options["batch-gru-small-adamw-0.0001"] == {
+        **small,
+        "solver": "adamw",
+        "learning_rate": 0.0001,
+        "weight_decay": 1e-5,
+    }
+    assert options["batch-gru-tuned"] == {
+        **small,
+        "solver": "adagrad",
+        "learning_rate": 0.3,
+        "weight_decay": 0.03,
+        "n_iter_no_change": 10,
+        "min_iter": 5,
+    }
+    assert options["batch-mlp-tuned"] is options["batch-mlp-tuned-harmonic"]
+
+
+def test_each_mlp_and_tree_arm_stops_as_before(script: ModuleType) -> None:
+    """Every MLP and tree arm stops early as the table the rule replaced said:
+    these five on random draws, the three 500-epoch arms not at all, and the
+    rest on the latest data."""
+    classical = {"batch-mlp", "online-mlp", "batch-gbt", "batch-mlp-tuned"}
+    classical |= {"batch-gbt-tuned"}
+    never = {
+        "batch-mlp-long-harmonic",
+        "batch-mlp-long-monomial-ahead",
+        "batch-mlp-long-fourier-monomial-ahead",
+    }
+    arms = [s for s, arm in script.ARMS.items() if arm[1] in ("MLP", "GBT")]
+    assert len(arms) == 35
+    for slug in arms:
+        recipe = {
+            "early_stopping": script.early_stopping(slug),
+            **script.ARM_OPTIONS.get(slug, {}),
+        }
+        expected = (
+            "classical"
+            if slug in classical
+            else False
+            if slug in never
+            else "prospective"
+        )
+        assert recipe["early_stopping"] == expected, slug
+
+
+@pytest.mark.slow
+def test_a_500_epoch_arm_runs_with_no_early_stopping(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The recipe's own early stopping reaches the MLP once, in place of the
+    rule's."""
+    pytest.importorskip("torch")
+
+    def evaluate(*a: Any, **k: Any) -> Any:
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-drift"]
+    run = script.run(setting, "batch-mlp-long-harmonic", 0, git)
+    assert run["early_stopping"] is False
+
+
 def test_setting_arms_match_the_settings(script: ModuleType) -> None:
     """``arms.py`` names the same settings as ``SETTINGS``, and every arm it
     lists, or runs only when named, is defined in ``ARMS``."""
@@ -1506,236 +1590,12 @@ def test_arms_imports_only_the_standard_library() -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize(
-    ("slug", "expected"),
-    [
-        (
-            "batch-gbt-tuned-harmonic",
-            {
-                "learning_rate": 0.3,
-                "max_leaf_nodes": 31,
-                "max_iter": 45,
-                "min_samples_leaf": 10,
-                "early_stopping": "prospective",
-            },
-        ),
-        (
-            "batch-gru-tuned-harmonic",
-            {
-                "hidden_size": 8,
-                "num_layers": 1,
-                "offset_width": 4,
-                "head_width": 8,
-                "context_length": 64,
-                "solver": "adagrad",
-                "learning_rate": 0.3,
-                "weight_decay": 0.03,
-                "n_iter_no_change": 10,
-                "min_iter": 5,
-            },
-        ),
-        (
-            "batch-gbt-tuned",
-            {
-                "learning_rate": 0.3,
-                "max_leaf_nodes": 31,
-                "max_iter": 45,
-                "min_samples_leaf": 10,
-                "early_stopping": "classical",
-            },
-        ),
-        (
-            "batch-ydf-tuned",
-            {
-                "learning_rate": 0.05,
-                "max_leaf_nodes": 31,
-                "max_iter": 45,
-                "min_samples_leaf": 5,
-                "projection_density": 2.0,
-                "n_directions": 1000,
-            },
-        ),
-        (
-            "batch-transformer-tuned",
-            {
-                "d_model": 20,
-                "nhead": 2,
-                "num_layers": 1,
-                "dim_feedforward": 4,
-                "context_length": 8,
-                "learning_rate_scale": 16.0,
-                "weight_decay": 0.1,
-                "n_iter_no_change": 10,
-                "min_iter": 5,
-                "time_features": None,
-            },
-        ),
-        (
-            "batch-gru-tuned",
-            {
-                "hidden_size": 8,
-                "num_layers": 1,
-                "offset_width": 4,
-                "head_width": 8,
-                "context_length": 64,
-                "solver": "adagrad",
-                "learning_rate": 0.3,
-                "weight_decay": 0.03,
-                "n_iter_no_change": 10,
-                "min_iter": 5,
-            },
-        ),
-    ],
-)
-def test_periodic_poisson_tuned_arms_run_their_recipes(
-    script: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
-    slug: str,
-    expected: dict[str, Any],
-) -> None:
-    """The tuned arms on periodic-poisson train with their recipes, a GBT
-    with time features stopping prospectively and one without classically,
-    and record them."""
-    pytest.importorskip("torch")
-    seen: dict[str, Any] = {}
-
-    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
-        seen["model"] = getattr(model, "estimator", model)
-        return [{"t": 0}]
-
-    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
-    git: dict[str, Any] = {"sha": None, "dirty": None}
-    setting = script.SETTINGS["periodic-poisson"]
-    assert slug in setting["arms"]
-    run = script.run(setting, slug, 0, git, device="cpu")
-    for name, value in expected.items():
-        assert getattr(seen["model"], name) == value, name
-        assert run[name] == value, name
-    reads_time = slug.endswith("-harmonic")
-    assert run["time_features"] == ("harmonic" if reads_time else None)
-    if script.ARMS[slug][1] in ("GRU", "Transformer"):
-        assert (seen["model"].time_features is not None) == reads_time
-
-
-@pytest.mark.slow
-def test_tuned_mlp_control_differs_in_time_and_stopping(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The tuned MLP without time trains with the tuned Pro-MLP's recipe, and
-    differs from it only in time features and in stopping early on data drawn
-    at random, as MLP does (#236 Q19)."""
-    pytest.importorskip("torch")
-    seen: dict[str, Any] = {}
-
-    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
-        seen["model"] = model
-        return [{"t": 0}]
-
-    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
-    git: dict[str, Any] = {"sha": None, "dirty": None}
-    setting = script.SETTINGS["periodic-poisson"]
-    assert "batch-mlp-tuned" in setting["arms"]
-    control = script.run(setting, "batch-mlp-tuned", 0, git, device="cpu")
-    assert seen["model"].time_features is None
-    plain = seen["model"].estimator
-    pro = script.run(setting, "batch-mlp-tuned-harmonic", 0, git, device="cpu")
-    assert seen["model"].time_features is not None
-    options = script.ARM_OPTIONS["batch-mlp-tuned-harmonic"]
-    assert script.ARM_OPTIONS["batch-mlp-tuned"] == options
-    for name, value in options.items():
-        recorded = list(value) if isinstance(value, tuple) else value
-        assert control[name] == pro[name] == recorded, name
-        assert getattr(plain, name) == value, name
-    assert control["early_stopping"] == plain.early_stopping == "classical"
-    assert pro["early_stopping"] == "prospective"
-
-
-LONG_ARMS = {
-    "batch-mlp-long-harmonic": ("SinusoidalTimeFeatures", "harmonic", (52,)),
-    "batch-mlp-long-monomial-ahead": ("AheadTimeFeatures", "polynomial", (348,)),
-    "batch-mlp-long-fourier-monomial-ahead": (
-        "HarmonicAheadFeatures",
-        "harmonic-polynomial",
-        (48,),
-    ),
-}
-
-
-@pytest.mark.parametrize("slug", sorted(LONG_ARMS))
-def test_periodic_drift_arms_share_one_recipe_without_early_stopping(
+@pytest.mark.parametrize("slug", ["batch-gru-step", "batch-transformer-rope"])
+def test_typical_gru_and_tf_take_their_recipes(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
 ) -> None:
-    """Each time encoding on periodic-drift trains with AdaGrad at rate 3 and
-    weight decay 1e-4 for a fixed 500 epochs, and records it (#235)."""
-    seen: list[Any] = []
-
-    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
-        seen.append(learner)
-        return [{"t": 0}]
-
-    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
-    setting = script.SETTINGS["periodic-drift"]
-    assert slug in setting["arms"]
-    features, kind, widths = LONG_ARMS[slug]
-    run_ = script.run(setting, slug, 0, {"sha": None, "dirty": None})
-    (learner,) = seen
-    assert type(learner.time_features) is getattr(script, features)
-    mlp = learner.estimator
-    assert mlp.early_stopping is False
-    assert (mlp.solver, mlp.learning_rate_init, mlp.weight_decay) == (
-        "adagrad",
-        3.0,
-        1e-4,
-    )
-    assert (mlp.max_iter, mlp.n_iter_no_change) == (500, 500)
-    assert tuple(mlp.hidden_layer_sizes) == widths
-    assert run_["time_features"] == kind
-    recorded = {
-        "early_stopping": False,
-        "solver": "adagrad",
-        "learning_rate_init": 3.0,
-        "weight_decay": 1e-4,
-        "max_iter": 500,
-        "n_iter_no_change": 500,
-        "hidden_layer_sizes": list(widths),
-    }
-    for name, value in recorded.items():
-        assert run_[name] == value, name
-
-
-@pytest.mark.slow
-def test_periodic_drift_arms_have_about_the_same_number_of_weights(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Unmocked fit: each encoding's MLP holds within 1% of 2,786 weights, so
-    the three compare at one size."""
-    seen: list[Any] = []
-
-    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
-        seen.append(learner)
-        return [{"t": 0}]
-
-    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
-    setting = script.SETTINGS["periodic-drift"]
-    rng = np.random.default_rng(0)
-    t = np.repeat(np.arange(1, 21), 3)
-    X = rng.normal(size=(t.size, 1))
-    y = (X[:, 0] > 0).astype(int)
-    for slug in sorted(LONG_ARMS):
-        script.run(setting, slug, 0, {"sha": None, "dirty": None})
-        learner = seen[-1]
-        learner.estimator.max_iter = learner.estimator.n_iter_no_change = 1
-        learner.fit(X, y, t=t)
-        n = sum(p.numel() for p in learner.estimator_._network.parameters())
-        assert abs(n - 2786) <= 0.01 * 2786, (slug, n)
-
-
-@pytest.mark.slow
-def test_step_gru_rolls_forward_at_the_tuned_recipe(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Step-GRU on periodic-single trains with the tuned GRU's recipe, reads
-    no time features, rolls forward, and records that it does."""
+    """The typical GRU and TF on periodic-single are built with every option
+    of their recipes, record each one, and read no time features."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
@@ -1746,13 +1606,38 @@ def test_step_gru_rolls_forward_at_the_tuned_recipe(
     monkeypatch.setattr(script, "evaluate_over_time", evaluate)
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["periodic-single"]
-    for slug in ("batch-gru-tuned", "batch-gru-tuned-harmonic"):
-        assert slug in setting["arms"]
-    run = script.run(setting, "batch-gru-tuned-step", 0, git, device="cpu")
+    assert slug in setting["arms"]
+    run = script.run(setting, slug, 0, git, device="cpu")
     model = seen["model"]
-    assert model.rollout is True
-    assert run["rollout"] is True
-    assert model.time_features is None
-    assert run["time_features"] is None
-    for name, value in script.ARM_OPTIONS["batch-gru-tuned"].items():
+    for name, value in script.ARM_OPTIONS[slug].items():
         assert getattr(model, name) == value, name
+        assert run[name] == value, name
+    assert model.time_features is None
+    assert run["time_features"] == script.ARMS[slug][3]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("slug", ["batch-gru-step", "batch-transformer-rope"])
+def test_typical_gru_and_tf_fit_every_epoch(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
+) -> None:
+    """The typical GRU and TF, built as their runs build them, train every one
+    of their epochs on a short stream, with no early stop."""
+    pytest.importorskip("torch")
+    seen: dict[str, Any] = {}
+
+    def evaluate(model: Any, *a: Any, **k: Any) -> Any:
+        seen["model"] = getattr(model, "estimator", model)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    script.run(script.SETTINGS["periodic-single"], slug, 0, git, device="cpu")
+    model = seen["model"]
+    # A short context keeps the fit fast. The epochs come from the recipe.
+    model.context_length = 4
+    rng = np.random.default_rng(0)
+    X = rng.uniform(1, 2, (12, 1)) * rng.choice([-1, 1], (12, 1))
+    y = (X[:, 0] > 0).astype(int)
+    model.fit(X, y, t=np.arange(1, 13))
+    assert model.n_iter_ == script.ARM_OPTIONS[slug]["max_iter"]

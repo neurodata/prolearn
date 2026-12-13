@@ -1,0 +1,1 @@
+Add the typical GRU and Transformer on periodic-single, each about Pro-MLP's size and without time features: the Step-GRU, and a rotary Transformer whose frequencies form a harmonic ladder, set by the new `rope_base="harmonic"` and `rope_stride`. Their figures label them GRU and TF, and the old ones now read GRU (offset table) and TF (no query place) (#235)

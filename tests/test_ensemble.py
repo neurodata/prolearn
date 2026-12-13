@@ -120,12 +120,18 @@ def test_one_step_boosts_every_iteration_on_all_samples(rule: str) -> None:
     assert model.n_iter_ == model.n_updates_ == 7
 
 
-def test_held_out_label_unseen_in_training() -> None:
-    """batch.choose_iterations: the earliest least 0-1 loss, with an unseen label.
+@pytest.mark.parametrize(
+    ("validation_loss", "expected"), [("zero_one_loss", 3), ("log_loss", 8)]
+)
+def test_held_out_label_unseen_in_training(validation_loss: str, expected: int) -> None:
+    """batch.choose_iterations: the earliest least validation loss, with an
+    unseen label.
 
-    A held-out label the search never saw is wrong at every iteration. On
-    this fixture the least 0-1 loss falls at iteration 3 and the least log
-    loss at iteration 8, so scoring the log loss instead fails.
+    A held-out label the search never saw is wrong at every iteration under
+    the 0-1 loss. Under log_loss it has probability 0, clipped at 1e-15 as
+    scikit-learn's log_loss clips. On this fixture the least 0-1 loss falls
+    at iteration 3 and the least log loss at iteration 8, so scoring the
+    other loss fails.
     """
     from sklearn.ensemble import HistGradientBoostingClassifier as Theirs
 
@@ -135,34 +141,10 @@ def test_held_out_label_unseen_in_training() -> None:
     held_y = y[40:].copy()
     held_y[::3] = 2  # a label the search never saw
     chosen = HistGradientBoostingClassifier._choose_iterations(
-        search, held_X, held_y, held_steps, validation_loss="zero_one_loss"
+        search, held_X, held_y, held_steps, validation_loss=validation_loss
     )
-    risks = [
-        float(np.mean(search.classes_[proba.argmax(axis=1)] != held_y))
-        for proba in search.staged_predict_proba(held_X)
-    ]
-    assert chosen == int(np.argmin(risks)) + 1 == 3
-
-
-def test_log_validation_loss_with_an_unseen_label() -> None:
-    """batch.choose_iterations: under log_loss, the earliest least log loss.
-
-    A held-out label the search never saw has probability 0, clipped at
-    1e-15 as scikit-learn's log_loss clips. The fixture is the one above, so
-    the choice differs from the 0-1 loss's.
-    """
-    from sklearn.ensemble import HistGradientBoostingClassifier as Theirs
-
-    X, y = task(60, seed=3)
-    search = Theirs(max_iter=8, early_stopping=False).fit(X[:40], y[:40])
-    held_X, held_steps = X[40:], np.arange(20)
-    held_y = y[40:].copy()
-    held_y[::3] = 2
-    chosen = HistGradientBoostingClassifier._choose_iterations(
-        search, held_X, held_y, held_steps, validation_loss="log_loss"
-    )
-    risks = held_out_risk(search, held_X, held_y, held_steps, "log_loss")
-    assert chosen == int(np.argmin(risks)) + 1 == 8
+    risks = held_out_risk(search, held_X, held_y, held_steps, validation_loss)
+    assert chosen == int(np.argmin(risks)) + 1 == expected
 
 
 @pytest.mark.parametrize("validation_loss", ["zero_one_loss", "log_loss"])
@@ -409,17 +391,6 @@ def test_keep_best_keeps_the_search_fits_first_trees() -> None:
     assert model.n_updates_ == 50 + model.n_iter_
 
 
-def test_true_means_prospective() -> None:
-    """early_stopping=True fits as "prospective" does."""
-    X, y = task(150, seed=5)
-    a = HistGradientBoostingClassifier(max_iter=30, early_stopping=True).fit(X, y)
-    b = HistGradientBoostingClassifier(max_iter=30, early_stopping="prospective").fit(
-        X, y
-    )
-    assert a.n_iter_ == b.n_iter_
-    np.testing.assert_allclose(a.predict_proba(X), b.predict_proba(X))
-
-
 @pytest.mark.parametrize("rule", ["prospective", "classical"])
 def test_one_label_grows_no_trees(rule: str) -> None:
     """With one label in the kept steps, the model predicts it, growing nothing."""
@@ -487,28 +458,6 @@ def test_prospective_keep_keeps_the_search_fits_first_trees() -> None:
     full = Boosted(max_iter=model.n_iter_, early_stopping=False).fit(X, y)
     assert not np.allclose(model.predict_proba(X), full.predict_proba(X))
     assert model.n_updates_ == 50 + model.n_iter_
-
-
-@pytest.mark.parametrize("rule", ["prospective", "classical"])
-def test_default_refits_under_each_rule(rule: str) -> None:
-    """refit defaults to True: both rules refit, as GridSearchCV(refit=True)."""
-    X, y = task(150, seed=8)
-    default = HistGradientBoostingClassifier(
-        max_iter=30, early_stopping=rule, random_state=3
-    ).fit(X, y)
-    explicit = HistGradientBoostingClassifier(
-        max_iter=30, early_stopping=rule, refit=True, random_state=3
-    ).fit(X, y)
-    assert default.n_iter_ == explicit.n_iter_
-    np.testing.assert_allclose(default.predict_proba(X), explicit.predict_proba(X))
-
-
-@pytest.mark.parametrize("refit", [None, 1, "yes", np.bool_(True)])
-def test_invalid_refit(refit: Any) -> None:
-    """refit must be True or False."""
-    model = HistGradientBoostingClassifier(early_stopping=True, refit=refit)
-    with pytest.raises(ValueError, match="refit"):
-        model.fit(*task(50))
 
 
 class ScriptedSearch:

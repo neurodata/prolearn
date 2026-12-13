@@ -40,7 +40,7 @@ energy = [
 
 [project.urls]
 Homepage = "https://github.com/neurodata/prolearn"
-Documentation = "https://neurodata.github.io/prolearn/"
+Documentation = "https://docs.neurodata.io/prolearn/"
 Source = "https://github.com/neurodata/prolearn"
 Issues = "https://github.com/neurodata/prolearn/issues"
 
@@ -137,11 +137,11 @@ pytorch-efficiency-lints = "error"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # The worker side of the subprocess protocol and the language models' models,
-# which the tests read directly, and the helpers the experiment scripts import
-# from beside them.
+# which the tests read directly, the helpers the experiment scripts import
+# from beside them, and the helpers the tests share.
 pythonpath = [
     "baselines/worker", "baselines/astra", "baselines/qwen", "baselines/gemma",
-    "experiments",
+    "experiments", "tests",
 ]
 addopts = [
     "--strict-markers",

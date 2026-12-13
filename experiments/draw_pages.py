@@ -112,7 +112,7 @@ class Panel:
 
 @dataclass(frozen=True)
 class RiskFigure:
-    """Prospective risk of each panel's arms, against the step or FLOPs.
+    """Prospective risk of each panel's arms, against the step.
 
     ``caption`` opens with the take-home message. ``tasks`` draws a stream
     of the first panel's setting above the risk panels, and on switching
@@ -131,7 +131,6 @@ class RiskFigure:
     panels: tuple[Panel, ...]
     caption: str
     alt: str
-    against: str = "t"
     columns: int = 2
     midway: bool = False
     row_legends: bool = False
@@ -519,8 +518,8 @@ def weight_count(run: Mapping[str, Any]) -> int | None:
     return None
 
 
-def size_of(run: Mapping[str, Any]) -> tuple[float | None, bool]:
-    """The run's size, and whether it is a tree count.
+def size_of(run: Mapping[str, Any]) -> float | None:
+    """The run's size.
 
     A network's size is its weight count, from :func:`weight_count`. A
     forest's is the count its runs record at their last checkpoint, which
@@ -529,12 +528,11 @@ def size_of(run: Mapping[str, Any]) -> tuple[float | None, bool]:
     """
     count = weight_count(run)
     if count is not None:
-        return float(count), False
+        return float(count)
+    # A forest records its count, and a forecaster's worker the weights it
+    # predicts with.
     value = (run["series"][-1].get("parameters") or {}).get("value")
-    if run["family"].split(maxsplit=1)[1] in ("GBT", "ARF"):
-        return (float(value) if value else None), True
-    # A forecaster's worker records the weights it predicts with.
-    return (float(value) if value else None), False
+    return float(value) if value else None
 
 
 def total_flops(run: Mapping[str, Any]) -> float | None:
@@ -544,6 +542,12 @@ def total_flops(run: Mapping[str, Any]) -> float | None:
 
 
 # Drawing.
+
+
+def merge_drawn(drawn: dict[str, list[str]], setting: str, arms: Sequence[str]) -> None:
+    """Add ``arms`` to the arms drawn on ``setting``, each once, in order."""
+    known = drawn.setdefault(setting, [])
+    known += [a for a in arms if a not in known]
 
 
 def panel_grid(n: int, columns: int, height: float) -> tuple[Figure, list[Any]]:
@@ -666,11 +670,16 @@ def arm_key(arm: _draw.Arm) -> tuple[Any, ...]:
     return (arm.algorithm, arm.family, arm.time_features, arm.mode)
 
 
+def unique_arms(arms: Sequence[_draw.Arm]) -> list[_draw.Arm]:
+    """Each arm once, by :func:`arm_key`, in the order it first appears."""
+    return list({arm_key(arm): arm for arm in arms}.values())
+
+
 def styled(
     arms: Sequence[_draw.Arm],
 ) -> tuple[dict[tuple[Any, ...], tuple[str, str, str]], dict[tuple[Any, ...], str]]:
     """Each arm's style and label, fixed across a figure's panels."""
-    unique = list({arm_key(arm): arm for arm in arms}.values())
+    unique = unique_arms(arms)
     styles = _draw.colors(unique)
     names = _draw.labels(unique)
     return (
@@ -698,7 +707,7 @@ def contrast_styles(
     dashed and the rest solid. Its ``thin`` arms are thin, and the rest thick
     when there are any. Arms that share all three take markers in turn.
     """
-    unique = list({arm_key(arm): arm for arm in arms}.values())
+    unique = unique_arms(arms)
     labels = _draw.labels(unique)
 
     def named(slugs: Sequence[str]) -> set[str]:
@@ -736,7 +745,7 @@ def legend(
     ``handles`` replaces the handles the axes give for these labels, as the
     size figures' markers do. The reference lines take a last column.
     """
-    unique = list({arm_key(arm): arm for arm in arms}.values())
+    unique = unique_arms(arms)
     labels = _draw.labels(unique)
     columns = _draw.legend_columns(unique, labels)
     entries: dict[str, Any] = dict(handles or {})
@@ -816,22 +825,12 @@ def draw_risk(
     parts = [panel_result(root, p, names) for p in spec.panels]
     drawn: dict[str, list[str]] = {}
     for panel, (_, arms) in zip(spec.panels, parts, strict=True):
-        drawn.setdefault(panel.setting, [])
-        drawn[panel.setting] += [a for a in arms if a not in drawn[panel.setting]]
+        merge_drawn(drawn, panel.setting, arms)
     if not any(result for result, _ in parts):
         return None, "", drawn
-    log = spec.against != "t"
-    groups: list[list[_draw.Arm]] = []
-    for result, _ in parts:
-        if result is None:
-            groups.append([])
-            continue
-        if log:
-            result = {
-                **result,
-                "runs": [r for r in result["runs"] if total_flops(r) is not None],
-            }
-        groups.append(_draw.group(_draw.expand(result)) if result["runs"] else [])
+    groups = [
+        _draw.group(_draw.expand(result)) if result else [] for result, _ in parts
+    ]
     every = [arm for group in groups for arm in group]
     styles, labels, widths = contrast_styles(every, spec, names)
     task_axes: list[Any] = []
@@ -848,7 +847,7 @@ def draw_risk(
         for ax, panel, group, (result, _) in zip(
             axes, spec.panels, groups, parts, strict=True
         ):
-            draw_panel(ax, panel, group, result, styles, labels, spec, log, widths)
+            draw_panel(ax, panel, group, result, styles, labels, spec, widths)
         if task_axes:
             draw_tasks(task_axes, axes, spec.panels[0].setting)
         for _, row in rows:
@@ -872,7 +871,6 @@ def draw_panel(
     styles: Mapping[tuple[Any, ...], tuple[str, str, str]],
     labels: Mapping[tuple[Any, ...], str],
     spec: RiskFigure,
-    log: bool,
     widths: Mapping[tuple[Any, ...], float] | None = None,
 ) -> None:
     """One panel of a risk figure, with chance, Bayes and the arms' curves."""
@@ -881,19 +879,12 @@ def draw_panel(
         ax.text(0.5, 0.5, "No shown runs yet", ha="center", transform=ax.transAxes)
         ax.set_xticks([])
         return
-    reference = result["reference"]
-    chance, bayes = reference["chance"]["value"], reference["bayes"]["value"]
-    xs = {arm_key(a): _draw.values(a, spec.against) for a in arms}
-    zero = (
-        _draw.zero_stand_in(np.concatenate([np.ravel(x) for x in xs.values()]))
-        if log
-        else None
-    )
+    xs = {arm_key(a): _draw.values(a, "t") for a in arms}
     for arm in arms:
         color, dash, marker = styles[arm_key(arm)]
         _draw.draw_curve(
             ax,
-            _draw.with_stand_in(xs[arm_key(arm)], zero),
+            xs[arm_key(arm)],
             _draw.values(arm, "prospective_risk"),
             color=color,
             linestyle=dash,
@@ -901,24 +892,27 @@ def draw_panel(
             label=labels[arm_key(arm)],
             linewidth=(widths or {}).get(arm_key(arm), _draw.MEDIAN_WIDTH),
         )
-    ax.axhline(chance, label=_draw.CHANCE_LABEL, **_draw.CHANCE_STYLE)
-    levels = [chance]
-    if bayes is not None:
-        ax.axhline(bayes, label=_draw.BAYES_LABEL, **_draw.BAYES_STYLE)
-        levels.append(bayes)
+    levels = reference_lines(ax, result["reference"])
     if spec.midway and panel.setting in DRIFT:
         params = result["setting"]["params"]
         level = midway_risk(params["slope"], result["runs"][0]["horizon"])
         ax.axhline(level, label=MIDWAY_LABEL, color=_draw.MUTED, lw=1.0, ls="-.")
-    x_all = np.concatenate(
-        [np.ravel(_draw.with_stand_in(x, zero)) for x in xs.values()]
-    )
-    _draw.bound(ax, "x", float(np.nanmin(x_all)), float(np.nanmax(x_all)), log=log)
-    if zero is not None:
-        _draw.mark_zero(ax, zero)
+    x_all = np.concatenate([np.ravel(x) for x in xs.values()])
+    _draw.bound(ax, "x", float(np.nanmin(x_all)), float(np.nanmax(x_all)), log=False)
     risk_axis(ax, levels)
-    ax.set_xlabel(_draw.x_label(spec.against, log=log))
+    ax.set_xlabel(_draw.x_label("t", log=False))
     ax.set_ylabel("Prospective risk")
+
+
+def reference_lines(ax: Any, reference: Mapping[str, Any]) -> list[float]:
+    """Draw the chance level, and the Bayes level when it is known. Returns
+    the levels drawn."""
+    chance, bayes = reference["chance"]["value"], reference["bayes"]["value"]
+    ax.axhline(chance, label=_draw.CHANCE_LABEL, **_draw.CHANCE_STYLE)
+    if bayes is None:
+        return [chance]
+    ax.axhline(bayes, label=_draw.BAYES_LABEL, **_draw.BAYES_STYLE)
+    return [chance, bayes]
 
 
 def risk_axis(ax: Any, levels: Sequence[float]) -> None:
@@ -952,11 +946,8 @@ def size_label(count: float, tree: bool) -> str:
 
 def size_points(run: Mapping[str, Any], kind: str) -> tuple[float, float] | None:
     """The run's dot on a size figure, or ``None`` if it has no reading."""
-    size, _ = size_of(run)
-    if kind == "flops":
-        x, y = total_flops(run), late_risk(dict(run))
-    else:
-        x, y = size, late_risk(dict(run))
+    x = total_flops(run) if kind == "flops" else size_of(run)
+    y = late_risk(dict(run))
     if x is None or y is None or x <= 0:
         return None
     return x, y
@@ -978,7 +969,9 @@ def draw_size(
     no size takes its arm's median."""
     names = figure_names(spec)
     parts = [panel_result(root, p, names) for p in spec.panels]
-    drawn = {p.setting: arms for p, (_, arms) in zip(spec.panels, parts, strict=True)}
+    drawn: dict[str, list[str]] = {}
+    for panel, (_, arms) in zip(spec.panels, parts, strict=True):
+        merge_drawn(drawn, panel.setting, arms)
     if not any(result for result, _ in parts):
         return None, "", drawn
     groups = [
@@ -1099,13 +1092,18 @@ def write_whole(path: Path, text: str) -> None:
     os.replace(partial, path)
 
 
+def full_caption(spec: RiskFigure | SizeFigure, note: str) -> str:
+    """The figure's caption, then its seeds note."""
+    return " ".join(filter(None, [spec.caption, note]))
+
+
 def figure_block(
     spec: RiskFigure | SizeFigure, number: int, note: str, made: bool
 ) -> str:
     """The figure and its caption, as the page includes them."""
     if not made:
         return f"_**Figure {number}.** No shown runs yet. {spec.caption}_\n"
-    caption = " ".join(filter(None, [spec.caption, note]))
+    caption = full_caption(spec, note)
     return (
         f"![{spec.alt}](figures/{spec.stem}.svg)\n\n_**Figure {number}.** {caption}_\n"
     )
@@ -1176,10 +1174,9 @@ def draw_page(
         else:
             figure, note, arms = draw_size(root, spec)
         entry["file"] = f"{spec.stem}.svg" if figure is not None else None
-        entry["caption"] = " ".join(filter(None, [spec.caption, note]))
+        entry["caption"] = full_caption(spec, note)
         for setting, names in arms.items():
-            drawn.setdefault(setting, [])
-            drawn[setting] += [a for a in names if a not in drawn[setting]]
+            merge_drawn(drawn, setting, names)
         if figure is not None:
             path = out / f"{spec.stem}.svg"
             partial = save_svg(

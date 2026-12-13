@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import copy
-import importlib
 import itertools
-import math
 from pathlib import Path
 from typing import Any, Self
 
@@ -13,20 +11,19 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn._state import load_state, save_state
-from prolearn._validation import check_validation_loss, validation_losses
-from prolearn.nn._size import network_size
+from prolearn._validation import (
+    check_batch_fit,
+    check_early_stopping,
+    hold_out,
+    step_means,
+    validation_losses,
+)
+from prolearn.nn._base import TorchBase
+from prolearn.nn._device import resolve_device
+from prolearn.nn._optim import MOMENTUM, NESTEROV, WEIGHT_DECAY, make_optimizer
 
 
-def _import_torch() -> Any:
-    try:
-        return importlib.import_module("torch")
-    except ImportError as error:
-        raise ImportError(
-            "TorchMLPClassifier needs torch: pip install 'prolearn[torch]'"
-        ) from error
-
-
-class TorchMLPClassifier:
+class TorchMLPClassifier(TorchBase):
     """A multilayer perceptron classifier, trained by SGD, AdamW or AdaGrad.
 
     The network has ReLU hidden layers and a linear output layer, trained
@@ -144,11 +141,21 @@ class TorchMLPClassifier:
     random_state : int or None, default=None
         Seeds the initial weights and the minibatch order. With an integer
         seed, each call to :meth:`fit` starts from the same initial weights.
+    device : str, default="cpu"
+        The torch device the network trains and predicts on, such as
+        ``"cpu"``, ``"cuda"`` or ``"mps"``. ``"auto"`` takes CUDA when it is
+        available, then MPS, then the CPU. The network is small, so the CPU
+        is the default. The network works in float64,
+        except on MPS, which has no float64, where it works in float32. The
+        initial weights are drawn on the CPU, so a seed gives the same ones
+        on every device.
 
     Attributes
     ----------
     classes_ : ndarray of shape (n_classes,)
         The class labels.
+    device_ : str
+        The device the network runs on, set when the network is set up.
     n_updates_ : int
         The number of optimizer steps taken since the model was last set up: by
         the last :meth:`fit`, plus any :meth:`partial_fit` calls after it.
@@ -176,12 +183,12 @@ class TorchMLPClassifier:
         learning_rate_init: float = 0.1,
         power_t: float = 0.5,
         learning_rate_min: float = 0.0,
-        momentum: float = 0.9,
-        nesterov: bool = True,
+        momentum: float = MOMENTUM,
+        nesterov: bool = NESTEROV,
         beta_1: float = 0.9,
         beta_2: float = 0.999,
         epsilon: float = 1e-8,
-        weight_decay: float = 1e-5,
+        weight_decay: float = WEIGHT_DECAY,
         batch_size: int = 32,
         max_iter: int = 100,
         tol: float = 1e-4,
@@ -193,6 +200,7 @@ class TorchMLPClassifier:
         refit: bool = True,
         max_partial_fit_steps: int = 10,
         random_state: int | None = None,
+        device: str = "cpu",
     ) -> None:
         self.hidden_layer_sizes = hidden_layer_sizes
         self.solver = solver
@@ -217,6 +225,15 @@ class TorchMLPClassifier:
         self.refit = refit
         self.max_partial_fit_steps = max_partial_fit_steps
         self.random_state = random_state
+        self.device = device
+
+    def _tensor(self, array: NDArray[Any]) -> Any:
+        """``array`` as a tensor on the network's device, floats in its dtype."""
+        torch = self._import_torch()
+        tensor = torch.from_numpy(array)
+        if tensor.is_floating_point():
+            return tensor.to(self._device, self._dtype)
+        return tensor.to(self._device)
 
     def _initialize(
         self,
@@ -224,7 +241,7 @@ class TorchMLPClassifier:
         n_time: int,
         classes: NDArray[Any],
     ) -> None:
-        torch = _import_torch()
+        torch = self._import_torch()
         self._rng = np.random.default_rng(self.random_state)
         seed = int(self._rng.integers(2**63 - 1))
         sizes = [n_inputs + n_time, *self.hidden_layer_sizes, classes.size]
@@ -236,6 +253,10 @@ class TorchMLPClassifier:
                 if i < len(sizes) - 2:
                     layers.append(torch.nn.ReLU())
             self._network = torch.nn.Sequential(*layers)
+        self._device = resolve_device(torch, self.device)
+        # MPS has no float64.
+        self._dtype = torch.float32 if self._device == "mps" else torch.float64
+        self._network.to(self._device, self._dtype)
         self._optimizer = self._make_optimizer(torch)
         self.classes_ = classes
         self.n_features_in_ = n_inputs
@@ -243,31 +264,10 @@ class TorchMLPClassifier:
         self.n_updates_ = 0
         self.samples_seen_ = 0
         self.n_iter_ = 0
-        self._count = 0
-        self._mean = np.zeros(n_inputs)
-        self._m2 = np.zeros(n_inputs)
-
-    def _update_scaler(self, X: NDArray[np.float64]) -> None:
-        """Combine running moments with a batch's (Chan et al. 1979)."""
-        n = X.shape[0]
-        if n == 0:
-            return
-        batch_mean = X.mean(axis=0)
-        batch_m2 = ((X - batch_mean) ** 2).sum(axis=0)
-        total = self._count + n
-        delta = batch_mean - self._mean
-        self._mean = self._mean + delta * n / total
-        self._m2 = self._m2 + batch_m2 + delta**2 * self._count * n / total
-        self._count = total
+        self._reset_scaler(n_inputs)
 
     def _inputs(self, X: NDArray[np.float64], phi: NDArray[np.float64]) -> Any:
-        torch = _import_torch()
-        variance = self._m2 / self._count if self._count else np.ones(X.shape[1])
-        scale = np.sqrt(variance)
-        # A column with zero variance keeps a scale of 1, as in scikit-learn.
-        scale[scale < 10 * np.finfo(np.float64).eps] = 1.0
-        scaled = (X - self._mean) / scale
-        return torch.from_numpy(np.hstack([scaled, phi]))
+        return self._tensor(np.hstack([self._scaled(X), phi]))
 
     def _check(
         self, X: ArrayLike, phi: ArrayLike | None
@@ -316,7 +316,6 @@ class TorchMLPClassifier:
         TorchMLPClassifier
             This model.
         """
-        torch = _import_torch()
         inputs, time = self._check(X, phi)
         labels = np.asarray(y)
         if labels.shape != (inputs.shape[0],):
@@ -337,22 +336,20 @@ class TorchMLPClassifier:
         if n == 0:
             return self
         features = self._inputs(inputs, time)
-        targets = torch.from_numpy(index)
-        r = math.ceil(self.validation_fraction * n)
-        if rule is None or n - r < 1:
+        targets = self._tensor(index)
+        # step: online.hold_out
+        held = (
+            None
+            if rule is None
+            else hold_out(np.arange(n), self.validation_fraction, rule, self._rng)
+        )
+        if held is None:
             before = self.n_updates_
             self._epoch(features, targets)
             self.partial_fit_steps_ = self.n_updates_ - before
             return self
-        # step: online.hold_out
-        if rule == "prospective":
-            rows = np.arange(n - r, n)
-        else:
-            rows = self._rng.choice(n, size=r, replace=False)
-        held = np.zeros(n, dtype=bool)
-        held[rows] = True
         # step: online.choose_steps
-        chosen = self._choose_steps(features, targets, torch.from_numpy(held))
+        chosen = self._choose_steps(features, targets, self._tensor(held))
         # step: online.refit
         before = self.n_updates_
         for _ in range(chosen):
@@ -362,41 +359,29 @@ class TorchMLPClassifier:
 
     def _rule(self) -> str | None:
         """The early-stopping rule, or None, checking its settings."""
-        rule = self.early_stopping
-        if rule is True:
-            rule = "prospective"
-        if rule is False or rule is None:
-            return None
-        if rule not in ("prospective", "classical"):
-            raise ValueError(
-                "early_stopping must be False, True, 'prospective' or "
-                f"'classical', not {rule!r}"
-            )
-        if not 0 < self.validation_fraction < 1:
-            raise ValueError("validation_fraction must lie strictly between 0 and 1")
-        check_validation_loss(self.validation_loss)
-        if (
-            isinstance(self.max_partial_fit_steps, bool)
-            or not isinstance(self.max_partial_fit_steps, int)
-            or self.max_partial_fit_steps < 0
+        rule = check_early_stopping(
+            self.early_stopping,
+            self.validation_fraction,
+            self.validation_loss,
+            self.refit,
+        )
+        steps = self.max_partial_fit_steps
+        if rule is not None and (
+            isinstance(steps, bool) or not isinstance(steps, int) or steps < 0
         ):
             raise ValueError("max_partial_fit_steps must be an integer >= 0")
-        if not isinstance(self.refit, bool):
-            raise ValueError(f"refit must be True or False, not {self.refit!r}")
-        return str(rule)
+        return rule
 
     def _held_losses(self, features: Any, targets: Any, held: Any) -> Any:
         """Each held-out sample's ``validation_loss``, as a float64 array."""
-        torch = _import_torch()
+        torch = self._import_torch()
         self._network.eval()
         with torch.no_grad():
-            logits = self._network(features[held]).double()
+            logits = self._network(features[held]).cpu().double()
             log_proba = torch.log_softmax(logits, dim=1).numpy()
-        return validation_losses(log_proba, targets[held].numpy(), self.validation_loss)
-
-    def _held_loss(self, features: Any, targets: Any, held: Any) -> float:
-        """The mean ``validation_loss`` over the held-out samples."""
-        return float(np.mean(self._held_losses(features, targets, held)))
+        return validation_losses(
+            log_proba, targets[held].cpu().numpy(), self.validation_loss
+        )
 
     def _choose_steps(self, features: Any, targets: Any, held: Any) -> int:
         """Search epochs on the kept samples, then restore the start.
@@ -413,10 +398,11 @@ class TorchMLPClassifier:
             self.n_updates_,
         )
         kept = ~held
-        best, chosen = self._held_loss(features, targets, held), 0
+        best = float(np.mean(self._held_losses(features, targets, held)))
+        chosen = 0
         for k in range(1, self.max_partial_fit_steps + 1):
             self._epoch(features[kept], targets[kept])
-            loss = self._held_loss(features, targets, held)
+            loss = float(np.mean(self._held_losses(features, targets, held)))
             if loss < best:
                 best, chosen = loss, k
         searched = self.n_updates_ - start[3]
@@ -425,15 +411,6 @@ class TorchMLPClassifier:
         self.samples_seen_ = start[2]
         self.n_updates_ = start[3] + searched
         return chosen
-
-    def _labels(self, labels: NDArray[Any]) -> NDArray[np.int64]:
-        """Each label's index in ``classes_``, refusing unknown labels."""
-        index = np.searchsorted(self.classes_, labels)
-        if np.any(index >= self.classes_.size) or np.any(
-            self.classes_[np.minimum(index, self.classes_.size - 1)] != labels
-        ):
-            raise ValueError("y has a label outside classes_")
-        return index.astype(np.int64)
 
     def save(self, path: str | Path) -> None:
         """Save the learned state in the folder ``path``, to resume from.
@@ -472,48 +449,22 @@ class TorchMLPClassifier:
                 state["n_features_in_"], state["n_time_features_"], state["classes_"]
             )
 
-        load_state(self, path, rebuild)
+        # The device is this machine's, which rebuild picked, not the saved one.
+        load_state(self, path, rebuild, keep=("_device", "_dtype"))
         return self
-
-    @property
-    def parameters_(self) -> int:
-        """The network's weights, set up by the first call."""
-        if not hasattr(self, "_network"):
-            raise AttributeError("parameters_ is set by the first call")
-        return network_size(self._network)[0]
-
-    @property
-    def model_bytes_(self) -> int:
-        """The bytes of the network's ``state_dict``, set up by the first call."""
-        if not hasattr(self, "_network"):
-            raise AttributeError("model_bytes_ is set by the first call")
-        return network_size(self._network)[1]
 
     def _make_optimizer(self, torch: Any) -> Any:
         """The optimizer that ``solver`` names, over the network's weights."""
-        params = self._network.parameters()
-        if self.solver == "sgd":
-            return torch.optim.SGD(
-                params,
-                lr=self.learning_rate_init,
-                momentum=self.momentum,
-                nesterov=self.nesterov,
-                weight_decay=self.weight_decay,
-            )
-        if self.solver == "adamw":
-            return torch.optim.AdamW(
-                params,
-                lr=self.learning_rate_init,
-                betas=(self.beta_1, self.beta_2),
-                eps=self.epsilon,
-                weight_decay=self.weight_decay,
-            )
-        if self.solver == "adagrad":
-            return torch.optim.Adagrad(
-                params, lr=self.learning_rate_init, weight_decay=self.weight_decay
-            )
-        raise ValueError(
-            f"solver must be 'sgd', 'adamw' or 'adagrad', not {self.solver!r}"
+        return make_optimizer(
+            torch,
+            self.solver,
+            self._network.parameters(),
+            lr=self.learning_rate_init,
+            weight_decay=self.weight_decay,
+            momentum=self.momentum,
+            nesterov=self.nesterov,
+            betas=(self.beta_1, self.beta_2),
+            eps=self.epsilon,
         )
 
     def _step_size(self) -> float:
@@ -534,12 +485,12 @@ class TorchMLPClassifier:
 
         Returns the epoch's mean training loss over samples.
         """
-        torch = _import_torch()
+        torch = self._import_torch()
         order = self._rng.permutation(int(targets.shape[0]))
         self._network.train()
         total = 0.0
         for start in range(0, order.size, self.batch_size):
-            batch = torch.from_numpy(order[start : start + self.batch_size])
+            batch = self._tensor(order[start : start + self.batch_size])
             for group in self._optimizer.param_groups:
                 group["lr"] = self._step_size()
             self._optimizer.zero_grad()
@@ -592,41 +543,24 @@ class TorchMLPClassifier:
         TorchMLPClassifier
             This model.
         """
-        torch = _import_torch()
-        if not 0 <= self.min_iter <= self.max_iter:
-            raise ValueError(
-                f"min_iter must be in 0..max_iter ({self.max_iter}), "
-                f"not {self.min_iter}"
-            )
+        self._check_min_iter()
         inputs, time = self._check(X, phi)
-        labels = np.asarray(y)
-        if labels.shape != (inputs.shape[0],):
-            raise ValueError("y must have one label per row of X")
-        if classes is None:
-            if labels.size == 0:
-                raise ValueError("classes must be given when y is empty")
-            classes = labels
-        self._initialize(inputs.shape[1], time.shape[1], np.unique(classes))
-        index = self._labels(labels)
         n = inputs.shape[0]
-        order = np.arange(n) if steps is None else np.asarray(steps)
-        if order.shape != (n,):
-            raise ValueError("steps must have one step per row of X")
-        if np.any(np.diff(order) < 0):
-            raise ValueError("steps must never decrease")
+        labels, found, order = check_batch_fit(n, y, classes, steps)
+        self._initialize(inputs.shape[1], time.shape[1], found)
+        index = self._labels(labels)
         rule = self._rule()
-        distinct = np.unique(order)
-        r = math.ceil(self.validation_fraction * distinct.size)
-        if rule is None or n == 0 or distinct.size - r < 1:
+        # step: batch.hold_out
+        held = (
+            None
+            if rule is None
+            else hold_out(order, self.validation_fraction, rule, self._rng)
+        )
+        if held is None:
             self._update_scaler(inputs)
             if n:
-                self._fit_to_plateau(inputs, time, torch.from_numpy(index))
+                self._fit_to_plateau(inputs, time, self._tensor(index))
             return self
-        # step: batch.hold_out
-        if rule == "prospective":
-            held = order >= distinct[-r]
-        else:
-            held = np.isin(order, self._rng.choice(distinct, size=r, replace=False))
         # step: batch.choose_epochs
         chosen, searched, best = self._choose_epochs(inputs, time, index, order, held)
         if not self.refit:
@@ -639,7 +573,7 @@ class TorchMLPClassifier:
         self._initialize(inputs.shape[1], time.shape[1], self.classes_)
         self._update_scaler(inputs)
         features = self._inputs(inputs, time)
-        targets = torch.from_numpy(index)
+        targets = self._tensor(index)
         for _ in range(chosen):
             self._epoch(features, targets)
         self.n_iter_ = chosen
@@ -655,10 +589,7 @@ class TorchMLPClassifier:
         while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
             loss = self._epoch(features, targets)
             self.n_iter_ += 1
-            if loss <= best - self.tol:
-                best, stale = loss, 0
-            else:
-                stale += 1
+            stale = 0 if loss <= best - self.tol else stale + 1
             best = min(best, loss)
 
     def _choose_epochs(
@@ -675,22 +606,18 @@ class TorchMLPClassifier:
         steps the search took, and the weights and optimizer state after
         that epoch.
         """
-        torch = _import_torch()
         train = ~held
         self._update_scaler(inputs[train])
         features = self._inputs(inputs, time)
-        targets = torch.from_numpy(index)
-        _, position = np.unique(order[held], return_inverse=True)
+        targets = self._tensor(index)
         best, stale, chosen, weights = np.inf, 0, 1, None
         while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
-            self._epoch(
-                features[torch.from_numpy(train)], targets[torch.from_numpy(train)]
-            )
+            kept = self._tensor(train)
+            self._epoch(features[kept], targets[kept])
             self.n_iter_ += 1
-            losses = self._held_losses(features, targets, torch.from_numpy(held))
+            losses = self._held_losses(features, targets, self._tensor(held))
             # Each held-out step's mean loss, then their mean: uniform weights.
-            per_step = np.bincount(position, weights=losses) / np.bincount(position)
-            loss = float(per_step.mean())
+            loss = float(step_means(order[held], losses).mean())
             # Epochs before min_iter can be neither chosen nor stale.
             if self.n_iter_ < self.min_iter:
                 continue
@@ -722,13 +649,13 @@ class TorchMLPClassifier:
         ndarray of shape (n_samples, n_classes)
             The probabilities, in the order of ``classes_``.
         """
-        torch = _import_torch()
+        torch = self._import_torch()
         if not hasattr(self, "classes_"):
             raise RuntimeError("call partial_fit before predicting")
         inputs, time = self._check(X, phi)
         self._network.eval()
         with torch.no_grad():
-            logits = self._network(self._inputs(inputs, time))
+            logits = self._network(self._inputs(inputs, time)).cpu().double()
             return torch.softmax(logits, dim=1).numpy()
 
     def predict(self, X: ArrayLike, *, phi: ArrayLike | None = None) -> NDArray[Any]:

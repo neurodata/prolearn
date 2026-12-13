@@ -27,6 +27,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from prolearn_worker.history import HistoryModel
+
 __all__ = ["ForecasterModel", "split_continuations"]
 
 
@@ -50,7 +52,7 @@ def split_continuations(t: NDArray[np.int64]) -> list[NDArray[np.int64]]:
     return np.split(np.arange(steps.size), breaks)
 
 
-class ForecasterModel:
+class ForecasterModel(HistoryModel):
     """A forecaster that reads the history, and may train on it.
 
     Each step of the stream holds one sample. :meth:`fit` keeps the history,
@@ -68,6 +70,7 @@ class ForecasterModel:
 
     n_updates = 0
     n_iter = 0
+    two_classes_message = "a forecaster needs exactly two classes"
 
     def __init__(self) -> None:
         self._last_flops = 0.0
@@ -123,33 +126,6 @@ class ForecasterModel:
             The FLOPs the training took: 0 for a pretrained forecaster.
         """
         return 0.0
-
-    def _check(self, X: Any, t: Any) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
-        inputs = np.asarray(X, dtype=np.float64)
-        steps = np.asarray(t, dtype=np.int64)
-        if inputs.ndim != 2 or steps.shape != (inputs.shape[0],):
-            raise ValueError("X must be two-dimensional, with one step per row")
-        return inputs, steps
-
-    def fit(self, X: Any, y: Any, t: Any, classes: Any = None) -> None:
-        """Keep these samples as the history, in place of any before."""
-        inputs, steps = self._check(X, t)
-        self.classes = np.unique(np.asarray(y if classes is None else classes))
-        if self.classes.size != 2:
-            raise ValueError("a forecaster needs exactly two classes")
-        self.history_X = inputs[:0]
-        self.history_y = np.zeros(0)
-        self.history_t = steps[:0]
-        self._fitted = True
-        self._extend(inputs, y, steps)
-
-    def partial_fit(self, X: Any, y: Any, t: Any, classes: Any = None) -> None:
-        """Add these samples to the history."""
-        inputs, steps = self._check(X, t)
-        if not self._fitted:
-            self.fit(inputs, y, steps, classes)
-            return
-        self._extend(inputs, y, steps)
 
     def _extend(self, inputs: NDArray[np.float64], y: Any, steps: Any) -> None:
         labels = np.asarray(y)

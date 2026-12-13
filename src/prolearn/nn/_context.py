@@ -10,7 +10,6 @@ held-out loss and the interface. Each subclass supplies its network.
 from __future__ import annotations
 
 import copy
-import importlib
 import math
 from pathlib import Path
 from typing import Any, Protocol, Self
@@ -20,8 +19,9 @@ from numpy.typing import ArrayLike, NDArray
 
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
-from prolearn._validation import check_validation_loss, validation_losses
-from prolearn.nn._size import network_size
+from prolearn._validation import check_early_stopping, step_means, validation_losses
+from prolearn.nn._base import TorchBase
+from prolearn.nn._device import resolve_device
 
 
 class _Weights(Protocol):
@@ -32,21 +32,17 @@ class _TimeFeatures(Protocol):
     def transform(self, t: ArrayLike) -> NDArray[np.float64]: ...
 
 
-class _ContextClassifier:
+class _ContextClassifier(TorchBase):
     """The shared part of a learner that predicts queries from a context.
 
     A subclass sets the training parameters as attributes in its
     ``__init__``: ``context_length``, ``n_queries``, ``weights``,
     ``batch_size``, ``max_iter``, ``tol``, ``n_iter_no_change``,
     ``early_stopping``, ``validation_fraction``, ``validation_loss``,
-    ``time_features`` and ``random_state``. It
+    ``time_features``, ``random_state`` and ``device``. It
     supplies the network through :meth:`_check_params`, :meth:`_build`,
     :meth:`_make_optimizers`, :meth:`_sequences` and :meth:`_query_logits`.
     """
-
-    # The most queries scored in one pass at prediction and in the held-out
-    # loss.
-    _predict_chunk = 1024
 
     context_length: int
     n_queries: int
@@ -61,6 +57,7 @@ class _ContextClassifier:
     validation_fraction: float
     validation_loss: str
     random_state: int | None
+    device: str
 
     # The network, which each subclass supplies.
 
@@ -74,10 +71,6 @@ class _ContextClassifier:
     def _make_optimizers(self, torch: Any) -> list[Any]:
         """The optimizers of the network's parameters."""
         raise NotImplementedError
-
-    def _resolve_device(self, torch: Any) -> str:
-        """The device the network runs on."""
-        return "cpu"
 
     def _sequences(
         self,
@@ -143,14 +136,6 @@ class _ContextClassifier:
 
     # Setting up.
 
-    def _import_torch(self) -> Any:
-        try:
-            return importlib.import_module("torch")
-        except ImportError as error:
-            raise ImportError(
-                f"{type(self).__name__} needs torch: pip install 'prolearn[torch]'"
-            ) from error
-
     def save(self, path: str | Path) -> None:
         """Save the learned state in the folder ``path``, to resume from.
 
@@ -194,28 +179,10 @@ class _ContextClassifier:
         load_state(self, path, rebuild, device=lambda: self._device, keep=("_device",))
         return self
 
-    @property
-    def parameters_(self) -> int:
-        """The network's weights, set up by the first call."""
-        if not hasattr(self, "_network"):
-            raise AttributeError("parameters_ is set by the first call")
-        return network_size(self._network)[0]
-
-    @property
-    def model_bytes_(self) -> int:
-        """The bytes of the network's ``state_dict``, set up by the first call."""
-        if not hasattr(self, "_network"):
-            raise AttributeError("model_bytes_ is set by the first call")
-        return network_size(self._network)[1]
-
     def _initialize(self, n_features: int, classes: NDArray[Any]) -> None:
         torch = self._import_torch()
         self._check_params()
-        if not 0 <= self.min_iter <= self.max_iter:
-            raise ValueError(
-                f"min_iter must be in 0..max_iter ({self.max_iter}), "
-                f"not {self.min_iter}"
-            )
+        self._check_min_iter()
         self._offset_weights()
         self._rng = np.random.default_rng(self.random_state)
         seed = int(self._rng.integers(2**63 - 1))
@@ -224,42 +191,20 @@ class _ContextClassifier:
             self._network = self._build(torch, n_features, classes.size)
         # The weights are drawn on the CPU and then moved, so a seed gives the
         # same initial weights on every device.
-        self._device = self._resolve_device(torch)
+        self._device = resolve_device(torch, self.device)
         self._network.to(self._device)
         self._optimizers = self._make_optimizers(torch)
         self.classes_ = classes
         self.n_features_in_ = n_features
         self.n_updates_ = 0
         self.n_iter_ = 0
-        self._count = 0
-        self._mean = np.zeros(n_features)
-        self._m2 = np.zeros(n_features)
+        self._reset_scaler(n_features)
         self._seen_step = -1
         self._remember(
             np.empty((0, n_features)),
             np.empty(0, dtype=np.int64),
             np.empty(0, dtype=np.int64),
         )
-
-    def _update_scaler(self, X: NDArray[np.float64]) -> None:
-        """Combine running moments with a batch's (Chan et al. 1979)."""
-        n = X.shape[0]
-        if n == 0:
-            return
-        batch_mean = X.mean(axis=0)
-        batch_m2 = ((X - batch_mean) ** 2).sum(axis=0)
-        total = self._count + n
-        delta = batch_mean - self._mean
-        self._mean = self._mean + delta * n / total
-        self._m2 = self._m2 + batch_m2 + delta**2 * self._count * n / total
-        self._count = total
-
-    def _scaled(self, X: NDArray[np.float64]) -> NDArray[np.float64]:
-        variance = self._m2 / self._count if self._count else np.ones(X.shape[1])
-        scale = np.sqrt(variance)
-        # A column with zero variance keeps a scale of 1, as in scikit-learn.
-        scale[scale < 10 * np.finfo(np.float64).eps] = 1.0
-        return (X - self._mean) / scale
 
     def _remember(
         self, X: NDArray[np.float64], labels: NDArray[np.int64], steps: NDArray[Any]
@@ -286,15 +231,6 @@ class _ContextClassifier:
             if labels.shape != (inputs.shape[0],):
                 raise ValueError("y must have one label per row of X")
         return inputs, labels, steps.astype(np.int64)
-
-    def _labels(self, labels: NDArray[Any]) -> NDArray[np.int64]:
-        """Each label's index in ``classes_``, refusing unknown labels."""
-        index = np.searchsorted(self.classes_, labels)
-        if np.any(index >= self.classes_.size) or np.any(
-            self.classes_[np.minimum(index, self.classes_.size - 1)] != labels
-        ):
-            raise ValueError("y has a label outside classes_")
-        return index.astype(np.int64)
 
     def _offset_weights(self) -> NDArray[np.float64]:
         if self.weights is None:
@@ -464,10 +400,8 @@ class _ContextClassifier:
         self._see_steps(seen, restart=True)
         self._initialize(inputs.shape[1], np.unique(classes))
         index = self._labels(labels)
-        if self.early_stopping and not 0 < self.validation_fraction < 1:
-            raise ValueError("validation_fraction must lie strictly between 0 and 1")
         if self.early_stopping:
-            check_validation_loss(self.validation_loss)
+            check_early_stopping(True, self.validation_fraction, self.validation_loss)
         self._update_scaler(inputs)
         self._remember(inputs, index, steps)
         if steps.size <= self.context_length:
@@ -533,9 +467,7 @@ class _ContextClassifier:
         if held.size == 0 or w[offsets - 1].sum() <= 0:
             return None
         # The search's scaler sees the training steps alone, once each.
-        self._count = 0
-        self._mean = np.zeros(X.shape[1])
-        self._m2 = np.zeros(X.shape[1])
+        self._reset_scaler(X.shape[1])
         self._update_scaler(X[:end])
         best, stale, chosen = np.inf, 0, 1
         while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
@@ -543,8 +475,7 @@ class _ContextClassifier:
                 break
             self.n_iter_ += 1
             losses = self._held_out_losses(X, labels, steps, end, held)
-            _, position = np.unique(offsets, return_inverse=True)
-            per_step = np.bincount(position, weights=losses) / np.bincount(position)
+            per_step = step_means(offsets, losses)
             weight = w[np.unique(offsets) - 1]
             loss = float(per_step @ weight / weight.sum())
             # Epochs before min_iter can be neither chosen nor stale.
@@ -581,16 +512,11 @@ class _ContextClassifier:
     ) -> Any:
         """Each held-out row's logits, against the context that ends at ``end``.
 
-        Returns a tensor of shape (held rows, classes). Queries go in chunks
-        of ``_predict_chunk``, and each chunk builds the context again.
+        Returns a tensor of shape (held rows, classes), from one pass over
+        the context and every held-out row.
         """
-        torch = self._import_torch()
-        out = []
-        for start in range(0, held.size, self._predict_chunk):
-            rows = held[None, start : start + self._predict_chunk]
-            sequences = self._sequences(X, labels, steps, np.array([end]), rows)
-            out.append(self._query_logits(sequences)[0])
-        return torch.cat(out)
+        sequences = self._sequences(X, labels, steps, np.array([end]), held[None])
+        return self._query_logits(sequences)[0]
 
     def partial_fit(
         self,
@@ -656,7 +582,8 @@ class _ContextClassifier:
         w = self._offset_weights()
         query_rows: list[int] = []
         context_ends: list[int] = []
-        for row in self._online_query_rows(steps):
+        # The latest rows of the buffer serve as queries.
+        for row in range(max(0, steps.size - self.n_queries), steps.size):
             s = int(steps[row])
             offsets = np.arange(1, w.size + 1)
             ends = np.searchsorted(steps, s - offsets, side="right")
@@ -718,10 +645,6 @@ class _ContextClassifier:
         )
         return self
 
-    def _online_query_rows(self, steps: NDArray[np.int64]) -> range:
-        """The rows of the buffer that serve as queries: the latest ones."""
-        return range(max(0, steps.size - self.n_queries), steps.size)
-
     # Predicting.
 
     def predict_proba(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[np.float64]:
@@ -747,27 +670,22 @@ class _ContextClassifier:
         if not hasattr(self, "classes_"):
             raise RuntimeError("call fit or partial_fit before predicting")
         inputs, _, steps = self._check(X, None, t)
+        if steps.size == 0:
+            return np.empty((0, self.classes_.size))
         n_context = self.context_t_.size
         known_X = np.concatenate([self.context_X_, inputs])
         known_y = np.concatenate(
             [self.context_y_, np.zeros(steps.size, dtype=np.int64)]
         )
         known_t = np.concatenate([self.context_t_, steps])
+        rows = n_context + np.arange(steps.size)
         self._network.eval()
-        out = []
         with torch.no_grad():
-            for start in range(0, steps.size, self._predict_chunk):
-                rows = n_context + np.arange(
-                    start, min(start + self._predict_chunk, steps.size)
-                )
-                sequences = self._sequences(
-                    known_X, known_y, known_t, np.array([n_context]), rows[None]
-                )
-                logits = self._query_logits(sequences)[0]
-                out.append(torch.softmax(logits.cpu().double(), dim=-1).numpy())
-        if not out:
-            return np.empty((0, self.classes_.size))
-        return np.concatenate(out)
+            sequences = self._sequences(
+                known_X, known_y, known_t, np.array([n_context]), rows[None]
+            )
+            logits = self._query_logits(sequences)[0]
+            return torch.softmax(logits.cpu().double(), dim=-1).numpy()
 
     def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[Any]:
         """Return each query's most probable class.

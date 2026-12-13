@@ -1,6 +1,7 @@
 """Settings shared by every test module."""
 
 import functools
+import importlib
 import inspect
 import os
 import sys
@@ -29,6 +30,25 @@ os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
 from prolearn.resources import _git_state as _REAL_GIT_STATE  # noqa: E402
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Register the ``mps`` marker, which :func:`pytest_runtest_setup` reads."""
+    config.addinivalue_line("markers", "mps: needs an MPS device; skipped without")
+
+
+@functools.cache
+def _mps_available() -> bool:
+    """Whether torch sees an MPS device. Read once, and only when a test
+    marked ``mps`` runs, so modules without torch never import it."""
+    torch = importlib.import_module("torch")
+    return bool(torch.backends.mps.is_available())
+
+
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Skip a test marked ``mps`` where torch sees no MPS device."""
+    if item.get_closest_marker("mps") and not _mps_available():
+        pytest.skip("needs MPS")
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     """Add ``--runslow``, which runs the tests marked slow as well."""
     parser.addoption(
@@ -50,9 +70,9 @@ PLOTTING_NAMES = (
 """Names whose use in a test's own body marks it a figure test."""
 
 
-COMMITTED_NAMES = ("committed(", "shown_runs(ROOT", "read_runs(ROOT")
-"""Calls whose use in a test's own body marks it as reading the committed
-runs, which the pushers change on ``main`` with no pull request."""
+COMMITTED_NAMES = ("read_runs(ROOT",)
+"""Calls whose use in a test's own body marks it as reading the published
+runs under ``results/``."""
 
 
 def _source(item: pytest.Item) -> str:
@@ -114,6 +134,23 @@ def _read_git_once(monkeypatch: pytest.MonkeyPatch) -> None:
     from prolearn import resources
 
     monkeypatch.setattr(resources, "_git_state", lambda: dict(_git_state_once()))
+
+
+@pytest.fixture(autouse=True)
+def _cpu_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hide the GPUs, so a network's ``device="auto"`` takes the CPU and a
+    test's numbers are exact on any machine.
+
+    A test that names a device, such as ``device="mps"``, still runs on it.
+    A test of ``"auto"`` replaces the same two checks itself.
+    """
+    from prolearn.nn import _device
+
+    def hidden(torch: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(_device, "cuda_available", hidden)
+    monkeypatch.setattr(_device, "mps_available", hidden)
 
 
 SLOW_CALL = 1.0

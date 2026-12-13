@@ -8,20 +8,25 @@ prospective risk on the latest steps, and counts the FLOPs of each call.
 
 from __future__ import annotations
 
-import math
-from collections.abc import Callable
 from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from prolearn import _tree_flops, _tree_size
-from prolearn._validation import check_validation_loss, validation_losses
+from prolearn._boosted import BoostedTreesMixin
+from prolearn._validation import (
+    check_batch_fit,
+    check_early_stopping,
+    hold_out,
+    step_means,
+    validation_losses,
+)
 
 __all__ = ["HistGradientBoostingClassifier"]
 
 
-class HistGradientBoostingClassifier:
+class HistGradientBoostingClassifier(BoostedTreesMixin):
     """Histogram gradient-boosted trees on inputs and time features.
 
     Each tree is grown by :class:`sklearn.ensemble.HistGradientBoostingClassifier`,
@@ -173,23 +178,6 @@ class HistGradientBoostingClassifier:
             random_state=self.random_state,
         )
 
-    @staticmethod
-    def _features(X: ArrayLike, phi: ArrayLike | None) -> NDArray[np.float64]:
-        inputs = np.asarray(X, dtype=np.float64)
-        if inputs.ndim != 2:
-            raise ValueError("X must be two-dimensional")
-        if phi is None:
-            return inputs
-        time = np.asarray(phi, dtype=np.float64)
-        if time.ndim != 2 or time.shape[0] != inputs.shape[0]:
-            raise ValueError("phi must have one row per row of X")
-        return np.hstack([inputs, time])
-
-    def _set_flops(self, count: Callable[[], float], exact: bool) -> None:
-        self._count = count
-        self._counted: float | None = None
-        self.flops_status_ = "measured" if exact else "estimated"
-
     def __getstate__(self) -> dict[str, Any]:
         """Pickle the model without the pending FLOP count.
 
@@ -206,25 +194,6 @@ class HistGradientBoostingClassifier:
         if self._boosted is None:
             return 0, 0
         return _tree_size.gbt_size(self._boosted)
-
-    @property
-    def parameters_(self) -> int:
-        """The learned numbers prediction reads, set by :meth:`fit`."""
-        return self._size()[0]
-
-    @property
-    def model_bytes_(self) -> int:
-        """The bytes of what prediction reads, set by :meth:`fit`."""
-        return self._size()[1]
-
-    @property
-    def flops_(self) -> float:
-        """The FLOPs of the last call, counted on first read."""
-        if getattr(self, "_counted", None) is None and not hasattr(self, "_count"):
-            raise AttributeError("flops_ is set by the first call")
-        if self._counted is None:
-            self._counted = float(self._count())
-        return self._counted
 
     def fit(
         self,
@@ -265,22 +234,10 @@ class HistGradientBoostingClassifier:
                 f"flops must be 'approximate' or 'exact', not {self.flops!r}"
             )
         features = self._features(X, phi)
-        labels = np.asarray(y)
         n = features.shape[0]
-        if labels.shape != (n,):
-            raise ValueError("y must have one label per row of X")
-        if classes is None:
-            if labels.size == 0:
-                raise ValueError("classes must be given when y is empty")
-            classes = labels
-        self.classes_ = np.unique(classes)
+        labels, self.classes_, order = check_batch_fit(n, y, classes, steps)
         if not np.isin(labels, self.classes_).all():
             raise ValueError("y holds a label that is not in classes")
-        order = np.arange(n) if steps is None else np.asarray(steps)
-        if order.shape != (n,):
-            raise ValueError("steps must have one step per row of X")
-        if np.any(np.diff(order) < 0):
-            raise ValueError("steps must never decrease")
         rule = self._rule()
         exact = self.flops == "exact"
         self._boosted: Any = None
@@ -290,20 +247,23 @@ class HistGradientBoostingClassifier:
         if n == 0:
             self._set_flops(lambda: 0.0, exact=True)
             return self
-        distinct = np.unique(order)
-        r = math.ceil(self.validation_fraction * distinct.size)
-        if rule is None or distinct.size - r < 1:
+        # step: batch.hold_out
+        held = (
+            None
+            if rule is None
+            else hold_out(
+                order,
+                self.validation_fraction,
+                rule,
+                np.random.default_rng(self.random_state),
+            )
+        )
+        if held is None:
             self._boosted, self._only = self._grow(features, labels, self.max_iter)
             self.n_iter_ = self.n_updates_ = self._iterations(self._boosted)
             fitted = self._boosted
             self._set_flops(lambda: _tree_flops.fit_flops(fitted), exact=False)
             return self
-        # step: batch.hold_out
-        if rule == "prospective":
-            held = order >= distinct[-r]
-        else:
-            rng = np.random.default_rng(self.random_state)
-            held = np.isin(order, rng.choice(distinct, size=r, replace=False))
         # step: batch.choose_iterations
         search, _ = self._grow(features[~held], labels[~held], self.max_iter)
         chosen = (
@@ -346,29 +306,26 @@ class HistGradientBoostingClassifier:
 
     def _rule(self) -> str | None:
         """The early-stopping rule, or None, checking its settings."""
-        rule = self.early_stopping
-        if rule is True:
-            rule = "prospective"
-        if rule is False or rule is None:
-            return None
-        if rule not in ("prospective", "classical"):
-            raise ValueError(
-                "early_stopping must be False, True, 'prospective' or "
-                f"'classical', not {rule!r}"
-            )
-        if not 0 < self.validation_fraction < 1:
-            raise ValueError("validation_fraction must lie strictly between 0 and 1")
+        rule = check_early_stopping(
+            self.early_stopping,
+            self.validation_fraction,
+            self.validation_loss,
+            self.refit,
+        )
         patience = self.n_iter_no_change
-        if patience is not None and (
-            isinstance(patience, bool) or not isinstance(patience, int) or patience < 1
+        if (
+            rule is not None
+            and patience is not None
+            and (
+                isinstance(patience, bool)
+                or not isinstance(patience, int)
+                or patience < 1
+            )
         ):
             raise ValueError(
                 f"n_iter_no_change must be None or at least 1, not {patience!r}"
             )
-        check_validation_loss(self.validation_loss)
-        if not isinstance(self.refit, bool):
-            raise ValueError(f"refit must be True or False, not {self.refit!r}")
-        return str(rule)
+        return rule
 
     def _grow(
         self, features: NDArray[np.float64], labels: NDArray[Any], n_iter: int
@@ -407,7 +364,6 @@ class HistGradientBoostingClassifier:
         that do not score ``tol`` below the best so far, and the count is
         chosen among the iterations up to that end.
         """
-        _, position = np.unique(held_steps, return_inverse=True)
         column = np.searchsorted(search.classes_, held_y)
         known = np.isin(held_y, search.classes_)
         column = np.where(known, column, -1)
@@ -416,8 +372,7 @@ class HistGradientBoostingClassifier:
             with np.errstate(divide="ignore"):
                 log_proba = np.log(proba)
             loss = validation_losses(log_proba, column, validation_loss)
-            per_step = np.bincount(position, weights=loss) / np.bincount(position)
-            losses.append(float(per_step.mean()))
+            losses.append(float(step_means(held_steps, loss).mean()))
         if patience is not None:
             # As the MLP's epochs: an iteration that does not beat the best
             # by tol is stale, and patience stale iterations end the search.
@@ -452,13 +407,8 @@ class HistGradientBoostingClassifier:
             raise RuntimeError("call fit before predicting")
         features = self._features(X, phi)
         n = features.shape[0]
-        proba = np.full((n, self.classes_.size), 1.0 / self.classes_.size)
         if self._boosted is None:
-            self._set_flops(lambda: 0.0, exact=True)
-            if self._only is not None:
-                proba = (self.classes_ == self._only)[None, :].repeat(n, axis=0)
-                return proba.astype(np.float64)
-            return proba
+            return self._constant_proba(n, self._only)
         exact = self.flops == "exact"
         boosted = self._boosted
         self._set_flops(

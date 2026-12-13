@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, overload
 
 import numpy as np
@@ -92,6 +92,37 @@ def _future_index(
     )
     future_t = checkpoint + np.tile(offsets, starts.size * n_draws)
     return checkpoint, future, future_t
+
+
+def _draw_stream(
+    draw: Callable[[NDArray[np.int64]], tuple[NDArray[np.float64], NDArray[np.int64]]],
+    n_steps: int,
+    samples_per_step: SamplesPerStep,
+    index: tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.int64]] | None,
+    rng: np.random.Generator,
+) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
+    """Draw the stream, then its futures if ``index`` asks for them.
+
+    ``draw`` maps each sample's step to its inputs and labels. The stream's
+    counts and samples are drawn from ``rng`` before the futures', so the
+    stream does not depend on whether futures are asked for.
+    """
+    (t,) = _repeat_by_count(
+        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
+    )
+    X, y = draw(t)
+    if index is None:
+        return X, y, t
+    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
+    future_X, future_y = draw(future_t)
+    futures: Futures = {
+        "X": future_X,
+        "y": future_y,
+        "t": future_t,
+        "checkpoint": checkpoint,
+        "future": future,
+    }
+    return X, y, t, futures
 
 
 @overload
@@ -189,29 +220,16 @@ def make_bernoulli(
     index = _future_index(checkpoints, horizon, n_futures, n_steps)
     rng = np.random.default_rng(random_state)
 
-    def draw(steps: NDArray[np.int64]) -> NDArray[np.int64]:
+    def draw(
+        steps: NDArray[np.int64],
+    ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
         prob = np.full(steps.shape, p, dtype=np.float64)
         if alternating:
             prob[steps % 2 == 0] = 1 - p
-        return (rng.random(steps.shape) < prob).astype(np.int64)
+        y = (rng.random(steps.shape) < prob).astype(np.int64)
+        return np.ones((steps.size, 1)), y
 
-    (t,) = _repeat_by_count(
-        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
-    )
-    X = np.ones((t.size, 1))
-    y = draw(t)
-    if index is None:
-        return X, y, t
-
-    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
-    futures: Futures = {
-        "X": np.ones((future_t.size, 1)),
-        "y": draw(future_t),
-        "t": future_t,
-        "checkpoint": checkpoint,
-        "future": future,
-    }
-    return X, y, t, futures
+    return _draw_stream(draw, n_steps, samples_per_step, index, rng)
 
 
 @overload
@@ -313,23 +331,7 @@ def make_periodic(
         task = (steps - 1) // period % 2
         return x[:, None], (x > 0).astype(np.int64) ^ task
 
-    (t,) = _repeat_by_count(
-        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
-    )
-    X, y = draw(t)
-    if index is None:
-        return X, y, t
-
-    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
-    future_X, future_y = draw(future_t)
-    futures: Futures = {
-        "X": future_X,
-        "y": future_y,
-        "t": future_t,
-        "checkpoint": checkpoint,
-        "future": future,
-    }
-    return X, y, t, futures
+    return _draw_stream(draw, n_steps, samples_per_step, index, rng)
 
 
 @overload
@@ -434,23 +436,7 @@ def make_linear_drift(
         x = center + np.where(lower, -11.0, 10.0) + rng.random(steps.shape)
         return x[:, None], (x < center).astype(np.int64)
 
-    (t,) = _repeat_by_count(
-        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
-    )
-    X, y = draw(t)
-    if index is None:
-        return X, y, t
-
-    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
-    future_X, future_y = draw(future_t)
-    futures: Futures = {
-        "X": future_X,
-        "y": future_y,
-        "t": future_t,
-        "checkpoint": checkpoint,
-        "future": future,
-    }
-    return X, y, t, futures
+    return _draw_stream(draw, n_steps, samples_per_step, index, rng)
 
 
 @overload
@@ -574,23 +560,7 @@ def make_periodic_drift(
         task = (steps - 1) // period % 2
         return x[:, None], lower.astype(np.int64) ^ task
 
-    (t,) = _repeat_by_count(
-        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
-    )
-    X, y = draw(t)
-    if index is None:
-        return X, y, t
-
-    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
-    future_X, future_y = draw(future_t)
-    futures: Futures = {
-        "X": future_X,
-        "y": future_y,
-        "t": future_t,
-        "checkpoint": checkpoint,
-        "future": future,
-    }
-    return X, y, t, futures
+    return _draw_stream(draw, n_steps, samples_per_step, index, rng)
 
 
 def _haar_rotation(n_features: int, rotation_state: int) -> NDArray[np.float64]:
@@ -743,23 +713,7 @@ def make_xor_trunk(
         z = centers + rng.standard_normal((n, n_features)) * np.sqrt(variance)
         return z @ rotation.T, y.astype(np.int64)
 
-    (t,) = _repeat_by_count(
-        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
-    )
-    X, y = draw(t)
-    if index is None:
-        return X, y, t
-
-    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
-    future_X, future_y = draw(future_t)
-    futures: Futures = {
-        "X": future_X,
-        "y": future_y,
-        "t": future_t,
-        "checkpoint": checkpoint,
-        "future": future,
-    }
-    return X, y, t, futures
+    return _draw_stream(draw, n_steps, samples_per_step, index, rng)
 
 
 def _block_sizes(
@@ -929,23 +883,7 @@ def make_block_parity(
         X = signal * signs + rng.standard_normal((n, n_features))
         return X, y.astype(np.int64)
 
-    (t,) = _repeat_by_count(
-        samples_per_step, rng, np.arange(1, n_steps + 1, dtype=np.int64)
-    )
-    X, y = draw(t)
-    if index is None:
-        return X, y, t
-
-    checkpoint, future, future_t = _repeat_by_count(samples_per_step, rng, *index)
-    future_X, future_y = draw(future_t)
-    futures: Futures = {
-        "X": future_X,
-        "y": future_y,
-        "t": future_t,
-        "checkpoint": checkpoint,
-        "future": future,
-    }
-    return X, y, t, futures
+    return _draw_stream(draw, n_steps, samples_per_step, index, rng)
 
 
 def _normal_cdf(x: float) -> float:

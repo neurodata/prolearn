@@ -8,6 +8,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from prolearn.nn._context import _ContextClassifier, _TimeFeatures, _Weights
+from prolearn.nn._optim import make_optimizer
 
 _SOLVERS = ("adamw", "sgd", "adagrad")
 
@@ -108,11 +109,18 @@ class TorchGRUClassifier(_ContextClassifier):
     random_state : int or None, default=None
         Seeds the initial weights and the drawn pairs. With an integer seed,
         each call to :meth:`fit` starts from the same initial weights.
+    device : str, default="auto"
+        The torch device the network trains and predicts on, such as
+        ``"cpu"``, ``"cuda"`` or ``"mps"``. ``"auto"`` takes CUDA when it is
+        available, then MPS, then the CPU. The initial weights are drawn on
+        the CPU, so a seed gives the same ones on every device.
 
     Attributes
     ----------
     classes_ : ndarray of shape (n_classes,)
         The class labels.
+    device_ : str
+        The device the network runs on, set when the model is set up.
     n_updates_ : int
         The number of gradient steps since the model was last set up.
     n_iter_ : int
@@ -151,6 +159,7 @@ class TorchGRUClassifier(_ContextClassifier):
         validation_fraction: float = 0.2,
         validation_loss: str = "zero_one_loss",
         random_state: int | None = None,
+        device: str = "auto",
     ) -> None:
         self.hidden_size = hidden_size
         self.num_layers = num_layers
@@ -173,10 +182,7 @@ class TorchGRUClassifier(_ContextClassifier):
         self.validation_fraction = validation_fraction
         self.validation_loss = validation_loss
         self.random_state = random_state
-
-    # The GRU's prediction reads each context once, so every query on a
-    # context is scored in one pass.
-    _predict_chunk = 2**31 - 1
+        self.device = device
 
     # The network.
 
@@ -228,17 +234,15 @@ class TorchGRUClassifier(_ContextClassifier):
         return nn.ModuleDict(modules)
 
     def _make_optimizers(self, torch: Any) -> list[Any]:
-        params = self._network.parameters()
-        rate, decay = self.learning_rate, self.weight_decay
-        if self.solver == "sgd":
-            optimizer = torch.optim.SGD(
-                params, lr=rate, momentum=0.9, nesterov=True, weight_decay=decay
+        return [
+            make_optimizer(
+                torch,
+                self.solver,
+                self._network.parameters(),
+                lr=self.learning_rate,
+                weight_decay=self.weight_decay,
             )
-        elif self.solver == "adagrad":
-            optimizer = torch.optim.Adagrad(params, lr=rate, weight_decay=decay)
-        else:
-            optimizer = torch.optim.AdamW(params, lr=rate, weight_decay=decay)
-        return [optimizer]
+        ]
 
     def _sequences(
         self,
@@ -290,9 +294,9 @@ class TorchGRUClassifier(_ContextClassifier):
         if not self.rollout:
             offsets = np.minimum(offsets, self._offset_weights().size)
         return (
-            torch.from_numpy(context.astype(np.float32)),
-            torch.from_numpy(query.astype(np.float32)),
-            torch.from_numpy(offsets.astype(np.int64) - 1),
+            torch.from_numpy(context.astype(np.float32)).to(self._device),
+            torch.from_numpy(query.astype(np.float32)).to(self._device),
+            torch.from_numpy(offsets.astype(np.int64) - 1).to(self._device),
         )
 
     def _query_logits(self, sequences: tuple[Any, Any, Any]) -> Any:
@@ -307,7 +311,7 @@ class TorchGRUClassifier(_ContextClassifier):
             _, final = network["gru"](context)
             state = final[-1]
         else:
-            state = torch.zeros(n_contexts, self.hidden_size)
+            state = torch.zeros(n_contexts, self.hidden_size, device=queries.device)
         joined = torch.cat(
             [
                 state[:, None].expand(n_contexts, n_queries, self.hidden_size),
@@ -328,13 +332,15 @@ class TorchGRUClassifier(_ContextClassifier):
         final = network["gru"](context)[1] if context.shape[1] else None
         # step: stepwise_gru.roll
         n_ticks = int(offsets.max()) + 1
-        empty = torch.zeros(n_contexts, n_ticks, network["gru"].input_size)
+        empty = torch.zeros(
+            n_contexts, n_ticks, network["gru"].input_size, device=queries.device
+        )
         empty[:, :, -1] = 1.0
-        states = network["gru"](empty.to(queries.device), final)[0]
+        states = network["gru"](empty, final)[0]
         # step: stepwise_gru.read
         reached = torch.gather(
             states,
             1,
-            offsets.to(queries.device)[:, :, None].expand(-1, -1, self.hidden_size),
+            offsets[:, :, None].expand(-1, -1, self.hidden_size),
         )
         return network["head"](torch.cat([reached, queries], dim=-1))

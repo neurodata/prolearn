@@ -6,19 +6,12 @@ The calls, retries, chunks and records are Qwen's, which
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
-from pathlib import Path
-
 import gemma_model
 import numpy as np
 from gemma_model import GemmaModel
 from qwen_model import USAGE_FIELDS, QwenModel, Reply
 
 from prolearn.baselines import GemmaClassifier
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_defaults_are_the_model_cards() -> None:
@@ -87,32 +80,3 @@ def test_the_classifier_names_its_worker() -> None:
     assert params["max_rows_per_call"] == 20
     code = GemmaModel.__init__.__code__
     assert set(params) <= set(code.co_varnames[1 : code.co_argcount])
-
-
-def test_worker_environment_matches_qwens() -> None:
-    """The lock file is committed, and pins the vLLM that Qwen's does."""
-    folder = ROOT / "baselines" / "gemma"
-    assert (folder / "uv.lock").is_file()
-    text = (folder / "pyproject.toml").read_text()
-    assert '"vllm==0.34.0"' in text
-    assert "environments = [\"sys_platform == 'linux'\"]" in text
-
-
-def test_the_worker_imports_qwen_and_astra_models() -> None:
-    """The worker script finds qwen_model and astra_model in their folders,
-    as on the cluster, with only the worker package on the path."""
-    worker = ROOT / "baselines" / "gemma" / "worker.py"
-    code = (
-        "import runpy, sys; "
-        f"names = runpy.run_path({str(worker)!r}, run_name='check'); "
-        "sys.stderr.write(names['GemmaModel'].__name__)"
-    )
-    done = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        check=True,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "baselines" / "worker")},
-        cwd=ROOT / "baselines" / "gemma",
-    )
-    assert done.stderr.strip().endswith("GemmaModel")

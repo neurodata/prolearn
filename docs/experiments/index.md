@@ -1,6 +1,6 @@
 # Experiments
 
-Each page makes one claim and shows the runs behind it. [Settings](settings.md) defines the four streams, prospective risk and how to read the figures.
+Each page makes one claim and shows the runs behind it. [Settings](settings.md) defines the streams, prospective risk and how to read the figures.
 
 ```{toctree}
 :maxdepth: 1

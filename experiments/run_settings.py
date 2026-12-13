@@ -1,7 +1,7 @@
 """Run the MLPs, the trees, the Transformers and the GRUs, with and without
 time, on a task that changes over time.
 
-Four settings, after Bai et al. (AGI 2025):
+The settings, after Bai et al. (AGI 2025), and two for tuning:
 
 - ``periodic-poisson``, Fig. 2: the label is the sign of x, flipped in every
   second block of P = 10 steps, with a Poisson(1) number of samples per step.
@@ -13,6 +13,10 @@ Four settings, after Bai et al. (AGI 2025):
   forecasters read one value per step, so they do not run on it.
 - ``linear-drift-steep-single``: steep drift with one sample per step, so
   the forecasters run on drift, beside the batch and online MLPs.
+- ``periodic-drift``: periodic and drifting at once, with 20 samples per
+  step.
+- ``xor-trunk`` and ``block-parity``: the tuning settings, with one sample
+  of many inputs per step.
 
 Writes each run as one folder, ``<setting>/<arm>/seed<N>/``, under
 ``--folders``, in the format ``run_output.py`` describes: ``config.json``,
@@ -60,10 +64,10 @@ import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
-from arms import ARMS, NAMED_ONLY, SETTING_ARMS
+from arms import ARMS, GPU_KINDS, NAMED_ONLY, SETTING_ARMS
 from run_folder import RunFolder
 from run_output import RunOutput
 from scipy.stats import poisson
@@ -92,6 +96,7 @@ from prolearn.nn import (
     TorchMLPClassifier,
     TorchTransformerClassifier,
 )
+from prolearn.nn._device import resolve_device
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 from prolearn.resources import ResourceMeter, hardware
@@ -235,15 +240,22 @@ SMALL_GRU: dict[str, int] = {
     "head_width": 8,
     "context_length": 64,
 }
+
+
+def fixed_epochs(n: int) -> dict[str, int]:
+    """Train ``n`` epochs: a patience as long keeps the training loss from
+    stopping training sooner."""
+    return {"max_iter": n, "n_iter_no_change": n}
+
+
 # The periodic-drift recipe, one for every time encoding (#235): AdaGrad at
-# rate 3 and weight decay 1e-4, a fixed 500 epochs with no early stopping. A
-# patience of 500 epochs keeps the training loss from stopping it sooner.
+# rate 3 and weight decay 1e-4, for 500 epochs with no early stopping.
 LONG_MLP: dict[str, Any] = {
     "solver": "adagrad",
     "learning_rate_init": 3.0,
     "weight_decay": 1e-4,
-    "max_iter": 500,
-    "n_iter_no_change": 500,
+    **fixed_epochs(500),
+    "early_stopping": False,
 }
 # Each tuned arm's optimizer and rate, in place of the defaults.
 ARM_OPTIONS: dict[str, dict[str, Any]] = {
@@ -256,14 +268,6 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
     "batch-mlp-adagrad-0.03": {"solver": "adagrad", "learning_rate_init": 0.03},
     # The block parity recipe (#281 Q49), stopped as the tuning stopped it.
     "batch-mlp-tuned-harmonic": {
-        "solver": "adagrad",
-        "learning_rate_init": 0.3,
-        "weight_decay": 0.03,
-        "hidden_layer_sizes": (52,),
-        "n_iter_no_change": 10,
-        "min_iter": 5,
-    },
-    "batch-mlp-tuned": {
         "solver": "adagrad",
         "learning_rate_init": 0.3,
         "weight_decay": 0.03,
@@ -291,11 +295,7 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
         "min_samples_leaf": 10,
     },
     "batch-gru-tuned": {
-        "hidden_size": 8,
-        "num_layers": 1,
-        "offset_width": 4,
-        "head_width": 8,
-        "context_length": 64,
+        **SMALL_GRU,
         "solver": "adagrad",
         "learning_rate": 0.3,
         "weight_decay": 0.03,
@@ -311,177 +311,72 @@ ARM_OPTIONS: dict[str, dict[str, Any]] = {
         "n_directions": 1000,
     },
     "batch-transformer-small-muon-1": {"learning_rate_scale": 1.0},
-    "batch-gbt-0.01-7leaves": {
-        "learning_rate": 0.01,
-        "max_leaf_nodes": 7,
-        "max_iter": 1000,
+    # The trees' grid on XOR Trunk (#281 Q20): five rates by three leaf counts.
+    **{
+        f"batch-gbt-{rate}-{leaves}leaves": {
+            "learning_rate": rate,
+            "max_leaf_nodes": leaves,
+            "max_iter": 1000,
+        }
+        for rate in (0.01, 0.03, 0.1, 0.3, 1)
+        for leaves in (7, 31, 127)
     },
-    "batch-gbt-0.01-31leaves": {
-        "learning_rate": 0.01,
-        "max_leaf_nodes": 31,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.01-127leaves": {
-        "learning_rate": 0.01,
-        "max_leaf_nodes": 127,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.03-7leaves": {
-        "learning_rate": 0.03,
-        "max_leaf_nodes": 7,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.03-31leaves": {
-        "learning_rate": 0.03,
-        "max_leaf_nodes": 31,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.03-127leaves": {
-        "learning_rate": 0.03,
-        "max_leaf_nodes": 127,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.1-7leaves": {
-        "learning_rate": 0.1,
-        "max_leaf_nodes": 7,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.1-31leaves": {
-        "learning_rate": 0.1,
-        "max_leaf_nodes": 31,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.1-127leaves": {
-        "learning_rate": 0.1,
-        "max_leaf_nodes": 127,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.3-7leaves": {
-        "learning_rate": 0.3,
-        "max_leaf_nodes": 7,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.3-31leaves": {
-        "learning_rate": 0.3,
-        "max_leaf_nodes": 31,
-        "max_iter": 1000,
-    },
-    "batch-gbt-0.3-127leaves": {
-        "learning_rate": 0.3,
-        "max_leaf_nodes": 127,
-        "max_iter": 1000,
-    },
-    "batch-gbt-1-7leaves": {"learning_rate": 1, "max_leaf_nodes": 7, "max_iter": 1000},
-    "batch-gbt-1-31leaves": {
-        "learning_rate": 1,
-        "max_leaf_nodes": 31,
-        "max_iter": 1000,
-    },
-    "batch-gbt-1-127leaves": {
-        "learning_rate": 1,
-        "max_leaf_nodes": 127,
-        "max_iter": 1000,
-    },
-    "batch-gru-small-sgd-0.01": {
-        **SMALL_GRU,
-        "solver": "sgd",
-        "learning_rate": 0.01,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-sgd-0.03": {
-        **SMALL_GRU,
-        "solver": "sgd",
-        "learning_rate": 0.03,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-sgd-0.1": {
-        **SMALL_GRU,
-        "solver": "sgd",
-        "learning_rate": 0.1,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-sgd-0.3": {
-        **SMALL_GRU,
-        "solver": "sgd",
-        "learning_rate": 0.3,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-sgd-1": {
-        **SMALL_GRU,
-        "solver": "sgd",
-        "learning_rate": 1,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adagrad-0.003": {
-        **SMALL_GRU,
-        "solver": "adagrad",
-        "learning_rate": 0.003,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adagrad-0.01": {
-        **SMALL_GRU,
-        "solver": "adagrad",
-        "learning_rate": 0.01,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adagrad-0.03": {
-        **SMALL_GRU,
-        "solver": "adagrad",
-        "learning_rate": 0.03,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adagrad-0.1": {
-        **SMALL_GRU,
-        "solver": "adagrad",
-        "learning_rate": 0.1,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adagrad-0.3": {
-        **SMALL_GRU,
-        "solver": "adagrad",
-        "learning_rate": 0.3,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adamw-0.0001": {
-        **SMALL_GRU,
-        "solver": "adamw",
-        "learning_rate": 0.0001,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adamw-0.0003": {
-        **SMALL_GRU,
-        "solver": "adamw",
-        "learning_rate": 0.0003,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adamw-0.001": {
-        **SMALL_GRU,
-        "solver": "adamw",
-        "learning_rate": 0.001,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adamw-0.003": {
-        **SMALL_GRU,
-        "solver": "adamw",
-        "learning_rate": 0.003,
-        "weight_decay": 1e-5,
-    },
-    "batch-gru-small-adamw-0.01": {
-        **SMALL_GRU,
-        "solver": "adamw",
-        "learning_rate": 0.01,
-        "weight_decay": 1e-5,
+    # The small GRU's grid on XOR Trunk (#281 Q21): five rates per solver.
+    **{
+        f"batch-gru-small-{solver}-{rate}": {
+            **SMALL_GRU,
+            "solver": solver,
+            "learning_rate": rate,
+            "weight_decay": 1e-5,
+        }
+        for solver, rates in (
+            ("sgd", (0.01, 0.03, 0.1, 0.3, 1)),
+            ("adagrad", (0.003, 0.01, 0.03, 0.1, 0.3)),
+            ("adamw", (0.0001, 0.0003, 0.001, 0.003, 0.01)),
+        )
+        for rate in rates
     },
 }
 # Without time features, each tuned arm keeps its Fourier arm's recipe (#281 Q60).
-for _slug in ("batch-transformer-tuned", "batch-gbt-tuned", "batch-ydf-tuned"):
+for _slug in (
+    "batch-mlp-tuned",
+    "batch-transformer-tuned",
+    "batch-gbt-tuned",
+    "batch-ydf-tuned",
+):
     ARM_OPTIONS[_slug] = ARM_OPTIONS[_slug + "-harmonic"]
 # Pro-GRU takes the tuned GRU's recipe (#274, #281 Q57).
 ARM_OPTIONS["batch-gru-tuned-harmonic"] = ARM_OPTIONS["batch-gru-tuned"]
-# Step-GRU takes the same recipe, and rolls forward to each query's step.
-ARM_OPTIONS["batch-gru-tuned-step"] = {
-    **ARM_OPTIONS["batch-gru-tuned"],
+# The typical GRU and Transformer, each within 5% of Pro-MLP's 2,786
+# parameters: AdamW at 3e-3 for 100 epochs, with no early stopping.
+TYPICAL: dict[str, Any] = {
+    "context_length": 64,
+    "weight_decay": 0.0,
+    **fixed_epochs(100),
+    "early_stopping": False,
+}
+# Two GRU layers of 16 and a head of 8, 2,850 parameters.
+ARM_OPTIONS["batch-gru-step"] = {
+    **TYPICAL,
     "rollout": True,
+    "hidden_size": 16,
+    "num_layers": 2,
+    "head_width": 8,
+    "solver": "adamw",
+    "learning_rate": 0.003,
+}
+# One block of width 16 with one head and a feedforward of 48, 2,658
+# parameters, with the harmonic rotary ladder of its pseudocode.
+ARM_OPTIONS["batch-transformer-rope"] = {
+    **TYPICAL,
+    "d_model": 16,
+    "nhead": 1,
+    "num_layers": 1,
+    "dim_feedforward": 48,
+    "rope_base": "harmonic",
+    "rope_stride": 3,
+    "solver": "adamw",
+    "learning_rate_init": 0.003,
 }
 # Each polynomial arm's basis. Every polynomial arm reads its features on a
 # window from step 1 to H steps past the latest checkpoint or update.
@@ -605,8 +500,8 @@ class HarmonicAheadFeatures:
 # The forecasters: each runs in its own environment through a worker and
 # reads the whole history at each checkpoint. Chronos-2 is pretrained and
 # trains on nothing. DeepAR trains on the history from new initial weights,
-# seeded by the run's seed. They read one sample per step, so only
-# periodic-single.
+# seeded by the run's seed. They read one sample per step, so they run only
+# on the settings with one sample per step.
 FORECASTERS: dict[str, type[WorkerClassifier]] = {
     "Chronos-2": Chronos2Classifier,
     "DeepAR": DeepARClassifier,
@@ -618,14 +513,17 @@ TRAINED_FORECASTERS = {"DeepAR"}
 SMALL_DEEPAR: dict[str, dict[str, int]] = {
     "batch-deepar-small": {"lstm_n_layers": 1, "lstm_hidden_size": 24},
 }
-# The license of each forecaster's weights, as its run records it.
-WEIGHTS_LICENSES = {"Chronos-2": "Apache-2.0"}
+# The license of each pretrained model's weights, by its name, as its run
+# records it: the forecasters and the open-weight language models.
+WEIGHTS_LICENSES = {
+    "Chronos-2": "Apache-2.0",
+    "Qwen": "Apache-2.0",
+    "Gemma": "Apache-2.0",
+}
 # The language models: each reads the history as text at each checkpoint, and
 # labels each future in context. Astra calls OpenAI's Responses API and bills
 # by the token. Qwen serves Qwen3.5-0.8B with vLLM, which needs a Linux GPU,
 # and takes the run's seed. Each runs only when --arms names it.
-# The license of each open-weight language model's weights, as its run
-# records it.
 # Qwen answers without thinking, with the model card's sampling for that mode.
 # With thinking on and capped at 2048 tokens it wrote no labels (issue 190).
 QWEN_NO_THINKING = {"thinking_budget": 0, "temperature": 0.7, "top_p": 0.8}
@@ -636,81 +534,23 @@ QWEN_ROWS_PER_CALL = 20
 GEMMA_NO_THINKING = {"thinking_budget": 0}
 # The language models whose vLLM server runs on the job's GPU.
 GPU_LANGUAGE_MODELS = {"Qwen", "Gemma"}
-LANGUAGE_MODEL_LICENSES = {"Qwen": "Apache-2.0", "Gemma": "Apache-2.0"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
 # requests under 272K input tokens, read from its model page on 2026-12-02.
 ASTRA_PRICES = {"input": 8.0, "cached_input": 0.4, "cache_write": 10.0, "output": 40.0}
 # Calls at once. A call that hits the API's rate limit waits and tries again.
 ASTRA_CONCURRENCY = 4
-# Each setting's colors by algorithm, which replace the family colors in its
-# figures. The drift settings give each MLP arm with time its own color, since
-# most of their MLP arms differ only in time features. Mostly Okabe and Ito's
-# palette. Lavender and lime replace its dark blue, faint on the dark
-# background, and its vermilion, close to the GRUs' orange. Light and mid gray
-# mark the windows fit H steps ahead. MLP and OMLP take the MLPs' blue in
-# every drift figure, even one of MLPs alone, and Pro-MLP and Pro-OMLP share
-# yellow, so the Transformers' green and the GRUs' orange stay theirs, as in
-# the periodic settings. The trees, the Transformers and the GRUs are left
-# out, so they keep their family colors.
-DRIFT_COLORS = {
-    "MLP": "#56B4E9",
-    "OMLP": "#56B4E9",
-    "Pro-MLP": "#F0E442",
-    "Pro-OMLP": "#F0E442",
-    "Pro-MLP (monomial)": "#DDDDDD",
-    "Pro-MLP (Legendre)": "#8C8C8C",
-    # The online arms share their batch arms' colors, and its solid line marks
-    # them online.
-    "Pro-OMLP (monomial)": "#DDDDDD",
-    "Pro-OMLP (Legendre)": "#8C8C8C",
-    # Pro-MLP with both bases keeps Pro-MLP's yellow, for the pilot of #234.
-    "Pro-MLP (Fourier + monomial)": "#F0E442",
-}
-PALETTES: dict[str, dict[str, str]] = {
-    "linear-drift-steep": DRIFT_COLORS,
-    "linear-drift-steep-single": DRIFT_COLORS,
-}
-# How each MLP and tree arm stops early: by the latest data with time
-# features, and by data drawn at random without.
-EARLY_STOPPING = {
-    "Pro-MLP": "prospective",
-    "Pro-MLP (tuned)": "prospective",
-    "MLP (tuned)": "classical",
-    "Pro-Forest (tuned)": "prospective",
-    "Forest (tuned)": "classical",
-    "MLP": "classical",
-    "Pro-OMLP": "prospective",
-    "OMLP": "classical",
-    "Pro-Forest": "prospective",
-    "Forest": "classical",
-    "Pro-MLP (monomial)": "prospective",
-    "Pro-MLP (Legendre)": "prospective",
-    "Pro-OMLP (monomial)": "prospective",
-    "Pro-OMLP (Legendre)": "prospective",
-    "Pro-Forest (monomial)": "prospective",
-    "Pro-MLP (Fourier + monomial)": "prospective",
-    # The periodic-drift recipe trains every epoch it is given (#235).
-    "Pro-MLP (Fourier, 500 epochs)": False,
-    "Pro-MLP (monomial, 500 epochs)": False,
-    "Pro-MLP (Fourier + monomial, 500 epochs)": False,
-    # The XOR Trunk tuning stopped every learner on the latest 20% (#281).
-    "MLP (AdaGrad 0.03)": "prospective",
-    "Forest (0.01, 7 leaves)": "prospective",
-    "Forest (0.01, 31 leaves)": "prospective",
-    "Forest (0.01, 127 leaves)": "prospective",
-    "Forest (0.03, 7 leaves)": "prospective",
-    "Forest (0.03, 31 leaves)": "prospective",
-    "Forest (0.03, 127 leaves)": "prospective",
-    "Forest (0.1, 7 leaves)": "prospective",
-    "Forest (0.1, 31 leaves)": "prospective",
-    "Forest (0.1, 127 leaves)": "prospective",
-    "Forest (0.3, 7 leaves)": "prospective",
-    "Forest (0.3, 31 leaves)": "prospective",
-    "Forest (0.3, 127 leaves)": "prospective",
-    "Forest (1, 7 leaves)": "prospective",
-    "Forest (1, 31 leaves)": "prospective",
-    "Forest (1, 127 leaves)": "prospective",
-}
+
+
+def early_stopping(slug: str) -> str:
+    """How an MLP or tree arm stops early, unless its recipe says otherwise.
+
+    An arm with time features stops on the latest data. So does every arm on
+    XOR Trunk, as its tuning did (#281). Any other arm stops on data drawn at
+    random.
+    """
+    if ARMS[slug][3] is not None or slug in SETTING_ARMS["xor-trunk"]:
+        return "prospective"
+    return "classical"
 
 
 # Each setting is scored at this many even intervals of its T steps.
@@ -746,15 +586,15 @@ def job_gpu(slugs: list[str], device: str) -> str | None:
     """Name the GPU that the job's arms train on, or None if they use none.
 
     The job's ``resources`` come from a meter on the CPU, so they name no GPU
-    unless this does. A Transformer trains on the device `transformer_device`
-    picks from ``device``. A Qwen or Gemma arm's vLLM server, not this process, runs on
-    the GPU, so the driver names it. A job of several arms records one GPU,
-    as it records one machine.
+    unless this does. A network of a kind in ``GPU_KINDS`` trains on the
+    device `network_device` picks from ``device``. A Qwen or Gemma arm's vLLM
+    server, not this process, runs on the GPU, so the driver names it. A job
+    of several arms records one GPU, as it records one machine.
     """
     if any(ARMS[slug][0] in GPU_LANGUAGE_MODELS for slug in slugs):
         return nvidia_gpu()
-    if any(ARMS[slug][1] == "Transformer" for slug in slugs):
-        chosen = transformer_device(device)
+    if any(ARMS[slug][1] in GPU_KINDS for slug in slugs):
+        chosen = network_device(device)
         if chosen != "cpu":
             return hardware(chosen).get("gpu")
     return None
@@ -820,8 +660,28 @@ def split_stream(
     return X[past], y[past], t[past], futures
 
 
+def stopping_params(model: Any, early_stopping: str | bool) -> dict[str, Any]:
+    """How a batch network trains and stops, as its run records it."""
+    return {
+        "max_iter": model.max_iter,
+        "tol": model.tol,
+        "n_iter_no_change": model.n_iter_no_change,
+        "min_iter": model.min_iter,
+        "early_stopping": early_stopping,
+        "validation_fraction": model.validation_fraction,
+        "validation_loss": model.validation_loss,
+    }
+
+
 def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
     """The MLP's settings, as its run records them."""
+    recipe = {
+        "solver": model.solver,
+        "learning_rate": "constant",
+        "learning_rate_init": model.learning_rate_init,
+        "weight_decay": model.weight_decay,
+        "hidden_layer_sizes": list(model.hidden_layer_sizes),
+    }
     if mode == "online":
         return {
             "buffer_size": BUFFER_SIZE,
@@ -829,43 +689,34 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
             "validation_fraction": model.validation_fraction,
             "validation_loss": model.validation_loss,
             "max_partial_fit_steps": model.max_partial_fit_steps,
-            "solver": model.solver,
-            "learning_rate": "constant",
-            "learning_rate_init": model.learning_rate_init,
-            "weight_decay": model.weight_decay,
-            "hidden_layer_sizes": list(model.hidden_layer_sizes),
+            **recipe,
         }
+    return {**stopping_params(model, model.early_stopping), **recipe}
+
+
+def context_params(
+    model: TorchTransformerClassifier | TorchGRUClassifier,
+    mode: str,
+    horizon: int,
+) -> dict[str, Any]:
+    """What the Transformer and the GRU both record: online, the samples
+    each update holds, and in batch, how each fit trains and stops."""
+    if mode == "online":
+        return {"buffer_size": model.context_length + horizon + model.n_queries}
     return {
-        "max_iter": model.max_iter,
-        "tol": model.tol,
-        "n_iter_no_change": model.n_iter_no_change,
-        "min_iter": model.min_iter,
-        "early_stopping": model.early_stopping,
-        "validation_fraction": model.validation_fraction,
-        "validation_loss": model.validation_loss,
-        "solver": model.solver,
-        "learning_rate": "constant",
-        "learning_rate_init": model.learning_rate_init,
-        "weight_decay": model.weight_decay,
-        "hidden_layer_sizes": list(model.hidden_layer_sizes),
+        "batch_size": model.batch_size,
+        **stopping_params(model, "prospective" if model.early_stopping else False),
     }
 
 
-def transformer_device(choice: str = "auto") -> Literal["cpu", "cuda", "mps"]:
-    """The device a Transformer runs on here.
-
-    With ``"cpu"``, the CPU. With ``"auto"``, CUDA, then MPS, then the CPU,
-    the rule of the Transformer's ``device="auto"``. The script picks the
-    device itself, so the meter and the run record the same one.
-    """
+def network_device(choice: str = "auto") -> Literal["cpu", "cuda", "mps"]:
+    """The device a network of a kind in ``GPU_KINDS`` runs on here, by the
+    networks' own rule. The script picks it itself, so the meter and the run
+    record the same one."""
     if choice == "cpu":
         return "cpu"
-    torch = importlib.import_module("torch")
-    if torch.cuda.is_available():
-        return "cuda"
-    if torch.backends.mps.is_available():
-        return "mps"
-    return "cpu"
+    chosen = resolve_device(importlib.import_module("torch"), choice)
+    return cast(Literal["cpu", "cuda", "mps"], chosen)
 
 
 def transformer_params(
@@ -882,6 +733,7 @@ def transformer_params(
         "n_queries": model.n_queries,
         "positions": model.positions,
         "rope_base": model.rope_base,
+        "rope_stride": model.rope_stride,
     }
     # The Muon recipe records what its runs always have. A single solver
     # records its own name and rate in place of the recipe's (#281).
@@ -892,23 +744,9 @@ def transformer_params(
         params["solver"] = model.solver
         params["learning_rate_init"] = model.learning_rate_init
         params["optimizer"] = f"{model.solver}, weight decay 1e-5"
-    if mode == "online":
-        return {
-            **params,
-            "buffer_size": model.context_length + horizon + model.n_queries,
-        }
-    return {
-        **params,
-        "batch_size": model.batch_size,
-        "max_iter": model.max_iter,
-        "tol": model.tol,
-        "n_iter_no_change": model.n_iter_no_change,
-        "min_iter": model.min_iter,
-        "weight_decay": model.weight_decay,
-        "early_stopping": "prospective",
-        "validation_fraction": model.validation_fraction,
-        "validation_loss": model.validation_loss,
-    }
+    if mode == "batch":
+        params["weight_decay"] = model.weight_decay
+    return {**params, **context_params(model, mode, horizon)}
 
 
 def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, Any]:
@@ -921,26 +759,12 @@ def gru_params(model: TorchGRUClassifier, mode: str, horizon: int) -> dict[str, 
         "offset_width": model.offset_width,
         "head_width": model.head_width,
         "rollout": model.rollout,
+        "device": model.device,
         "solver": model.solver,
         "learning_rate": model.learning_rate,
         "weight_decay": model.weight_decay,
     }
-    if mode == "online":
-        return {
-            **params,
-            "buffer_size": model.context_length + horizon + model.n_queries,
-        }
-    return {
-        **params,
-        "batch_size": model.batch_size,
-        "max_iter": model.max_iter,
-        "tol": model.tol,
-        "n_iter_no_change": model.n_iter_no_change,
-        "min_iter": model.min_iter,
-        "early_stopping": "prospective",
-        "validation_fraction": model.validation_fraction,
-        "validation_loss": model.validation_loss,
-    }
+    return {**params, **context_params(model, mode, horizon)}
 
 
 def gbt_params(model: HistGradientBoostingClassifier) -> dict[str, Any]:
@@ -1049,6 +873,17 @@ def language_model_params(model: WorkerClassifier) -> dict[str, Any]:
     }
 
 
+def arm_fields(slug: str) -> dict[str, Any]:
+    """The arm's algorithm, family, mode and time features, as its runs hold them."""
+    algorithm, kind, mode, feature_kind = ARMS[slug]
+    return {
+        "algorithm": algorithm,
+        "family": f"{mode} {kind}",
+        "mode": mode,
+        "time_features": feature_kind,
+    }
+
+
 def run(
     setting: dict[str, Any],
     slug: str,
@@ -1067,7 +902,7 @@ def run(
     ``callback``, if given, gets one dict per step from `evaluate_over_time`.
     ``on_checkpoint``, if given, gets the run as its file entry would hold it
     after each checkpoint, with the checkpoints and series so far.
-    ``device`` is ``"auto"`` or ``"cpu"``, as `transformer_device` takes it.
+    ``device`` is ``"auto"`` or ``"cpu"``, as `network_device` takes it.
 
     ``folder``, if given, is the run's `RunFolder`, which saves each
     checkpoint. A run picks up after the last checkpoint saved there, unless
@@ -1105,30 +940,33 @@ def run(
         futures = {key: value[keep] for key, value in futures.items()}
         grid = grid[-1:]
     model: Any
-    torch_device: Literal["cpu", "cuda", "mps"] = "cpu"
+    torch_device = network_device(device) if kind in GPU_KINDS else "cpu"
+    # What the Transformer and GRU, the context learners, are built with.
+    context_arguments: dict[str, Any] = {
+        "weights": UniformWeights(horizon),
+        "n_queries": ONLINE_QUERIES if mode == "online" else 8,
+        "early_stopping": mode == "batch",
+        "time_features": time_features(slug, setting),
+        "random_state": seed,
+        "device": torch_device,
+    }
     if kind == "YDF":
         model = YDFObliqueClassifier(random_state=seed, **options)
         params = ydf_params(model)
     elif kind == "GBT":
-        model = HistGradientBoostingClassifier(
-            early_stopping=EARLY_STOPPING[algorithm],
-            random_state=seed,
+        tree_arguments: dict[str, Any] = {
+            "early_stopping": early_stopping(slug),
             **patience,
             **options,
-        )
+        }
+        model = HistGradientBoostingClassifier(**tree_arguments, random_state=seed)
         params = gbt_params(model)
     elif kind == "Transformer":
-        torch_device = transformer_device(device)
         arguments: dict[str, Any] = {
+            **context_arguments,
             "positions": "step" if feature_kind == "rotary" else "index",
-            "time_features": time_features(slug, setting),
-            "weights": UniformWeights(horizon),
             "solver": "muon",
             "learning_rate_scale": TRANSFORMER_RATE_SCALE,
-            "n_queries": ONLINE_QUERIES if mode == "online" else 8,
-            "early_stopping": mode == "batch",
-            "random_state": seed,
-            "device": torch_device,
             **SMALL_TRANSFORMER_SETTINGS.get(slug, {}),
             **patience,
             **options,
@@ -1136,14 +974,12 @@ def run(
         model = TorchTransformerClassifier(**arguments)
         params = transformer_params(model, mode, horizon)
     elif kind == "GRU":
-        model = TorchGRUClassifier(
-            weights=UniformWeights(horizon),
-            n_queries=ONLINE_QUERIES if mode == "online" else 8,
-            early_stopping=mode == "batch",
-            time_features=time_features(slug, setting),
-            random_state=seed,
-            **{**patience, **options},
-        )
+        gru_arguments: dict[str, Any] = {
+            **context_arguments,
+            **patience,
+            **options,
+        }
+        model = TorchGRUClassifier(**gru_arguments)
         params = gru_params(model, mode, horizon)
     elif kind in FORECASTERS:
         if setting["samples_per_step"] != 1:
@@ -1179,8 +1015,8 @@ def run(
             else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
         )
         params = language_model_params(model)
-        if algorithm in LANGUAGE_MODEL_LICENSES:
-            params["weights_license"] = LANGUAGE_MODEL_LICENSES[algorithm]
+        if algorithm in WEIGHTS_LICENSES:
+            params["weights_license"] = WEIGHTS_LICENSES[algorithm]
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training
         # time includes the import.
@@ -1191,14 +1027,11 @@ def run(
         recipe: dict[str, Any] = {
             "solver": "sgd" if mode == "batch" else ONLINE_SOLVER,
             "learning_rate_init": LEARNING_RATE if mode == "batch" else ONLINE_RATE,
+            "early_stopping": early_stopping(slug),
             **patience,
             **options,
         }
-        model = TorchMLPClassifier(
-            **recipe,
-            early_stopping=EARLY_STOPPING[algorithm],
-            random_state=seed,
-        )
+        model = TorchMLPClassifier(**recipe, random_state=seed)
         params = mlp_params(model, mode)
     # The Transformer, the GRU, the forecasters and the language models read
     # steps themselves, so they need no wrapper.
@@ -1230,10 +1063,7 @@ def run(
     )
     torch_flops = kind in ("MLP", "Transformer", "GRU")
     run_ = {
-        "algorithm": algorithm,
-        "family": f"{mode} {kind}",
-        "time_features": feature_kind,
-        "mode": mode,
+        **arm_fields(slug),
         "seed": seed,
         "checkpoints": grid,
         "checkpoint_spacing": "linear",
@@ -1316,17 +1146,6 @@ def run(
     return {**run_, "series": series}
 
 
-def arm_fields(slug: str) -> dict[str, Any]:
-    """The arm's algorithm, family, mode and time features, as its runs hold them."""
-    algorithm, kind, mode, feature_kind = ARMS[slug]
-    return {
-        "algorithm": algorithm,
-        "family": f"{mode} {kind}",
-        "mode": mode,
-        "time_features": feature_kind,
-    }
-
-
 def describe(samples_per_step: Any) -> int | str:
     """A count as it is, or a distribution by name and parameters."""
     if isinstance(samples_per_step, int):
@@ -1357,7 +1176,8 @@ def main() -> None:
         "--device",
         choices=("auto", "cpu"),
         default="auto",
-        help="where the Transformers run: CUDA, then MPS, then the CPU, or the CPU",
+        help="where the Transformers and GRUs run: CUDA, then MPS, then the CPU, "
+        "or the CPU",
     )
     parser.add_argument(
         "--folders",
