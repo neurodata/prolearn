@@ -11,8 +11,9 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 ```{container} learners
 | Class | Learner |
 | --- | --- |
-| MLP | A multilayer perceptron, {class}`prolearn.nn.TorchMLPClassifier`, with two hidden layers of 32 units |
-| Forest | Gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, up to 100 trees with at least 20 samples per leaf |
+| MLP | A multilayer perceptron, {class}`prolearn.nn.TorchMLPClassifier`, built on PyTorch, with two hidden layers of 32 units |
+| Forest | Gradient-boosted trees, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, which grows each tree with scikit-learn's `HistGradientBoostingClassifier`, up to 100 trees with at least 20 samples per leaf |
+| Oblique Forest | Gradient-boosted trees with sparse oblique splits, {class}`prolearn.baselines.YDFObliqueClassifier`, from Google's YDF (Yggdrasil Decision Forests). Each split thresholds a sparse random projection of the inputs. Its arms take the tuned recipe of {doc}`the tuning page <tuning>` |
 ```
 
 **Context learners.** Each reads a context of recent samples, with their labels, and predicts a query.
@@ -20,8 +21,8 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 ```{container} learners
 | Class | Learner |
 | --- | --- |
-| TF | A Transformer, {class}`prolearn.nn.TorchTransformerClassifier`. Each token holds one sample's $x$ and label, and a query token hides its label. Its attention rotates by each token's offset from the query, so it reads no time features |
-| GRU | A gated recurrent network, {class}`prolearn.nn.TorchGRUClassifier`. It reads its context oldest first, one sample per step, then ticks on empty inputs from the context's last step to the query's step. A head joins its final state and the query's $x$. It reads no time features |
+| TF | A Transformer, {class}`prolearn.nn.TorchTransformerClassifier`, built on PyTorch. Each token holds one sample's $x$ and label, and a query token hides its label. Its attention rotates by each token's offset from the query, so it reads no time features |
+| GRU | A gated recurrent network, {class}`prolearn.nn.TorchGRUClassifier`, built on PyTorch. It reads its context oldest first, one sample per step, then ticks on empty inputs from the context's last step to the query's step. A head joins its final state and the query's $x$. It reads no time features |
 ```
 
 **Forecasters.** Each reads the labels as a series with $x$ as a covariate, one value per step, so it runs only with one sample per step.
@@ -30,7 +31,7 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 | Class | Learner |
 | --- | --- |
 | DeepAR | An autoregressive recurrent forecaster (Salinas et al. 2020), {class}`prolearn.baselines.DeepARClassifier`, from `neuralforecast`. At each checkpoint it trains from new parameters on the whole history, with $x$ as a known input, and forecasts each step's median |
-| Chronos-2 | A forecaster pretrained on time series, {class}`prolearn.baselines.Chronos2Classifier`. At each checkpoint it reads the whole history in context, and each future's inputs as known covariates. It trains on nothing |
+| Chronos-2 | A forecaster pretrained on time series, {class}`prolearn.baselines.Chronos2Classifier`, from Amazon's `chronos-forecasting` with the `amazon/chronos-2` weights. At each checkpoint it reads the whole history in context, and each future's inputs as known covariates. It trains on nothing |
 ```
 
 **Language models.** Each is pretrained and trains on nothing. At each checkpoint it reads the history as text, rows of $t$, $x$ and $y$, and labels each future's rows, following [the in-context pseudocode](in-context.md).
@@ -38,9 +39,9 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 ```{container} learners
 | Class | Learner |
 | --- | --- |
-| Qwen3.5-0.8B | An open-weight model from Alibaba's Qwen team, {class}`prolearn.baselines.QwenClassifier`, on a GPU |
-| Gemma 4 E2B | An open-weight model from Google DeepMind, {class}`prolearn.baselines.GemmaClassifier`, on a GPU |
-| GPT-6.2 Astra | OpenAI's model at low reasoning effort, {class}`prolearn.baselines.AstraClassifier`, whose FLOPs are unknown |
+| Qwen3.5-0.8B | An open-weight model from Alibaba's Qwen team, {class}`prolearn.baselines.QwenClassifier`, served by vLLM on a GPU |
+| Gemma 4 E2B | An open-weight model from Google DeepMind, {class}`prolearn.baselines.GemmaClassifier`, served by vLLM on a GPU |
+| GPT-6.2 Astra | OpenAI's model at low reasoning effort, {class}`prolearn.baselines.AstraClassifier`, called through OpenAI's Responses API, whose FLOPs are unknown |
 ```
 
 **Time features.**

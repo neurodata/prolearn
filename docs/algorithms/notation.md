@@ -50,9 +50,9 @@ These symbols are shared by more than one pseudocode page. A symbol that only on
 | $\theta^{(0)} \in \Theta$ | the starting parameters of a fit: $\theta_{0}$ for a batch fit, $\theta_{t-1}$ for the online MLP |
 | $\theta^{(i)} \in \Theta$ | parameters after iteration $i$ of a fit. For the trees, the first $i$ trees |
 | $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}}$ | the held-in and held-out samples of a fit |
-| $r \in \mathbb Z_{>0}$ | the number of held-out samples |
+| $r \in \mathbb Z_{>0}$ | the number of held-out units: steps in batch, samples online |
 | $\mathrm{update}(\theta, \mathcal S) \in \Theta$ | the parameters one iteration on from $\theta$, on samples $\mathcal S$ |
-| $L_{i} \in [0, \infty]$ | held-out loss after iteration $i$, the mean of $\ell^{\mathrm o}$ over the held-out samples. A batch fit sets $L_{0} = \infty$ |
+| $L_{i} \in [0, \infty]$ | held-out loss after iteration $i$: the mean over the held-out units of each unit's mean of $\ell^{\mathrm o}$. A batch fit sets $L_{0} = \infty$ |
 | $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$ |
 | $\bar I \in \lbrace 0, \ldots, I\rbrace$ | the last iteration the early stop ran |
 | $i^{\ast} \in \lbrace 0, \ldots, I\rbrace$ | the iteration with the least $L_{i}$ |

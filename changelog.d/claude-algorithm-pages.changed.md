@@ -1,2 +1,4 @@
 - The algorithms pages give the GRU and TF a page each, beside the context-learner page they share. Each page defines the symbols only it uses, and the notation page keeps the shared ones.
 - The tuning page lists only the recipes figures use, MLP and oblique forest, and gives DeepAR's sizes as run.
+- The oblique forest pair on switching with Poisson samples is published, and the trees figure draws Pro-Oblique Forest.
+- The learners table adds the oblique forest, and names the outside package behind each learner.
