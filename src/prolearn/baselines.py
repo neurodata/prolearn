@@ -369,8 +369,6 @@ class ARFClassifier:
         return self.classes_[np.argmax(proba, axis=1)]
 
 
-# The calls a worker answers, besides "close" (the protocol of WorkerClassifier).
-_CALLS = ("fit", "partial_fit", "predict", "predict_proba")
 # The parameters that start a worker, kept out of the worker's own.
 _LAUNCH_PARAMS = ("baselines_dir", "timeout", "log_file")
 # Exceptions that mean the pipe or the worker's reply is broken.
@@ -1206,14 +1204,6 @@ class WorkerClassifier:
             finalizer.detach()
         self.__dict__.pop("_launched", None)
         return self.__dict__.pop("_worker", None)
-
-    def _kill(self) -> int | None:
-        """Kill the worker's process group, and return its exit code."""
-        worker = self._detach()
-        if worker is None:
-            return None
-        _signal_group(worker)
-        return _reap(worker)
 
     def _lost(self, reason: str, *, wait: bool = True) -> WorkerError:
         """Clean up after a worker that is gone or hung, and describe it.
