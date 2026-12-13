@@ -76,9 +76,9 @@ Used by {doc}`the context learners <transformer>`. A context learner also uses $
 | $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online context learner's training query at step $s$ |
 ```
 
-## Step-GRU only
+## GRU only
 
-Used by {ref}`the Step-GRU <step-gru>`.
+Used by {ref}`the GRU <step-gru>`.
 
 ```{container} notation
 | Symbol | Meaning |

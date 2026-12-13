@@ -14,7 +14,6 @@ The script writes, into ``docs/experiments/figures/``:
   caption as Markdown, which the page includes. The caption ends with how
   many seeds the figure draws, so it stays true as seeds land.
 - ``<page>-reproduce.inc``, the page's ``run_settings.py`` commands.
-- ``generality.inc``, the table of where each learner works.
 
 A figure with nothing to draw writes an ``.inc`` that says so, so a page
 builds before its runs land. ``pages.json`` lists each page's figures, in
@@ -45,7 +44,7 @@ import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from result_folders import finished, read_runs, shown
-from run_settings import ARMS, SETTINGS
+from run_settings import ARMS
 from run_settings import FORECASTERS as FORECASTER_KINDS
 from scipy import stats
 
@@ -58,14 +57,8 @@ from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeature
 # above it. Single seeds above this are cut off at the top.
 RISK_TOP = 0.6
 
-# An arm beats chance when its prospective risk over the last quarter of its
-# run is below chance by a one-sided t-test over seeds at this level, and its
-# mean there is at least this margin below chance. Each seed gives its mean
-# over the checkpoints in that quarter, so one noisy checkpoint does not
-# decide. The margin keeps out arms at chance whose seeds happen to agree
-# closely, such as 0.497 to 0.498.
-ALPHA = 0.05
-MARGIN = 0.05
+# The share of a run's checkpoints, at its end, that a seed's late risk
+# averages over, so one noisy checkpoint does not decide.
 LAST_SHARE = 0.25
 
 
@@ -85,23 +78,6 @@ def late_risk(run: dict[str, Any]) -> float | None:
     return float(np.mean(values)) if values else None
 
 
-def beats_chance(runs: list[dict[str, Any]], chance: float) -> bool:
-    """Whether one arm's seeds end significantly below chance.
-
-    Each run gives one reading, its :func:`late_risk`. An arm with fewer than
-    two seeds, or with a run that has no reading, does not beat chance.
-    """
-    readings = [late_risk(run) for run in runs]
-    late = [value for value in readings if value is not None]
-    if len(late) < 2 or len(late) < len(readings):
-        return False
-    if np.mean(late) > chance - MARGIN:
-        return False
-    if np.ptp(late) == 0:
-        return True
-    return bool(stats.ttest_1samp(late, chance, alternative="less").pvalue < ALPHA)
-
-
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "experiments" / "figures"
 
@@ -112,9 +88,6 @@ SETTING_TITLES = {
     "linear-drift-steep": "Steep drift",
     "linear-drift-steep-single": "Steep drift, one sample per step",
 }
-# Whether each setting has one sample per step. The forecasters read one
-# value per step, so they cannot run on the others.
-ONE_SAMPLE = {name: SETTINGS[name]["samples_per_step"] == 1 for name in SETTING_TITLES}
 DRIFT = ("linear-drift-steep", "linear-drift-steep-single")
 # The harmonic arms are named for their basis on a figure that also holds
 # polynomial arms, so "Pro-MLP" never stands beside "Pro-MLP (monomial)".
@@ -563,74 +536,7 @@ PAGES: tuple[Page, ...] = (
     ),
 )
 
-# The generality table's columns, by title, and the setting each reads. The
-# forecasters run only with one sample per step, so their cells read the
-# same task with one sample per step instead.
-GENERALITY_COLUMNS = {
-    "Switching": "periodic-poisson",
-    "Steep drift": "linear-drift-steep",
-}
-FORECASTER_SETTINGS = {
-    "periodic-poisson": "periodic-single",
-    "linear-drift-steep": "linear-drift-steep-single",
-}
-# The generality table: a section per family, a row per time encoding, and
-# each row's batch arm and online arm, None where the family has none.
-GENERALITY_SECTIONS: tuple[tuple[str, tuple[tuple[str, str, str | None], ...]], ...] = (
-    (
-        "MLPs",
-        (
-            ("Fourier", "batch-mlp-harmonic", "online-mlp-harmonic"),
-            ("monomial", "batch-mlp-monomial-ahead", "online-mlp-monomial-ahead"),
-        ),
-    ),
-    (
-        "Forests",
-        (
-            ("Fourier", "batch-gbt-harmonic", "online-arf-harmonic"),
-            ("monomial", "batch-gbt-monomial-ahead", "online-arf-monomial-ahead"),
-        ),
-    ),
-    (
-        "Transformers",
-        (
-            ("Fourier", "batch-transformer-harmonic", "online-transformer-harmonic"),
-            (
-                "monomial",
-                "batch-transformer-monomial-ahead",
-                "online-transformer-monomial-ahead",
-            ),
-            ("rotary", "batch-transformer-rotary", "online-transformer-rotary"),
-        ),
-    ),
-    (
-        "Transformers (small)",
-        (
-            ("Fourier", "batch-transformer-small-harmonic", None),
-            ("monomial", "batch-transformer-small-monomial-ahead", None),
-            ("rotary", "batch-transformer-small-rotary", None),
-        ),
-    ),
-    ("GRUs", (("query offsets", "batch-gru", "online-gru"),)),
-    (
-        "Forecasters",
-        (
-            ("DeepAR", "batch-deepar", None),
-            ("DeepAR (small)", "batch-deepar-small", None),
-            ("Chronos-2", "batch-chronos2", None),
-        ),
-    ),
-    (
-        "Language models",
-        (
-            ("Qwen", "batch-qwen", None),
-            ("Gemma", "batch-gemma", None),
-            ("Astra", "batch-astra", None),
-        ),
-    ),
-)
 FORECASTERS = {slug for slug, arm in ARMS.items() if arm[1] in FORECASTER_KINDS}
-ENCODING = {"harmonic": "Fourier", "rotary": "rotary"}
 
 
 # Reading the runs.
@@ -1360,135 +1266,6 @@ def draw_page(
     return drawn, entries
 
 
-def bar(setting: str, result: Mapping[str, Any]) -> float:
-    """The risk a learner must beat in a setting: what a learner without time
-    can reach.
-
-    On the switching tasks that is chance, since each input is labeled both
-    ways in equal measure. On drift it is the risk of a boundary fitted
-    midway, by :func:`midway_risk`, since a learner without time can track
-    where the classes are.
-    """
-    if setting in DRIFT:
-        slope = result["setting"]["params"]["slope"]
-        return midway_risk(slope, result["runs"][0]["horizon"])
-    return result["reference"]["chance"]["value"]
-
-
-def verdict(root: Path, setting: str, arms: Sequence[str]) -> str:
-    """A generality cell: whether a learner beats the setting's bar, and with
-    which time encoding.
-
-    "Cannot run" when the learner needs one sample per step and the setting
-    has more. "Not run" when none of its arms is shown with a finished run.
-    "Works" when an arm beats :func:`bar` by the pages' rule, as
-    :func:`beats_chance` decides it with the bar in place of
-    chance, naming the encodings that do. Otherwise "fails".
-    """
-    if set(arms) & FORECASTERS and not ONE_SAMPLE[setting]:
-        return "cannot run"
-    working: list[str] = []
-    ran = False
-    for arm in arms:
-        result = arm_result(root, setting, arm)
-        if result is None:
-            continue
-        ran = True
-        if beats_chance(result["runs"], bar(setting, result)):
-            working.append(encoding(arm))
-    if not ran:
-        return "not run"
-    if not working:
-        return "fails"
-    named = [w for w in working if w]
-    return "works" + (f" ({', '.join(named)})" if len(arms) > 1 and named else "")
-
-
-def encoding(arm: str) -> str:
-    """The name of an arm's time encoding, for the generality table."""
-    kind = ARMS[arm][3]
-    if kind == "polynomial":
-        return ARMS[arm][0].rsplit("(", 1)[1].rstrip(")")
-    return ENCODING.get(kind or "", "")
-
-
-# Each verdict's mark in the generality table, with the key the page shows.
-# A learner that did not run, or cannot, shows a dash.
-MARKS = {
-    "works": "🟢",
-    "fails": "🔴",
-    "cannot run": "\u2013",
-    "not run": "\u2013",
-}
-
-
-def mark(cell: str) -> str:
-    """A verdict as its colored mark, followed by the encodings that work."""
-    for verdict_, symbol in MARKS.items():
-        if cell == verdict_ or cell.startswith(f"{verdict_} ("):
-            named = cell.removeprefix(verdict_).strip(" ()")
-            return f"{symbol} {named}".strip()
-    raise ValueError(f"no mark for {cell!r}")
-
-
-def glyph(cell: str, mode: str) -> str:
-    """A verdict as an HTML span: a dot in the verdict's color, filled for the
-    batch arm and outlined for the online arm, or a dash for an arm that did
-    not run. The page's stylesheet draws the dots."""
-    kind = cell.split(" (")[0]
-    if kind in ("not run", "cannot run"):
-        return '<span class="none">\u2013</span>'
-    return f'<span class="dot {kind} {mode}"></span>'
-
-
-def generality(root: Path) -> str:
-    """The generality table, as an HTML block for the page: its key above it,
-    a section per family with a rule above each, a row per time encoding, and
-    in each cell the batch arm's mark, then the online arm's."""
-    titles = list(GENERALITY_COLUMNS)
-    key = (
-        "<ul>"
-        "<li>Color marks the verdict:<ul>"
-        f"<li>Green {glyph('works', 'batch')}: beats what a learner without "
-        "time reaches</li>"
-        f"<li>Red {glyph('fails', 'batch')}: does not</li></ul></li>"
-        "<li>Fill marks the mode:<ul>"
-        f"<li>Filled {glyph('works', 'batch')}: batch</li>"
-        f"<li>Outline {glyph('works', 'online')}: online</li></ul></li>"
-        f"<li>{glyph('not run', 'batch')}: not run</li>"
-        "</ul>"
-    )
-    head = "".join(f"<th>{t}</th>" for t in titles)
-    body: list[str] = []
-    for section, rows in GENERALITY_SECTIONS:
-        body.append(
-            f'<tr class="section"><th colspan="{len(titles) + 1}">{section}</th></tr>'
-        )
-        for label, batch, online in rows:
-            cells = []
-            for setting in GENERALITY_COLUMNS.values():
-                if batch in FORECASTERS:
-                    setting = FORECASTER_SETTINGS[setting]
-                marks = [
-                    glyph(verdict(root, setting, (arm,)), mode)
-                    if arm
-                    else glyph("not run", mode)
-                    for arm, mode in ((batch, "batch"), (online, "online"))
-                ]
-                cells.append(f"<td>{' '.join(marks)}</td>")
-            body.append(f"<tr><td>{label}</td>{''.join(cells)}</tr>")
-    table = (
-        '<table class="generality">'
-        f"<thead><tr><th></th>{head}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table>"
-    )
-    return (
-        "```{raw} html\n"
-        f'<div class="generality generality-key">{key}</div>\n{table}\n'
-        "```\n"
-    )
-
-
 def pages_and_arms() -> Iterator[tuple[str, str, str]]:
     """Every page, setting and arm the map names."""
     for page in PAGES:
@@ -1502,14 +1279,12 @@ PAGES_NAME = "pages.json"
 
 
 def draw_all(root: Path, out: Path) -> None:
-    """Draw every page and the generality table into ``out``, and list them
-    in ``pages.json``."""
+    """Draw every page into ``out``, and list them in ``pages.json``."""
     out.mkdir(parents=True, exist_ok=True)
     listed = []
     for page in PAGES:
         _, entries = draw_page(root, page, out)
         listed.append({"slug": page.slug, "figures": entries})
-    write_whole(out / "generality.inc", generality(root))
     drawn: dict[str, Any] = {
         "drawn": datetime.now(UTC).isoformat(timespec="seconds"),
         "pages": listed,

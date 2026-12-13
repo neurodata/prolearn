@@ -4,26 +4,12 @@ Each page makes one claim and shows the runs behind it. [Settings](../settings/i
 
 ```{toctree}
 :maxdepth: 1
-:caption: Prospective learners
 
 prospective-learning
 infinitely-many-tasks
 trees
-```
-
-```{toctree}
-:maxdepth: 1
-:caption: Other learners
-
 context-learning
 forecasters
 online-learning
-```
-
-```{toctree}
-:maxdepth: 1
-:caption: Across settings
-
 size-and-cost
-generality
 ```
