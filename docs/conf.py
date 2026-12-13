@@ -60,6 +60,9 @@ html_static_path = ["_static"]
 _pages = Path(__file__).parent / "experiments" / "figures" / "pages.json"
 html_extra_path = [str(_pages)] if _pages.exists() else []
 html_css_files = ["theme.css", "notation.css"]
+# The examples sit under no section of the top bar, so they have no section
+# sidebar to show.
+html_sidebars: dict[str, list[str]] = {"auto_examples/**": []}
 html_theme_options = {
     "github_url": "https://github.com/neurodata/prolearn",
     "navigation_with_keys": False,

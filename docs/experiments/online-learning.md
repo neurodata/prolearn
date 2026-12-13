@@ -1,6 +1,6 @@
 # Online prospective learning
 
-An MLP that updates on each step's samples, and never refits on the past, leaves chance when it reads time. Without time it stays at chance. [Settings](settings.md) defines the switching task.
+An MLP that updates on each step's samples, and never refits on the past, leaves chance when it reads time. Without time it stays at chance. [Switching](../settings/switching.md) defines the task.
 
 ```{include} figures/r5-online.inc
 ```

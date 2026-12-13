@@ -1,6 +1,6 @@
 # Prospective learning works with infinitely many tasks
 
-On drift the rule changes at every step and never repeats, so every step is a new task. An MLP that reads time still falls well below a boundary fitted midway. Without time it stays near chance. [Settings](settings.md) defines drift.
+On drift the rule changes at every step and never repeats, so every step is a new task. An MLP that reads time still falls well below a boundary fitted midway. Without time it stays near chance. [Drift](../settings/steep-drift.md) defines the task.
 
 ```{include} figures/r2-drift.inc
 ```

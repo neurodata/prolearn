@@ -4,3 +4,10 @@
   white-space: nowrap;
   width: 1%;
 }
+
+/* A learner table's Class column stays on one line, and widens to fit. */
+.learners table td:first-child,
+.learners table th:first-child {
+  white-space: nowrap;
+  width: 1%;
+}

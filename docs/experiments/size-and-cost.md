@@ -1,6 +1,6 @@
 # Low risk does not need a large model
 
-On the switching task with one sample per step, a Transformer with a few thousand parameters reaches lower risk than one with about a hundred thousand, at about a hundredth of its training FLOPs. [Settings](settings.md) defines the task.
+On the switching task with one sample per step, a Transformer with a few thousand parameters reaches lower risk than one with about a hundred thousand, at about a hundredth of its training FLOPs. [Switching](../settings/switching.md) defines the task.
 
 ```{include} figures/r6-flops.inc
 ```

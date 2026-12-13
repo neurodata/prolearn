@@ -10,15 +10,11 @@ The experiments fill $f$ with a Transformer or a GRU. In the Transformer, each c
 
 Each runs in batch and online modes. OTF, RoPE-OTF and Pro-OTF are the online versions.
 
-In the GRU, a recurrent network reads the context oldest first, one sample at a time, as its input and label. A head joins its final state, the query's input and a learned embedding of the query's offset from the context's latest sample. It trains as the Transformer does. Two arms differ in how time enters $f$:
+In the GRU, a recurrent network reads the context oldest first, one sample at a time, as its input and label. It reads no time features. From the context's last step it ticks on to the query's step, one tick per step, on empty inputs, so any clock it keeps comes from its own state. A head joins its final state and the query's input. It trains as the Transformer does. {ref}`Its predictive distribution <step-gru>` is below.
 
-- **GRU:** no time. The recurrent network never sees a step.
-- **Pro-GRU:** each context sample's input carries $\phi_{t}(s)$ of its step, and the query's input in the head carries $\phi_{t}(s)$ of the query's step, as in Pro-TF. The offset embedding stays.
-- **Step-GRU:** no time features and no offset embedding. The recurrent network ticks on from the context's last step to the query's step, one tick per step, on empty inputs, so any clock it keeps comes from its own state. {ref}`Its predictive distribution <step-gru>` is below.
+An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each of the $H$ offsets, in place of the ticks. Figures label it GRU (offset table).
 
-The switching experiments run the Step-GRU and RoPE-TF at about Pro-MLP's size, labeled GRU and TF. That TF's rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features, set by `rope_base="harmonic"` and `rope_stride=3`. There, the GRU with the offset embedding is labeled GRU (offset table), and the Transformer whose queries take the next place is labeled TF (no query place).
-
-GRU and OGRU are the GRU's batch and online versions.
+The switching experiments run the GRU and RoPE-TF at about Pro-MLP's size, labeled GRU and TF. That TF's rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features, set by `rope_base="harmonic"` and `rope_stride=3`. There, the Transformer whose queries take the next place is labeled TF (no query place).
 
 ## Algorithm: the context learner
 
@@ -28,7 +24,7 @@ Keeps the samples of its latest $m$ steps, each with its raw step, updates its p
 
 - $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
 - $f(\cdot \mid s, x, \mathcal K; \theta)$: a predictive distribution from a sequence model, such as a Transformer
-- $\phi$: time features, for Pro-TF and Pro-GRU. Some fit a window to the steps seen, such as polynomial features
+- $\phi$: time features, for Pro-TF. Some fit a window to the steps seen, such as polynomial features
 - $C$: the context length
 - $H$ and $w_{\Delta}$: the horizon and the offset weights
 - a mode: batch or online
@@ -92,9 +88,9 @@ Each $\Delta_{s} \le H$ is drawn with probability proportional to $w_{\Delta}$, 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier` or {class}`prolearn.nn.TorchGRUClassifier`, which share these steps. Its `fit` takes `early_stopping`, `validation_fraction`, `validation_loss`, `tol`, `n_iter_no_change` and `max_iter`, and `n_queries` is $B$. Online, its `buffer_size` is $C + H + B$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps. Prediction, and the scoring of held-out samples in `fit`, compute each context token once per block, and each query attends to the context and to itself, so they compute only the attention the mask keeps.
 
 (step-gru)=
-## Algorithm: the Step-GRU's predictive distribution
+## Algorithm: the GRU's predictive distribution
 
-The GRU joins its final state to a learned embedding of the query's offset, one vector for each of the $H$ offsets, so nothing ties one offset to the offset a period later. The Step-GRU drops that embedding. It reaches each query by ticking on through the steps up to the query's step. It changes only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as above, with the same losses. It assumes one sample per step. Each comment says how a step differs from the GRU's.
+The GRU reaches each query by ticking on through the steps up to the query's step. It fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as above, with the same losses. It assumes one sample per step.
 
 **Input:**
 
@@ -109,10 +105,10 @@ The GRU joins its final state to a learned embedding of the query's offset, one 
 <!-- step: stepwise_gru.roll -->
 <!-- step: stepwise_gru.read -->
 
-1. **embed:** $v_{r} = (x_{r}, e(y_{r}), 0)$ for $r = t_{0}, \ldots, t$ `# GRU: no last coordinate`
-2. **recur:** $z_{r} = \gamma(z_{r-1}, v_{r}; \theta^{c})$ for $r = t_{0}, \ldots, t$, from $z_{t_{0}-1} = 0$ `# GRU: the same`
-3. **roll forward:** $z_{r} = \gamma(z_{r-1}, v^{\varnothing}; \theta^{c})$ for $r = t + 1, \ldots, s$ `# GRU: no roll forward`
-4. **read out:** $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ is the softmax of $\eta(z_{s}, x; \theta^{h})$ `# GRU: the head also reads an embedding of the offset s - t`
+1. **embed:** $v_{r} = (x_{r}, e(y_{r}), 0)$ for $r = t_{0}, \ldots, t$
+2. **recur:** $z_{r} = \gamma(z_{r-1}, v_{r}; \theta^{c})$ for $r = t_{0}, \ldots, t$, from $z_{t_{0}-1} = 0$
+3. **roll forward:** $z_{r} = \gamma(z_{r-1}, v^{\varnothing}; \theta^{c})$ for $r = t + 1, \ldots, s$
+4. **read out:** $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ is the softmax of $\eta(z_{s}, x; \theta^{h})$
 
 A query at offset $\Delta$ reads $z_{t+\Delta}$, which does not depend on its input. So one roll forward per context, to its farthest query, serves all its queries, in training and in prediction. The roll forward feeds empty inputs, though the future's inputs are known at prediction, so each query's prediction stays independent of the others.
 

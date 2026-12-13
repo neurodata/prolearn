@@ -148,3 +148,9 @@ html[data-theme="dark"] .toc-entry a.nav-link.active {
 .table thead tr {
   border-bottom-color: var(--pst-color-text-muted);
 }
+
+/* sphinx-gallery opens each example with a note pointing to the download
+ * links at its end. The links stay. The note goes. */
+.sphx-glr-download-link-note {
+  display: none;
+}

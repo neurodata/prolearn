@@ -306,14 +306,12 @@ def evaluate_over_time(
         instantaneous = None
         guess = None
         if evaluated and new.size and (fitted or not batch):
-            # step: evaluate.instantaneous
             with meter.measure("predict", n_samples=new.size):
                 guess = estimator.predict(inputs[new], t=steps[new])
             _declare_flops(meter, estimator)
             instantaneous = _error_rate(guess, labels[new])
         epochs = None
         if s and batch:
-            # step: evaluate.learn
             refit = evaluated and bool(buffer.size + new.size)
             with meter.measure("perceive"):
                 # step: batch.perceive
@@ -330,7 +328,6 @@ def evaluate_over_time(
                 epochs = _count(estimator, "n_iter_")
                 fitted = True
         elif s:
-            # step: evaluate.learn
             with meter.measure("perceive"):
                 # step: online.perceive
                 # step: online_transformer.perceive
@@ -343,7 +340,6 @@ def evaluate_over_time(
         if not evaluated:
             report(s)
             continue
-        # step: evaluate.prospective
         rows = checkpoint_of == s
         future_X = np.asarray(futures["X"], dtype=np.float64)[rows]
         future_t = np.asarray(futures["t"], dtype=np.int64)[rows]
