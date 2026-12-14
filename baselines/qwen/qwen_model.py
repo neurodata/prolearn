@@ -209,6 +209,10 @@ class QwenModel(AstraModel):
     api_base : str, optional
         A running server's address, such as ``http://127.0.0.1:8000/v1``.
         By default the model starts its own.
+    constrain_reply : bool, default=False
+        Force the answer after any thinking to one line ``i,y`` per query
+        row, for ``i`` from 1 in order and ``y`` 0 or 1, by vLLM's
+        structured outputs.
     """
 
     def __init__(
@@ -233,6 +237,7 @@ class QwenModel(AstraModel):
         start_timeout: float = 1800.0,
         server_args: Sequence[str] = (),
         api_base: str | None = None,
+        constrain_reply: bool = False,
     ) -> None:
         super().__init__(
             model=model,
@@ -257,6 +262,7 @@ class QwenModel(AstraModel):
         self.vllm = vllm
         self.start_timeout = start_timeout
         self.server_args = list(server_args)
+        self.constrain_reply = constrain_reply
         self.base = None if api_base is None else api_base.rstrip("/")
         self.server: subprocess.Popen[bytes] | None = None
         self._start_lock = threading.Lock()
@@ -366,10 +372,11 @@ class QwenModel(AstraModel):
     # The calls.
 
     def request(self, prompt: str) -> dict[str, Any]:
-        """The chat request for one prompt, with thinking capped or off."""
+        """The chat request for one prompt, with thinking capped or off, and
+        the answer forced to one ``i,y`` line per row with ``constrain_reply``."""
         rows = count_rows(prompt)
         thinking = self.thinking_budget > 0
-        call = {
+        call: dict[str, Any] = {
             "model": self.model,
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": self.thinking_budget + ANSWER_MARGIN + TOKENS_PER_ROW * rows,
@@ -381,6 +388,11 @@ class QwenModel(AstraModel):
         }
         if thinking:
             call["thinking_token_budget"] = self.thinking_budget
+        if self.constrain_reply:
+            # vLLM forces only the answer, after the thinking ends.
+            call["structured_outputs"] = {
+                "regex": "".join(f"{i},[01]\n" for i in range(1, rows + 1))
+            }
         return call
 
     def _call_once(self, prompt: str) -> Reply:

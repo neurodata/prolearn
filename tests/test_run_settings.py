@@ -188,6 +188,27 @@ def test_gemma_arm(script: ModuleType) -> None:
     assert (params["thinking_budget"], params["max_rows_per_call"]) == (0, 20)
 
 
+def test_gemma_grid(script: ModuleType) -> None:
+    """Six Gemma 4 arms on periodic-poisson, three sizes by two thinking
+    budgets, each pair alike but for the budget, with forced answers, one
+    call per future, the GPU and the Gemma license."""
+    grid = script.GEMMA_GRID
+    assert len(grid) == 6
+    for size in ("e2b", "12b", "31b"):
+        off, on = grid[f"batch-gemma-{size}"], grid[f"batch-gemma-{size}-think"]
+        assert off["model"] == on["model"] == f"google/gemma-4-{size.upper()}-it"
+        assert (off["thinking_budget"], on["thinking_budget"]) == (0, 16384)
+    for slug in grid:
+        assert slug in script.NAMED_ONLY
+        assert slug in script.SETTINGS["periodic-poisson"]["arms"]
+        assert script.arm_fields(slug)["family"] == "batch LLM"
+        model = script.GemmaClassifier(seed=3, **script.GEMMA_GRID_RECIPE, **grid[slug])
+        params = script.language_model_params(model)
+        assert params["constrain_reply"] is True
+        assert params["max_rows_per_call"] is None
+        assert params["model"] == grid[slug]["model"]
+
+
 def test_qwen_asks_for_20_rows_per_call(script: ModuleType) -> None:
     """The arm caps each call at QWEN_ROWS_PER_CALL query rows, and records it."""
     assert script.QWEN_ROWS_PER_CALL == 20
@@ -237,7 +258,7 @@ def test_the_job_names_the_gpu_its_arms_train_on(
     for slug, (algorithm, kind, _, _) in script.ARMS.items():
         expected = (
             "NVIDIA L40S"
-            if algorithm in ("Qwen", "Gemma")
+            if algorithm in ("Qwen", "Gemma") or slug in script.GEMMA_GRID
             else "GPU on cuda"
             if kind in script.GPU_KINDS
             else None
