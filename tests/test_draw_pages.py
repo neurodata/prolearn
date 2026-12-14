@@ -131,8 +131,8 @@ def test_weight_counts_match_every_recorded_count(pages: ModuleType) -> None:
             continue
         last = max((json.loads(line) for line in lines), key=lambda r: r["t"])
         recorded = (last.get("parameters") or {}).get("value")
-        entry = json.loads(stored.read_text())["run"]
-        count = pages.weight_count(entry)
+        config = json.loads(stored.read_text())
+        count = pages.weight_count(config["run"], config["setting"]["name"])
         if recorded is None or count is None:
             continue
         assert count == recorded, stored
