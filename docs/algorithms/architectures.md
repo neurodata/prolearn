@@ -1,8 +1,8 @@
 # Architectures
 
-One diagram per learner the experiments run. Each draws the step a learner uses to predict. A plain circle is a source, a gray rounded box a featurizer with one input, a green circle a combiner with two or more inputs, a heavy box a collapsed named subgraph, and a blue wire a state carried to the next step. Gray wires carry values, and numbers on wires are widths. The weight counts assume one input and two classes, as on the switching and drift settings. `experiments/draw_architectures.py` draws every figure.
+One diagram per network the experiments run. Each draws the step a learner uses to predict. A plain circle is a source, a gray rounded box a featurizer with one input, a green circle a combiner with two or more inputs, a heavy box a collapsed named subgraph, and a blue wire a state carried to the next step. Gray wires carry values, and numbers on wires are widths. The weight counts assume one input and two classes, as on the switching and drift settings. `experiments/draw_architectures.py` draws every figure.
 
-GPT-6.2 Astra is not drawn, since OpenAI does not publish its architecture.
+The tree learners, Forest, Oblique Forest and the online forests, have no network to draw, and [the Algorithms page](index.md) defines them. GPT-6.2 Astra is not drawn, since OpenAI does not publish its architecture.
 
 (arch-mlp)=
 ## Pro-MLP and MLP

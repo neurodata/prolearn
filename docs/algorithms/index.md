@@ -1,6 +1,6 @@
 # Algorithms
 
-The Learners section names the learners the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, and [the notation page](notation.md) defines those shared across pages. [Architectures](architectures.md) draws each learner's network.
+The Learners section names the learners the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, and [the notation page](notation.md) defines those shared across pages. [Architectures](architectures.md) draws each network learner.
 
 ## Learners
 
