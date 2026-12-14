@@ -445,7 +445,6 @@ class Fig:
 font-family="Helvetica, Arial, sans-serif">
   <style>
     svg {{ color: #222; }}
-    @media (prefers-color-scheme: dark) {{ svg {{ color: #ddd; }} }}
   </style>
   <defs>
     <marker id="a" {marker} fill="currentColor" opacity="0.5"/></marker>
