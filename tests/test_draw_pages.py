@@ -338,3 +338,27 @@ def test_a_figure_without_a_stream_draws_its_time_blind_line(
     assert pages.BLIND_LABEL in labels
     assert spec.blind in ax.get_yticks()
     plt.close(figure)
+
+
+def test_architecture_figures_match_their_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The committed schematics are what experiments/draw_architectures.py
+    draws, so a change to the script redraws them."""
+    import importlib.util
+
+    path = ROOT / "experiments" / "draw_architectures.py"
+    spec = importlib.util.spec_from_file_location("draw_architectures", path)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "HERE", tmp_path)
+    committed = ROOT / "docs" / "algorithms" / "architectures"
+    names = sorted(p.stem for p in committed.glob("*.svg"))
+    assert names
+    for name in names:
+        getattr(module, name)()
+        assert (tmp_path / f"{name}.svg").read_text() == (
+            committed / f"{name}.svg"
+        ).read_text(), name
