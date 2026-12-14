@@ -539,7 +539,9 @@ GEMMA_NO_THINKING = {"thinking_budget": 0}
 # each answer to one i,y line per row, so a future's 200 rows go out in one
 # call, and the model thinks once per future. A 32k context holds the 500
 # steps of history, the thinking and the answer. 64 calls at once keep the
-# GPU busy while each thinks.
+# GPU busy while each thinks. Each server runs on one GPU, so the 31B, about
+# 61 GB of bf16 weights, needs one of at least 80 GB, such as an H200 or a
+# B200. On a smaller GPU its server fails at start.
 GEMMA_GRID_RECIPE: dict[str, Any] = {
     "temperature": 0.6,
     "top_p": 0.95,
