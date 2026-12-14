@@ -355,7 +355,7 @@ TYPICAL: dict[str, Any] = {
     **fixed_epochs(100),
     "early_stopping": False,
 }
-# Two GRU layers of 16 and a head of 8, 2,850 parameters.
+# Two GRU layers of 16 and a head of 8, 2,802 parameters.
 ARM_OPTIONS["batch-gru-step"] = {
     **TYPICAL,
     "rollout": True,
