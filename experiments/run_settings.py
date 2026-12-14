@@ -532,6 +532,32 @@ QWEN_NO_THINKING = {"thinking_budget": 0, "temperature": 0.7, "top_p": 0.8}
 QWEN_ROWS_PER_CALL = 20
 # Gemma answers without thinking, with the model card's sampling (issue 190).
 GEMMA_NO_THINKING = {"thinking_budget": 0}
+# The Gemma 4 grid: three sizes, each with thinking off and with up to 16,384
+# thinking tokens per call, so a pair of arms differs only in the budget.
+# Every arm samples at temperature 0.6, top_p 0.95 and top_k 64, the
+# settings of the scratch runs where Gemma 4 31B left chance. vLLM forces
+# each answer to one i,y line per row, so a future's 200 rows go out in one
+# call, and the model thinks once per future. A 32k context holds the 500
+# steps of history, the thinking and the answer. 64 calls at once keep the
+# GPU busy while each thinks.
+GEMMA_GRID_RECIPE: dict[str, Any] = {
+    "temperature": 0.6,
+    "top_p": 0.95,
+    "top_k": 64,
+    "presence_penalty": 0.0,
+    "constrain_reply": True,
+    "max_model_len": 32768,
+    "max_concurrency": 64,
+}
+GEMMA_THINKING_BUDGET = 16384
+GEMMA_GRID: dict[str, dict[str, Any]] = {
+    f"batch-gemma-{size}{suffix}": {
+        "model": f"google/gemma-4-{size.upper()}-it",
+        "thinking_budget": budget,
+    }
+    for size in ("e2b", "12b", "31b")
+    for suffix, budget in (("", 0), ("-think", GEMMA_THINKING_BUDGET))
+}
 # The language models whose vLLM server runs on the job's GPU.
 GPU_LANGUAGE_MODELS = {"Qwen", "Gemma"}
 # Dollars per million tokens of gpt-6.2-astra, OpenAI's standard prices for
@@ -591,7 +617,9 @@ def job_gpu(slugs: list[str], device: str) -> str | None:
     server, not this process, runs on the GPU, so the driver names it. A job
     of several arms records one GPU, as it records one machine.
     """
-    if any(ARMS[slug][0] in GPU_LANGUAGE_MODELS for slug in slugs):
+    if any(
+        ARMS[slug][0] in GPU_LANGUAGE_MODELS or slug in GEMMA_GRID for slug in slugs
+    ):
         return nvidia_gpu()
     if any(ARMS[slug][1] in GPU_KINDS for slug in slugs):
         chosen = network_device(device)
@@ -1005,6 +1033,8 @@ def run(
                 **QWEN_NO_THINKING,
             )
             if algorithm == "Qwen"
+            else GemmaClassifier(seed=seed, **GEMMA_GRID_RECIPE, **GEMMA_GRID[slug])
+            if slug in GEMMA_GRID
             else GemmaClassifier(
                 seed=seed,
                 max_concurrency=ASTRA_CONCURRENCY,
@@ -1015,8 +1045,9 @@ def run(
             else AstraClassifier(prices=ASTRA_PRICES, max_concurrency=ASTRA_CONCURRENCY)
         )
         params = language_model_params(model)
-        if algorithm in WEIGHTS_LICENSES:
-            params["weights_license"] = WEIGHTS_LICENSES[algorithm]
+        weights = "Gemma" if slug in GEMMA_GRID else algorithm
+        if weights in WEIGHTS_LICENSES:
+            params["weights_license"] = WEIGHTS_LICENSES[weights]
     elif kind == "ARF":
         # Import River before the meter starts, so that no run's training
         # time includes the import.

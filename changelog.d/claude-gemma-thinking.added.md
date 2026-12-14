@@ -1,0 +1,1 @@
+Six Gemma 4 arms on periodic-poisson: E2B, 12B and 31B, each with thinking off and with up to 16,384 thinking tokens per call. The Qwen and Gemma workers can force each answer to one `i,y` line per row, and the Gemma worker knows the sizes of the 12B and 31B for its FLOPs estimate.

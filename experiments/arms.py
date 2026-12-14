@@ -99,6 +99,12 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "batch-astra": ("Astra", "LLM", "batch", "steps"),
     "batch-qwen": ("Qwen", "LLM", "batch", "steps"),
     "batch-gemma": ("Gemma", "LLM", "batch", "steps"),
+    "batch-gemma-e2b": ("Gemma 4 E2B", "LLM", "batch", "steps"),
+    "batch-gemma-e2b-think": ("Gemma 4 E2B, thinking", "LLM", "batch", "steps"),
+    "batch-gemma-12b": ("Gemma 4 12B", "LLM", "batch", "steps"),
+    "batch-gemma-12b-think": ("Gemma 4 12B, thinking", "LLM", "batch", "steps"),
+    "batch-gemma-31b": ("Gemma 4 31B", "LLM", "batch", "steps"),
+    "batch-gemma-31b-think": ("Gemma 4 31B, thinking", "LLM", "batch", "steps"),
     "batch-mlp-monomial-ahead": ("Pro-MLP (monomial)", "MLP", "batch", "polynomial"),
     "batch-mlp-legendre-ahead": ("Pro-MLP (Legendre)", "MLP", "batch", "polynomial"),
     "online-mlp-monomial-ahead": (
@@ -219,7 +225,17 @@ GPU_KINDS = ("Transformer", "GRU")
 
 # The arms that run only when ``--arms`` names them: the language models,
 # since Astra bills by the token and Qwen and Gemma need a Linux GPU.
-NAMED_ONLY = {"batch-astra", "batch-qwen", "batch-gemma"}
+NAMED_ONLY = {
+    "batch-astra",
+    "batch-qwen",
+    "batch-gemma",
+    "batch-gemma-e2b",
+    "batch-gemma-e2b-think",
+    "batch-gemma-12b",
+    "batch-gemma-12b-think",
+    "batch-gemma-31b",
+    "batch-gemma-31b-think",
+}
 
 # Each setting's arms, in the order a run of the setting runs them.
 SETTING_ARMS: dict[str, list[str]] = {
@@ -250,6 +266,12 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-qwen",
         "batch-gemma",
         "batch-astra",
+        "batch-gemma-e2b",
+        "batch-gemma-e2b-think",
+        "batch-gemma-12b",
+        "batch-gemma-12b-think",
+        "batch-gemma-31b",
+        "batch-gemma-31b-think",
         "batch-transformer-small-harmonic",
         "batch-transformer-small-monomial-ahead",
         "batch-transformer-small-rotary",

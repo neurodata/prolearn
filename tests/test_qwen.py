@@ -158,6 +158,22 @@ def test_a_zero_budget_turns_thinking_off() -> None:
     assert body["max_tokens"] == qwen_model.ANSWER_MARGIN + 3 * 8
     assert "tools" not in body
     assert "seed" not in body
+    assert "structured_outputs" not in body
+
+
+def test_a_forced_answer_is_one_line_per_row() -> None:
+    """With constrain_reply, vLLM may answer only lines 1,y to n,y in order,
+    with y 0 or 1, and the thinking stays free."""
+    X, y, t = history()
+    body = QwenModel(thinking_budget=100, constrain_reply=True).request(
+        build_prompt(X, y, t, X, t)
+    )
+    pattern = body["structured_outputs"]["regex"]
+    assert pattern == "1,[01]\n2,[01]\n3,[01]\n"
+    assert re.fullmatch(pattern, "1,0\n2,1\n3,1\n")
+    assert not re.fullmatch(pattern, "1,0\n3,1\n2,1\n")
+    assert not re.fullmatch(pattern, "1,0\n2,2\n3,1\n")
+    assert body["thinking_token_budget"] == 100
 
 
 def test_read_chat_reads_the_answer_tools_and_usage() -> None:

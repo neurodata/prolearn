@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gemma_model
 import numpy as np
+import pytest
 from gemma_model import GemmaModel
 from qwen_model import USAGE_FIELDS, QwenModel, Reply
 
@@ -49,6 +50,23 @@ def test_flops_leave_out_the_per_layer_tables_and_size_keeps_them() -> None:
     weights = gemma_model.LANGUAGE_PARAMETERS + gemma_model.PER_LAYER_EMBEDDINGS
     assert gemma.model_size() == (weights, 2 * weights)
     assert GemmaModel(dtype="auto").model_size() is None
+
+
+def test_the_larger_checkpoints_have_their_own_sizes() -> None:
+    """The 12B and 31B count their own parameters and have no per-layer
+    tables. A checkpoint the table lacks needs its sizes given."""
+    for name, parameters in (
+        ("google/gemma-4-12B-it", 11_907_350_320),
+        ("google/gemma-4-31B-it", 30_697_345_340),
+    ):
+        gemma = GemmaModel(model=name)
+        assert (gemma.parameters, gemma.per_layer_embeddings) == (parameters, 0)
+        assert gemma.model_size() == (parameters, 2 * parameters)
+    with pytest.raises(ValueError, match="SIZES"):
+        GemmaModel(model="google/gemma-4-E4B-it")
+    assert GemmaModel(
+        model="google/gemma-4-E4B-it", parameters=1, per_layer_embeddings=2
+    ).model_size() == (3, 6)
 
 
 def test_rows_go_out_in_chunks() -> None:

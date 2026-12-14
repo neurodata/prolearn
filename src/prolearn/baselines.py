@@ -1757,6 +1757,9 @@ class QwenClassifier(WorkerClassifier):
         The seconds the server may take to start, with any download.
     api_base : str, optional
         A running server's address. By default the worker starts its own.
+    constrain_reply : bool, default=False
+        Force the answer after any thinking to one line ``i,y`` per query
+        row, numbered from 1 in order, with ``y`` 0 or 1.
     baselines_dir, timeout, log_file
         As for :class:`WorkerClassifier`.
     """
@@ -1783,6 +1786,7 @@ class QwenClassifier(WorkerClassifier):
         max_model_len: int | None = None,
         start_timeout: float = 1800.0,
         api_base: str | None = None,
+        constrain_reply: bool = False,
         *,
         baselines_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
@@ -1805,6 +1809,7 @@ class QwenClassifier(WorkerClassifier):
         self.max_model_len = max_model_len
         self.start_timeout = start_timeout
         self.api_base = api_base
+        self.constrain_reply = constrain_reply
         super().__init__(
             baselines_dir=baselines_dir, timeout=timeout, log_file=log_file
         )
@@ -1829,10 +1834,12 @@ class QwenClassifier(WorkerClassifier):
 
 
 class GemmaClassifier(QwenClassifier):
-    """Gemma 4 E2B's labels for each future, from the history in context.
+    """Gemma 4's labels for each future, from the history in context.
 
-    Gemma 4 E2B is an open-weight language model from Google DeepMind,
-    under Apache-2.0, with 2.3B effective parameters. It runs as
+    Gemma 4 is a family of open-weight language models from Google
+    DeepMind, under Apache-2.0. By default it runs Gemma 4 E2B, with 2.3B
+    effective parameters. The worker knows the sizes of Gemma 4 E2B, 12B
+    and 31B, for its FLOPs estimate. It runs as
     :class:`QwenClassifier` does, with the same prompt, reply format, retry
     rule and records, and only the model swapped. The worker,
     ``baselines/gemma/``, starts a vLLM server on this machine's GPU at the
@@ -1852,7 +1859,8 @@ class GemmaClassifier(QwenClassifier):
         The sampling settings. By default the model card's: 1.0, 0.95 and
         64, with no presence penalty.
     seed, n_retries, n_failures, backoff, call_timeout, max_concurrency, \
-max_rows_per_call, dtype, max_model_len, start_timeout, api_base
+max_rows_per_call, dtype, max_model_len, start_timeout, api_base, \
+constrain_reply
         As for :class:`QwenClassifier`.
     baselines_dir, timeout, log_file
         As for :class:`WorkerClassifier`.
@@ -1879,6 +1887,7 @@ max_rows_per_call, dtype, max_model_len, start_timeout, api_base
         max_model_len: int | None = None,
         start_timeout: float = 1800.0,
         api_base: str | None = None,
+        constrain_reply: bool = False,
         *,
         baselines_dir: str | os.PathLike[str] | None = None,
         timeout: float | None = None,
@@ -1902,6 +1911,7 @@ max_rows_per_call, dtype, max_model_len, start_timeout, api_base
             max_model_len=max_model_len,
             start_timeout=start_timeout,
             api_base=api_base,
+            constrain_reply=constrain_reply,
             baselines_dir=baselines_dir,
             timeout=timeout,
             log_file=log_file,

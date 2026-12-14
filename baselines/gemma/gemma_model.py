@@ -1,4 +1,4 @@
-"""Gemma 4 E2B, labeling each future in context, on a local vLLM server.
+"""Gemma 4, labeling each future in context, on a local vLLM server.
 
 This module needs only NumPy, so the tests import it without vLLM.
 
@@ -11,7 +11,7 @@ Gemma 4 E2B gives each decoder layer its own embedding of each token. These
 per-layer tables are only looked up, so the FLOPs estimate leaves them out,
 as it leaves out the vision and audio encoders, which a text-only server
 never runs. The model's size counts the tables, since they are weights the
-server holds.
+server holds. Gemma 4 12B and 31B have no per-layer tables.
 """
 
 from __future__ import annotations
@@ -27,10 +27,18 @@ from qwen_model import DTYPE_BYTES, QwenModel
 LANGUAGE_PARAMETERS = 2_298_639_651
 # The per-layer embedding tables, looked up and never multiplied.
 PER_LAYER_EMBEDDINGS = 2_348_810_240
+# Each checkpoint's language model parameters, without the vision and audio
+# encoders and the per-layer embedding tables, and its per-layer tables. The
+# 12B and 31B were counted from their safetensors headers on 2026-12-14.
+SIZES = {
+    "google/gemma-4-E2B-it": (LANGUAGE_PARAMETERS, PER_LAYER_EMBEDDINGS),
+    "google/gemma-4-12B-it": (11_907_350_320, 0),
+    "google/gemma-4-31B-it": (30_697_345_340, 0),
+}
 
 
 class GemmaModel(QwenModel):
-    """Gemma 4 E2B's labels for each future, from the history in context.
+    """Gemma 4's labels for each future, from the history in context.
 
     Parameters
     ----------
@@ -41,16 +49,22 @@ class GemmaModel(QwenModel):
     temperature, top_p, top_k, presence_penalty : float, int
         The sampling settings. By default the model card's: 1.0, 0.95 and
         64, with no presence penalty.
-    parameters : int, default=2298639651
+    parameters : int, optional
         The language model's parameters without its per-layer embedding
-        tables, for the FLOPs estimate.
-    per_layer_embeddings : int, default=2348810240
+        tables, for the FLOPs estimate. By default ``SIZES``'s for
+        ``model``.
+    per_layer_embeddings : int, optional
         The per-layer embedding tables' parameters, counted in the model's
-        size but not its FLOPs.
+        size but not its FLOPs. By default ``SIZES``'s for ``model``.
     seed, n_retries, n_failures, backoff, call_timeout, max_concurrency, \
 max_rows_per_call, dtype, max_model_len, vllm, start_timeout, server_args, \
-api_base
+api_base, constrain_reply
         As for :class:`qwen_model.QwenModel`.
+
+    Raises
+    ------
+    ValueError
+        If ``model`` is not in ``SIZES`` and either size is not given.
     """
 
     def __init__(
@@ -68,15 +82,22 @@ api_base
         call_timeout: float = 1800.0,
         max_concurrency: int = 4,
         max_rows_per_call: int | None = None,
-        parameters: int = LANGUAGE_PARAMETERS,
-        per_layer_embeddings: int = PER_LAYER_EMBEDDINGS,
+        parameters: int | None = None,
+        per_layer_embeddings: int | None = None,
         dtype: str = "bfloat16",
         max_model_len: int | None = None,
         vllm: str = "vllm",
         start_timeout: float = 1800.0,
         server_args: Sequence[str] = (),
         api_base: str | None = None,
+        constrain_reply: bool = False,
     ) -> None:
+        if (parameters is None or per_layer_embeddings is None) and model not in SIZES:
+            raise ValueError(f"give the sizes of {model}, which SIZES lacks")
+        known = SIZES.get(model, (0, 0))
+        parameters = known[0] if parameters is None else parameters
+        if per_layer_embeddings is None:
+            per_layer_embeddings = known[1]
         super().__init__(
             model=model,
             thinking_budget=thinking_budget,
@@ -98,6 +119,7 @@ api_base
             start_timeout=start_timeout,
             server_args=server_args,
             api_base=api_base,
+            constrain_reply=constrain_reply,
         )
         self.per_layer_embeddings = per_layer_embeddings
 
