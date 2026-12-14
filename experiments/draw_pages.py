@@ -88,6 +88,7 @@ SETTING_TITLES = {
     "hierarchical-markov": "Hierarchical Markov",
 }
 DRIFT = ("linear-drift-steep", "linear-drift-steep-single")
+HIERARCHICAL = ("hierarchical-markov",)
 # The harmonic arms are named for their basis on a figure that also holds
 # polynomial arms, so "Pro-MLP" never stands beside "Pro-MLP (monomial)".
 FOURIER = {
@@ -100,6 +101,7 @@ FOURIER = {
     "Pro-OForest": "Pro-OForest (Fourier)",
 }
 MIDWAY_LABEL = "Boundary fitted midway"
+BLIND_LABEL = "Bayes-optimal without time"
 
 
 @dataclass(frozen=True)
@@ -120,8 +122,10 @@ class RiskFigure:
     shades task B's steps in each. ``renames``
     relabels algorithms in the legend.
     ``midway`` draws the risk of a boundary fitted midway on each drift
-    panel. ``row_legends`` puts a legend under each row of panels, of that
-    row's arms, for rows that draw different models.
+    panel. ``blind`` draws the Bayes risk of a rule that does not read
+    the step, where the page states it. ``row_legends`` puts a legend under
+    each row of panels, of that row's arms, for rows that draw different
+    models.
 
     Color marks the family. Line style marks the figure's one contrast: the
     arms in ``dashed`` are dashed, and the rest solid. Line width marks size:
@@ -134,6 +138,7 @@ class RiskFigure:
     alt: str
     columns: int = 2
     midway: bool = False
+    blind: float | None = None
     row_legends: bool = False
     tasks: bool = False
     renames: tuple[tuple[str, str], ...] = ()
@@ -246,6 +251,33 @@ PAGES: tuple[Page, ...] = (
                 tasks=True,
                 midway=True,
                 dashed=("batch-mlp",),
+            ),
+        ),
+    ),
+    Page(
+        "hierarchical-markov",
+        (
+            RiskFigure(
+                "r8-hierarchical",
+                (
+                    Panel(
+                        "hierarchical-markov",
+                        ("batch-mlp-tuned-harmonic", "batch-mlp-tuned"),
+                    ),
+                ),
+                caption=(
+                    "MLP reaches the Bayes risk of a rule that does not read "
+                    "the step, 0.25, and stays there. Pro-MLP falls below it "
+                    "and keeps falling toward the Bayes risk of 0."
+                ),
+                alt=(
+                    "Prospective risk over time on the hierarchical Markov "
+                    "setting for the MLP with and without time features"
+                ),
+                columns=1,
+                blind=0.25,
+                renames=(("Pro-MLP (tuned)", "Pro-MLP"), ("MLP (tuned)", "MLP")),
+                dashed=("batch-mlp-tuned",),
             ),
         ),
     ),
@@ -493,9 +525,11 @@ def midway_risk(slope: float, horizon: int) -> float:
     return float(0.5 * np.mean(np.clip(slope * offsets - 10.0, 0.0, 1.0)))
 
 
-# Weight counts, from each run's architecture. Every setting here has one
-# input and two classes.
+# Weight counts, from each run's architecture. Every setting has two
+# classes, and one input unless SETTING_INPUTS says otherwise.
 N_INPUTS = 1
+# Settings whose samples have more input coordinates than N_INPUTS.
+SETTING_INPUTS = {"hierarchical-markov": 2}
 N_CLASSES = 2
 
 
@@ -514,7 +548,7 @@ def time_width(run: Mapping[str, Any]) -> int:
     return 0
 
 
-def weight_count(run: Mapping[str, Any]) -> int | None:
+def weight_count(run: Mapping[str, Any], setting: str = "") -> int | None:
     """The trained parameters of the run's network, from its architecture.
 
     The MLP counts each layer's weights and biases. The Transformer counts
@@ -523,14 +557,16 @@ def weight_count(run: Mapping[str, Any]) -> int | None:
     its recurrent layers, its offset embedding of one row per step of the
     horizon, none with ``rollout``, and its head, at its recorded widths, as
     :mod:`prolearn.nn._gru` builds them. ``None`` for other learners.
+    ``setting`` names the run's setting, for its number of inputs.
     """
     kind = run["family"].split(maxsplit=1)[1]
+    n_inputs = SETTING_INPUTS.get(setting, N_INPUTS)
     if kind == "MLP":
-        sizes = [N_INPUTS + time_width(run), *run["hidden_layer_sizes"], N_CLASSES]
+        sizes = [n_inputs + time_width(run), *run["hidden_layer_sizes"], N_CLASSES]
         return sum((a + 1) * b for a, b in itertools.pairwise(sizes))
     if kind == "Transformer":
         d, layers, ff = run["d_model"], run["num_layers"], run["dim_feedforward"]
-        n_in = N_INPUTS + time_width(run)
+        n_in = n_inputs + time_width(run)
         block = 4 * d * d + 2 * d * ff
         return (
             n_in * d + (N_CLASSES + 1) * d + layers * block + d * N_CLASSES + 2 * layers
@@ -538,7 +574,7 @@ def weight_count(run: Mapping[str, Any]) -> int | None:
     if kind == "GRU":
         hidden, layers = run["hidden_size"], run["num_layers"]
         rollout = bool(run.get("rollout", False))
-        query = N_INPUTS + time_width(run)
+        query = n_inputs + time_width(run)
         n_in = query + N_CLASSES + rollout
         gru = sum(
             3 * (hidden * (n_in if i == 0 else hidden) + hidden * hidden + 2 * hidden)
@@ -665,9 +701,11 @@ DRIFT_EVERY = 5
 
 
 def shade_switching(ax: Any, setting: str) -> None:
-    """Shade task B's steps on ``ax`` when ``setting`` switches tasks."""
+    """Shade task B's steps on ``ax`` when ``setting`` switches between two
+    tasks every period. The hierarchical Markov setting has a period but
+    three tasks, so it is not shaded."""
     spec = SETTINGS[setting]
-    if "period" in spec["params"]:
+    if "period" in spec["params"] and setting not in HIERARCHICAL:
         shade_task_b(ax, spec["params"]["period"], spec["n_steps"])
 
 
@@ -888,7 +926,9 @@ def draw_risk(
             axes, spec.panels, groups, parts, strict=True
         ):
             draw_panel(ax, panel, group, result, styles, labels, spec, widths)
-        for samples, panel in zip(task_axes, spec.panels, strict=True):
+        for samples, panel in zip(
+            task_axes, spec.panels if spec.tasks else (), strict=True
+        ):
             draw_tasks(samples, panel.setting)
         for row in [*(row for _, row in rows), task_axes]:
             for ax in row[1:]:
@@ -938,6 +978,9 @@ def draw_panel(
         params = result["setting"]["params"]
         level = midway_risk(params["slope"], result["runs"][0]["horizon"])
         ax.axhline(level, label=MIDWAY_LABEL, color=_draw.MUTED, lw=1.0, ls="-.")
+    if spec.blind is not None:
+        ax.axhline(spec.blind, label=BLIND_LABEL, color=_draw.MUTED, lw=1.0, ls="-.")
+        levels = [*levels, spec.blind]
     x_all = np.concatenate([np.ravel(x) for x in xs.values()])
     _draw.bound(ax, "x", float(np.nanmin(x_all)), float(np.nanmax(x_all)), log=False)
     risk_axis(ax, levels)
