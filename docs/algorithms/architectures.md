@@ -20,7 +20,7 @@ The tree learners, Forest, Oblique Forest and the online forests, have no networ
 :alt: TF, one block of rotary attention over tokens of x and label
 ```
 
-*__Figure 2.__ TF reads each context sample as one token, and sees time only through rotary angles set by each token's step. (a) Each token sums a projection of its standardized $x$ and a row of a three-row label table. The query takes the unknown-label row. (b) One block: a learned mix of the stream and the first embedding, rotary attention with QK norm, and a squared-ReLU feedforward, each wrapped by a residual sum. The rotation is a combiner because it reads both a vector and a step. This is the typical TF of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, and [TF](tf.md) gives its pseudocode.*
+*__Figure 2.__ TF follows [its pseudocode](tf.md). (a) The embedding $\alpha$ maps each sample's standardized $x$ and the one-hot code $\bar e(y)$ of its label to one 16-wide token. E is the label table inside $\alpha$, with a row for each label and one for the query's unknown label $\star$. TF has one block, $\beta$, and only the query's token passes through it. The context tokens enter $\beta$ only as keys and values. (b) Inside $\beta$: the query's token is scaled by two learned scalars, then goes through rotary attention with QK norm and a squared-ReLU feedforward, each wrapped by a residual sum. Rotation turns each query and key by its own step, so their dot product depends only on the offset $s - r$. This is the typical TF of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it.*
 
 (arch-gru)=
 ## GRU

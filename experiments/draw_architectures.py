@@ -523,84 +523,114 @@ def transformer() -> None:
         "one block of width 16 · one head · feedforward of 48 · context of the latest "
         "64 samples · 2,658 weights with one input and two classes",
     )
-    # ---------------- panel (a): tokens
-    f.panel(16, 80, 520, 740, "(a) the network over tokens")
-    cols = ((110, "t\N{MINUS SIGN}63", False), (270, "t", False), (430, "s", True))
-    blocks: list[Node] = []
+    # ---------------- panel (a): embed every token, then one block for the query
+    f.panel(
+        16,
+        80,
+        520,
+        740,
+        "(a) embed each token, then one block \N{GREEK SMALL LETTER BETA}",
+    )
+    star = "\N{STAR OPERATOR}"
+    cols = ((100, "t\N{SUBSCRIPT ZERO}", False), (240, "t", False), (420, "s", True))
+    alphas: list[Node] = []
     for cx, r, query in cols:
-        xs = f.source(cx - 40, 770, "x_{" + r + "}")
-        ys = f.source(cx, 770, "∅" if query else "y_{" + r + "}")
-        f.source(
-            cx + 42,
-            770,
-            r if query else "t\N{MINUS SIGN}63" if r == "t\N{MINUS SIGN}63" else "t",
-            fs=11,
+        xs = f.source(cx - 28, 776, "x" if query else "x_{" + r + "}")
+        ys = f.source(
+            cx + 28, 776, star if query else "y_{" + r + "}", fs=22 if query else 12
         )
-        win = f.feat(cx - 40, 712, "W_{in}")
-        emb = f.feat(cx, 712, "E")
-        add = f.comb(cx - 20, 656, "Σ")
-        rms = f.feat(cx - 20, 604, "RMSNorm")
-        blk = f.heavy(cx - 4, 526, "Block", w=124, shade=query)
-        f.wire(xs, win)
-        f.wire(ys, emb)
-        f.wire(win, add)
-        f.wire(emb, add)
-        f.wire(add, rms)
-        f.wire(rms, blk, label="a_{" + r + "}", lx=cx - 6, ly=572, anchor="start")
-        f.path(f"M {cx + 42} {752} L {cx + 42} {546}")
-        blocks.append(blk)
-    f.note(
-        30,
-        802,
-        "Each token reads its x, its label y and its step r. The step sets the rotary "
-        "angles.",
-        fs=10,
+        code = f.feat(cx + 28, 718, "\N{LATIN SMALL LETTER E WITH MACRON}")
+        alpha = f.heavy(cx, 652, "\N{GREEK SMALL LETTER ALPHA}", w=96)
+        f.wire(xs, alpha)
+        f.wire(ys, code)
+        f.wire(code, alpha)
+        f.note(cx, 812, "query, step s" if query else "step " + r, fs=10, op=0.8)
+        alphas.append(alpha)
+    f.note(170, 656, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18, op=0.6)
+    a0, at, as_ = alphas
+    beta = f.heavy(
+        420, 520, "\N{GREEK SMALL LETTER BETA}, one block", w=150, shade=True
+    )
+    f.wire(as_, beta, label="a_{s}", lx=428, ly=590, anchor="start")
+    f.wire(
+        a0,
+        beta,
+        via=(100, 520),
+        label="a_{t\N{SUBSCRIPT ZERO}}, offset s \N{MINUS SIGN} t\N{SUBSCRIPT ZERO}",
+        lx=108,
+        ly=590,
         anchor="start",
     )
-    f.note(190, 650, "⋯", fs=18, op=0.6)
-    f.note(190, 530, "⋯", fs=18, op=0.6)
-    # attention among tokens
-    b1, b2, b3 = blocks
-    f.wire(b1, b3, via=(270, 458), label="attention", lx=270, ly=476)
-    f.wire(b2, b3, label="attention", lx=350, ly=512)
-    f.wire(b1, b2, via=(190, 500), label="attention, both ways", lx=190, ly=490)
-    f.wire(b2, b1, via=(190, 552))
+    f.wire(
+        at,
+        beta,
+        via=(240, 540),
+        label="a_{t}, offset s \N{MINUS SIGN} t",
+        lx=248,
+        ly=600,
+        anchor="start",
+    )
+    f.note(250, 470, "context tokens: keys and values only", fs=10)
     # query head
-    q = 426
+    q = 420
     r2 = f.feat(q, 446, "RMSNorm")
     hd = f.feat(q, 398, "W_{head}")
     cap = f.feat(q, 350, "15 tanh(z / 15)")
     sm = f.feat(q, 302, "softmax")
-    f.wire(b3, r2)
+    f.wire(beta, r2, label="q", lx=q + 8, ly=478, anchor="start")
     f.wire(r2, hd)
     f.wire(hd, cap, label="2", lx=q + 8, ly=378, anchor="start")
     f.wire(cap, sm)
     f.out_arrow(sm, q, 258, "f(y | s, x, \N{MATHEMATICAL SCRIPT CAPITAL K})")
-    f.note(q + 34, 402, "16 → 2 · 32", anchor="start")
+    f.note(q + 34, 402, "16 \N{RIGHTWARDS ARROW} 2 \N{MIDDLE DOT} 32", anchor="start")
     f.note(
         30,
         116,
-        "E: one learned row per label, plus one for the query's unknown label",
+        "\N{GREEK SMALL LETTER ALPHA}(x, "
+        "\N{LATIN SMALL LETTER E WITH MACRON}) = RMSNorm(W_{in} std x + E "
+        "\N{LATIN SMALL LETTER E WITH MACRON}), 16 wide",
         anchor="start",
         op=0.8,
     )
     f.note(
         30,
         132,
-        "the query attends to the context and itself, never to other queries",
+        "\N{LATIN SMALL LETTER E WITH MACRON}: one-hot code of a label, or of "
+        + star
+        + " for the query",
+        anchor="start",
+        op=0.8,
+    )
+    f.note(
+        30,
+        148,
+        "E: the label table, 3 rows (labels 0, 1 and " + star + ")",
+        anchor="start",
+        op=0.8,
+    )
+    f.note(
+        30,
+        164,
+        "Only the query passes through \N{GREEK SMALL LETTER BETA}. "
+        "There is one block.",
         anchor="start",
         op=0.8,
     )
     # ---------------- panel (b): one block
-    f.panel(556, 80, 528, 740, "(b) one Block, for the query token")
-    c = 780
-    v = f.source(c, 786, "h")
-    v0 = f.source(c + 80, 786, "a_{s}", fs=11)
-    lam = f.comb(c, 736, "Σ")
-    f.note(
-        c + 26,
+    f.panel(
+        556,
+        80,
+        528,
         740,
-        "λ_{res} h + λ_{in} a_{s} · h = a_{s} in the first Block",
+        "(b) the block \N{GREEK SMALL LETTER BETA}, for the query token",
+    )
+    c = 780
+    v0 = f.source(c, 786, "a_{s}", fs=11)
+    lam = f.feat(c, 736, "\N{MULTIPLICATION SIGN} \u03bb")
+    f.note(
+        c + 30,
+        740,
+        "\u03bb = \u03bb_{res} + \u03bb_{in}, two learned scalars",
         anchor="start",
     )
     n1 = f.feat(c, 688, "RMSNorm")
@@ -613,8 +643,8 @@ def transformer() -> None:
     nq = f.feat(c - 80, 536, "norm")
     nk = f.feat(c, 536, "norm")
     kv = f.source(c + 150, 536, "K, V", r=18, fs=11)
-    f.note(c + 150, 566, "context tokens'", fs=10)
-    f.note(c + 150, 578, "keys and values", fs=10)
+    f.note(c + 150, 566, "context tokens' keys and values,", fs=10)
+    f.note(c + 150, 578, "each key turned by its step r", fs=10)
     att = f.comb(c, 478, "attn", r=20, fs=11)
     wo = f.feat(c, 428, "W_{O}")
     s1 = f.comb(c, 380, "Σ")
@@ -623,16 +653,15 @@ def transformer() -> None:
     rl = f.feat(c, 240, "ReLU^{2}")
     w2 = f.feat(c, 194, "W_{2}")
     s2 = f.comb(c, 146, "Σ")
-    f.out_arrow(s2, c, 104, "h\N{PRIME}")
-    f.wire(v, lam)
+    f.out_arrow(s2, c, 104, "q, to the head")
     f.wire(v0, lam)
     f.wire(lam, n1)
     for w in (wq, wk, wv):
         f.wire(n1, w)
     f.wire(wq, rq)
     f.wire(wk, rk)
-    f.wire(st, rq)
-    f.wire(st, rk)
+    f.wire(st, rq, label="s", lx=c - 62, ly=600, anchor="start")
+    f.wire(st, rk, label="s", lx=c - 18, ly=600, anchor="end")
     f.wire(rq, nq, label="q", lx=c - 98, ly=564, anchor="end")
     f.wire(rk, nk, label="k", lx=c + 6, ly=564, anchor="start")
     f.wire(nq, att)
@@ -641,7 +670,7 @@ def transformer() -> None:
     f.wire(kv, att)
     f.wire(att, wo)
     f.wire(wo, s1)
-    f.path(f"M {c - 17} 736 L 622 736 L 622 380 L {c - 20} 380")
+    f.path(f"M {c - 32} 736 L 622 736 L 622 380 L {c - 20} 380")
     f.wire(s1, n2)
     f.wire(n2, fc)
     f.wire(fc, rl, label="48", lx=c + 26, ly=266, anchor="start")
@@ -651,7 +680,7 @@ def transformer() -> None:
     f.note(
         574,
         772,
-        "R: pair i turns by ω_{i} \N{MULTIPLICATION SIGN} step",
+        "R: pair k turns by ω_{k} \N{MULTIPLICATION SIGN} step",
         anchor="start",
         fs=10,
         op=0.8,
@@ -659,7 +688,7 @@ def transformer() -> None:
     f.note(
         574,
         786,
-        "ω_{i} = π / j_{i}, j_{i} = 1, 4, …, 22",
+        "ω_{k} = π / (1 + 3k), k = 0, …, 7",
         anchor="start",
         fs=10,
         op=0.8,
@@ -679,8 +708,13 @@ def transformer() -> None:
     f.note(c - 30, 198, "48 → 16 · 768", anchor="end")
     f.note(c + 112, 650, "16 → 16 · 256 each", anchor="start")
     f.note(1070, 116, "RMSNorm has no learned scale", anchor="end", op=0.8)
-    f.note(1070, 132, "Context tokens run the same Block, with", anchor="end", op=0.8)
-    f.note(1070, 146, "the rotation at their own steps", anchor="end", op=0.8)
+    f.note(
+        1070,
+        132,
+        "q \N{MIDDLE DOT} k depends only on the offset s \N{MINUS SIGN} r",
+        anchor="end",
+        op=0.8,
+    )
     f.legend(846, ("src", "feat", "comb", "heavy"))
     f.save("transformer")
 
