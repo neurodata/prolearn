@@ -452,11 +452,11 @@ def test_online_inputs_carry_the_time_features_of_their_steps() -> None:
 
 
 def test_rollout_drops_the_offset_embedding() -> None:
-    """Embed: with rollout, the GRU reads x, one-hot y and the empty flag,
-    and the head reads the state and x, with no offset embedding."""
+    """Embed: with rollout, the GRU reads x and one-hot y, and the head
+    reads the state and x, with no offset embedding."""
     X, y, t = sign_stream(20)
     fitted = model(rollout=True, max_iter=1).fit(X, y, t=t)
-    assert fitted._network["gru"].input_size == 1 + 2 + 1
+    assert fitted._network["gru"].input_size == 1 + 2
     assert "offsets" not in fitted._network
     assert fitted._network["head"][0].in_features == 8 + 1
 
@@ -478,13 +478,10 @@ def test_rollout_reads_the_state_at_the_query_step() -> None:
     offsets = [1, 3, 9]
     proba = fitted.predict_proba(np.zeros((3, 1)), t=30 + np.array(offsets))
     network = fitted._network
-    context = np.concatenate(
-        [fitted._scaled(X[-8:]), np.eye(2)[y[-8:]], np.zeros((8, 1))], axis=1
-    )
+    context = np.concatenate([fitted._scaled(X[-8:]), np.eye(2)[y[-8:]]], axis=1)
     with torch.no_grad():
         _, state = network["gru"](torch.tensor(context[None], dtype=torch.float32))
-        empty = torch.zeros(1, 1, 4)
-        empty[0, 0, -1] = 1.0
+        empty = torch.zeros(1, 1, 3)
         query = torch.tensor(fitted._scaled(np.zeros((1, 1)))[0], dtype=torch.float32)
         rows = []
         for tick in range(1, max(offsets) + 1):

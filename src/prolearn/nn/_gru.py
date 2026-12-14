@@ -32,8 +32,8 @@ class TorchGRUClassifier(_ContextClassifier):
 
     With ``rollout``, the head reads no offset embedding. The GRU instead
     ticks on from its final state through the steps up to the query's step,
-    one tick per step, each on an empty input: zeros, with a last coordinate
-    of one that each context sample's input holds at zero. The head joins
+    one tick per step, each on an empty input of zeros. A context sample's
+    input holds a one-hot label, so it is never all zeros. The head joins
     the state at the query's step and the query's input. One roll forward
     per context, to its farthest query, serves every query on it. The roll
     forward counts steps, so it assumes one sample per step.
@@ -208,17 +208,15 @@ class TorchGRUClassifier(_ContextClassifier):
     def _build(self, torch: Any, n_features: int, n_classes: int) -> Any:
         """The GRU, the offset embedding and the head, at torch's initial weights.
 
-        With ``rollout``, the GRU's input has one more coordinate, the empty
-        flag, and there is no offset embedding.
+        With ``rollout``, there is no offset embedding.
         """
         nn = torch.nn
         horizon = self._offset_weights().size
         n_inputs = n_features + self._n_time_features()
-        flag = 1 if self.rollout else 0
         offset_width = 0 if self.rollout else self.offset_width
         modules = {
             "gru": nn.GRU(
-                n_inputs + n_classes + flag,
+                n_inputs + n_classes,
                 self.hidden_size,
                 self.num_layers,
                 batch_first=True,
@@ -282,8 +280,7 @@ class TorchGRUClassifier(_ContextClassifier):
         )
         one_hot = np.eye(self.classes_.size)[labels[rows]]
         # step: stepwise_gru.embed
-        flag = np.zeros((*one_hot.shape[:2], 1 if self.rollout else 0))
-        context = np.concatenate([scaled[rows], phi_context, one_hot, flag], axis=2)
+        context = np.concatenate([scaled[rows], phi_context, one_hot], axis=2)
         query = np.concatenate([scaled[queries], phi_query], axis=2)
         latest = (
             steps[context_ends - 1] if length else np.zeros(context_ends.size, np.int64)
@@ -335,7 +332,6 @@ class TorchGRUClassifier(_ContextClassifier):
         empty = torch.zeros(
             n_contexts, n_ticks, network["gru"].input_size, device=queries.device
         )
-        empty[:, :, -1] = 1.0
         states = network["gru"](empty, final)[0]
         # step: stepwise_gru.read
         reached = torch.gather(
