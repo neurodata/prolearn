@@ -538,7 +538,7 @@ def weight_count(run: Mapping[str, Any]) -> int | None:
         hidden, layers = run["hidden_size"], run["num_layers"]
         rollout = bool(run.get("rollout", False))
         query = N_INPUTS + time_width(run)
-        n_in = query + N_CLASSES + rollout
+        n_in = query + N_CLASSES
         gru = sum(
             3 * (hidden * (n_in if i == 0 else hidden) + hidden * hidden + 2 * hidden)
             for i in range(layers)
