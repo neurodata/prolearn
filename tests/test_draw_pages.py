@@ -301,3 +301,40 @@ def test_size_labels_name_parameters_or_tree_values(pages: ModuleType) -> None:
     assert pages.size_label(2786, False) == "3k parameters"
     assert pages.size_label(101892, False) == "100k parameters"
     assert pages.size_label(5124, True) == "5k tree values"
+
+
+def test_weight_counts_read_the_settings_inputs(pages: ModuleType) -> None:
+    """The hierarchical Markov setting's samples have two inputs, so its MLP's
+    first layer is one input wider than on the other settings."""
+    mlp = run(family="batch MLP", hidden_layer_sizes=[52])
+    assert pages.weight_count(mlp) == 2 * 52 + 53 * 2
+    assert pages.weight_count(mlp, "hierarchical-markov") == 3 * 52 + 53 * 2
+
+
+def test_hierarchical_markov_is_not_shaded(pages: ModuleType) -> None:
+    """The setting has a period but three tasks, so no task B is shaded."""
+    import matplotlib.pyplot as plt
+
+    figure, ax = plt.subplots()
+    pages.shade_switching(ax, "hierarchical-markov")
+    assert not ax.patches
+    plt.close(figure)
+
+
+def test_a_figure_without_a_stream_draws_its_time_blind_line(
+    pages: ModuleType,
+) -> None:
+    """The hierarchical Markov figure draws no stream panel, and draws the
+    Bayes risk of a rule that does not read the step, ticked on the axis."""
+    import matplotlib.pyplot as plt
+
+    (page,) = [p for p in pages.PAGES if p.slug == "hierarchical-markov"]
+    (spec,) = page.figures
+    assert not spec.tasks
+    figure, _, drawn = pages.draw_risk(ROOT, spec)
+    assert drawn == {"hierarchical-markov": list(spec.panels[0].arms)}
+    (ax,) = [a for a in figure.axes if a.get_lines()]
+    labels = [line.get_label() for line in ax.get_lines()]
+    assert pages.BLIND_LABEL in labels
+    assert spec.blind in ax.get_yticks()
+    plt.close(figure)

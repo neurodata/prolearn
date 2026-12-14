@@ -10,9 +10,9 @@ On Scenario 3 of De Silva et al. (2024), Pro-MLP keeps falling toward the Bayes 
 - in the quadrant that task 0 labels 1 and task 1 labels 0, the smaller label has mass $\min(a/2, 1/4) = a/2$,
 - in the quadrant that task 1 labels 1 and task 2 labels 0, it has mass $\min(1/4, b/2) = b/2$.
 
-A rule that reads the quadrant but not the step errs on at least $a/2 + b/2 = 1/4$ of the samples, for any jump rate. A simulation of 200,000 steps gives 0.2498.
+A rule that reads the quadrant but not the step errs on at least $a/2 + b/2 = 1/4$ of the samples, for any jump rate. A simulation agrees.
 
-**Limit.** At step 500 Pro-MLP is at 0.065 and still falling. These runs stop there, so they do not show how close to 0 it gets.
+**Limit.** At the last checkpoint Pro-MLP's curve still falls. The runs stop there, so they do not show how close to 0 it gets.
 
 **Reproduce.**
 
