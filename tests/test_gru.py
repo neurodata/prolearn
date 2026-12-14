@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pickle
+from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
@@ -459,6 +460,21 @@ def test_rollout_drops_the_offset_embedding() -> None:
     assert fitted._network["gru"].input_size == 1 + 2
     assert "offsets" not in fitted._network
     assert fitted._network["head"][0].in_features == 8 + 1
+
+
+def test_rollout_refuses_a_state_saved_with_the_empty_flag(tmp_path: Path) -> None:
+    """A rollout GRU saved when its input carried the empty flag fails to
+    load with a message, not torch's shape error."""
+    X, y, t = sign_stream(20)
+    model(rollout=True, max_iter=1).fit(X, y, t=t).save(tmp_path)
+    stored = torch.load(tmp_path / "torch.pt", weights_only=True)
+    weights = stored["_network"]["gru.weight_ih_l0"]
+    stored["_network"]["gru.weight_ih_l0"] = torch.cat(
+        [weights, torch.zeros(weights.shape[0], 1)], dim=1
+    )
+    torch.save(stored, tmp_path / "torch.pt")
+    with pytest.raises(ValueError, match="empty flag"):
+        model(rollout=True, max_iter=1).load(tmp_path)
 
 
 def test_rollout_refuses_time_features() -> None:

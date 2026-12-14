@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from pathlib import Path
+from typing import Any, Self
 
 import numpy as np
 from numpy.typing import NDArray
@@ -185,6 +186,38 @@ class TorchGRUClassifier(_ContextClassifier):
         self.device = device
 
     # The network.
+
+    def load(self, path: str | Path) -> Self:
+        """Load the state :meth:`save` saved, so this learner continues from it.
+
+        Make this learner with the same parameters as the one saved. Load
+        only folders you saved: the state is unpickled.
+
+        Parameters
+        ----------
+        path : str or Path
+            The folder :meth:`save` wrote.
+
+        Returns
+        -------
+        TorchGRUClassifier
+            This learner.
+
+        Raises
+        ------
+        ValueError
+            If a rollout GRU was saved with the empty flag, an input
+            coordinate that this version no longer reads.
+        """
+        try:
+            return super().load(path)
+        except RuntimeError as error:
+            if not self.rollout or "weight_ih_l0" not in str(error):
+                raise
+            raise ValueError(
+                f"{path} holds a rollout GRU saved with the empty flag, which "
+                "this version dropped. Train it again."
+            ) from error
 
     def _check_params(self) -> None:
         if self.hidden_size < 1:
