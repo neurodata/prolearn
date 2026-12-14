@@ -1,7 +1,7 @@
 {
   "arm": "batch-gru-step",
   "seed": 1,
-  "tree": "0a6fe62e6fdff116bc5af07b683aa22c7fff7819",
+  "tree": "609e785a211a91c93c88cc80847ea2aba3802c72",
   "run": {
     "algorithm": "GRU",
     "family": "batch GRU",
@@ -45,7 +45,7 @@
     "validation_fraction": 0.2,
     "validation_loss": "zero_one_loss",
     "git": {
-      "sha": "592d197129af1f22e4fcc3a11c1108a431a1f7a6",
+      "sha": "a5c81c61f2ac035a777957fbb8993994cca1db23",
       "dirty": false
     }
   },
@@ -75,22 +75,22 @@
       "other_load": true
     },
     "hardware": {
-      "chip": "Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz",
+      "chip": "Apple M4",
       "gpu": null,
-      "memory_bytes": 202471878656,
-      "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
+      "memory_bytes": 25769803776,
+      "os": "macOS-15.7.3-arm64-arm-64bit-Mach-O"
     },
     "versions": {
-      "python": "3.12.16",
+      "python": "3.14.3",
       "prolearn": "0.1.0.dev0",
       "numpy": "2.5.5",
       "scikit-learn": "1.9.1",
-      "torch": "2.15.0+cpu",
+      "torch": "2.15.0",
       "jsonschema": "4.26.0",
       "zeus": null
     },
     "git": {
-      "sha": "592d197129af1f22e4fcc3a11c1108a431a1f7a6",
+      "sha": "a5c81c61f2ac035a777957fbb8993994cca1db23",
       "dirty": false
     }
   },
