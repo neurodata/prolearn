@@ -328,18 +328,20 @@ def test_hierarchical_markov_is_not_shaded(pages: ModuleType) -> None:
     plt.close(figure)
 
 
-def test_a_figure_without_a_stream_draws_its_time_blind_line(
+def test_the_hierarchical_figure_draws_its_stream_and_time_blind_line(
     pages: ModuleType,
 ) -> None:
-    """The hierarchical Markov figure draws no stream panel, and draws the
+    """The hierarchical Markov figure draws one stream, by quadrant, and the
     Bayes risk of a rule that does not read the step, ticked on the axis."""
     import matplotlib.pyplot as plt
 
     (page,) = [p for p in pages.PAGES if p.slug == "hierarchical-markov"]
     (spec,) = page.figures
-    assert not spec.tasks
+    assert spec.tasks
     figure, _, drawn = pages.draw_risk(ROOT, spec)
     assert drawn == {"hierarchical-markov": list(spec.panels[0].arms)}
+    (samples,) = [a for a in figure.axes if a.get_ylabel() == "Quadrant"]
+    assert sum(len(dots.get_offsets()) for dots in samples.collections) == 500
     (ax,) = [a for a in figure.axes if a.get_lines()]
     labels = [line.get_label() for line in ax.get_lines()]
     assert pages.BLIND_LABEL in labels
@@ -393,3 +395,10 @@ def test_the_legend_fits_the_figure_with_its_sizes(pages: ModuleType) -> None:
     texts = {text.get_text() for text in box.get_texts()}
     assert {f"{name}, 100k parameters" for name in names} <= texts
     pages.plt.close(figure)
+
+
+def test_quadrant_height_orders_the_generators_quadrants(pages: ModuleType) -> None:
+    """Each quadrant fills its own band, in the generator's order, so task
+    ``k`` gives band ``k`` label 0 and band ``k + 1`` label 1."""
+    X = [[-1.5, 1.2], [-1.2, -1.5], [1.5, -1.2], [1.2, 1.5]]
+    assert np.floor(pages.quadrant_height(np.array(X))).tolist() == [0, 1, 2, 3]

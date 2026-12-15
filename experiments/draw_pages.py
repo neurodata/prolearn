@@ -176,8 +176,8 @@ SIZE_PANELS = (
         (
             "batch-mlp-harmonic",
             "batch-gbt-harmonic",
-            "batch-transformer-harmonic",
-            "batch-transformer-small-harmonic",
+            "batch-transformer-rotary",
+            "batch-transformer-rope",
             "batch-deepar",
         ),
     ),
@@ -211,7 +211,7 @@ PAGES: tuple[Page, ...] = (
                     "Top: one stream's samples, filled for label 1 and hollow "
                     "for label 0, with the steps of task B shaded. MLP sits on "
                     "the chance line throughout, since each input is labeled "
-                    "both ways in equal measure. Pro-MLP leaves chance and ends "
+                    "both ways in equal measure. Pro-MLP falls below chance and ends "
                     "near the Bayes risk."
                 ),
                 alt=(
@@ -268,12 +268,18 @@ PAGES: tuple[Page, ...] = (
                 caption=(
                     "MLP reaches the Bayes risk of a rule that does not read "
                     "the step, 0.25, and stays there. Pro-MLP falls below it "
-                    "and keeps falling toward the Bayes risk of 0."
+                    "and keeps falling toward the Bayes risk of 0. Above, one "
+                    "stream by the quadrant of its input, given as the signs "
+                    "of its two coordinates. Task 1 holds the shaded steps, and "
+                    "task 0 or 2 the rest. The middle two quadrants hold both "
+                    "labels."
                 ),
                 alt=(
-                    "Prospective risk over time on the hierarchical Markov "
-                    "setting for the MLP with and without time features"
+                    "One stream of the hierarchical Markov setting, and "
+                    "prospective risk over time for the MLP with and without "
+                    "time features"
                 ),
+                tasks=True,
                 columns=1,
                 blind=0.25,
                 renames=(("Pro-MLP (tuned)", "Pro-MLP"), ("MLP (tuned)", "MLP")),
@@ -298,7 +304,7 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "Forest stays at chance. Pro-Forest leaves chance and ends "
+                    "Forest stays at chance. Pro-Forest falls below chance and ends "
                     "near the Bayes risk. Pro-Oblique Forest splits on sparse "
                     "combinations of its inputs. Pro-MLP, from "
                     "[the first page](prospective-learning.md), is drawn for "
@@ -336,7 +342,7 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "OMLP stays at chance. Pro-OMLP leaves chance, and ends "
+                    "OMLP stays at chance. Pro-OMLP falls below chance, and ends "
                     "above the batch Pro-MLP of "
                     "[the first page](prospective-learning.md), drawn for "
                     "contrast."
@@ -369,10 +375,9 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "The Transformer and the GRU, each about Pro-MLP's size and "
-                    "without time "
-                    "features, leave chance before Pro-MLP and approach the "
-                    "Bayes risk. The Transformer leaves chance first. "
+                    "The Transformer and the GRU, each about Pro-MLP's size, "
+                    "fall below chance before Pro-MLP and approach the "
+                    "Bayes risk. The Transformer falls below chance first. "
                     "On some seeds the "
                     "GRU's risk jumps back toward chance late in the run. "
                     "Pro-MLP is the baseline."
@@ -418,7 +423,7 @@ PAGES: tuple[Page, ...] = (
                 caption=(
                     "Top: one stream of each setting, with the steps of task B "
                     "shaded on switching. Left: on switching, Chronos-2 and "
-                    "DeepAR stay at chance, DeepAR (large) leaves it late, and "
+                    "DeepAR stay at chance, DeepAR (large) falls below it late, and "
                     "Pro-MLP (Fourier) ends near the Bayes risk. Right: on "
                     "drift, Chronos-2 reaches the Bayes risk by step 100, "
                     "before Pro-MLP (monomial). DeepAR (large) reaches it by "
@@ -444,8 +449,8 @@ PAGES: tuple[Page, ...] = (
                 "r6-flops",
                 SIZE_PANELS,
                 caption=(
-                    "Pro-Transformer reaches the lowest late risk, at about a "
-                    "hundredth of Pro-Transformer (large)'s training FLOPs. "
+                    "Transformer reaches the lowest late risk, at about a tenth "
+                    "of RoPE-Transformer (large)'s training FLOPs. "
                     "Pro-MLP and "
                     "Pro-Forest train cheapest. DeepAR (large) costs the most and ends "
                     "highest. A dot's area grows with the learner's size, "
@@ -713,10 +718,27 @@ def shade_switching(ax: Any, setting: str) -> None:
         shade_task_b(ax, spec["params"]["period"], spec["n_steps"])
 
 
+# The hierarchical Markov quadrants, as the signs of the two coordinates, in
+# the generator's order, which goes around the square.
+QUADRANTS = (
+    "\N{MINUS SIGN} +",
+    "\N{MINUS SIGN} \N{MINUS SIGN}",
+    "+ \N{MINUS SIGN}",
+    "+ +",
+)
+
+
+def quadrant_height(X: Any) -> Any:
+    """Each two-coordinate input's angle in quarter turns, from 0 at the start
+    of the generator's quadrant 0, so quadrant ``q`` spans ``q`` to ``q + 1``."""
+    return (np.arctan2(X[:, 1], X[:, 0]) / (np.pi / 2) - 1) % 4
+
+
 def draw_tasks(samples: Any, setting: str) -> None:
     """Draw one stream of a setting on ``samples``, as run_settings.py draws
     seed 0's, input against step. On a switching setting, shade task B's
-    steps."""
+    steps. The hierarchical Markov input has two coordinates, so its height
+    is its angle, one band per quadrant, and task 1's steps are shaded."""
     spec = SETTINGS[setting]
     params, n_steps = spec["params"], spec["n_steps"]
     with _draw.style():
@@ -726,11 +748,12 @@ def draw_tasks(samples: Any, setting: str) -> None:
         if setting in DRIFT:
             keep = t % DRIFT_EVERY == 0
             X, y, t = X[keep], y[keep], t[keep]
+        height = quadrant_height(X) if setting in HIERARCHICAL else X[:, 0]
         for label, edge, face in LABEL_STYLES:
             keep = y == label
             samples.scatter(
                 t[keep],
-                X[keep, 0],
+                height[keep],
                 s=6,
                 edgecolors=edge,
                 facecolors=face,
@@ -740,6 +763,13 @@ def draw_tasks(samples: Any, setting: str) -> None:
             )
         samples.set_ylabel("Input")
         samples.tick_params(axis="x", labelbottom=False)
+        if setting in HIERARCHICAL:
+            samples.set_ylabel("Quadrant")
+            samples.set_ylim(0, 4)
+            samples.set_yticks([0.5, 1.5, 2.5, 3.5], QUADRANTS)
+            # Task 1 holds the second half of each block.
+            shade_task_b(samples, params["period"] // 2, n_steps)
+            return
         if "period" not in params:
             return
         samples.set_ylim(-2.4, 2.4)
@@ -1076,7 +1106,7 @@ def draw_size(
     ]
     every = [arm for group in groups for arm in group]
     styles, labels = styled(every)
-    figure, axes = panel_grid(len(spec.panels), spec.columns, 2.3)
+    figure, axes = panel_grid(len(spec.panels), spec.columns, 3.0)
     handles: dict[str, Any] = {}
     seeds: list[int] = []
     left_out = 0
@@ -1132,6 +1162,7 @@ def draw_size(
                         marker=marker,
                         color=color,
                         mfc=fill,
+                        mec=color,
                         markersize=_draw.MARKER_SIZE + 1,
                         linestyle="none",
                     ),
@@ -1147,7 +1178,8 @@ def draw_size(
                 at_zero += int(y <= 0)
                 size = style.pop("size") or least
                 style["markersize"] = DOT_SIZE * math.sqrt(size / least)
-                ax.plot(x, max(y, floor), **style)
+                # A seed on the axis is drawn whole, over the axis line.
+                ax.plot(x, max(y, floor), clip_on=y > 0, zorder=3, **style)
             x_label = SIZE_LABELS[spec.kind][0]
             if xs:
                 _draw.bound(ax, "x", min(xs) / 2, max(xs) * 2, log=True)

@@ -93,14 +93,14 @@ The figure's symbols, with one input and two labels:
 **Time features.**
 
 - **None**: it reads $x$ alone.
-- **Fourier**, prefix *Pro-*: it also reads 50 harmonic time features, $\left(\sin \omega_{j} s, \cos \omega_{j} s\right)$ of its step $s$, with $\omega_{j} = \pi / j$ for $j = 1, \ldots, 25$. A Transformer adds them to each token. Where other time features run too, the suffix (Fourier) marks these.
+- **Fourier**, prefix *Pro-*: it also reads 50 harmonic time features, $\left(\sin \omega_{j} s, \cos \omega_{j} s\right)$ of its step $s$, with $\omega_{j} = \pi / j$ for $j = 1, \ldots, 25$. Where other time features run too, the suffix (Fourier) marks these.
 - **Monomial**, prefix *Pro-* and suffix (monomial): the monomials $\tilde s, \ldots, \tilde s^{4}$ of its scaled step $\tilde s$, from {class}`prolearn.preprocessing.PolynomialTimeFeatures`, with no constant. Their window runs from the first step to $H$ steps past the latest step seen, so it uses $H$ but not $T$. No window exists at $t = 0$, so these arms skip that checkpoint.
-- **Rotary**, prefix *RoPE-*: a Transformer with rotary attention on each sample's step, so a query sees its offset to every context sample. It reads no time features.
+- **Rotary**: a Transformer with rotary attention on each sample's step, so a query sees its offset to every context sample. It reads no time features. The Transformer uses harmonic frequencies, and the prefix *RoPE-* marks the usual geometric ones.
 
 **Size.**
 
-- **No suffix**: about as many parameters as Pro-MLP. The Transformer has 16 dimensions, 2 heads, one block with a feedforward layer of 32, and a context of 8 samples. That gives 2,946 parameters with Fourier features and 2,146 without, against Pro-MLP's 2,786 and MLP's 1,186. DeepAR has one recurrent layer of 24 units (#250).
-- **(large)**: the default sizes. Transformer (large) has 64 dimensions, 4 heads, two blocks with feedforward layers of 256, and a context of 64 samples. DeepAR (large) has two recurrent layers of 128 units.
+- **No suffix**: about as many parameters as Pro-MLP. The Transformer has 16 dimensions, one head, one block with a feedforward layer of 48, and a context of 64 samples. That gives 2,658 parameters, against Pro-MLP's 2,786 and MLP's 1,186. DeepAR has one recurrent layer of 24 units (#250).
+- **(large)**: the default sizes. RoPE-Transformer (large) has 64 dimensions, 4 heads, two blocks with feedforward layers of 256, and a context of 64 samples. DeepAR (large) has two recurrent layers of 128 units.
 
 **Batch.** No prefix. At each checkpoint the learner trains from new parameters on every sample so far, and keeps those parameters until the next checkpoint.
 
