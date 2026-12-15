@@ -12,7 +12,7 @@ Keeps the samples of its latest $m$ steps, updates its parameters on them at its
 - $H \in \mathbb Z_{>0}$: the horizon
 - a mode: batch or online
 - $m \in \mathbb Z_{>0}$: the buffer size. Batch: $m = t$
-- $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$: the update steps. Batch: the checkpoints $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$, at which it is evaluated. Online: every step
+- $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$: the update steps. Batch: the checkpoints $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$, at which it is evaluated. Online: every step with a sample
 
 **Output:**
 
@@ -48,7 +48,7 @@ With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$.
 
 Monomial features rescale as $t$ grows. An online learner recomputes the features of its buffer's samples under $\phi_{t}$ at each update, so the features change for samples its parameters have already trained on.
 
-A step may hold several samples or none. The online buffer then counts samples, not steps. Perceive ($h$) keeps the latest $m$ samples. At a step with no samples, an online learner skips learn ($g$): $\theta_{t} \gets \theta_{t-1}$. A batch learner still fits at each checkpoint once it holds a sample, since its data may have grown since the last one.
+A step may hold several samples or none. The online buffer then counts samples, not steps. Perceive ($h$) keeps the latest $m$ samples.
 
 ## Algorithm: $\mathrm{update}$
 

@@ -14,7 +14,7 @@ Predicts each later step from its latest parameters and a context, the latest $C
 - a mode: batch or online
 - $B \in \mathbb Z_{>0}$: the number of queries in an online update
 - $m \in \mathbb Z_{>0}$: the buffer size. Batch: $m = t$. Online: $m = C + H + B$
-- $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$: the update steps. Batch: the checkpoints $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$, at which it is evaluated. Online: every step
+- $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$: the update steps. Batch: the checkpoints $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$, at which it is evaluated. Online: every step with a sample
 
 **Output:**
 
