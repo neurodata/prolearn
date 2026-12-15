@@ -754,11 +754,11 @@ def draw_tasks(samples: Any, setting: str) -> None:
             samples.scatter(
                 t[keep],
                 height[keep],
-                s=6,
+                s=9,
                 edgecolors=edge,
                 facecolors=face,
                 marker="o",
-                linewidths=0.6,
+                linewidths=0.9,
                 label=f"y = {label}",
             )
         samples.set_ylabel("Input")
@@ -1056,10 +1056,17 @@ SIZE_LABELS = {
 TREE_MARKER = "*"
 
 
-# The size figure's smallest dot, in points across, and the opacity of a
-# batch dot's fill, so a large dot does not hide the dots under it.
-DOT_SIZE = 5.0
-DOT_FILL = 0.3
+# The size figure's smallest dot and its legend's dots, in points across, and
+# a dot's outline, which is always opaque. A batch dot's fill is slightly
+# transparent, so a large dot does not hide the dots under it.
+DOT_SIZE = 9.0
+DOT_EDGE = 1.5
+DOT_FILL = 0.6
+# A dot's area grows as this power of its size. Sizes span two decades, so
+# at power 1 the smallest dots would be specks beside the largest.
+DOT_POWER = 0.5
+# The line figures' "x" has no fill, so a dot takes this marker instead.
+DOT_MARKERS = {"x": "D"}
 
 
 def size_label(count: float, tree: bool) -> str:
@@ -1091,7 +1098,7 @@ def draw_size(
     has no place for 0, so it draws no Bayes line, and a seed whose late
     risk is 0 sits at the bottom of the axis, as the caption says.
 
-    A dot's area is proportional to its run's size, by :func:`size_of`, and
+    A dot's area grows with its run's size, by :func:`size_of`, and
     each learner's legend entry gives its median size. A seed that records
     no size takes its arm's median."""
     names = figure_names(spec)
@@ -1128,7 +1135,7 @@ def draw_size(
                     tree_count = size_of(runs[0])[1]
                     counts[labels[arm_key(arm)]] = (middle, tree_count)
                 tree = arm.family.split(maxsplit=1)[1] in ("GBT", "ARF")
-                marker = TREE_MARKER if tree else (marker or "o")
+                marker = TREE_MARKER if tree else DOT_MARKERS.get(marker, marker or "o")
                 # Batch dots fill faintly, so overlapping seeds stay apart.
                 # The legend's marker takes the same fill.
                 fill = to_rgba(color, DOT_FILL) if arm.mode == "batch" else "none"
@@ -1148,6 +1155,7 @@ def draw_size(
                                 "color": color,
                                 "mfc": fill,
                                 "mec": color,
+                                "mew": DOT_EDGE,
                                 "size": size,
                                 "linestyle": "none",
                                 "label": labels[arm_key(arm)],
@@ -1163,7 +1171,8 @@ def draw_size(
                         color=color,
                         mfc=fill,
                         mec=color,
-                        markersize=_draw.MARKER_SIZE + 1,
+                        mew=DOT_EDGE,
+                        markersize=DOT_SIZE,
                         linestyle="none",
                     ),
                 )
@@ -1177,7 +1186,7 @@ def draw_size(
             for (x, y), style in points:
                 at_zero += int(y <= 0)
                 size = style.pop("size") or least
-                style["markersize"] = DOT_SIZE * math.sqrt(size / least)
+                style["markersize"] = DOT_SIZE * (size / least) ** (DOT_POWER / 2)
                 # A seed on the axis is drawn whole, over the axis line.
                 ax.plot(x, max(y, floor), clip_on=y > 0, zorder=3, **style)
             x_label = SIZE_LABELS[spec.kind][0]
