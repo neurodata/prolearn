@@ -7,7 +7,7 @@ On the switching task with one sample per step, a Transformer with a few thousan
 
 **Limit.** The two Transformers differ in more than size. The small one's rotary frequencies include the task's own period, and the large one's are the usual geometric ladder. Their training recipes differ too. So the figure shows that a small model can reach low risk, not that size alone sets it.
 
-Wall-clock time shrinks the gap in cost: RoPE-Transformer (large) used about 3,300 times Pro-MLP's FLOPs but about 35 times its seconds, on hardware that varied across runs.
+Wall-clock time shrinks the gap in cost: Transformer (large) used about 3,300 times Pro-MLP's FLOPs but about 35 times its seconds, on hardware that varied across runs.
 
 **Use it.** {doc}`../auto_examples/plot_size_and_cost` meters the training FLOPs of Pro-MLP on a short switching stream and reads its parameter count.
 

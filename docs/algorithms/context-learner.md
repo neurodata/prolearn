@@ -8,7 +8,7 @@ Predicts each later step from its latest parameters and a context, the latest $C
 
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
 - $\mathcal T$, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the samples, each with its step. $\mathcal T^{\ast}$ holds the finite sequences of them
-- $f(\cdot \mid s, x, \mathcal K; \theta)$ in $\mathcal P(\mathcal Y)$, for $s \in \mathbb Z_{>0}$, $x \in \mathcal X$, $\mathcal K \in \mathcal T^{\ast}$ and $\theta \in \Theta$: a predictive distribution from a sequence model, such as a Transformer
+- $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal T^{\ast} \times \Theta$ $\to \mathcal P(\mathcal Y)$: a predictive distribution, written $f(\cdot \mid s, x, \mathcal K; \theta)$, for example a Transformer. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
 - $C \in \mathbb Z_{>0}$: the context length
 - $H \in \mathbb Z_{>0}$ and $w_{\Delta} \in [0, 1]$ for $\Delta = 1, \ldots, H$: the horizon and the offset weights
 - a mode: batch or online
@@ -52,13 +52,13 @@ With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. I
 
 **The update.** {doc}`The prospective learner <learner>` defines $\mathrm{update}$. Batch, it holds out the latest steps, trains on the rest until the held-out loss stops falling, then trains again from $\theta_{0}$ on every sample. Online, it is one gradient step from $\theta_{t-1}$, with no hold-out.
 
-**The batch loss.** Each epoch takes gradient steps on the loss below, over samples $\mathcal S \in \mathcal T^{\ast}$ with last step $t^{\prime} \in \mathbb Z_{>0}$. $\mathcal S$ is the held-in samples, then every sample. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the predict ($f$) step: a context that ends at some step, and a query some offset later. Here $\ell$, from $\mathcal P(\mathcal Y) \times \mathcal Y$ to $\mathbb R_{\ge 0}$, is the training loss, such as cross-entropy.
+**The batch loss.** Each epoch takes gradient steps on the loss below, over samples $\mathcal S \in \mathcal T^{\ast}$ with last step $t^{\prime} \in \mathbb Z_{>0}$. $\mathcal S$ is the held-in samples, then every sample. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the predict ($f$) step: a context that ends at some step, and a query some offset later. Here $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the training loss, such as cross-entropy.
 
 $$\sum_{s = C}^{t^{\prime}-1} \ \sum_{\Delta = 1}^{\min(H, \, t^{\prime} - s)} w_{\Delta} \ \ell\big(f(\cdot \mid s+\Delta, x_{s+\Delta}, \mathcal K_{s}; \theta), \ y_{s+\Delta}\big)$$
 
 Each gradient step draws pairs, each with probability proportional to its weight in the loss. Several queries share a context $\mathcal K_{s}$ and are scored in one forward pass. With several samples at step $s + \Delta$, the loss sums over each of them. A context ends at every step from the first full context on, including steps with no samples.
 
-**The batch held-out loss.** The update holds out the last $r \in \mathbb Z_{>0}$ steps, and scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal K_{t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples. After iteration $i$, with parameters $\theta^{(i)} \in \Theta$ and the held-out loss $\ell^{\mathrm o}$, which has the domain and range of $\ell$:
+**The batch held-out loss.** The update holds out the last $r \in \mathbb Z_{>0}$ steps, and scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal K_{t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples. After iteration $i$, with parameters $\theta^{(i)} \in \Theta$ and the held-out loss $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$:
 
 $$L_{i} = \frac{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta} \, \ell^{\mathrm o}\big(f(\cdot \mid t-r+\Delta, x_{t-r+\Delta}, \mathcal K_{t-r}; \theta^{(i)}), \ y_{t-r+\Delta}\big)}{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta}}$$
 

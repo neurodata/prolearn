@@ -7,7 +7,7 @@ Keeps the samples of its latest $m$ steps, updates its parameters on them at its
 **Input:**
 
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
-- $f$, from $\Phi \times \mathcal X \times \Theta$ to $\mathcal P(\mathcal Y)$, the distributions on $\mathcal Y$: a predictive distribution, written $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
+- $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$: a predictive distribution, written $f(\cdot \mid \phi(t), x; \theta)$, where $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
 - $\phi : \mathbb Z_{>0} \to \Phi$: time features, with values in $\Phi \subset \mathbb R^{d}$, such as the Fourier and monomial features of {doc}`the algorithms page <index>`. Some fit a window to the steps seen, such as polynomial features
 - a mode: batch or online
 - $m \in \mathbb Z_{>0}$: the buffer size. Batch: $m = t$
@@ -35,7 +35,8 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >     - **if** $t \in \mathcal U$ **then**
 >         - $\phi_{t} \gets$ $\phi$ fit to the steps seen, 1 through $t$ `# fixed features ignore them`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-m+1:t})$, each sample $\left(s, x_{s}, y_{s}\right)$ entering as $\left(\phi_{t}(s), x_{s}, y_{s}\right)$
+>         - $\mathcal S \gets$ the samples $\left(\phi_{t}(s), x_{s}, y_{s}\right)$, one for each $\left(s, x_{s}, y_{s}\right)$ in $\mathcal D_{t-m+1:t}$ `# replace each step by its time features`
+>         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
 > 3. **predict ($f$):** `# SL: predict from x alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid \phi_{t}(s),x_{s};\theta_{t})$ **end for**
@@ -56,8 +57,8 @@ The learn ($g$) step of both learners.
 
 - $\theta^{(0)} \in \Theta$: starting parameters
 - $\mathcal S$, in $\left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$: samples, in step order
-- $\mathrm{iterate}(\theta, \mathcal S) \in \Theta$: the parameters after one iteration of training on samples $\mathcal S$, from $\theta$. It is an epoch for an MLP and a tree for the boosted trees
-- $\ell^{\mathrm o}$, from $\mathcal P(\mathcal Y) \times \mathcal Y$ to $\mathbb R_{\ge 0}$: the held-out loss, the 0-1 loss by default, or the cross-entropy
+- $\mathrm{iterate} : \Theta \times \left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$ $\to \Theta$: one iteration of training on samples, starting at given parameters. It is an epoch for an MLP and a tree for the boosted trees
+- $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$: the held-out loss, the 0-1 loss by default, or the cross-entropy
 - $v \in (0, 1)$: the held-out share
 - $I \in \mathbb Z_{>0}$: the most iterations
 - $Q \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$: patience. $Q = \infty$ searches all $I$ iterations

@@ -176,6 +176,7 @@ SIZE_PANELS = (
         (
             "batch-mlp-harmonic",
             "batch-gbt-harmonic",
+            "batch-ydf-tuned-harmonic",
             "batch-transformer-rotary",
             "batch-transformer-rope",
             "batch-deepar",
@@ -450,7 +451,7 @@ PAGES: tuple[Page, ...] = (
                 SIZE_PANELS,
                 caption=(
                     "Transformer reaches the lowest late risk, at about a tenth "
-                    "of RoPE-Transformer (large)'s training FLOPs. "
+                    "of Transformer (large)'s training FLOPs. "
                     "Pro-MLP and "
                     "Pro-Forest train cheapest. DeepAR (large) costs the most and ends "
                     "highest. A dot's area grows with the learner's size, "
@@ -596,6 +597,10 @@ def weight_count(run: Mapping[str, Any], setting: str = "") -> int | None:
     return None
 
 
+# The model kinds that are trees, sized by nodes and drawn as stars.
+TREE_KINDS = ("GBT", "ARF", "YDF")
+
+
 def size_of(run: Mapping[str, Any]) -> tuple[float | None, bool]:
     """The run's size, and whether it is a tree count.
 
@@ -608,7 +613,7 @@ def size_of(run: Mapping[str, Any]) -> tuple[float | None, bool]:
     if count is not None:
         return float(count), False
     value = (run["series"][-1].get("parameters") or {}).get("value")
-    if run["family"].split(maxsplit=1)[1] in ("GBT", "ARF"):
+    if run["family"].split(maxsplit=1)[1] in TREE_KINDS:
         return (float(value) if value else None), True
     # A forecaster's worker records the weights it predicts with.
     return (float(value) if value else None), False
@@ -1134,7 +1139,7 @@ def draw_size(
                 if middle is not None:
                     tree_count = size_of(runs[0])[1]
                     counts[labels[arm_key(arm)]] = (middle, tree_count)
-                tree = arm.family.split(maxsplit=1)[1] in ("GBT", "ARF")
+                tree = arm.family.split(maxsplit=1)[1] in TREE_KINDS
                 marker = TREE_MARKER if tree else DOT_MARKERS.get(marker, marker or "o")
                 # Batch dots fill faintly, so overlapping seeds stay apart.
                 # The legend's marker takes the same fill.

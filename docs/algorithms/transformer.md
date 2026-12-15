@@ -18,13 +18,16 @@ The algorithm fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as
     - $W_{Q}, W_{K}, W_{V}, W_{O} \in \mathbb R^{M \times M}$: the query, key, value and output weights
     - $W_{\mathrm{fc}} \in \mathbb R^{F \times M}$ and $W_{2} \in \mathbb R^{M \times F}$: the feedforward weights
     - $W_{\mathrm{head}} \in \mathbb R^{L \times M}$: the head's weights
+- $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
+- $\mathrm{RMSNorm} : \mathbb R^{M} \to \mathbb R^{M}$: divides a vector by the root of its mean square
+- $R : \mathbb R^{M} \times \mathbb Z_{>0} \to \mathbb R^{M}$: the rotary rotation of a vector by a step $r$. It turns each of the vector's 8 pairs of coordinates, at $M = 16$, by the angle $\omega_{j} r$, with one frequency $\omega_{j} = \pi / j$ per pair, for $j = 1, 4, \ldots, 22$
 
 **Output:** the distribution $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ in $\mathcal P(\mathcal Y)$
 
-1. **embed:** make one token in $\mathbb R^{M}$ per context sample, and one for the query. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples, and $\mathrm{RMSNorm}$ divides a vector by the root of its mean square
+1. **embed:** make one token in $\mathbb R^{M}$ per context sample, and one for the query
     - $a_{r}$ is the RMSNorm of $W_{\mathrm{in}} \mathrm{std}(x_{r}) + E(y_{r})$, for $r = t_{0}, \ldots, t$
     - $a_{s}$ is the RMSNorm of $W_{\mathrm{in}} \mathrm{std}(x) + E(\star)$
-2. **queries, keys and values:** all in $\mathbb R^{M}$, with $\bar a_{r} = \mathrm{RMSNorm}(\lambda a_{r})$, for $r = t_{0}, \ldots, t$ and $r = s$. $R(v, r) \in \mathbb R^{M}$ is the rotary rotation of a vector $v \in \mathbb R^{M}$ by step $r$. It turns each of the vector's 8 pairs of coordinates, at $M = 16$, by the angle $\omega_{j} r$, with one frequency $\omega_{j} = \pi / j$ per pair, for $j = 1, 4, \ldots, 22$
+2. **queries, keys and values:** all in $\mathbb R^{M}$, with $\bar a_{r} = \mathrm{RMSNorm}(\lambda a_{r})$, for $r = t_{0}, \ldots, t$ and $r = s$
     - $q = 1.2 \mathrm{RMSNorm}(R(W_{Q} \bar a_{s}, s))$
     - $k_{r} = 1.2 \mathrm{RMSNorm}(R(W_{K} \bar a_{r}, r))$
     - $v_{r} = W_{V} \bar a_{r}$
@@ -46,4 +49,4 @@ Step 3 is the usual scaled dot-product attention, for one query. Rotating $q$ by
 
 *__Figure 1.__ The Transformer, in the pseudocode's symbols. (a) Each context sample becomes one token, from its input and its label, so a context of 64 samples is 64 tokens. The figure draws the oldest and the latest. The query becomes one more token, with $\star$ for its label. The boxes marked "embed" share their weights. There is one attention block, and only the query's token passes through it. The context's tokens enter it as keys and values. (b) Inside the block: the query's token makes $q$, $k_{s}$ and $v_{s}$, attends to itself and to the context's keys $k_{r}$ and values $v_{r}$, then passes a squared-ReLU feedforward layer, each wrapped by a residual sum. Here $M = 16$, $F = 48$, $P = 1$ and $L = 2$. This is the typical Transformer of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it.*
 
-[^arms]: The switching experiments run the Transformer at about Pro-MLP's size. Its rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features. RoPE-Transformer (large), on [the size page](../experiments/size-and-cost.md), has the default sizes and frequencies.
+[^arms]: The switching experiments run the Transformer at about Pro-MLP's size. Its rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features. Transformer (large), on [the size page](../experiments/size-and-cost.md), has the default sizes and frequencies.

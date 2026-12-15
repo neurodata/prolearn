@@ -58,7 +58,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "harmonic",
     ),
     "batch-transformer-rotary": (
-        "RoPE-Transformer (large)",
+        "Transformer (large)",
         "Transformer",
         "batch",
         "rotary",
@@ -351,6 +351,7 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-gemma",
         "batch-gru-step",
         "batch-transformer-rope",
+        "batch-ydf-tuned-harmonic",
     ],
     "xor-trunk": [
         "batch-mlp-adagrad-0.03",

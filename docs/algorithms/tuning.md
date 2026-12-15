@@ -8,7 +8,8 @@ Searches two rounds of grids over three axes, each cell at a parameter count nea
 
 **Input:**
 
-- a learner family, for example an MLP or gradient-boosted trees, with a finite set $\mathcal A$ of architectures, such as a network's layers and widths, and the size $P(a) \in \mathbb Z_{>0}$ of each $a \in \mathcal A$
+- a learner family, for example an MLP or gradient-boosted trees, with a finite set $\mathcal A$ of architectures, such as a network's layers and widths
+- $P : \mathcal A \to \mathbb Z_{>0}$: the size of each architecture
 - $P^{\ast} \in \mathbb Z_{>0}$: the target size
 - $\varepsilon \in [0, 1)$: the size tolerance, as a share of $P^{\ast}$
 - three axes, $j = 1, 2, 3$, with round 1's values $\Lambda_{j}^{(1)}$, a finite set of numbers, or of architectures on a network's architecture axis
@@ -23,9 +24,9 @@ Searches two rounds of grids over three axes, each cell at a parameter count nea
     - a network: $P(a)$ counts its parameters at the setting's input width
     - boosted trees with $\nu \in \mathbb Z_{>0}$ leaves per tree: each tree has $\nu$ leaves and $\nu - 1$ splits, and $I = \lfloor P^{\ast} / (2\nu - 1) \rfloor$ trees at most
 2. **for** $u = 1, 2$ **do**
-    1. **evaluate:** for each cell $\lambda$ in the grid $\mathcal G_{u}$, every combination of one value from each of $\Lambda_{1}^{(u)}$, $\Lambda_{2}^{(u)}$ and $\Lambda_{3}^{(u)}$, and each seed $e = 1, \ldots, E_{u}$
-        - $\hat R(\lambda, e) \in [0, 1]$ $\gets$ the risk on fresh test samples of the [learner](learner.md), trained on the setting's $T$ steps with values $\lambda$ and seed $e$
-    2. **choose:** $\lambda^{(u)} \gets \arg\min_{\lambda \in \mathcal G_{u}}$ $\bar R(\lambda)$, with $\bar R(\lambda)$ the mean over seeds of $\hat R(\lambda, e)$
+    1. **evaluate:** for each cell $\lambda$ in the grid $\mathcal G_{u}$, every combination of one value from each of $\Lambda_{1}^{(u)}$, $\Lambda_{2}^{(u)}$ and $\Lambda_{3}^{(u)}$, and each seed $e = 1, \ldots, E_{u}$, with risks $\hat R : \mathcal G_{u} \times \lbrace 1, \ldots, E_{u}\rbrace$ $\to [0, 1]$
+        - $\hat R(\lambda, e) \gets$ the risk on fresh test samples of the [learner](learner.md), trained on the setting's $T$ steps with values $\lambda$ and seed $e$
+    2. **choose:** $\lambda^{(u)} \gets \arg\min_{\lambda \in \mathcal G_{u}}$ $\bar R(\lambda)$, with $\bar R : \mathcal G_{u} \to [0, 1]$ the mean over seeds of $\hat R(\lambda, e)$
     3. **center:** **if** $u = 1$ **then** for each axis $j$, with $\lambda_{j}^{(1)}$ the value of $\lambda^{(1)}$ on it and $\rho_{j} > 1$ the ratio between neighbors in $\Lambda_{j}^{(1)}$
         - $\lambda_{j}^{(1)}$ inside $\Lambda_{j}^{(1)}$: $\Lambda_{j}^{(2)}$ holds $\lambda_{j}^{(1)}$ times $\rho_{j}^{-1/2}$, one and $\rho_{j}^{1/2}$ `# half round 1's step`
         - $\lambda_{j}^{(1)}$ the largest of $\Lambda_{j}^{(1)}$: $\Lambda_{j}^{(2)}$ holds $\lambda_{j}^{(1)}$ times one, $\rho_{j}$ and $\rho_{j}^{2}$ `# the smallest is mirrored`

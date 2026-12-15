@@ -115,8 +115,9 @@ def test_trees_and_forecasters_have_no_weight_count(pages: ModuleType) -> None:
     """Only the networks are counted from their architecture."""
     assert pages.weight_count(run(family="batch GBT")) is None
     assert pages.weight_count(run(family="batch DeepAR")) is None
-    tree = run(family="online ARF", series=[{"parameters": {"value": 7}}])
-    assert pages.size_of(tree) == (7.0, True)
+    for family in ("online ARF", "batch YDF"):
+        tree = run(family=family, series=[{"parameters": {"value": 7}}])
+        assert pages.size_of(tree) == (7.0, True)
 
 
 @pytest.mark.slow
@@ -195,7 +196,7 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
 
     arms = [
         arm("Pro-Transformer (large)", "batch Transformer", "harmonic", "batch"),
-        arm("RoPE-Transformer (large)", "batch Transformer", "rotary", "batch"),
+        arm("Transformer (large)", "batch Transformer", "rotary", "batch"),
         arm("Transformer (large, no query place)", "batch Transformer", None, "batch"),
         arm("Pro-Transformer", "batch Transformer", "harmonic", "batch"),
     ]
@@ -218,7 +219,7 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
         look[n][1]
         for n in (
             "Pro-Transformer (large)",
-            "RoPE-Transformer (large)",
+            "Transformer (large)",
             "Pro-Transformer",
         )
     } == {"-"}
@@ -230,7 +231,7 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
     )
     # The two large arms share color, style and width, so one takes a marker.
     assert look["Pro-Transformer (large)"][2] == ""
-    assert look["RoPE-Transformer (large)"][2] != ""
+    assert look["Transformer (large)"][2] != ""
     assert look["Transformer (large, no query place)"][2] == ""
     assert look["Pro-Transformer"][2] == ""
 
