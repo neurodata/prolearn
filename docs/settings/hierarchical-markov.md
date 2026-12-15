@@ -4,4 +4,4 @@ Scenario 3 of De Silva et al. (NeurIPS 2024, arXiv 2411.00109), as their code dr
 
 - **`hierarchical-markov`** holds one sample per step.
 
-Each run lasts 500 steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of 200 steps. Its arms are Pro-MLP and MLP at the tuned recipe.
+Each run lasts 500 steps and is scored every 50 steps from step 0. Prospective risk weighs a horizon of 200 steps. Its arms are Pro-MLP and MLP.

@@ -177,7 +177,6 @@ SIZE_PANELS = (
             "batch-mlp-harmonic",
             "batch-gbt-harmonic",
             "batch-ydf-tuned-harmonic",
-            "batch-transformer-rotary",
             "batch-transformer-rope",
             "batch-gru-step",
             "batch-deepar",
@@ -452,8 +451,7 @@ PAGES: tuple[Page, ...] = (
                 "r6-flops",
                 SIZE_PANELS,
                 caption=(
-                    "Transformer reaches the lowest late risk, at about a tenth "
-                    "of Transformer (large)'s training FLOPs. "
+                    "Transformer reaches the lowest late risk. "
                     "Pro-MLP and Pro-Forest train cheapest. GRU's late risk varies "
                     "widely across seeds. DeepAR stays near chance, and "
                     "DeepAR (large) falls below it at the highest cost. "

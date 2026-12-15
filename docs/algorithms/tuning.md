@@ -1,6 +1,6 @@
 # Tuning a learner family
 
-A learner family can be tuned once, at a target size, on a tuning setting that no experiment uses. {ref}`Block parity <block-parity>` is the tuning setting. Two tuned recipes appear in figures: Pro-MLP and MLP on the switching task with Poisson samples, and Pro-Oblique Forest. The other learners take the defaults that {doc}`the algorithms page <index>` gives.
+A learner family can be tuned once, at a target size, on a tuning setting that no experiment uses.
 
 ## Tuning at a target size
 
@@ -41,16 +41,3 @@ Size matching fixes the size and leaves the shape to the search. A network's arc
 Every fit stops early as the [learner](learner.md) does. It holds out the latest 20% of steps, chooses the iteration count by 0-1 loss, and refits on every step.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs each cell.
-
-## Recipes
-
-Each recipe comes from the algorithm above, run on {ref}`block parity <block-parity>` at its defaults. The target size $P^{\ast}$ is 2,786, Pro-MLP's parameter count, and the size tolerance $\varepsilon$ is 0.075. Round 1 searches five rates and three values on each other axis, 45 cells at 3 seeds each. Round 2 searches three values per axis, 27 cells at 5 seeds each.
-
-| Family | Rate | Second axis | Third axis | Recipe |
-| --- | --- | --- | --- | --- |
-| MLP | AdaGrad rate | weight decay | hidden layers, one to three deep | one layer of 52, rate 0.3, weight decay 0.03 |
-| Oblique GBT | rate | projection density | directions per node | 31 leaves, 45 trees, rate 0.05, density 2, 1000 directions |
-
-Every network fit stops early with patience 10, after at least 5 epochs.
-
-DeepAR is not tuned. It is a likelihood forecaster built for real-valued series, so a recipe that makes it learn parity says little about the series it is built for. It takes `neuralforecast`'s defaults: Adam at a rate of 0.001, no weight decay, 1000 steps and no early stopping. DeepAR has one recurrent layer of 24 units, about Pro-MLP's size, and DeepAR (large) has the default two layers of 128.

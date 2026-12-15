@@ -51,4 +51,4 @@ $$f(\cdot \mid s, x, \mathcal K_{t}; \theta) = \mathrm{softmax}(c)$$
 
 The weights $p_{r}$ are the usual scaled dot-product attention, for one query. The square after the ReLU is elementwise. Rotating $q$ by $s$ and $k_{r}$ by $r$ makes their product depend on the steps only through the offset $s - r$. The frequencies $\omega_{j}$ give periods of 2 to 44 steps. With one block, only the query's token needs an output, and nothing encodes the context's tokens before the query reads them.
 
-[^arms]: The switching experiments run the Transformer at about Pro-MLP's size. Its rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features. Transformer (large), on [the size page](../experiments/size-and-cost.md), has the default sizes and frequencies.
+[^arms]: The switching experiments run the Transformer at about Pro-MLP's size. Its rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features.
