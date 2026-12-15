@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1480" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 730" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -8,10 +8,7 @@
     <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
     <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
   </defs>
-  <rect x="656" y="770" width="428" height="670" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
-  <rect x="346" y="770" width="294" height="670" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
-  <rect x="16" y="770" width="314" height="670" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
-  <rect x="514" y="354" width="252" height="216" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <rect x="564" y="354" width="252" height="216" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2" stroke-dasharray="5 4"/>
   <rect x="466" y="80" width="618" height="600" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
   <rect x="16" y="80" width="430" height="600" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
   <path d="M 116.5 611.5 L 154.7 577.8" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
@@ -20,72 +17,28 @@
   <path d="M 175.0 484.0 L 175.0 456.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 175.0 405.0 L 175.0 377.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 175.0 344.0 L 175 314" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 640.0 624.0 L 640.0 617.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 619.1 639.1 L 540.0 613.1" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 640.0 584.0 L 640.0 570.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 752.0 552.0 L 771.0 552.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 640.0 535.0 L 640.0 528.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 752.0 510.0 L 771.0 510.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 640.0 493.0 L 640.0 486.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 752.0 468.0 L 771.0 468.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 640.0 451.0 L 640.0 444.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 752.0 426.0 L 771.0 426.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 640.0 409.0 L 640.0 396.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 752.0 378.0 L 771.0 378.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 500 584 L 500 380" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500 552 L 527 552" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500 510 L 527 510" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500 468 L 527 468" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500 426 L 527 426" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500 378 L 527 378" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 640.0 361.0 L 640.0 329.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 640.0 296.0 L 640.0 285.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 640.0 252.0 L 640.0 241.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 640.0 208.0 L 640 186" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 1382.0 L 150.0 1369.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 1336.0 L 150.0 1320.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 1285.0 L 150.0 1269.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 136.6 1388.0 Q 40 1301.0 135.1 1215.4" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 1236.0 L 150.0 1222.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 1183.0 L 150.0 1169.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 1136.0 L 150.0 1120.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 1085.0 L 150.0 1069.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 135.9 1189.2 Q 40 1102.0 135.2 1015.5" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 1036.0 L 150.0 1022.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 264.0 950.0 L 228.0 950.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 983.0 L 150.0 968.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 132.8 993.9 Q 40 950.0 131.9 906.5" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 933.0 L 150.0 918.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 879.0 L 150.0 867.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.0 834.0 L 150 806" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 385.0 1329.0 L 385.0 1309.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 400.4 1276.0 L 421.1 1254.4" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 473.1 1329.0 L 442.9 1258.4" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 435.0 1221.0 L 435.0 1205.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 418.6 1386.1 L 398.9 1362.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 442.1 1386.7 L 464.5 1362.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 435.0 1172.0 L 435 1130" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 570.0 1382.0 L 570.0 1362.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 570.0 1329.0 L 570.0 1307.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 570.0 1274.0 L 570.0 1255.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 608.5 1287.1 L 581.9 1251.1" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 570.0 1216.0 L 570.0 1197.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 570.0 1164.0 L 570.0 1142.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 570.0 1109.0 L 570 1085" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 854.6 1390.7 L 792.0 1353.2" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 870.0 1382.0 L 870.0 1357.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 885.6 1391.1 L 953.0 1352.6" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 770.0 1324.0 L 770.0 1302.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 870.0 1324.0 L 870.0 1302.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 975.0 1324.0 L 975.0 1302.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 770.0 1269.0 L 770.0 1247.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 870.0 1269.0 L 870.0 1247.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 887.2 1214.0 L 921.7 1182.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 970.3 1269.0 L 945.0 1182.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 777.4 1214.0 L 821.6 1118.2" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 912.9 1149.0 L 847.2 1110.2" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 830.0 1081.0 L 830.0 1057.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 830.0 1024.0 L 830 990" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 690.0 624.0 L 690.0 617.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 669.1 639.1 L 590.0 613.1" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 690.0 584.0 L 690.0 570.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 802.0 552.0 L 821.0 552.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
+  <path d="M 690.0 535.0 L 690.0 528.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 802.0 510.0 L 821.0 510.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
+  <path d="M 690.0 493.0 L 690.0 486.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 802.0 468.0 L 821.0 468.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
+  <path d="M 690.0 451.0 L 690.0 444.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 802.0 426.0 L 821.0 426.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
+  <path d="M 690.0 409.0 L 690.0 396.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 802.0 378.0 L 821.0 378.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
+  <path d="M 550 584 L 550 380" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 550 552 L 577 552" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 550 510 L 577 510" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 550 468 L 577 468" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 550 426 L 577 426" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 550 378 L 577 378" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 690.0 361.0 L 690.0 329.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 690.0 296.0 L 690.0 285.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 690.0 252.0 L 690.0 241.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 690.0 208.0 L 690 186" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <text x="550.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Gemma: Gemma 4 E2B labels each future in context</text>
   <text x="550.0" y="45" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.65">open weights, Apache-2.0 · trains on nothing · reads the whole history at each checkpoint · sizes from the Hugging Face config</text>
   <text x="24" y="70" font-size="14" font-weight="bold" fill="currentColor">(a) what prolearn does with it</text>
@@ -121,142 +74,52 @@
   <text x="300" y="292" font-size="10" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">…</text>
   <text x="300" y="312" font-size="9.5" text-anchor="start" fill="currentColor" fill-opacity="0.65" font-style="italic">format sketch</text>
   <text x="474" y="70" font-size="14" font-weight="bold" fill="currentColor">(b) its published architecture</text>
-  <circle cx="640" cy="646" r="20" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="640" y="649.6" font-size="10" text-anchor="middle" fill="currentColor">tokens</text>
-  <rect x="554.4" y="586.0" width="171.1" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="640" y="604.3" font-size="12" text-anchor="middle" fill="currentColor">Embed, 262,144 × 1,536</text>
-  <rect x="463.0" y="586.0" width="74.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="500" y="604.3" font-size="12" text-anchor="middle" fill="currentColor">per-layer</text>
-  <rect x="530.0" y="537.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="640" y="556.5" font-size="12.5" text-anchor="middle" fill="currentColor">sliding-window layer (c–e)</text>
-  <rect x="774.0" y="538.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="862" y="556.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V of the last 512 tokens</text>
-  <rect x="530.0" y="495.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="640" y="514.5" font-size="12.5" text-anchor="middle" fill="currentColor">sliding-window layer (c–e)</text>
-  <rect x="774.0" y="496.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="862" y="514.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V of the last 512 tokens</text>
-  <rect x="530.0" y="453.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="640" y="472.5" font-size="12.5" text-anchor="middle" fill="currentColor">sliding-window layer (c–e)</text>
-  <rect x="774.0" y="454.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="862" y="472.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V of the last 512 tokens</text>
-  <rect x="530.0" y="411.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="640" y="430.5" font-size="12.5" text-anchor="middle" fill="currentColor">sliding-window layer (c–e)</text>
-  <rect x="774.0" y="412.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="862" y="430.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V of the last 512 tokens</text>
-  <rect x="530.0" y="363.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="640" y="382.5" font-size="12.5" text-anchor="middle" fill="currentColor">full-attention layer (c–e)</text>
-  <rect x="774.0" y="364.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="862" y="382.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V cache, grows with context</text>
-  <text x="482" y="470" font-size="14" text-anchor="end" fill="currentColor" fill-opacity="0.9" font-weight="bold">× 7</text>
-  <rect x="519.6" y="298.0" width="240.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="640" y="316.3" font-size="12" text-anchor="middle" fill="currentColor">output projection, tied to Embed</text>
-  <rect x="578.8" y="254.0" width="122.4" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="640" y="272.3" font-size="12" text-anchor="middle" fill="currentColor">30 tanh(z / 30)</text>
-  <rect x="606.6" y="210.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="640" y="228.3" font-size="12" text-anchor="middle" fill="currentColor">softmax</text>
-  <text x="640" y="178" font-size="13" text-anchor="middle" fill="currentColor">next token</text>
-  <text x="500" y="636" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.65">per-layer embeddings,</text>
-  <text x="500" y="649" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.65">256 per token per layer</text>
+  <circle cx="690" cy="646" r="20" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="690" y="649.6" font-size="10" text-anchor="middle" fill="currentColor">tokens</text>
+  <rect x="604.4" y="586.0" width="171.1" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="690" y="604.3" font-size="12" text-anchor="middle" fill="currentColor">Embed, 262,144 × 1,536</text>
+  <rect x="513.0" y="586.0" width="74.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="550" y="604.3" font-size="12" text-anchor="middle" fill="currentColor">per-layer</text>
+  <rect x="580.0" y="537.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="690" y="556.5" font-size="12.5" text-anchor="middle" fill="currentColor">sliding-window layer</text>
+  <rect x="824.0" y="538.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="912" y="556.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V of the last 512 tokens</text>
+  <rect x="580.0" y="495.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="690" y="514.5" font-size="12.5" text-anchor="middle" fill="currentColor">sliding-window layer</text>
+  <rect x="824.0" y="496.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="912" y="514.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V of the last 512 tokens</text>
+  <rect x="580.0" y="453.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="690" y="472.5" font-size="12.5" text-anchor="middle" fill="currentColor">sliding-window layer</text>
+  <rect x="824.0" y="454.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="912" y="472.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V of the last 512 tokens</text>
+  <rect x="580.0" y="411.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="690" y="430.5" font-size="12.5" text-anchor="middle" fill="currentColor">sliding-window layer</text>
+  <rect x="824.0" y="412.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="912" y="430.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V of the last 512 tokens</text>
+  <rect x="580.0" y="363.0" width="220.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="690" y="382.5" font-size="12.5" text-anchor="middle" fill="currentColor">full-attention layer</text>
+  <rect x="824.0" y="364.0" width="176.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="912" y="382.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V cache, grows with context</text>
+  <text x="532" y="470" font-size="14" text-anchor="end" fill="currentColor" fill-opacity="0.9" font-weight="bold">× 7</text>
+  <rect x="569.6" y="298.0" width="240.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="690" y="316.3" font-size="12" text-anchor="middle" fill="currentColor">output projection, tied to Embed</text>
+  <rect x="625.3" y="254.0" width="129.4" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="690" y="272.3" font-size="12" text-anchor="middle" fill="currentColor">30 tanh( · / 30)</text>
+  <rect x="656.6" y="210.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="690" y="228.3" font-size="12" text-anchor="middle" fill="currentColor">softmax</text>
+  <text x="690" y="178" font-size="13" text-anchor="middle" fill="currentColor">next token</text>
+  <text x="550" y="636" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.65">per-layer embeddings,</text>
+  <text x="550" y="649" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.65">256 per token per layer</text>
   <text x="1068" y="116" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity="0.8">35 layers, width 1,536</text>
   <text x="1068" y="132" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity="0.8">2.3B effective weights, 5.1B with embeddings</text>
-  <text x="24" y="760" font-size="14" font-weight="bold" fill="currentColor">(c) one layer, token n</text>
-  <circle cx="150" cy="1400" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="150" y="1404.3" font-size="12" text-anchor="middle" fill="currentColor">u<tspan font-size="8.6" dy="3.8">n</tspan></text>
-  <rect x="116.6" y="1338.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="150" y="1356.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <rect x="75.0" y="1287.0" width="150.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="150" y="1306.5" font-size="12.5" text-anchor="middle" fill="currentColor">attention (e)</text>
-  <rect x="116.6" y="1238.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="150" y="1256.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <circle cx="150" cy="1202" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="150" y="1206.7" font-size="13" text-anchor="middle" fill="#1a9850">Σ</text>
-  <rect x="116.6" y="1138.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="150" y="1156.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <rect x="75.0" y="1087.0" width="150.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="150" y="1106.5" font-size="12.5" text-anchor="middle" fill="currentColor">FFN (d)</text>
-  <rect x="116.6" y="1038.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="150" y="1056.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <circle cx="150" cy="1002" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="150" y="1006.7" font-size="13" text-anchor="middle" fill="#1a9850">Σ</text>
-  <rect x="75.0" y="935.0" width="150.0" height="30" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="150" y="954.5" font-size="12.5" text-anchor="middle" fill="currentColor">per-layer input (d)</text>
-  <circle cx="282" cy="950" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="282" y="954.3" font-size="12" text-anchor="middle" fill="currentColor">p<tspan font-size="8.6" dy="3.8">n</tspan></text>
-  <circle cx="150" cy="898" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="150" y="902.7" font-size="13" text-anchor="middle" fill="#1a9850">Σ</text>
-  <rect x="92.3" y="836.0" width="115.4" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="150" y="854.3" font-size="12" text-anchor="middle" fill="currentColor">× layer scalar</text>
-  <text x="170" y="812" font-size="10" text-anchor="start" fill="currentColor" fill-opacity="0.65">u<tspan font-size="7.2" dy="3.2">n</tspan><tspan dy="-3.2">, to the next layer</tspan></text>
-  <text x="354" y="760" font-size="14" font-weight="bold" fill="currentColor">(d) FFN and per-layer input</text>
-  <text x="360" y="798" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">FFN: 1,536 → 6,144 → 1,536, or 12,288 wide</text>
-  <text x="360" y="812" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">in the 20 layers that reuse K and V</text>
-  <text x="360" y="826" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">p<tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4">: token n's own 256-wide input to</tspan></text>
-  <text x="360" y="840" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">this layer, from a per-layer embedding</text>
-  <circle cx="430" cy="1400" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="430" y="1404.3" font-size="12" text-anchor="middle" fill="currentColor">in</text>
-  <rect x="362.5" y="1331.0" width="45.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="385" y="1349.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">gate</tspan></text>
-  <rect x="461.0" y="1331.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="480" y="1349.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">up</tspan></text>
-  <rect x="362.1" y="1278.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="385" y="1296.3" font-size="12" text-anchor="middle" fill="currentColor">GELU</text>
-  <circle cx="435" cy="1240" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="435" y="1244.7" font-size="13" text-anchor="middle" fill="#1a9850">⊙</text>
-  <rect x="412.5" y="1174.0" width="45.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="435" y="1192.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">down</tspan></text>
-  <text x="435" y="1118" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.65">FFN</text>
-  <circle cx="570" cy="1400" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="570" y="1404.3" font-size="12" text-anchor="middle" fill="currentColor">in</text>
-  <rect x="551.0" y="1331.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="570" y="1349.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">g</tspan></text>
-  <rect x="547.1" y="1276.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="570" y="1294.3" font-size="12" text-anchor="middle" fill="currentColor">GELU</text>
-  <circle cx="570" cy="1235" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="570" y="1239.7" font-size="13" text-anchor="middle" fill="#1a9850">⊙</text>
-  <circle cx="618" cy="1300" r="14" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="618" y="1303.6" font-size="10" text-anchor="middle" fill="currentColor">p<tspan font-size="7.2" dy="3.2">n</tspan></text>
-  <rect x="551.0" y="1166.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="570" y="1184.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">p</tspan></text>
-  <rect x="536.6" y="1111.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="570" y="1129.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <text x="570" y="1073" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.65">per-layer input</text>
-  <text x="664" y="760" font-size="14" font-weight="bold" fill="currentColor">(e) attention mixer</text>
-  <text x="670" y="798" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">8 query heads, 1 K/V head · 256 wide, 512 in full layers</text>
-  <text x="670" y="812" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">sliding layers see the last 512 tokens, full layers all</text>
-  <text x="670" y="826" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">the last 20 layers reuse K and V from an earlier layer</text>
-  <text x="670" y="840" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">scores are not scaled by 1/√d</text>
-  <circle cx="870" cy="1400" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="870" y="1404.3" font-size="12" text-anchor="middle" fill="currentColor">u<tspan font-size="8.6" dy="3.8">n</tspan></text>
-  <rect x="751.0" y="1326.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="770" y="1344.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">q</tspan></text>
-  <rect x="851.0" y="1326.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="870" y="1344.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">k</tspan></text>
-  <rect x="956.0" y="1326.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="975" y="1344.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">v</tspan></text>
-  <rect x="736.6" y="1271.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="770" y="1289.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <rect x="836.6" y="1271.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="870" y="1289.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <rect x="906.8" y="1271.0" width="136.3" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="975" y="1289.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm, no scale</text>
-  <rect x="747.1" y="1216.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="770" y="1234.3" font-size="12" text-anchor="middle" fill="currentColor">RoPE</text>
-  <rect x="847.1" y="1216.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="870" y="1234.3" font-size="12" text-anchor="middle" fill="currentColor">RoPE</text>
-  <rect x="894.0" y="1151.0" width="92.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="940" y="1169.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V cache</text>
-  <circle cx="830" cy="1100" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="830" y="1103.6" font-size="10" text-anchor="middle" fill="#1a9850">attn</text>
-  <rect x="811.0" y="1026.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="830" y="1044.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">o</tspan></text>
-  <circle cx="33" cy="1462" r="9" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="58" y="1466" font-size="11.5" fill="currentColor">source</text>
-  <rect x="122.4" y="1453" width="20" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="156.4" y="1466" font-size="11.5" fill="currentColor">featurizer (1 input)</text>
-  <circle cx="319.4" cy="1462" r="9" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="344.4" y="1466" font-size="11.5" fill="currentColor">combiner (≥2 inputs)</text>
-  <rect x="498.4" y="1453" width="22" height="18" rx="6" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="532.4" y="1466" font-size="11.5" fill="currentColor">named subgraph, collapsed</text>
-  <path d="M 718.4 1462 L 744.4 1462" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <text x="752.4" y="1466" font-size="11.5" fill="currentColor">retained state or K/V cache, read at later tokens</text>
+  <circle cx="33" cy="708" r="9" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="58" y="712" font-size="11.5" fill="currentColor">source</text>
+  <rect x="122.4" y="699" width="20" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="156.4" y="712" font-size="11.5" fill="currentColor">featurizer (1 input)</text>
+  <circle cx="319.4" cy="708" r="9" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="344.4" y="712" font-size="11.5" fill="currentColor">combiner (≥2 inputs)</text>
+  <rect x="498.4" y="699" width="22" height="18" rx="6" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="532.4" y="712" font-size="11.5" fill="currentColor">named subgraph, collapsed</text>
+  <path d="M 718.4 708 L 744.4 708" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
+  <text x="752.4" y="712" font-size="11.5" fill="currentColor">retained state or K/V cache, read at later tokens</text>
 </svg>

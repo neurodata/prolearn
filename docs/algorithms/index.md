@@ -1,6 +1,6 @@
 # Algorithms
 
-The Learners section names the learners the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, and [the notation page](notation.md) defines those shared across pages, with the space of each. A schematic of each network is on its algorithm's page.
+The Learners section names the learners the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, with the space of each: $\mathbb Z$ holds the integers, $\mathbb R$ the real numbers, $\mathcal P(\mathcal A)$ the distributions on a set $\mathcal A$, and $\mathcal A^{\ast}$ its finite sequences. A schematic of each network is on its algorithm's page.
 
 ## Learners
 
@@ -48,7 +48,7 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 
 - **None**: it reads $x$ alone.
 - **Fourier**, prefix *Pro-*: it also reads 50 harmonic time features, $\left(\sin \omega_{j} s, \cos \omega_{j} s\right)$ of its step $s$, with $\omega_{j} = \pi / j$ for $j = 1, \ldots, 25$. Where other time features run too, the suffix (Fourier) marks these.
-- **Monomial**, prefix *Pro-* and suffix (monomial): the monomials $\tilde s, \ldots, \tilde s^{4}$ of its scaled step $\tilde s$, from {class}`prolearn.preprocessing.PolynomialTimeFeatures`, with no constant. Their window runs from the first step to $H$ steps past the latest step seen, so it uses $H$ but not $T$. No window exists at $t = 0$, so these arms skip that checkpoint.
+- **Monomial**, prefix *Pro-* and suffix (monomial): the monomials $\tilde s, \ldots, \tilde s^{4}$ of its step, scaled to $\tilde s$ so that a window of steps maps to the range from -1 to 1, from {class}`prolearn.preprocessing.PolynomialTimeFeatures`, with no constant. The window runs from the first step to $H$ steps past the latest step seen, so it uses $H$ but not $T$. No window exists at $t = 0$, so these arms skip that checkpoint.
 - **Rotary**: a Transformer with rotary attention on each sample's step, so a query sees its offset to every context sample. It reads no time features. The Transformer uses harmonic frequencies, and the prefix *RoPE-* marks the usual geometric ones.
 
 **Size.**
@@ -78,7 +78,6 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 ```{toctree}
 :maxdepth: 1
 
-notation
 learner
 context-learner
 gru

@@ -4,54 +4,29 @@ A learner family can be tuned once, at a target size, on a tuning setting that n
 
 ## Algorithm: tuning at a target size
 
-The symbols below are the tuning's own. The rest are on {doc}`the notation page <notation>`.
-
-```{container} notation
-| Symbol | Meaning |
-| --- | --- |
-| $\mathcal A$ | the family's architectures, a finite set |
-| $a \in \mathcal A$ | an architecture: a network's layers and widths, or the trees' leaves and count |
-| $P : \mathcal A \to \mathbb Z_{>0}$ | $P(a)$ is the size of architecture $a$: a network's parameters at the setting's input width, or the trees' nodes |
-| $P^{\ast} \in \mathbb Z_{>0}$ | the target size |
-| $\varepsilon \in [0, 1)$ | the size tolerance, as a share of $P^{\ast}$ |
-| $\nu \in \mathbb Z_{>0}$ | leaves per tree |
-| $u \in \lbrace 1, 2\rbrace$ | the round of the search |
-| $j \in \lbrace 1, 2, 3\rbrace$ | the axis of the grid |
-| $\Lambda_{j}^{(u)}$ | the values of axis $j$ in round $u$, a finite subset of $\mathbb R$, or of $\mathcal A$ on a network's architecture axis |
-| $\rho_{j} \in (1, \infty)$ | the ratio between neighboring values of $\Lambda_{j}^{(1)}$ |
-| $\mathcal G_{u} = \Lambda_{1}^{(u)} \times \Lambda_{2}^{(u)} \times \Lambda_{3}^{(u)}$ | the grid of round $u$ |
-| $\lambda \in \mathcal G_{u}$ | a cell, one value on each axis |
-| $E_{u} \in \mathbb Z_{>0}$, $e \in \lbrace 1, \ldots, E_{u}\rbrace$ | the seeds per cell in round $u$, and the seed |
-| $\hat R : \mathcal G_{u} \times \lbrace 1, \ldots, E_{u}\rbrace \to [0, 1]$ | $\hat R(\lambda, e)$ is the risk of cell $\lambda$ with seed $e$, on fresh test samples |
-| $\bar R : \mathcal G_{u} \to [0, 1]$ | $\bar R(\lambda)$ is the mean of $\hat R(\lambda, e)$ over seeds |
-| $\lambda^{(u)} \in \mathcal G_{u}$, $\lambda_{j}^{(u)} \in \Lambda_{j}^{(u)}$ | the best cell of round $u$, and its value on axis $j$ |
-| $\lambda^{\ast} \in \mathcal G_{2}$ | the recipe |
-```
-
-
 Searches two rounds of grids over three axes, each cell at a parameter count near a target. Round 2 centers on round 1's best cell.
 
 **Input:**
 
-- a learner family, for example an MLP or gradient-boosted trees, with its size $P(a) \in \mathbb Z_{>0}$ for each architecture $a \in \mathcal A$
+- a learner family, for example an MLP or gradient-boosted trees, with a finite set $\mathcal A$ of architectures, such as a network's layers and widths, and the size $P(a) \in \mathbb Z_{>0}$ of each $a \in \mathcal A$
 - $P^{\ast} \in \mathbb Z_{>0}$: the target size
-- $\varepsilon \in [0, 1)$: the size tolerance
-- three axes, $j = 1, 2, 3$, with round 1's values $\Lambda_{j}^{(1)}$
+- $\varepsilon \in [0, 1)$: the size tolerance, as a share of $P^{\ast}$
+- three axes, $j = 1, 2, 3$, with round 1's values $\Lambda_{j}^{(1)}$, a finite set of numbers, or of architectures on a network's architecture axis
 - $E_{1}, E_{2} \in \mathbb Z_{>0}$: the seeds per cell in each round
 - the tuning setting, with $T \in \mathbb Z_{>0}$ steps
 
 **Output:**
 
-- $\lambda^{\ast} \in \mathcal G_{2}$: the recipe, one value on each axis
+- $\lambda^{\ast}$: the recipe, one value on each axis
 
 1. **match:** keep only architectures $a$ with $\vert P(a) - P^{\ast}\vert \le \varepsilon P^{\ast}$ `# a network counts its parameters. Trees count their nodes`
     - a network: $P(a)$ counts its parameters at the setting's input width
-    - boosted trees with $\nu$ leaves per tree: each tree has $\nu$ leaves and $\nu - 1$ splits, and $I = \lfloor P^{\ast} / (2\nu - 1) \rfloor$ trees at most
+    - boosted trees with $\nu \in \mathbb Z_{>0}$ leaves per tree: each tree has $\nu$ leaves and $\nu - 1$ splits, and $I = \lfloor P^{\ast} / (2\nu - 1) \rfloor$ trees at most
 2. **for** $u = 1, 2$ **do**
-    1. **evaluate:** for each cell $\lambda$ in $\mathcal G_{u}$, every combination of one value from each of $\Lambda_{1}^{(u)}$, $\Lambda_{2}^{(u)}$ and $\Lambda_{3}^{(u)}$, and each seed $e = 1, \ldots, E_{u}$
-        - $\hat R(\lambda, e) \gets$ the risk on fresh test samples of the [learner](learner.md), trained on the setting's $T$ steps with values $\lambda$ and seed $e$
+    1. **evaluate:** for each cell $\lambda$ in the grid $\mathcal G_{u}$, every combination of one value from each of $\Lambda_{1}^{(u)}$, $\Lambda_{2}^{(u)}$ and $\Lambda_{3}^{(u)}$, and each seed $e = 1, \ldots, E_{u}$
+        - $\hat R(\lambda, e) \in [0, 1]$ $\gets$ the risk on fresh test samples of the [learner](learner.md), trained on the setting's $T$ steps with values $\lambda$ and seed $e$
     2. **choose:** $\lambda^{(u)} \gets \arg\min_{\lambda \in \mathcal G_{u}}$ $\bar R(\lambda)$, with $\bar R(\lambda)$ the mean over seeds of $\hat R(\lambda, e)$
-    3. **center:** **if** $u = 1$ **then** for each axis $j$, with $\rho_{j}$ the ratio between neighbors in $\Lambda_{j}^{(1)}$
+    3. **center:** **if** $u = 1$ **then** for each axis $j$, with $\lambda_{j}^{(1)}$ the value of $\lambda^{(1)}$ on it and $\rho_{j} > 1$ the ratio between neighbors in $\Lambda_{j}^{(1)}$
         - $\lambda_{j}^{(1)}$ inside $\Lambda_{j}^{(1)}$: $\Lambda_{j}^{(2)}$ holds $\lambda_{j}^{(1)}$ times $\rho_{j}^{-1/2}$, one and $\rho_{j}^{1/2}$ `# half round 1's step`
         - $\lambda_{j}^{(1)}$ the largest of $\Lambda_{j}^{(1)}$: $\Lambda_{j}^{(2)}$ holds $\lambda_{j}^{(1)}$ times one, $\rho_{j}$ and $\rho_{j}^{2}$ `# the smallest is mirrored`
         - a network's architecture axis: $\Lambda_{j}^{(2)} = \Lambda_{j}^{(1)}$

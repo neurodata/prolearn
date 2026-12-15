@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1480" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 730" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -8,9 +8,6 @@
     <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
     <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
   </defs>
-  <rect x="756" y="770" width="328" height="670" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
-  <rect x="346" y="770" width="394" height="670" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
-  <rect x="16" y="770" width="314" height="670" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
   <rect x="514" y="366" width="252" height="196" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2" stroke-dasharray="5 4"/>
   <rect x="466" y="80" width="618" height="600" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
   <rect x="16" y="80" width="430" height="600" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
@@ -32,58 +29,6 @@
   <path d="M 640.0 372.0 L 640.0 333.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 640.0 300.0 L 640.0 283.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 640.0 250.0 L 640 226" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 160.0 1372.0 L 160.0 1355.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 160.0 1322.0 L 160.0 1302.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 160.0 1263.0 L 160.0 1242.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 160.0 1203.0 L 160.0 1185.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 145.4 1379.4 Q 44 1306 143.8 1233.7" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 115.0 1097.0 L 115.0 1077.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 130.4 1044.0 L 151.1 1022.4" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 203.1 1097.0 L 172.9 1026.4" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 165.0 989.0 L 165.0 973.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 146.9 1152.0 L 128.9 1130.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 174.5 1152.0 L 194.5 1130.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 164.3 940.0 L 160.9 860.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 150.9 1205.3 Q 44 1010 148.7 856.5" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 160.0 821.0 L 160 800" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 543.5 1382.9 L 443.0 1339.9" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 549.2 1375.6 L 527.8 1347.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 569.1 1374.5 L 585.1 1347.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 576.1 1382.0 L 658.0 1341.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 420.0 1314.0 L 420.0 1292.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 420.0 1259.0 L 420.0 1239.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 420.0 1206.0 L 420.0 1187.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 515.0 1314.0 L 515.0 1292.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 595.0 1314.0 L 595.0 1292.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 457.3 1154.0 L 541.6 1117.9" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 519.4 1259.0 L 554.7 1129.3" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 591.6 1259.0 L 564.2 1129.6" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 655.5 1159.8 L 577.7 1119.3" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 560.0 1091.0 L 560.0 1066.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 415.0 1154.0 Q 392 1080 438.7 1011.5" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 541.8 1036.7 L 468.2 1003.3" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 450.0 976.0 L 450.0 957.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 680.0 1314.0 L 680.0 1012.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 485.4 940.0 L 545.0 940.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 655.1 983.1 L 583.0 948.6" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 565.0 921.0 L 565.0 907.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 565.0 874.0 L 565 860" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 910.3 1379.6 L 862.0 1345.5" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 925.0 1372.0 L 925.0 1347.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 940.2 1380.4 L 998.0 1343.9" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 840.0 1314.0 L 840.0 1292.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 925.0 1314.0 L 925.0 1292.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 840.0 1259.0 L 840.0 1237.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 925.0 1259.0 L 925.0 1237.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 949.9 1204.3 L 993.1 1177.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 1020.0 1314.0 L 1020.0 1177.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 848.0 1204.0 L 891.1 1117.9" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 988.0 1144.0 L 917.9 1108.9" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 831.6 1314.0 Q 782 1220 793.2 1117.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 890.0 1083.8 L 870.5 1052.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 811.0 1084.0 L 845.9 1049.1" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 860.0 1016.0 L 860.0 997.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 860.0 964.0 L 860 920" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <text x="550.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Qwen: Qwen3.5-0.8B labels each future in context</text>
   <text x="550.0" y="45" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.65">open weights, Apache-2.0 · trains on nothing · reads the whole history at each checkpoint · sizes from the Hugging Face config</text>
   <text x="24" y="70" font-size="14" font-weight="bold" fill="currentColor">(a) what prolearn does with it</text>
@@ -124,19 +69,19 @@
   <rect x="554.4" y="582.0" width="171.1" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="640" y="600.3" font-size="12" text-anchor="middle" fill="currentColor">Embed, 248,320 × 1,024</text>
   <rect x="530.0" y="524.0" width="220.0" height="32" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="640" y="544.5" font-size="12.5" text-anchor="middle" fill="currentColor">linear-attention layer (c, d)</text>
+  <text x="640" y="544.5" font-size="12.5" text-anchor="middle" fill="currentColor">linear-attention layer</text>
   <rect x="775.0" y="526.0" width="170.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
   <text x="860" y="544.0" font-size="11" text-anchor="middle" fill="#2c7fb8">state, fixed size</text>
   <rect x="530.0" y="476.0" width="220.0" height="32" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="640" y="496.5" font-size="12.5" text-anchor="middle" fill="currentColor">linear-attention layer (c, d)</text>
+  <text x="640" y="496.5" font-size="12.5" text-anchor="middle" fill="currentColor">linear-attention layer</text>
   <rect x="775.0" y="478.0" width="170.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
   <text x="860" y="496.0" font-size="11" text-anchor="middle" fill="#2c7fb8">state, fixed size</text>
   <rect x="530.0" y="428.0" width="220.0" height="32" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="640" y="448.5" font-size="12.5" text-anchor="middle" fill="currentColor">linear-attention layer (c, d)</text>
+  <text x="640" y="448.5" font-size="12.5" text-anchor="middle" fill="currentColor">linear-attention layer</text>
   <rect x="775.0" y="430.0" width="170.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
   <text x="860" y="448.0" font-size="11" text-anchor="middle" fill="#2c7fb8">state, fixed size</text>
   <rect x="530.0" y="374.0" width="220.0" height="32" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="640" y="394.5" font-size="12.5" text-anchor="middle" fill="currentColor">gated attention layer (c, e)</text>
+  <text x="640" y="394.5" font-size="12.5" text-anchor="middle" fill="currentColor">gated attention layer</text>
   <rect x="775.0" y="376.0" width="170.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
   <text x="860" y="394.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V cache, grows with context</text>
   <text x="506" y="470" font-size="14" text-anchor="end" fill="currentColor" fill-opacity="0.9" font-weight="bold">× 6</text>
@@ -147,117 +92,14 @@
   <text x="640" y="218" font-size="13" text-anchor="middle" fill="currentColor">next token</text>
   <text x="1068" y="116" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity="0.8">24 layers, width 1,024 · 0.8B weights</text>
   <text x="1068" y="132" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity="0.65">the model card calls the linear-attention layer Gated DeltaNet</text>
-  <text x="24" y="760" font-size="14" font-weight="bold" fill="currentColor">(c) one layer, token n</text>
-  <circle cx="160" cy="1390" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="160" y="1394.3" font-size="12" text-anchor="middle" fill="currentColor">u<tspan font-size="8.6" dy="3.8">n</tspan></text>
-  <rect x="126.6" y="1324.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="160" y="1342.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <rect x="105.0" y="1265.0" width="110.0" height="34" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="160" y="1280.5" font-size="12.5" text-anchor="middle" fill="currentColor">mixer</text>
-  <text x="160" y="1294.5" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.7">(d) or (e)</text>
-  <circle cx="160" cy="1222" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="160" y="1226.7" font-size="13" text-anchor="middle" fill="#1a9850">Σ</text>
-  <rect x="126.6" y="1154.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="160" y="1172.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <rect x="92.5" y="1099.0" width="45.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="115" y="1117.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">gate</tspan></text>
-  <rect x="191.0" y="1099.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="210" y="1117.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">up</tspan></text>
-  <rect x="92.1" y="1046.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="115" y="1064.3" font-size="12" text-anchor="middle" fill="currentColor">SiLU</text>
-  <circle cx="165" cy="1008" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="165" y="1012.7" font-size="13" text-anchor="middle" fill="#1a9850">⊙</text>
-  <rect x="142.5" y="942.0" width="45.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="165" y="960.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">down</tspan></text>
-  <text x="165" y="928" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.65">FFN: 1,024 → 3,584 → 1,024</text>
-  <circle cx="160" cy="840" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="160" y="844.7" font-size="13" text-anchor="middle" fill="#1a9850">Σ</text>
-  <text x="180" y="806" font-size="10" text-anchor="start" fill="currentColor" fill-opacity="0.65">u<tspan font-size="7.2" dy="3.2">n</tspan><tspan dy="-3.2">, to the next layer</tspan></text>
-  <text x="354" y="760" font-size="14" font-weight="bold" fill="currentColor">(d) linear-attention mixer</text>
-  <text x="360" y="798" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">16 heads · q, k, v 128 wide · state S<tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4">: 128 × 128 per head</tspan></text>
-  <text x="360" y="812" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">α<tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> = exp(−e</tspan><tspan font-size="7.6" dy="-4.4">A</tspan><tspan dy="4.4"> softplus(W</tspan><tspan font-size="7.6" dy="3.4">a</tspan><tspan dy="-3.4"> u</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> + b)) · β</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> = sigmoid(W</tspan><tspan font-size="7.6" dy="3.4">b</tspan><tspan dy="-3.4"> u</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4">)</tspan></text>
-  <text x="360" y="826" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">δ: S<tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> = α</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> S</tspan><tspan font-size="7.6" dy="3.4">n−1</tspan><tspan dy="-3.4"> + β</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> k</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> (v</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> − α</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> S</tspan><tspan font-size="7.6" dy="3.4">n−1</tspan><tspan font-size="7.6" dy="-7.8">⊤</tspan><tspan dy="4.4"> k</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4">)</tspan><tspan font-size="7.6" dy="-4.4">⊤</tspan></text>
-  <text x="360" y="840" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">read: o<tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> = S</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan font-size="7.6" dy="-7.8">⊤</tspan><tspan dy="4.4"> q</tspan><tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4"> / √128</tspan></text>
-  <circle cx="560" cy="1390" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="560" y="1394.3" font-size="12" text-anchor="middle" fill="currentColor">u<tspan font-size="8.6" dy="3.8">n</tspan></text>
-  <rect x="400.0" y="1316.0" width="40.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="420" y="1334.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">qkv</tspan></text>
-  <rect x="496.0" y="1316.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="515" y="1334.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">a</tspan></text>
-  <rect x="576.0" y="1316.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="595" y="1334.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">b</tspan></text>
-  <rect x="661.0" y="1316.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="680" y="1334.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">z</tspan></text>
-  <rect x="362.3" y="1261.0" width="115.4" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="420" y="1279.3" font-size="12" text-anchor="middle" fill="currentColor">conv, kernel 4</text>
-  <rect x="397.1" y="1208.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="420" y="1226.3" font-size="12" text-anchor="middle" fill="currentColor">SiLU</text>
-  <rect x="369.2" y="1156.0" width="101.5" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="420" y="1174.3" font-size="12" text-anchor="middle" fill="currentColor">L2 norm q, k</text>
-  <rect x="488.6" y="1261.0" width="52.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="515" y="1279.3" font-size="12" text-anchor="middle" fill="currentColor">decay</text>
-  <rect x="561.6" y="1261.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="595" y="1279.3" font-size="12" text-anchor="middle" fill="currentColor">sigmoid</text>
-  <circle cx="675" cy="1170" r="20" fill="none" stroke="#2c7fb8" stroke-width="1.8"/>
-  <text x="675" y="1174.0" font-size="11" text-anchor="middle" fill="#2c7fb8">S<tspan font-size="7.9" dy="3.5">n−1</tspan></text>
-  <circle cx="560" cy="1110" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="560" y="1114.7" font-size="13" text-anchor="middle" fill="#1a9850">δ</text>
-  <text x="470.0" y="1126.0" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity="0.65">k<tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4">, v</tspan><tspan font-size="7.6" dy="3.4">n</tspan></text>
-  <text x="528.0" y="1200.0" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity="0.65">α<tspan font-size="7.6" dy="3.4">n</tspan></text>
-  <text x="588.0" y="1200.0" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.65">β<tspan font-size="7.6" dy="3.4">n</tspan></text>
-  <circle cx="560" cy="1045" r="18" fill="none" stroke="#2c7fb8" stroke-width="1.8"/>
-  <text x="560" y="1049.3" font-size="12" text-anchor="middle" fill="#2c7fb8">S<tspan font-size="8.6" dy="3.8">n</tspan></text>
-  <circle cx="450" cy="995" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="450" y="998.6" font-size="10" text-anchor="middle" fill="#1a9850">read</text>
-  <text x="386.0" y="1070.0" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity="0.65">q<tspan font-size="7.6" dy="3.4">n</tspan></text>
-  <rect x="416.6" y="926.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="450" y="944.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <rect x="657.1" y="981.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="680" y="999.3" font-size="12" text-anchor="middle" fill="currentColor">SiLU</text>
-  <circle cx="565" cy="940" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="565" y="944.7" font-size="13" text-anchor="middle" fill="#1a9850">⊙</text>
-  <rect x="545.0" y="876.0" width="40.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="565" y="894.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">out</tspan></text>
-  <text x="764" y="760" font-size="14" font-weight="bold" fill="currentColor">(e) gated attention mixer</text>
-  <text x="770" y="798" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">8 query heads, 2 K/V heads, each 256 wide</text>
-  <text x="770" y="812" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">rotary on 64 of 256 dims</text>
-  <text x="770" y="826" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">g<tspan font-size="7.6" dy="3.4">n</tspan><tspan dy="-3.4">: an output gate, from W</tspan><tspan font-size="7.6" dy="3.4">q</tspan></text>
-  <circle cx="925" cy="1390" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="925" y="1394.3" font-size="12" text-anchor="middle" fill="currentColor">u<tspan font-size="8.6" dy="3.8">n</tspan></text>
-  <rect x="821.0" y="1316.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="840" y="1334.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">q</tspan></text>
-  <rect x="906.0" y="1316.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="925" y="1334.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">k</tspan></text>
-  <rect x="1001.0" y="1316.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="1020" y="1334.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">v</tspan></text>
-  <rect x="806.6" y="1261.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="840" y="1279.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <rect x="891.6" y="1261.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="925" y="1279.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
-  <rect x="817.1" y="1206.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="840" y="1224.3" font-size="12" text-anchor="middle" fill="currentColor">RoPE</text>
-  <rect x="902.1" y="1206.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="925" y="1224.3" font-size="12" text-anchor="middle" fill="currentColor">RoPE</text>
-  <text x="846.0" y="1304.0" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.65">q<tspan font-size="7.6" dy="3.4">n</tspan></text>
-  <rect x="974.0" y="1146.0" width="92.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="1020" y="1164.0" font-size="11" text-anchor="middle" fill="#2c7fb8">K/V cache</text>
-  <circle cx="900" cy="1100" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="900" y="1103.6" font-size="10" text-anchor="middle" fill="#1a9850">attn</text>
-  <rect x="761.6" y="1086.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="795" y="1104.3" font-size="12" text-anchor="middle" fill="currentColor">sigmoid</text>
-  <text x="776.0" y="1240.0" font-size="10.5" text-anchor="end" fill="currentColor" fill-opacity="0.65">g<tspan font-size="7.6" dy="3.4">n</tspan></text>
-  <circle cx="860" cy="1035" r="17" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="860" y="1039.7" font-size="13" text-anchor="middle" fill="#1a9850">⊙</text>
-  <rect x="841.0" y="966.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="860" y="984.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">o</tspan></text>
-  <circle cx="33" cy="1462" r="9" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="58" y="1466" font-size="11.5" fill="currentColor">source</text>
-  <rect x="122.4" y="1453" width="20" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="156.4" y="1466" font-size="11.5" fill="currentColor">featurizer (1 input)</text>
-  <circle cx="319.4" cy="1462" r="9" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="344.4" y="1466" font-size="11.5" fill="currentColor">combiner (≥2 inputs)</text>
-  <rect x="498.4" y="1453" width="22" height="18" rx="6" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="532.4" y="1466" font-size="11.5" fill="currentColor">named subgraph, collapsed</text>
-  <path d="M 718.4 1462 L 744.4 1462" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <text x="752.4" y="1466" font-size="11.5" fill="currentColor">retained state or K/V cache, read at later tokens</text>
+  <circle cx="33" cy="708" r="9" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="58" y="712" font-size="11.5" fill="currentColor">source</text>
+  <rect x="122.4" y="699" width="20" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="156.4" y="712" font-size="11.5" fill="currentColor">featurizer (1 input)</text>
+  <circle cx="319.4" cy="708" r="9" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="344.4" y="712" font-size="11.5" fill="currentColor">combiner (≥2 inputs)</text>
+  <rect x="498.4" y="699" width="22" height="18" rx="6" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="532.4" y="712" font-size="11.5" fill="currentColor">named subgraph, collapsed</text>
+  <path d="M 718.4 708 L 744.4 708" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
+  <text x="752.4" y="712" font-size="11.5" fill="currentColor">retained state or K/V cache, read at later tokens</text>
 </svg>

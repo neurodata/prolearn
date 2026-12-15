@@ -9,20 +9,21 @@ $$
 \hat R_{t} = \frac{1}{K} \sum_{k=1}^{K} \sum_{\Delta=1}^{H} w_{\Delta} \, \mathbf{1}\left\lbrace \hat y_{t+\Delta}^{(k)} \ne y_{t+\Delta}^{(k)} \right\rbrace, \qquad \hat y_{t+\Delta}^{(k)} = \arg\max_{y} f\left(y \mid \phi(t+\Delta), x_{t+\Delta}^{(k)}; \theta_{t}\right)
 $$
 
-The symbols, with the rest on {doc}`the notation page </algorithms/notation>`:
+The symbols:
 
 ```{container} notation
 | Symbol | Meaning |
 | --- | --- |
 | $T \in \mathbb Z_{>0}$, $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$ | the number of steps, and the checkpoints |
 | $t \in \mathcal C$ | a checkpoint |
-| $\theta_{t} \in \Theta$ | the parameters learned through step $t$ |
+| $\theta_{t} \in \Theta$ | the parameters learned through step $t$, in the learner's parameter space |
 | $K \in \mathbb Z_{>0}$, $k \in \lbrace 1, \ldots, K\rbrace$ | the number of futures, and the future's index |
 | $H \in \mathbb Z_{>0}$, $\Delta \in \lbrace 1, \ldots, H\rbrace$ | the horizon, and the offset |
 | $w_{\Delta} \in [0, 1]$ | the weight of offset $\Delta$ |
+| $\mathcal X \subseteq \mathbb R^{P}$, $\mathcal Y$ | input space, and label space, a finite set |
 | $x_{t+\Delta}^{(k)} \in \mathcal X$, $y_{t+\Delta}^{(k)} \in \mathcal Y$ | input and label of future $k$ at offset $\Delta$ |
 | $\hat y_{t+\Delta}^{(k)} \in \mathcal Y$ | the predicted label |
-| $\phi : \mathbb Z_{>0} \to \Phi$ | time features |
+| $\phi : \mathbb Z_{>0} \to \Phi$ | time features, with values in $\Phi \subset \mathbb R^{d}$ |
 | $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ | the learner's predictive distribution |
 | $\mathbf 1\lbrace \cdot \rbrace \in \lbrace 0, 1\rbrace$ | 1 when its condition holds, else 0 |
 | $\hat R_{t} \in [0, 1]$ | prospective risk at checkpoint $t$ |

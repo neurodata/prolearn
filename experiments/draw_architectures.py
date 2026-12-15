@@ -466,7 +466,7 @@ def mlp() -> None:
     f = Fig(990, 350)
     f.title(
         "Pro-MLP: f(y | φ(s), x), two hidden layers of 32",
-        "one sample at a time · input x and 50 harmonic features of its step s · "
+        "one sample at a time · input x and 50 Fourier features of its step s · "
         "2,786 weights with one input and two classes",
     )
     f.panel(16, 66, 958, 236)
@@ -474,15 +474,15 @@ def mlp() -> None:
     x = f.source(56, 125, "x")
     s = f.source(56, 225, "s")
     sx = f.feat(150, 125, "standardize")
-    phi = f.feat(150, 225, "sin, cos(ω_{j} s)")
-    f.note(150, 256, "ω_{j} = π / j, j = 1, …, 25")
+    phi = f.feat(150, 225, "φ(s)")
+    f.note(150, 256, "50 Fourier features of the step")
     cat = f.comb(262, y0, "‖")
     f.note(262, y0 - 26, "concat")
-    w1 = f.feat(355, y0, "W_{1}, b_{1}")
+    w1 = f.feat(355, y0, "linear")
     r1 = f.feat(445, y0, "ReLU")
-    w2 = f.feat(535, y0, "W_{2}, b_{2}")
+    w2 = f.feat(535, y0, "linear")
     r2 = f.feat(625, y0, "ReLU")
-    w3 = f.feat(715, y0, "W_{3}, b_{3}")
+    w3 = f.feat(715, y0, "linear")
     sm = f.feat(810, y0, "softmax")
     f.wire(x, sx)
     f.wire(s, phi)
@@ -705,162 +705,91 @@ def transformer() -> None:
 
 
 def gru() -> None:
-    """Draw the GRU diagram."""
-    f = Fig(1160, 800)
+    """Draw the GRU diagram, with the cell and the head each one box."""
+    f = Fig(1000, 640)
+    script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
     f.title(
         "GRU: a recurrent network that reads the context, then ticks on to the query "
         "step",
-        "two GRU layers of 16 · head of 8 · context of the latest 64 samples · no "
-        "offset embedding · 2,802 weights with one input and two classes",
+        "context of the latest 64 samples · 2,802 weights with one input and two "
+        "classes",
     )
-    f.panel(16, 80, 690, 680, "(a) the network, unrolled over steps")
+    f.panel(16, 66, 968, 528)
     cols = (
-        (100, "t₀", "ctx"),
-        (250, "t", "ctx"),
-        (400, "t+1", "roll"),
-        (556, "s", "roll"),
+        (130, "t₀", "ctx"),
+        (330, "t", "ctx"),
+        (540, "t+1", "roll"),
+        (740, "s", "roll"),
     )
-    g1s: list[Node] = []
-    g2s: list[Node] = []
+    cells: list[Node] = []
     for cx, r, kind in cols:
         if kind == "ctx":
-            xs = f.source(cx - 30, 690, "x_{" + r + "}")
-            ys = f.source(cx + 30, 690, "y_{" + r + "}")
-            sx = f.feat(cx - 30, 636, "std")
-            oh = f.feat(cx + 30, 636, "one-hot")
-            cat = f.comb(cx, 590, "‖")
+            xs = f.source(cx - 30, 526, "x_{" + r + "}")
+            ys = f.source(cx + 30, 526, "y_{" + r + "}")
+            sx = f.feat(cx - 30, 470, "std")
+            oh = f.feat(cx + 30, 470, "e")
+            inp = f.comb(cx, 416, "‖")
             f.wire(xs, sx)
             f.wire(ys, oh)
-            f.wire(sx, cat)
-            f.wire(oh, cat)
-            inp = cat
+            f.wire(sx, inp)
+            f.wire(oh, inp)
             vlab = "v_{" + r + "}"
         else:
-            inp = f.source(cx, 610, "v^{∅}")
-            vlab = "v^{∅}"
-        g1 = f.heavy(cx, 520, "GRU_{1}", w=78)
-        g2 = f.heavy(cx, 440, "GRU_{2}", w=78)
-        f.wire(inp, g1, label=vlab + "  3", lx=cx + 6, ly=560, anchor="start")
-        f.wire(
-            g1, g2, label="z^{(1)}_{" + r + "}  16", lx=cx + 6, ly=484, anchor="start"
+            inp = f.source(cx, 416, "v^{∅}")
+            vlab = None
+        cell = f.heavy(
+            cx,
+            336,
+            "cell \N{GREEK SMALL LETTER GAMMA}",
+            w=112,
+            h=44,
+            sub="2 GRU layers of 16",
         )
-        f.note(cx, 736, "step " + r, fs=11, op=0.8)
-        g1s.append(g1)
-        g2s.append(g2)
-    # state wires across steps
-    for row in (g1s, g2s):
-        for a, b in pairwise(row):
-            f.wire(a, b, kind="b")
-    f.note(175, 525, "⋯", fs=16, color="#2c7fb8", op=1)
-    f.note(478, 525, "⋯", fs=16, color="#2c7fb8", op=1)
-    f.note(175, 445, "⋯", fs=16, color="#2c7fb8", op=1)
-    f.note(478, 445, "⋯", fs=16, color="#2c7fb8", op=1)
+        f.wire(inp, cell, label=vlab, lx=cx + 8, ly=384, anchor="start")
+        f.note(cx, 564, "step " + r, fs=11, op=0.8)
+        cells.append(cell)
+    for i, (a, b) in enumerate(pairwise(cells)):
+        label = "z_{t}" if i == 1 else None
+        f.wire(a, b, kind="b", label=label, lx=435, ly=328)
+    f.note(230, 341, "⋯", fs=16, color=BLUE, op=1)
+    f.note(640, 341, "⋯", fs=16, color=BLUE, op=1)
     f.note(
-        30,
-        486,
-        "z_{t₀\N{MINUS SIGN}1} = 0",
-        anchor="start",
-        color="#2c7fb8",
-        op=1,
-        fs=11,
+        30, 300, "z_{t₀\N{MINUS SIGN}1} = 0", anchor="start", color=BLUE, op=1, fs=11
     )
-    f.note(175, 756, "read the context, oldest first", fs=10.5)
-    f.note(478, 756, "roll forward, one tick per step", fs=10.5)
-    # head at the query step
-    q = 556
-    xq = f.source(650, 520, "x")
-    sxq = f.feat(650, 440, "std")
-    cat = f.comb(q, 372, "‖")
-    w1 = f.feat(q, 322, "W_{1}, b_{1}")
-    rl = f.feat(q, 276, "ReLU")
-    w2 = f.feat(q, 230, "W_{2}, b_{2}")
-    sm = f.feat(q, 184, "softmax")
+    f.note(230, 582, "read the context, oldest first", fs=10.5)
+    f.note(640, 582, "roll forward, one tick per step", fs=10.5)
+    q = 740
+    xq = f.source(890, 336, "x")
+    sxq = f.feat(890, 282, "std")
+    head = f.heavy(
+        q,
+        232,
+        "head \N{GREEK SMALL LETTER ETA}",
+        w=150,
+        h=44,
+        sub="ReLU, one hidden layer of 8",
+    )
+    sm = f.feat(q, 172, "softmax")
     f.wire(xq, sxq)
-    f.wire(g2s[-1], cat, label="z^{(2)}_{s}", lx=q - 10, ly=410, anchor="end")
-    f.wire(sxq, cat)
-    f.wire(cat, w1, label="17", lx=q + 8, ly=352, anchor="start")
-    f.wire(w1, rl, label="8", lx=q + 8, ly=304, anchor="start")
-    f.wire(rl, w2)
-    f.wire(w2, sm, label="2", lx=q + 8, ly=212, anchor="start")
-    f.out_arrow(sm, q, 140, "f(y | s, x, \N{MATHEMATICAL SCRIPT CAPITAL K})")
-    f.note(30, 116, "v_{r} = (std x_{r}, e(y_{r})), 3 wide", anchor="start", op=0.8)
-    f.note(30, 132, "v^{∅} = (0, 0, 0), the empty input", anchor="start", op=0.8)
-    # ---------------- panel (b): one GRU layer
-    f.panel(726, 80, 418, 680, "(b) one GRU layer at step r")
-    u = f.source(820, 700, "v_{r}")
-    hp = f.state(1040, 700, "z_{r\N{MINUS SIGN}1}", r=20, fs=11)
-    wr = f.feat(770, 636, "W_{\N{GREEK SMALL LETTER RHO}}")
-    wz = f.feat(830, 636, "W_{u}")
-    wn = f.feat(890, 636, "W_{z̃}")
-    ur = f.feat(980, 636, "U_{\N{GREEK SMALL LETTER RHO}}")
-    uz = f.feat(1040, 636, "U_{u}")
-    un = f.feat(1100, 636, "U_{z̃}")
-    sr = f.comb(800, 566, "Σ")
-    sz = f.comb(920, 566, "Σ")
-    gr = f.feat(800, 512, "sigmoid")
-    gz = f.feat(920, 512, "sigmoid")
-    had = f.comb(1060, 512, "⊙")
-    sn = f.comb(1000, 450, "Σ")
-    th = f.feat(1000, 400, "tanh")
-    mix = f.comb(920, 336, "mix", fs=11)
-    hr = f.state(920, 272, "z_{r}", r=18)
-    for w in (wr, wz, wn):
-        f.wire(u, w)
-    for w in (ur, uz, un):
-        f.wire(hp, w, kind="b")
-    f.wire(wr, sr)
-    f.wire(ur, sr)
-    f.wire(wz, sz)
-    f.wire(uz, sz)
-    f.wire(sr, gr)
-    f.wire(sz, gz)
-    f.wire(
-        gr, had, via=(930, 452), label="\N{GREEK SMALL LETTER RHO}_{r}", lx=860, ly=474
-    )
-    f.wire(un, had)
-    f.wire(wn, sn, via=(950, 560))
-    f.wire(had, sn)
-    f.wire(sn, th)
-    f.wire(th, mix, label="z̃_{r}", lx=972, ly=360)
-    f.wire(gz, mix, label="u_{r}", lx=908, ly=430, anchor="end")
-    f.wire(hp, mix, kind="b", via=(1130, 380))
-    f.wire(mix, hr, kind="b")
-    f.out_arrow(hr, 920, 214, "to the next layer and step")
-    f.note(
-        742,
-        112,
-        "input v_{r} in GRU_{1}, z^{(1)}_{r} in GRU_{2}",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        742,
-        126,
-        "\N{GREEK SMALL LETTER RHO}_{r} reset gate · u_{r} update gate · z̃_{r} "
-        "candidate state",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        742,
-        140,
-        "mix: z_{r} = (1 \N{MINUS SIGN} u_{r}) ⊙ z̃_{r} + u_{r} ⊙ z_{r\N{MINUS SIGN}1}",
-        anchor="start",
-        op=0.8,
-    )
-    f.legend(786, ("src", "feat", "comb", "heavy", "state"))
+    f.wire(cells[-1], head, label="z_{s}", lx=q - 8, ly=290, anchor="end")
+    f.wire(sxq, head)
+    f.wire(head, sm)
+    f.out_arrow(sm, q, 128, "f(y | s, x, " + script_k + ")")
+    f.note(30, 96, "‖ joins its inputs into one vector", anchor="start", op=0.8)
+    f.note(30, 112, "v^{∅}: the empty input, all zeros", anchor="start", op=0.8)
+    f.legend(620, ("src", "feat", "comb", "heavy", "state"))
     f.save("gru")
 
 
 def deepar() -> None:
     """Draw the DeepAR diagram."""
-    f = Fig(1500, 720)
+    f = Fig(1000, 650)
     f.title(
         "DeepAR: an autoregressive LSTM forecaster of the label series",
         "Salinas et al. 2020, through neuralforecast 3.4.0 · trained from new weights "
         "at each checkpoint · one sample per step",
     )
-    f.panel(16, 80, 968, 596, "(a) the network, unrolled over steps")
+    f.panel(16, 66, 968, 534)
     cols = (
         (130, "r", "hist"),
         (300, "t", "hist"),
@@ -879,25 +808,18 @@ def deepar() -> None:
             ys = f.source(cx - 28, 520, "y_{" + prev + "}", fs=11)
             f.wire(ys, cat)
         f.wire(xs, cat)
-        ls = f.heavy(cx, 400, "LSTM", w=86, sub="L \N{MULTIPLICATION SIGN} d_{h}")
-        wd = f.feat(cx, 336, "W_{dec}")
+        ls = f.heavy(cx, 400, "LSTM", w=86, sub="1 or 2 layers")
+        wd = f.feat(cx, 336, "linear")
         st = f.feat(cx, 286, "Student-t")
-        f.wire(cat, ls, label="v_{" + r + "}", lx=cx + 6, ly=436, anchor="start")
-        f.wire(ls, wd, label="d_{h}", lx=cx + 6, ly=372, anchor="start")
-        f.wire(
-            wd,
-            st,
-            label="\N{GREEK SMALL LETTER NU}, μ, \N{GREEK SMALL LETTER SIGMA}",
-            lx=cx + 6,
-            ly=316,
-            anchor="start",
-        )
+        f.wire(cat, ls)
+        f.wire(ls, wd)
+        f.wire(wd, st)
         lstms.append(ls)
         dists.append(st)
         cats.append(cat)
         f.note(cx, 560, "step " + r, fs=11, op=0.8)
         if kind == "fut":
-            cl = f.feat(cx, 226, "clip μ to [0, 1]")
+            cl = f.feat(cx, 226, "clip mean to [0, 1]")
             th = f.feat(cx, 176, "> 1/2")
             f.wire(st, cl)
             f.wire(cl, th)
@@ -907,18 +829,18 @@ def deepar() -> None:
     f.out_arrow(dists[1], 300, 240, None)
     f.note(300, 232, "log-likelihood of y_{t}", fs=10.5)
     for i, (a, b) in enumerate(pairwise(lstms)):
-        f.wire(a, b, kind="b", label="h, c" if i == 1 else None, lx=390, ly=392)
+        f.wire(a, b, kind="b", label="state" if i == 1 else None, lx=390, ly=392)
     f.note(215, 405, "⋯", fs=16, color="#2c7fb8", op=1)
     f.note(750, 405, "⋯", fs=16, color="#2c7fb8", op=1)
     # mean fed back
     f.wire(
-        dists[2], cats[3], via=(575, 500), label="μ_{t+1}", lx=566, ly=508, anchor="end"
+        dists[2], cats[3], via=(575, 500), label="mean", lx=566, ly=508, anchor="end"
     )
     f.wire(
         dists[3],
         cats[4],
         via=(760, 500),
-        label="μ fed back",
+        label="mean",
         lx=752,
         ly=508,
         anchor="end",
@@ -928,7 +850,7 @@ def deepar() -> None:
     f.note(
         32,
         108,
-        "DeepAR: L = 2 layers of d_{h} = 128 · 200,072 weights",
+        "DeepAR (large): 2 layers of 128 · 200,072 weights",
         anchor="start",
         op=0.85,
         fs=11,
@@ -936,85 +858,13 @@ def deepar() -> None:
     f.note(
         32,
         124,
-        "DeepAR (small): L = 1 layer of d_{h} = 24 · 2,768 weights",
+        "DeepAR: 1 layer of 24 · 2,768 weights",
         anchor="start",
         op=0.85,
         fs=11,
     )
-    f.note(
-        32, 144, "v_{r} = (y_{r\N{MINUS SIGN}1}, x_{r}), 2 wide", anchor="start", op=0.8
-    )
-    # ---------------- panel (b): one LSTM layer
-    f.panel(1004, 80, 480, 596, "(b) one LSTM layer at step r")
-    f.note(
-        1020,
-        108,
-        "each W reads (v_{r}, h_{r\N{MINUS SIGN}1}) and has a bias",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        1020,
-        124,
-        "k_{r} forget · i_{r} input · o_{r} output gate · c̃_{r} candidate",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        1020,
-        140,
-        "c_{r} = k_{r} ⊙ c_{r\N{MINUS SIGN}1} + i_{r} ⊙ c̃_{r} · h_{r} = o_{r} ⊙ "
-        "tanh(c_{r})",
-        anchor="start",
-        op=0.8,
-    )
-    v = f.source(1200, 640, "v_{r}")
-    hp = f.state(1320, 640, "h_{r\N{MINUS SIGN}1}", r=20, fs=11)
-    cat = f.comb(1260, 590, "‖")
-    f.wire(v, cat)
-    f.wire(hp, cat, kind="b")
-    xs = (1090, 1200, 1310, 1420)
-    ws = [
-        f.feat(x, 540, "W_{" + n + "}")
-        for x, n in zip(xs, ("k", "i", "c̃", "o"), strict=True)
-    ]
-    acts = [
-        f.feat(x, 484, n)
-        for x, n in zip(xs, ("sigmoid", "sigmoid", "tanh", "sigmoid"), strict=True)
-    ]
-    for w, act in zip(ws, acts, strict=True):
-        f.wire(cat, w)
-        f.wire(w, act)
-    cp = f.state(1040, 424, "c_{r\N{MINUS SIGN}1}", r=20, fs=11)
-    mk = f.comb(1120, 424, "⊙")
-    mi = f.comb(1255, 424, "⊙")
-    f.wire(cp, mk, kind="b")
-    f.wire(acts[0], mk, label="k_{r}", lx=1094, ly=458, anchor="end")
-    f.wire(acts[1], mi, label="i_{r}", lx=1218, ly=458, anchor="end")
-    f.wire(acts[2], mi, label="c̃_{r}", lx=1292, ly=458, anchor="start")
-    sm = f.comb(1190, 364, "Σ")
-    f.wire(mk, sm)
-    f.wire(mi, sm)
-    cr = f.state(1190, 300, "c_{r}", r=18)
-    f.wire(sm, cr, kind="b")
-    th = f.feat(1300, 244, "tanh")
-    f.wire(cr, th)
-    mo = f.comb(1420, 244, "⊙")
-    f.wire(th, mo)
-    f.wire(acts[3], mo, label="o_{r}", lx=1428, ly=370, anchor="start")
-    hr = f.state(1420, 184, "h_{r}", r=18)
-    f.wire(mo, hr, kind="b")
-    f.note(1190, 272, "to step r + 1", fs=10, color=BLUE, op=1)
-    f.note(
-        1470,
-        158,
-        "to the next layer and step r + 1",
-        fs=10,
-        color=BLUE,
-        op=1,
-        anchor="end",
-    )
-    f.legend(702, ("src", "feat", "comb", "heavy", "state"))
+    f.note(32, 140, "‖ joins its inputs into one vector", anchor="start", op=0.8)
+    f.legend(628, ("src", "feat", "comb", "heavy", "state"))
     f.save("deepar")
 
 
@@ -1034,7 +884,7 @@ def chronos2() -> None:
     grp = f.comb(160, 520, "‖", r=18)
     f.note(186, 524, "one group of two series", anchor="start", fs=10)
     ch = f.heavy(160, 440, "Chronos-2", w=150, h=44, sub="frozen weights")
-    md = f.feat(160, 370, "median, q_{0.5}")
+    md = f.feat(160, 370, "median")
     cl = f.feat(160, 320, "clip to [0, 1]")
     th = f.feat(160, 270, "> 1/2")
     f.wire(ys, grp)
@@ -1058,7 +908,7 @@ def chronos2() -> None:
     for cx, lab, name in ((560, "y", "target"), (760, "x", "covariate")):
         sv = f.source(cx, 620, lab)
         sc = f.feat(cx, 566, "standardize, arcsinh")
-        tm = f.source(cx + 78, 516, "τ, m", r=15, fs=10)
+        tm = f.source(cx + 80, 516, "time, mask", r=25, fs=8.5)
         cat = f.comb(cx, 516, "‖")
         pt = f.feat(cx, 466, "patches of 16")
         em = f.feat(cx, 416, "residual MLP")
@@ -1079,11 +929,10 @@ def chronos2() -> None:
     f.out_arrow(qh, 560, 222, "21 quantiles \N{MULTIPLICATION SIGN} 16 steps per patch")
     f.note(760, 270, "covariate outputs", fs=10)
     f.note(760, 283, "are discarded", fs=10)
-    f.note(560 + 78, 548, "time index, mask", fs=9.5)
     # inset: one block
     f.panel(906, 210, 164, 250, None, dashed=True)
     f.note(988, 228, "one Block", fs=11, op=0.85)
-    bi = f.source(988, 430, "v", r=13, fs=11)
+    bi = f.source(988, 428, "patch", r=17, fs=10)
     ta = f.comb(988, 376, "time", r=20, fs=10.5)
     ga = f.comb(988, 318, "group", r=20, fs=10.5)
     ff = f.feat(988, 266, "feedforward")
@@ -1132,253 +981,6 @@ def chronos2() -> None:
     f.note(988, 540, "and future patches", fs=10)
     f.legend(696, ("src", "feat", "comb", "heavy"))
     f.save("chronos2")
-
-
-def ffn_glu(
-    f: Fig, cx: float, y0: float, act: str, sizes: str | None
-) -> tuple[tuple[Node, Node], Node]:
-    """Draw a gated feedforward with its input at y0.
-
-    Returns the two input maps and the output map.
-    """
-    wg = f.feat(cx - 45, y0 - 55, "W_{gate}")
-    wu = f.feat(cx + 50, y0 - 55, "W_{up}")
-    ac = f.feat(cx - 45, y0 - 108, act)
-    hd = f.comb(cx + 5, y0 - 160, "⊙")
-    wd = f.feat(cx + 5, y0 - 212, "W_{down}")
-    f.wire(wg, ac)
-    f.wire(ac, hd)
-    f.wire(wu, hd)
-    f.wire(hd, wd)
-    if sizes:
-        f.note(cx + 5, y0 - 240, sizes, fs=10)
-    return (wg, wu), wd
-
-
-def qwen_layers(f: Fig) -> None:
-    """Draw panels (c) to (e) of the Qwen diagram."""
-    Y = 60
-    # (c) one layer
-    f.panel(16, 770, 314, 670, "(c) one layer, token n")
-    cx = 160
-    u = f.source(cx, 1330 + Y, "u_{n}")
-    n1 = f.feat(cx, 1278 + Y, "RMSNorm")
-    mx = f.heavy(cx, 1222 + Y, "mixer", w=110, sub="(d) or (e)")
-    a1 = f.comb(cx, 1162 + Y, "Σ")
-    n2 = f.feat(cx, 1108 + Y, "RMSNorm")
-    for a_, b_ in ((u, n1), (n1, mx), (mx, a1), (a1, n2)):
-        f.wire(a_, b_)
-    f.wire(u, a1, via=(44, 1246 + Y))
-    ins, wd = ffn_glu(f, cx, 1108 + Y, "SiLU", "FFN: 1,024 → 3,584 → 1,024")
-    for w in ins:
-        f.wire(n2, w)
-    a2 = f.comb(cx, 840, "Σ")
-    f.wire(wd, a2)
-    f.wire(a1, a2, via=(44, 1010))
-    f.out_arrow(a2, cx, 800, None)
-    f.note(cx + 20, 806, "u_{n}, to the next layer", anchor="start", fs=10)
-    # (d) linear attention
-    f.panel(346, 770, 394, 670, "(d) linear-attention mixer")
-    for i, t in enumerate(
-        (
-            "16 heads · q, k, v 128 wide · state S_{n}: 128 \N{MULTIPLICATION SIGN} "
-            "128 per head",
-            "\N{GREEK SMALL LETTER ALPHA}_{n} = exp(\N{MINUS SIGN}e^{A} "
-            "softplus(W_{a} u_{n} + b)) · β_{n} = sigmoid(W_{b} u_{n})",
-            "δ: S_{n} = \N{GREEK SMALL LETTER ALPHA}_{n} S_{n\N{MINUS SIGN}1} + β_{n} "
-            "k_{n} (v_{n} \N{MINUS SIGN} \N{GREEK SMALL LETTER ALPHA}_{n} "
-            "S_{n\N{MINUS SIGN}1}^{\N{DOWN TACK}} k_{n})^{\N{DOWN TACK}}",
-            "read: o_{n} = S_{n}^{\N{DOWN TACK}} q_{n} / √128",
-        )
-    ):
-        f.note(360, 798 + 14 * i, t, anchor="start", op=0.8)
-    u = f.source(560, 1330 + Y, "u_{n}")
-    wqkv = f.feat(420, 1270 + Y, "W_{qkv}")
-    wa = f.feat(515, 1270 + Y, "W_{a}")
-    wb = f.feat(595, 1270 + Y, "W_{b}")
-    wz = f.feat(680, 1270 + Y, "W_{z}")
-    for w in (wqkv, wa, wb, wz):
-        f.wire(u, w)
-    cv = f.feat(420, 1215 + Y, "conv, kernel 4")
-    sl = f.feat(420, 1162 + Y, "SiLU")
-    l2 = f.feat(420, 1110 + Y, "L2 norm q, k")
-    dec = f.feat(515, 1215 + Y, "decay")
-    sg = f.feat(595, 1215 + Y, "sigmoid")
-    f.wire(wqkv, cv)
-    f.wire(cv, sl)
-    f.wire(sl, l2)
-    f.wire(wa, dec)
-    f.wire(wb, sg)
-    sp = f.state(675, 1110 + Y, "S_{n\N{MINUS SIGN}1}", r=20, fs=11)
-    dr = f.comb(560, 1050 + Y, "δ")
-    f.wire(l2, dr, label="k_{n}, v_{n}", lx=470, ly=1066 + Y, anchor="end")
-    f.wire(
-        dec,
-        dr,
-        label="\N{GREEK SMALL LETTER ALPHA}_{n}",
-        lx=528,
-        ly=1140 + Y,
-        anchor="end",
-    )
-    f.wire(sg, dr, label="β_{n}", lx=588, ly=1140 + Y, anchor="start")
-    f.wire(sp, dr, kind="b")
-    sn = f.state(560, 985 + Y, "S_{n}", r=18)
-    f.wire(dr, sn, kind="b")
-    rd = f.comb(450, 935 + Y, "read", fs=10)
-    f.wire(
-        l2, rd, via=(392, 1020 + Y), label="q_{n}", lx=386, ly=1010 + Y, anchor="end"
-    )
-    f.wire(sn, rd, kind="b")
-    rn = f.feat(450, 880 + Y, "RMSNorm")
-    f.wire(rd, rn)
-    sz = f.feat(680, 935 + Y, "SiLU")
-    f.wire(wz, sz)
-    gm = f.comb(565, 880 + Y, "⊙")
-    f.wire(rn, gm)
-    f.wire(sz, gm)
-    wo = f.feat(565, 830 + Y, "W_{out}")
-    f.wire(gm, wo)
-    f.out_arrow(wo, 565, 860, None)
-    # (e) gated attention
-    f.panel(756, 770, 328, 670, "(e) gated attention mixer")
-    for i, t in enumerate(
-        (
-            "8 query heads, 2 K/V heads, each 256 wide",
-            "rotary on 64 of 256 dims",
-            "g_{n}: an output gate, from W_{q}",
-        )
-    ):
-        f.note(770, 798 + 14 * i, t, anchor="start", op=0.8)
-    u = f.source(925, 1330 + Y, "u_{n}")
-    wq = f.feat(840, 1270 + Y, "W_{q}")
-    wk = f.feat(925, 1270 + Y, "W_{k}")
-    wv = f.feat(1020, 1270 + Y, "W_{v}")
-    for w in (wq, wk, wv):
-        f.wire(u, w)
-    nq = f.feat(840, 1215 + Y, "RMSNorm")
-    nk = f.feat(925, 1215 + Y, "RMSNorm")
-    rq = f.feat(840, 1160 + Y, "RoPE")
-    rk = f.feat(925, 1160 + Y, "RoPE")
-    f.wire(wq, nq, label="q_{n}", lx=846, ly=1244 + Y, anchor="start")
-    f.wire(wk, nk)
-    f.wire(nq, rq)
-    f.wire(nk, rk)
-    kv = f.blue_box(1020, 1100 + Y, "K/V cache", w=92)
-    f.wire(rk, kv, kind="b")
-    f.wire(wv, kv, kind="b")
-    at = f.comb(900, 1040 + Y, "attn", fs=10)
-    f.wire(rq, at)
-    f.wire(kv, at, kind="b")
-    sg = f.feat(795, 1040 + Y, "sigmoid")
-    f.wire(
-        wq, sg, via=(782, 1160 + Y), label="g_{n}", lx=776, ly=1180 + Y, anchor="end"
-    )
-    hm = f.comb(860, 975 + Y, "⊙")
-    f.wire(at, hm)
-    f.wire(sg, hm)
-    wo = f.feat(860, 920 + Y, "W_{o}")
-    f.wire(hm, wo)
-    f.out_arrow(wo, 860, 920, None)
-
-
-def gemma_layers(f: Fig) -> None:
-    """Draw panels (c) to (e) of the Gemma diagram."""
-    # (c) one layer
-    f.panel(16, 770, 314, 670, "(c) one layer, token n")
-    cx = 150
-    ys = [1400, 1352, 1302, 1252, 1202, 1152, 1102, 1052, 1002, 950, 898, 850]
-    u = f.source(cx, ys[0], "u_{n}")
-    steps: list[tuple[str, str]] = [
-        ("feat", "RMSNorm"),
-        ("heavy", "attention (e)"),
-        ("feat", "RMSNorm"),
-        ("sum", ""),
-        ("feat", "RMSNorm"),
-        ("heavy", "FFN (d)"),
-        ("feat", "RMSNorm"),
-        ("sum", ""),
-        ("heavy", "per-layer input (d)"),
-        ("sum", ""),
-        ("feat", "\N{MULTIPLICATION SIGN} layer scalar"),
-    ]
-    prev, last = u, u
-    for (kind, lab), y in zip(steps, ys[1:], strict=True):
-        if kind == "feat":
-            node = f.feat(cx, y, lab)
-        elif kind == "heavy":
-            node = f.heavy(cx, y, lab, w=150, h=30)
-            if lab.startswith("per-layer"):
-                pn = f.source(282, y, "p_{n}")
-                f.wire(pn, node)
-        else:
-            node = f.comb(cx, y, "Σ")
-            f.wire(last, node, via=(40, (last.y + y) / 2))
-            last = node
-        f.wire(prev, node)
-        prev = node
-    f.out_arrow(prev, cx, 806, None)
-    f.note(cx + 20, 812, "u_{n}, to the next layer", anchor="start", fs=10)
-    # (d) FFN and per-layer input
-    f.panel(346, 770, 294, 670, "(d) FFN and per-layer input")
-    for i, t in enumerate(
-        (
-            "FFN: 1,536 → 6,144 → 1,536, or 12,288 wide",
-            "in the 20 layers that reuse K and V",
-            "p_{n}: token n's own 256-wide input to",
-            "this layer, from a per-layer embedding",
-        )
-    ):
-        f.note(360, 798 + 14 * i, t, anchor="start", op=0.8)
-    fi = f.source(430, 1400, "in")
-    ins, wd = ffn_glu(f, 430, 1400, "GELU", None)
-    for w in ins:
-        f.wire(fi, w)
-    f.out_arrow(wd, 435, 1130, None)
-    f.note(435, 1118, "FFN", fs=10)
-    pi = f.source(570, 1400, "in")
-    pg = f.feat(570, 1345, "W_{g}")
-    pa = f.feat(570, 1290, "GELU")
-    ph = f.comb(570, 1235, "⊙")
-    pp = f.source(618, 1300, "p_{n}", r=14, fs=10)
-    pw = f.feat(570, 1180, "W_{p}")
-    pr = f.feat(570, 1125, "RMSNorm")
-    for a_, b_ in ((pi, pg), (pg, pa), (pa, ph), (pp, ph), (ph, pw), (pw, pr)):
-        f.wire(a_, b_)
-    f.out_arrow(pr, 570, 1085, None)
-    f.note(570, 1073, "per-layer input", fs=10)
-    # (e) attention
-    f.panel(656, 770, 428, 670, "(e) attention mixer")
-    for i, t in enumerate(
-        (
-            "8 query heads, 1 K/V head · 256 wide, 512 in full layers",
-            "sliding layers see the last 512 tokens, full layers all",
-            "the last 20 layers reuse K and V from an earlier layer",
-            "scores are not scaled by 1/√d",
-        )
-    ):
-        f.note(670, 798 + 14 * i, t, anchor="start", op=0.8)
-    u = f.source(870, 1400, "u_{n}")
-    wq = f.feat(770, 1340, "W_{q}")
-    wk = f.feat(870, 1340, "W_{k}")
-    wv = f.feat(975, 1340, "W_{v}")
-    for w in (wq, wk, wv):
-        f.wire(u, w)
-    nq = f.feat(770, 1285, "RMSNorm")
-    nk = f.feat(870, 1285, "RMSNorm")
-    nv = f.feat(975, 1285, "RMSNorm, no scale")
-    rq = f.feat(770, 1230, "RoPE")
-    rk = f.feat(870, 1230, "RoPE")
-    for a_, b_ in ((wq, nq), (wk, nk), (wv, nv), (nq, rq), (nk, rk)):
-        f.wire(a_, b_)
-    kv = f.blue_box(940, 1165, "K/V cache", w=92)
-    f.wire(rk, kv, kind="b")
-    f.wire(nv, kv, kind="b")
-    at = f.comb(830, 1100, "attn", fs=10)
-    f.wire(rq, at)
-    f.wire(kv, at, kind="b")
-    wo = f.feat(830, 1040, "W_{o}")
-    f.wire(at, wo)
-    f.out_arrow(wo, 830, 990, None)
 
 
 def llm_panel(f: Fig, name: str, sampling: str) -> None:
@@ -1434,7 +1036,7 @@ def llm_panel(f: Fig, name: str, sampling: str) -> None:
 
 def qwen() -> None:
     """Draw the Qwen diagram."""
-    f = Fig(1100, 1480)
+    f = Fig(1100, 730)
     f.title(
         "Qwen: Qwen3.5-0.8B labels each future in context",
         "open weights, Apache-2.0 · trains on nothing · reads the whole history at "
@@ -1446,10 +1048,10 @@ def qwen() -> None:
     tok = f.source(c, 646, "tokens", r=20, fs=10)
     em = f.feat(c, 596, "Embed, 248,320 \N{MULTIPLICATION SIGN} 1,024")
     rows = [
-        (540, "linear-attention layer (c, d)", "state, fixed size"),
-        (492, "linear-attention layer (c, d)", "state, fixed size"),
-        (444, "linear-attention layer (c, d)", "state, fixed size"),
-        (390, "gated attention layer (c, e)", "K/V cache, grows with context"),
+        (540, "linear-attention layer", "state, fixed size"),
+        (492, "linear-attention layer", "state, fixed size"),
+        (444, "linear-attention layer", "state, fixed size"),
+        (390, "gated attention layer", "K/V cache, grows with context"),
     ]
     f.wire(tok, em)
     prev = em
@@ -1482,14 +1084,13 @@ def qwen() -> None:
         anchor="end",
         op=0.65,
     )
-    qwen_layers(f)
-    f.legend(1462, ("src", "feat", "comb", "heavy", "memory"))
+    f.legend(708, ("src", "feat", "comb", "heavy", "memory"))
     f.save("qwen")
 
 
 def gemma() -> None:
     """Draw the Gemma diagram."""
-    f = Fig(1100, 1480)
+    f = Fig(1100, 730)
     f.title(
         "Gemma: Gemma 4 E2B labels each future in context",
         "open weights, Apache-2.0 · trains on nothing · reads the whole history at "
@@ -1497,16 +1098,16 @@ def gemma() -> None:
     )
     llm_panel(f, "Gemma 4 E2B", "temperature 1.0, top-p 0.95, top-k 64")
     f.panel(466, 80, 618, 600, "(b) its published architecture")
-    c = 640
+    c = 690
     tok = f.source(c, 646, "tokens", r=20, fs=10)
     em = f.feat(c, 600, "Embed, 262,144 \N{MULTIPLICATION SIGN} 1,536")
     ple = f.feat(c - 170 + 30, 600, "per-layer", w=74)
     rows = [
-        (552, "sliding-window layer (c\N{EN DASH}e)", "K/V of the last 512 tokens"),
-        (510, "sliding-window layer (c\N{EN DASH}e)", "K/V of the last 512 tokens"),
-        (468, "sliding-window layer (c\N{EN DASH}e)", "K/V of the last 512 tokens"),
-        (426, "sliding-window layer (c\N{EN DASH}e)", "K/V of the last 512 tokens"),
-        (378, "full-attention layer (c\N{EN DASH}e)", "K/V cache, grows with context"),
+        (552, "sliding-window layer", "K/V of the last 512 tokens"),
+        (510, "sliding-window layer", "K/V of the last 512 tokens"),
+        (468, "sliding-window layer", "K/V of the last 512 tokens"),
+        (426, "sliding-window layer", "K/V of the last 512 tokens"),
+        (378, "full-attention layer", "K/V cache, grows with context"),
     ]
     f.wire(tok, em)
     f.wire(tok, ple)
@@ -1533,7 +1134,7 @@ def gemma() -> None:
         bold=True,
     )
     op = f.feat(c, 312, "output projection, tied to Embed")
-    cap = f.feat(c, 268, "30 tanh(z / 30)")
+    cap = f.feat(c, 268, "30 tanh( \N{MIDDLE DOT} / 30)")
     sm = f.feat(c, 224, "softmax")
     f.wire(prev, op)
     f.wire(op, cap)
@@ -1545,8 +1146,7 @@ def gemma() -> None:
     f.note(
         1068, 132, "2.3B effective weights, 5.1B with embeddings", anchor="end", op=0.8
     )
-    gemma_layers(f)
-    f.legend(1462, ("src", "feat", "comb", "heavy", "memory"))
+    f.legend(708, ("src", "feat", "comb", "heavy", "memory"))
     f.save("gemma")
 
 

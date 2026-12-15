@@ -4,12 +4,10 @@
 
 Gives a language model the history as text, and asks it for the labels of one future's rows. The model's parameters never change, and it trains on nothing. Each future is its own call, or each chunk of its rows, so the rows of one future never see another's. Astra, {class}`prolearn.baselines.AstraClassifier`, runs it with OpenAI's GPT-6.2 Astra. Qwen, {class}`prolearn.baselines.QwenClassifier`, and Gemma, {class}`prolearn.baselines.GemmaClassifier`, run it with Qwen3.5-0.8B and Gemma 4 E2B, open-weight models, on a GPU.
 
-A sample keeps its raw step here, as for the context learners: the history $\mathcal D_{1:t}$ holds $\left(s, x_{s}, y_{s}\right)$ for $s = 1, \ldots, t$.
-
 **Input:**
 
-- $\mathcal D_{1:t} \in \mathcal T^{\ast}$: the history
-- $\left(t+\Delta, x_{t+\Delta}^{(k)}\right)$ in $\mathbb Z_{>0} \times \mathcal X$, for $k = 1, \ldots, K$ and $\Delta = 1, \ldots, H$: the $K$ futures' query rows
+- $\mathcal D_{1:t}$, a sequence in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the history, $\left(s, x_{s}, y_{s}\right)$ for $s = 1, \ldots, t$, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
+- $\left(t+\Delta, x_{t+\Delta}^{(k)}\right)$ in $\mathbb Z_{>0} \times \mathcal X$, for $k = 1, \ldots, K$ and $\Delta = 1, \ldots, H$: the query rows of $K$ futures, each $H$ steps long
 - a language model, for example GPT-6.2 Astra, Qwen3.5-0.8B or Gemma 4 E2B
 - $R \in \mathbb Z_{\ge 0}$: the number of retries
 - $Q \in \lbrace 1, \ldots, H\rbrace$: the most query rows per call, $H$ unless set
@@ -61,28 +59,6 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 
 *__Figure 1.__ Qwen reads the history as text and writes a label for each query row. (a) prolearn builds one prompt per chunk of at most 20 query rows, and reads one line `i,y` per row from the reply, as in the pseudocode above. (b) Qwen3.5-0.8B stacks six groups of three Gated DeltaNet layers and one gated attention layer. The DeltaNet layers keep a fixed-size state. The attention layers keep a cache that grows with the context. Its sizes come from its [config](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/config.json). {class}`prolearn.baselines.QwenClassifier` wraps it.*
 
-The figure's symbols, with widths from the config and shapes from the [model code](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen3_5/modeling_qwen3_5.py):
-
-```{container} notation
-| Symbol | Meaning |
-| --- | --- |
-| $\mathcal D_{1:t} \in \mathcal T^{\ast}$ | the history |
-| $n \in \mathbb Z_{>0}$ | a token's place in the prompt and reply |
-| $u_{n} \in \mathbb R^{1024}$ | token $n$'s vector between layers |
-| $W_{\mathrm{gate}}, W_{\mathrm{up}} \in \mathbb R^{3584 \times 1024}$ | the feedforward layer's input weights |
-| $W_{\mathrm{down}} \in \mathbb R^{1024 \times 3584}$ | the feedforward layer's output weights |
-| $W_{qkv} \in \mathbb R^{6144 \times 1024}$ | the linear-attention layer's query, key and value weights, 16 heads of 128 each |
-| $q_{n}, k_{n}, v_{n}, o_{n} \in \mathbb R^{128}$ | in (d), one head's query, key, value and output |
-| $S_{n} \in \mathbb R^{128 \times 128}$ | one head's state after token $n$ |
-| $\alpha_{n}, \beta_{n} \in (0, 1)$ | one head's decay and its write rate at token $n$ |
-| $W_{a}, W_{b} \in \mathbb R^{16 \times 1024}$, $A, b \in \mathbb R^{16}$ | weights and offsets of the decay and the write rate, one row or entry per head |
-| $\delta : \mathbb R^{128 \times 128} \to \mathbb R^{128 \times 128}$ | the delta rule, which takes $S_{n-1}$ to $S_{n}$ given $k_{n}$, $v_{n}$, $\alpha_{n}$ and $\beta_{n}$ |
-| $W_{z} \in \mathbb R^{2048 \times 1024}$, $W_{\mathrm{out}} \in \mathbb R^{1024 \times 2048}$ | the linear-attention layer's output gate and output weights |
-| $W_{q} \in \mathbb R^{4096 \times 1024}$ | in (e), the query weights, whose second half gives the output gate |
-| $W_{k}, W_{v} \in \mathbb R^{512 \times 1024}$, $W_{o} \in \mathbb R^{1024 \times 2048}$ | in (e), the key, value and output weights |
-| $q_{n} \in \mathbb R^{256}$, $g_{n} \in (0, 1)^{2048}$ | in (e), one head's query, and the output gate over all 8 heads |
-```
-
 (arch-gemma)=
 ### Gemma
 
@@ -91,22 +67,4 @@ The figure's symbols, with widths from the config and shapes from the [model cod
 :class: schematic
 ```
 
-*__Figure 2.__ Gemma runs the same text protocol as Qwen with another model. Gemma 4 E2B repeats four sliding-window layers and one full-attention layer seven times. Each layer also reads its own per-token embedding. Logits are capped at $z \mapsto 30 \tanh(z / 30)$. Its sizes come from its [config](https://huggingface.co/google/gemma-4-E2B-it/blob/main/config.json). The config also sets `use_double_wide_mlp` and `num_kv_shared_layers`, which the model card does not explain, so the figure prints them without interpreting them. {class}`prolearn.baselines.GemmaClassifier` wraps it.*
-
-The figure's symbols, with widths from the config and shapes from the [model code](https://github.com/huggingface/transformers/blob/main/src/transformers/models/gemma4/modeling_gemma4.py):
-
-```{container} notation
-| Symbol | Meaning |
-| --- | --- |
-| $\mathcal D_{1:t} \in \mathcal T^{\ast}$ | the history |
-| $n \in \mathbb Z_{>0}$ | a token's place in the prompt and reply |
-| $u_{n} \in \mathbb R^{1536}$ | token $n$'s vector between layers |
-| $p_{n} \in \mathbb R^{256}$ | token $n$'s own input to this layer |
-| $z \in \mathbb R^{262144}$ | the next token's raw scores, one per token of the vocabulary |
-| $W_{\mathrm{gate}}, W_{\mathrm{up}} \in \mathbb R^{6144 \times 1536}$ | the feedforward layer's input weights, with 12,288 rows in the last 20 layers |
-| $W_{\mathrm{down}} \in \mathbb R^{1536 \times 6144}$ | the feedforward layer's output weights, with 12,288 columns in the last 20 layers |
-| $W_{g} \in \mathbb R^{256 \times 1536}$, $W_{p} \in \mathbb R^{1536 \times 256}$ | the per-layer input's gate and output weights |
-| $d \in \lbrace 256, 512\rbrace$ | a head's width: 256 in sliding-window layers and 512 in full-attention layers |
-| $W_{q} \in \mathbb R^{8d \times 1536}$, $W_{o} \in \mathbb R^{1536 \times 8d}$ | the attention's query and output weights, for 8 heads |
-| $W_{k}, W_{v} \in \mathbb R^{d \times 1536}$ | the attention's key and value weights, for the one head all queries share |
-```
+*__Figure 2.__ Gemma runs the same text protocol as Qwen with another model. Gemma 4 E2B repeats four sliding-window layers and one full-attention layer seven times. Each layer also reads its own per-token embedding. A scaled tanh caps the scores at 30 in size. Its sizes come from its [config](https://huggingface.co/google/gemma-4-E2B-it/blob/main/config.json). The config also sets `use_double_wide_mlp` and `num_kv_shared_layers`, which the model card does not explain, so the figure prints them without interpreting them. {class}`prolearn.baselines.GemmaClassifier` wraps it.*
