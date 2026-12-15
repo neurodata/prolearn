@@ -9,9 +9,8 @@ The symbols below are the Transformer's own. The rest are in the context learner
 | --- | --- |
 | **Tokens** | |
 | $\star \notin \mathcal Y$ | the query's unknown label, one symbol beside the labels |
-| $\bar e : \mathcal Y \cup \lbrace \star \rbrace \to \lbrace 0, 1\rbrace^{L+1}$ | the one-hot code of a label or of $\star$ |
 | $W_{\mathrm{in}} \in \mathbb R^{M \times P}$ | weights on the input |
-| $E \in \mathbb R^{M \times (L+1)}$ | the label table, one column for each label and one for $\star$, so $E$ times $\bar e(y)$ is the column of $y$ |
+| $E : \mathcal Y \cup \lbrace \star \rbrace \to \mathbb R^{M}$ | the label embedding, a lookup table with one learned vector for each label and one for $\star$ |
 | $a_{r} \in \mathbb R^{M}$ | the token of the context sample at step $r$, or of the query when $r = s$ |
 | $\bar a_{r} \in \mathbb R^{M}$ | the token rescaled, as attention reads it |
 | **Attention** | |
@@ -49,8 +48,8 @@ The algorithm fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as
 **Output:** the distribution $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ in $\mathcal P(\mathcal Y)$
 
 1. **embed:** make one token per context sample, and one for the query
-    - $a_{r}$ is the RMSNorm of $W_{\mathrm{in}} \mathrm{std}(x_{r}) + E \bar e(y_{r})$, for $r = t_{0}, \ldots, t$
-    - $a_{s}$ is the RMSNorm of $W_{\mathrm{in}} \mathrm{std}(x) + E \bar e(\star)$
+    - $a_{r}$ is the RMSNorm of $W_{\mathrm{in}} \mathrm{std}(x_{r}) + E(y_{r})$, for $r = t_{0}, \ldots, t$
+    - $a_{s}$ is the RMSNorm of $W_{\mathrm{in}} \mathrm{std}(x) + E(\star)$
 2. **queries, keys and values:** with $\bar a_{r} = \mathrm{RMSNorm}(\lambda a_{r})$, for $r = t_{0}, \ldots, t$ and $r = s$
     - $q = 1.2 \mathrm{RMSNorm}(R(W_{Q} \bar a_{s}, s))$
     - $k_{r} = 1.2 \mathrm{RMSNorm}(R(W_{K} \bar a_{r}, r))$

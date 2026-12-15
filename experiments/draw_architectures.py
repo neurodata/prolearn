@@ -540,11 +540,9 @@ def transformer() -> None:
         ys = f.source(
             cx + 28, 776, star if query else "y_{" + r + "}", fs=22 if query else 12
         )
-        code = f.feat(cx + 28, 718, "\N{LATIN SMALL LETTER E WITH MACRON}")
         alpha = f.heavy(cx, 652, "embed", w=96)
         f.wire(xs, alpha)
-        f.wire(ys, code)
-        f.wire(code, alpha)
+        f.wire(ys, alpha)
         f.note(cx, 812, "query, step s" if query else "step " + r, fs=10, op=0.8)
         alphas.append(alpha)
     f.note(170, 656, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18, op=0.6)
@@ -585,30 +583,20 @@ def transformer() -> None:
     f.note(
         30,
         116,
-        "embed: a_{r} = RMSNorm(W_{in} std(x_{r}) + E "
-        "\N{LATIN SMALL LETTER E WITH MACRON}(y_{r}))",
+        "embed: a_{r} = RMSNorm(W_{in} std(x_{r}) + E(y_{r}))",
         anchor="start",
         op=0.8,
     )
     f.note(
         30,
         132,
-        "\N{LATIN SMALL LETTER E WITH MACRON}: one-hot code of a label, or of "
-        + star
-        + " for the query",
+        "E: one learned vector per label, and one for the query's " + star,
         anchor="start",
         op=0.8,
     )
     f.note(
         30,
         148,
-        "E: the label table, 3 columns (labels 0, 1 and " + star + ")",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        30,
-        164,
         "A context of 64 samples is 64 tokens. Two are drawn.",
         anchor="start",
         op=0.8,

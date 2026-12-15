@@ -46,10 +46,10 @@ These symbols are shared by more than one pseudocode page. A symbol that only on
 | $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y \to [0, \infty)$ | validation loss, the loss early stopping scores on the held-out samples: $\ell_{0\text{-}1}$ by default, or the cross-entropy |
 | $\ell_{0\text{-}1} : \mathcal P(\mathcal Y) \times \mathcal Y \to \lbrace 0, 1\rbrace$ | 0-1 loss: $\ell_{0\text{-}1}(p, y) = 1$ when $\arg\max_{y'} p(y') \ne y$, else $0$ |
 | $\mathrm{predict} : \Theta \times \Phi \times \mathcal X \to \mathcal Y$ | the predict ($f$) step: $\arg\max_{y} f(y \mid \phi(s), x; \theta)$ |
-| $\mathrm{fit} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^{\ast} \to \Theta$ | training from starting parameters, with early stopping. Each sample enters with its time features in place of its step |
+| $\mathrm{update} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^{\ast} \to \Theta$ | training from starting parameters, with early stopping. Each sample enters with its time features in place of its step |
 | $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$ | checkpoints, the steps at which the learner is evaluated. Checkpoint 0 evaluates $\theta_{0}$, before any data |
 | $m \in \mathbb Z_{>0}$ | the buffer size, in steps: $m = t$ for a batch learner. A range $\mathcal D_{s:t}$ with $s < 1$ starts at step 1, as for an online learner while $t < m$ |
-| $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$ | the update steps, at which learn ($g$) calls $\mathrm{fit}$ |
+| $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$ | the update steps, at which learn ($g$) calls $\mathrm{update}$ |
 | $N_{t} \in \mathbb Z_{\ge 0}$, $n \in \lbrace 1, \ldots, N_{t}\rbrace$ | number of samples at step $t$, and its index, when a step has several or none |
 ```
 
@@ -65,7 +65,7 @@ These symbols are shared by more than one pseudocode page. A symbol that only on
 | $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}} \in (\Phi \times \mathcal X \times \mathcal Y)^{\ast}$ | the held-in and held-out samples of a fit, which split $\mathcal S$ |
 | $v \in (0, 1)$ | the held-out share of the units |
 | $r \in \mathbb Z_{>0}$ | the number of held-out units: steps in batch, samples online |
-| $\mathrm{update} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^{\ast} \to \Theta$ | $\mathrm{update}(\theta, \mathcal S)$ is the parameters one iteration on from $\theta$, on samples $\mathcal S$ |
+| $\mathrm{iterate} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^{\ast} \to \Theta$ | $\mathrm{iterate}(\theta, \mathcal S)$ is the parameters one iteration on from $\theta$, on samples $\mathcal S$ |
 | $L_{i} \in [0, \infty]$ | held-out loss after iteration $i$: the mean over the held-out units of each unit's mean of $\ell^{\mathrm o}$. A batch fit sets $L_{0} = \infty$ |
 | $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$ |
 | $\bar I \in \lbrace 0, \ldots, I\rbrace$ | the last iteration the early stop ran |
@@ -77,7 +77,7 @@ These symbols are shared by more than one pseudocode page. A symbol that only on
 
 ## Context learners
 
-Used by {doc}`the context learner <context-learner>`, {doc}`the GRU <gru>` and {doc}`the Transformer <transformer>`. A context learner also uses $H$ and $w_{\Delta}$, to choose its training offsets. The symbol $f$ keeps its role, with the signature below. Its $\mathrm{fit}$ and $\mathrm{update}$ take samples with their raw steps, so $\mathcal T$ replaces $\Phi \times \mathcal X \times \mathcal Y$ in their signatures.
+Used by {doc}`the context learner <context-learner>`, {doc}`the GRU <gru>` and {doc}`the Transformer <transformer>`. A context learner also uses $H$ and $w_{\Delta}$, to choose its training offsets. The symbol $f$ keeps its role, with the signature below. Its $\mathrm{update}$ and $\mathrm{iterate}$ take samples with their raw steps, so $\mathcal T$ replaces $\Phi \times \mathcal X \times \mathcal Y$ in their signatures.
 
 ```{container} notation
 | Symbol | Meaning |
