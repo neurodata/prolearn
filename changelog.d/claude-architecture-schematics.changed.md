@@ -1,5 +1,5 @@
 Figures, pages and arm names say Transformer in place of TF, so Pro-TF is now Pro-Transformer and OTF is OTransformer. The algorithm page moves from `algorithms/tf` to `algorithms/transformer`. Recorded runs keep the name they ran under.
 Every symbol on the algorithm and setting pages carries its space, and the Transformer's pseudocode and schematic use queries, keys and values.
-The size-and-cost page compares the Transformer with Transformer (large), in place of two Pro-Transformer arms, and draws Pro-Oblique Forest (tuned) once its runs are published. Transformer (large) was RoPE-Transformer (large).
+The size-and-cost page compares the Transformer with Transformer (large), in place of two Pro-Transformer arms. It adds GRU and the small DeepAR, and draws Pro-Oblique Forest (tuned) once its runs are published. Transformer (large) was RoPE-Transformer (large).
 The notation page is gone. Each page defines its symbols where it first uses them.
 Each algorithm page opens with its architecture: the schematic, its symbols, then the predictive distribution as equations. Standard parts, such as an LSTM layer, are one box each. The long code notes are cut to links.

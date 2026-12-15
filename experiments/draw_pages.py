@@ -179,7 +179,9 @@ SIZE_PANELS = (
             "batch-ydf-tuned-harmonic",
             "batch-transformer-rotary",
             "batch-transformer-rope",
+            "batch-gru-step",
             "batch-deepar",
+            "batch-deepar-small",
         ),
     ),
 )
@@ -452,9 +454,10 @@ PAGES: tuple[Page, ...] = (
                 caption=(
                     "Transformer reaches the lowest late risk, at about a tenth "
                     "of Transformer (large)'s training FLOPs. "
-                    "Pro-MLP and "
-                    "Pro-Forest train cheapest. DeepAR (large) costs the most and ends "
-                    "highest. A dot's area grows with the learner's size, "
+                    "Pro-MLP and Pro-Forest train cheapest. GRU's late risk varies "
+                    "widely across seeds. DeepAR stays near chance, and "
+                    "DeepAR (large) falls below it at the highest cost. "
+                    "A dot's area grows with the learner's size, "
                     "which the legend gives."
                 ),
                 alt="Late prospective risk against total training FLOPs, per seed",
@@ -1192,8 +1195,8 @@ def draw_size(
                 at_zero += int(y <= 0)
                 size = style.pop("size") or least
                 style["markersize"] = DOT_SIZE * (size / least) ** (DOT_POWER / 2)
-                # A seed on the axis is drawn whole, over the axis line.
-                ax.plot(x, max(y, floor), clip_on=y > 0, zorder=3, **style)
+                # A seed at the edge of the axes is drawn whole, over the line.
+                ax.plot(x, max(y, floor), clip_on=False, zorder=3, **style)
             x_label = SIZE_LABELS[spec.kind][0]
             if xs:
                 _draw.bound(ax, "x", min(xs) / 2, max(xs) * 2, log=True)
