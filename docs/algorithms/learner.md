@@ -1,24 +1,26 @@
 # Prospective Learners
 
+The Input and Output lines give each symbol its space. The rest are on {doc}`the notation page <notation>`.
+
 ## Algorithm: the learner
 
 Keeps the samples of its latest $m$ steps, updates its parameters on them at its update steps, and predicts every later step from the latest parameters. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and updates from its last parameters at every step.
 
 **Input:**
 
-- $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
-- $f(\cdot \mid \phi(t), x; \theta)$: a predictive distribution, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
-- $\phi$: time features. Some fit a window to the steps seen, such as polynomial features
+- $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream
+- $f$, from $\Phi \times \mathcal X \times \Theta$ to $\mathcal P(\mathcal Y)$: a predictive distribution, written $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
+- $\phi : \mathbb Z_{>0} \to \Phi$: time features. Some fit a window to the steps seen, such as polynomial features
 - a mode: batch or online
-- $m$: the buffer size. Batch: $m = t$
-- $\mathcal U$: the update steps. Batch: the checkpoints $\mathcal C$. Online: every step
+- $m \in \mathbb Z_{>0}$: the buffer size. Batch: $m = t$
+- $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$: the update steps. Batch: the checkpoints $\mathcal C$. Online: every step
 
 **Output:**
 
-- $\theta_{t}$ for each $t = 1, \ldots, T$: parameters
-- $\hat y_{s}$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\phi_{t}$ and $\theta_{t}$
+- $\theta_{t} \in \Theta$ for each $t = 1, \ldots, T$: parameters
+- $\hat y_{s} \in \mathcal Y$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\phi_{t}$ and $\theta_{t}$
 
-initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
+initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$
 
 **for** $t = 1, 2, \ldots, T$ **do**
 
@@ -54,17 +56,17 @@ The learn ($g$) step of both learners.
 
 **Input:**
 
-- $\theta^{(0)}$: starting parameters
-- $\mathcal S$: samples, in step order
-- $v$: the held-out share
-- $I$: the most iterations
-- $Q$: patience. $Q = \infty$ searches all $I$ iterations
-- $I_{0}$: the fewest iterations the search may choose
-- $\delta$: tolerance
+- $\theta^{(0)} \in \Theta$: starting parameters
+- $\mathcal S$, in $\left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$: samples, in step order
+- $v \in (0, 1)$: the held-out share
+- $I \in \mathbb Z_{>0}$: the most iterations
+- $Q \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$: patience. $Q = \infty$ searches all $I$ iterations
+- $I_{0} \in \lbrace 0, \ldots, I\rbrace$: the fewest iterations the search may choose
+- $\delta \in [0, \infty)$: tolerance
 
 **Output:**
 
-- $\theta$: parameters
+- $\theta \in \Theta$: parameters
 
 <!-- step: batch.hold_out -->
 <!-- step: batch.choose_epochs -->
@@ -104,3 +106,17 @@ The batch MLP and the boosted trees stop by patience, with $Q$ as `n_iter_no_cha
 ```
 
 *__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x$ and 50 harmonic features $\phi$ of the step. The step enters only through the fixed features $\sin \omega_{j} t$ and $\cos \omega_{j} t$, with $\omega_{j} = \pi / j$. MLP drops that branch and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
+
+The figure's symbols, with $P = 1$ input, $L = 2$ labels and $d = 50$ time features:
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $x \in \mathbb R$, $s \in \mathbb Z_{>0}$ | a sample's input and step |
+| $\mathrm{standardize} : \mathbb R \to \mathbb R$ | subtracts the training inputs' mean and divides by their standard deviation |
+| $\omega_{j} \in (0, \pi]$, $j \in \lbrace 1, \ldots, 25\rbrace$ | harmonic frequency $\pi / j$. The sines and cosines together are $\phi(s) \in \mathbb R^{50}$ |
+| $W_{1} \in \mathbb R^{32 \times 51}$, $b_{1} \in \mathbb R^{32}$ | weights and bias of the first hidden layer. For MLP, $W_{1} \in \mathbb R^{32 \times 1}$ |
+| $W_{2} \in \mathbb R^{32 \times 32}$, $b_{2} \in \mathbb R^{32}$ | weights and bias of the second hidden layer |
+| $W_{3} \in \mathbb R^{2 \times 32}$, $b_{3} \in \mathbb R^{2}$ | weights and bias of the output layer |
+| $f(\cdot \mid \phi(s), x) \in \mathcal P(\mathcal Y)$ | the predicted label distribution |
+```

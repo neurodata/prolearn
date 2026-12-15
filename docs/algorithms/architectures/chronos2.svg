@@ -128,9 +128,9 @@
   <circle cx="33" cy="696" r="9" fill="none" stroke="currentColor" stroke-width="1.4"/>
   <text x="58" y="700" font-size="11.5" fill="currentColor">source</text>
   <rect x="122.4" y="687" width="20" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="156.4" y="700" font-size="11.5" fill="currentColor">featurizer Φ (1 input)</text>
-  <circle cx="332.20000000000005" cy="696" r="9" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="357.20000000000005" y="700" font-size="11.5" fill="currentColor">combiner Ψ (≥2 inputs)</text>
-  <rect x="524.0" y="687" width="22" height="18" rx="6" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="558.0" y="700" font-size="11.5" fill="currentColor">named subgraph, collapsed</text>
+  <text x="156.4" y="700" font-size="11.5" fill="currentColor">featurizer (1 input)</text>
+  <circle cx="319.4" cy="696" r="9" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="344.4" y="700" font-size="11.5" fill="currentColor">combiner (≥2 inputs)</text>
+  <rect x="498.4" y="687" width="22" height="18" rx="6" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="532.4" y="700" font-size="11.5" fill="currentColor">named subgraph, collapsed</text>
 </svg>

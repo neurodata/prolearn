@@ -388,8 +388,8 @@ class Fig:
         """Draw a legend row of the given item kinds."""
         spec = {
             "src": "source",
-            "feat": "featurizer Φ (1 input)",
-            "comb": "combiner Ψ (≥2 inputs)",
+            "feat": "featurizer (1 input)",
+            "comb": "combiner (≥2 inputs)",
             "heavy": "named subgraph, collapsed",
             "state": "retained state, read one step later",
             "memory": "retained state or K/V cache, read at later tokens",
@@ -463,13 +463,13 @@ font-family="Helvetica, Arial, sans-serif">
 
 def mlp() -> None:
     """Draw the Pro-MLP and MLP diagram."""
-    f = Fig(960, 350)
+    f = Fig(990, 350)
     f.title(
-        "Pro-MLP: f(y | s, x), two hidden layers of 32",
+        "Pro-MLP: f(y | φ(s), x), two hidden layers of 32",
         "one sample at a time · input x and 50 harmonic features of its step s · "
         "2,786 weights with one input and two classes",
     )
-    f.panel(16, 66, 928, 236)
+    f.panel(16, 66, 958, 236)
     y0 = 170
     x = f.source(56, 125, "x")
     s = f.source(56, 225, "s")
@@ -494,7 +494,7 @@ def mlp() -> None:
     f.wire(w2, r2, label="32", lx=580, ly=y0 - 6)
     f.wire(r2, w3)
     f.wire(w3, sm, label="2", lx=762, ly=y0 - 6)
-    f.out_arrow(sm, 880, y0, "f(y | s, x)")
+    f.out_arrow(sm, 880, y0, "f(y | φ(s), x)")
     for xx, t in (
         (355, "51 → 32 · 1,664"),
         (535, "32 → 32 · 1,056"),
@@ -530,7 +530,7 @@ def transformer() -> None:
         80,
         520,
         740,
-        "(a) embed each token, then one block \N{GREEK SMALL LETTER BETA}",
+        "(a) one token per sample, then one attention block",
     )
     star = "\N{STAR OPERATOR}"
     cols = ((100, "t\N{SUBSCRIPT ZERO}", False), (240, "t", False), (420, "s", True))
@@ -541,7 +541,7 @@ def transformer() -> None:
             cx + 28, 776, star if query else "y_{" + r + "}", fs=22 if query else 12
         )
         code = f.feat(cx + 28, 718, "\N{LATIN SMALL LETTER E WITH MACRON}")
-        alpha = f.heavy(cx, 652, "\N{GREEK SMALL LETTER ALPHA}", w=96)
+        alpha = f.heavy(cx, 652, "embed", w=96)
         f.wire(xs, alpha)
         f.wire(ys, code)
         f.wire(code, alpha)
@@ -549,9 +549,7 @@ def transformer() -> None:
         alphas.append(alpha)
     f.note(170, 656, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18, op=0.6)
     a0, at, as_ = alphas
-    beta = f.heavy(
-        420, 520, "\N{GREEK SMALL LETTER BETA}, one block", w=150, shade=True
-    )
+    beta = f.heavy(420, 520, "attention block (b)", w=170, shade=True)
     f.wire(as_, beta, label="a_{s}", lx=428, ly=590, anchor="start")
     f.wire(
         a0,
@@ -576,9 +574,9 @@ def transformer() -> None:
     q = 420
     r2 = f.feat(q, 446, "RMSNorm")
     hd = f.feat(q, 398, "W_{head}")
-    cap = f.feat(q, 350, "15 tanh(z / 15)")
+    cap = f.feat(q, 350, "15 tanh( \N{MIDDLE DOT} / 15)")
     sm = f.feat(q, 302, "softmax")
-    f.wire(beta, r2, label="q", lx=q + 8, ly=478, anchor="start")
+    f.wire(beta, r2, label="z", lx=q + 8, ly=478, anchor="start")
     f.wire(r2, hd)
     f.wire(hd, cap, label="2", lx=q + 8, ly=378, anchor="start")
     f.wire(cap, sm)
@@ -587,9 +585,8 @@ def transformer() -> None:
     f.note(
         30,
         116,
-        "\N{GREEK SMALL LETTER ALPHA}(x, "
-        "\N{LATIN SMALL LETTER E WITH MACRON}) = RMSNorm(W_{in} std x + E "
-        "\N{LATIN SMALL LETTER E WITH MACRON}), 16 wide",
+        "embed: a_{r} = RMSNorm(W_{in} std(x_{r}) + E "
+        "\N{LATIN SMALL LETTER E WITH MACRON}(y_{r}))",
         anchor="start",
         op=0.8,
     )
@@ -605,15 +602,14 @@ def transformer() -> None:
     f.note(
         30,
         148,
-        "E: the label table, 3 rows (labels 0, 1 and " + star + ")",
+        "E: the label table, 3 columns (labels 0, 1 and " + star + ")",
         anchor="start",
         op=0.8,
     )
     f.note(
         30,
         164,
-        "Only the query passes through \N{GREEK SMALL LETTER BETA}. "
-        "There is one block.",
+        "A context of 64 samples is 64 tokens. Two are drawn.",
         anchor="start",
         op=0.8,
     )
@@ -623,7 +619,7 @@ def transformer() -> None:
         80,
         528,
         740,
-        "(b) the block \N{GREEK SMALL LETTER BETA}, for the query token",
+        "(b) the attention block, for the query's token",
     )
     c = 780
     v0 = f.source(c, 786, "a_{s}", fs=11)
@@ -643,9 +639,9 @@ def transformer() -> None:
     rk = f.comb(c, 586, "R")
     nq = f.feat(c - 80, 536, "norm")
     nk = f.feat(c, 536, "norm")
-    kv = f.source(c + 150, 536, "K, V", r=18, fs=11)
-    f.note(c + 150, 566, "context tokens' keys and values,", fs=10)
-    f.note(c + 150, 578, "each key turned by its step r", fs=10)
+    kv = f.source(c + 150, 536, "k_{r}, v_{r}", r=20, fs=11)
+    f.note(c + 150, 566, "each context token's key and value,", fs=10)
+    f.note(c + 150, 578, "the key turned by its step r", fs=10)
     att = f.comb(c, 478, "attn", r=20, fs=11)
     wo = f.feat(c, 428, "W_{O}")
     s1 = f.comb(c, 380, "Σ")
@@ -654,7 +650,7 @@ def transformer() -> None:
     rl = f.feat(c, 240, "ReLU^{2}")
     w2 = f.feat(c, 194, "W_{2}")
     s2 = f.comb(c, 146, "Σ")
-    f.out_arrow(s2, c, 104, "q, to the head")
+    f.out_arrow(s2, c, 104, "z, to the head")
     f.wire(v0, lam)
     f.wire(lam, n1)
     for w in (wq, wk, wv):
@@ -663,16 +659,16 @@ def transformer() -> None:
     f.wire(wk, rk)
     f.wire(st, rq, label="s", lx=c - 62, ly=600, anchor="start")
     f.wire(st, rk, label="s", lx=c - 18, ly=600, anchor="end")
-    f.wire(rq, nq, label="q", lx=c - 98, ly=564, anchor="end")
-    f.wire(rk, nk, label="k", lx=c + 6, ly=564, anchor="start")
-    f.wire(nq, att)
-    f.wire(nk, att)
-    f.wire(wv, att, label="v", lx=c + 48, ly=560, anchor="start")
+    f.wire(rq, nq)
+    f.wire(rk, nk)
+    f.wire(nq, att, label="q", lx=c - 54, ly=506, anchor="end")
+    f.wire(nk, att, label="k_{s}", lx=c - 6, ly=513, anchor="end")
+    f.wire(wv, att, label="v_{s}", lx=c + 48, ly=560, anchor="start")
     f.wire(kv, att)
     f.wire(att, wo)
     f.wire(wo, s1)
     f.path(f"M {c - 32} 736 L 622 736 L 622 380 L {c - 20} 380")
-    f.wire(s1, n2)
+    f.wire(s1, n2, label="b", lx=c - 8, ly=360, anchor="end")
     f.wire(n2, fc)
     f.wire(fc, rl, label="48", lx=c + 26, ly=266, anchor="start")
     f.wire(rl, w2)
@@ -681,7 +677,7 @@ def transformer() -> None:
     f.note(
         574,
         772,
-        "R: pair k turns by ω_{k} \N{MULTIPLICATION SIGN} step",
+        "R: each pair turns by ω_{j} \N{MULTIPLICATION SIGN} step",
         anchor="start",
         fs=10,
         op=0.8,
@@ -689,7 +685,7 @@ def transformer() -> None:
     f.note(
         574,
         786,
-        "ω_{k} = π / (1 + 3k), k = 0, …, 7",
+        "ω_{j} = π / j, j = 1, 4, …, 22",
         anchor="start",
         fs=10,
         op=0.8,
@@ -697,13 +693,13 @@ def transformer() -> None:
     f.note(
         574,
         800,
-        "norm: RMSNorm per head, \N{MULTIPLICATION SIGN} 1.2",
+        "norm: 1.2 \N{MULTIPLICATION SIGN} RMSNorm",
         anchor="start",
         fs=10,
         op=0.8,
     )
-    f.note(c + 26, 452, "softmax(q · k / 4)", anchor="start", fs=10)
-    f.note(c + 26, 465, "over the keys it may see", anchor="start", fs=10)
+    f.note(c + 26, 452, "softmax(q · k_{r} / 4)", anchor="start", fs=10)
+    f.note(c + 26, 465, "over the context and s", anchor="start", fs=10)
     f.note(c + 30, 432, "16 → 16 · 256", anchor="start")
     f.note(c - 30, 290, "16 → 48 · 768", anchor="end")
     f.note(c - 30, 198, "48 → 16 · 768", anchor="end")
@@ -712,7 +708,7 @@ def transformer() -> None:
     f.note(
         1070,
         132,
-        "q \N{MIDDLE DOT} k depends only on the offset s \N{MINUS SIGN} r",
+        "q \N{MIDDLE DOT} k_{r} depends only on the offset s \N{MINUS SIGN} r",
         anchor="end",
         op=0.8,
     )

@@ -1,41 +1,65 @@
 # Transformer
 
-The Transformer fills the predictive distribution $f$ of {doc}`the context learner <context-learner>`. Each context sample is one token, and the query is one more token whose label is replaced by a learned code. Attention rotates each query and key by the token's offset from the query, so the Transformer sees offsets and reads no time features.[^arms]
+The Transformer fills the predictive distribution $f$ of {doc}`the context learner <context-learner>`. A context of $C$ samples is $C$ tokens, one per sample, each made from that sample's input and label. The query is one more token, made from its input and a learned stand-in for its unknown label. The query's token attends to the context's tokens and to itself. Attention rotates each query and key by its token's step, so the Transformer sees the offsets between steps and reads no time features.[^arms]
 
 The symbols below are the Transformer's own. The rest are in the context learners section of {doc}`the notation <notation>`.
 
 ```{container} notation
 | Symbol | Meaning |
 | --- | --- |
-| $\star$ | the query's unknown label, a symbol outside $\mathcal Y$ |
-| $\bar e : \mathcal Y \cup \lbrace \star \rbrace \to \lbrace 0, 1\rbrace^{L+1}$ | the one-hot code of a label or of $\star$, so the query's label row is learned on its own |
-| $\alpha$ | the embedding, from $\mathcal X \times \lbrace 0, 1\rbrace^{L+1} \times \Theta^{a}$ to $\mathbb R^{M}$ |
+| **Tokens** | |
+| $\star \notin \mathcal Y$ | the query's unknown label, one symbol beside the labels |
+| $\bar e : \mathcal Y \cup \lbrace \star \rbrace \to \lbrace 0, 1\rbrace^{L+1}$ | the one-hot code of a label or of $\star$ |
+| $W_{\mathrm{in}} \in \mathbb R^{M \times P}$ | weights on the input |
+| $E \in \mathbb R^{M \times (L+1)}$ | the label table, one column for each label and one for $\star$, so $E$ times $\bar e(y)$ is the column of $y$ |
 | $a_{r} \in \mathbb R^{M}$ | the token of the context sample at step $r$, or of the query when $r = s$ |
-| $\mathcal A_{s}$ | the tokens $a_{r}$ for $r = t_{0}, \ldots, t$ and $r = s$, each with its offset $s - r$ from the query |
-| $\beta$ | one Transformer block with rotary attention, from $\mathbb R^{M} \times (\mathbb R^{M} \times \mathbb Z_{\ge 0})^{\ast} \times \Theta^{b}$ to $\mathbb R^{M}$ |
-| $\omega_{k} \in (0, \pi]$ | the rotary frequency of pair $k$ of each query and key |
-| $q \in \mathbb R^{M}$ | the query's summary that the head reads |
-| $\Theta^{a}$, $\Theta^{b}$ | the embedding's and the block's parameter spaces, with $\Theta = \Theta^{a} \times \Theta^{b} \times \Theta^{h}$ |
+| $\bar a_{r} \in \mathbb R^{M}$ | the token rescaled, as attention reads it |
+| **Attention** | |
+| $W_{Q}, W_{K}, W_{V}, W_{O} \in \mathbb R^{M \times M}$ | the query, key, value and output weights |
+| $q \in \mathbb R^{M}$ | the attention query of the query's token |
+| $k_{r} \in \mathbb R^{M}$, $v_{r} \in \mathbb R^{M}$ | the key and value of the token at step $r$ |
+| $p_{r} \in (0, 1)$ | the attention weight on the token at step $r$. The weights sum to 1 |
+| $R : \mathbb R^{M} \times \mathbb Z_{>0} \to \mathbb R^{M}$ | the rotary rotation of a vector by a step. It turns the $M / 2$ pairs of coordinates, each by its frequency times the step |
+| $\omega_{j} \in (0, \pi]$, $j \in \lbrace 1, 4, \ldots, 22\rbrace$ | the rotary frequency of one pair, $\omega_{j} = \pi / j$ |
+| **The rest of the block and the head** | |
+| $\lambda_{\mathrm{res}}, \lambda_{\mathrm{in}}, \lambda \in \mathbb R$ | two learned scalars, and their sum $\lambda$ |
+| $b \in \mathbb R^{M}$, $z \in \mathbb R^{M}$ | the query's vector after attention, and after the feedforward layer |
+| $\bar b \in \mathbb R^{M}$, $\bar z \in \mathbb R^{M}$ | the same two vectors, rescaled |
+| $F \in \mathbb Z_{>0}$ | the feedforward layer's width |
+| $W_{\mathrm{fc}} \in \mathbb R^{F \times M}$, $W_{2} \in \mathbb R^{M \times F}$ | the feedforward layer's weights |
+| $W_{\mathrm{head}} \in \mathbb R^{L \times M}$ | the head's weights |
+| $c \in \mathbb R^{L}$ | the query's logits |
+| **Functions with no parameters** | |
+| $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$ | standardizes each input by its mean and standard deviation over the training samples |
+| $\mathrm{RMSNorm} : \mathbb R^{M} \to \mathbb R^{M}$ | divides a vector by the root of its mean square |
+| $\mathrm{ReLU}, \tanh, \mathrm{softmax} : \mathbb R^{n} \to \mathbb R^{n}$ | the usual functions, for any length $n \in \mathbb Z_{>0}$ |
 ```
 
 (rope-transformer)=
 ## Algorithm: the Transformer's predictive distribution
 
-The Transformer reaches each query by attention that sees only offsets. It fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as in {doc}`the context learner <context-learner>`, with the same losses. It assumes one sample per step.
+The algorithm fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as in {doc}`the context learner <context-learner>`, with the same losses. It has one block with one attention head, and assumes one sample per step.
 
 **Input:**
 
-- $s$ and $x$: a query's step and input, with $s > t$
-- $\mathcal K_{t}$: a context, the latest $C$ samples through step $t$, the oldest at step $t_{0}$
-- $\theta = (\theta^{a}, \theta^{b}, \theta^{h})$: the embedding's, the block's and the head's parameters
+- $s \in \mathbb Z_{>0}$ and $x \in \mathcal X$: a query's step and input, with $s > t$
+- $\mathcal K_{t} \in \mathcal T^{\ast}$: a context, the latest $C$ samples through step $t$, the oldest at step $t_{0}$
+- $\theta \in \Theta$: the parameters, namely $W_{\mathrm{in}}$, $E$, $\lambda_{\mathrm{res}}$, $\lambda_{\mathrm{in}}$, $W_{Q}$, $W_{K}$, $W_{V}$, $W_{O}$, $W_{\mathrm{fc}}$, $W_{2}$ and $W_{\mathrm{head}}$
 
 **Output:** the distribution $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ in $\mathcal P(\mathcal Y)$
 
-1. **embed:** $a_{r} = \alpha(x_{r}, \bar e(y_{r}); \theta^{a})$ for $r = t_{0}, \ldots, t$, and $a_{s} = \alpha(x, \bar e(\star); \theta^{a})$
-2. **attend:** $q = \beta(a_{s}, \mathcal A_{s}; \theta^{b})$
-3. **read out:** $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ is the softmax of $\eta(q; \theta^{h})$, where the head $\eta$ reads the summary alone
+1. **embed:** make one token per context sample, and one for the query
+    - $a_{r}$ is the RMSNorm of $W_{\mathrm{in}} \mathrm{std}(x_{r}) + E \bar e(y_{r})$, for $r = t_{0}, \ldots, t$
+    - $a_{s}$ is the RMSNorm of $W_{\mathrm{in}} \mathrm{std}(x) + E \bar e(\star)$
+2. **queries, keys and values:** with $\bar a_{r} = \mathrm{RMSNorm}(\lambda a_{r})$, for $r = t_{0}, \ldots, t$ and $r = s$
+    - $q = 1.2 \mathrm{RMSNorm}(R(W_{Q} \bar a_{s}, s))$
+    - $k_{r} = 1.2 \mathrm{RMSNorm}(R(W_{K} \bar a_{r}, r))$
+    - $v_{r} = W_{V} \bar a_{r}$
+3. **attend:** $p_{r}$ is the softmax over $r$ of $q^{\top} k_{r} / \sqrt{M}$, and $b = \lambda a_{s} + W_{O} \sum_{r} p_{r} v_{r}$
+4. **feed forward:** $z = b + W_{2} \mathrm{ReLU}(W_{\mathrm{fc}} \bar b)^{2}$, squared elementwise, with $\bar b = \mathrm{RMSNorm}(b)$
+5. **read out:** $c = 15 \tanh(W_{\mathrm{head}} \bar z / 15)$ with $\bar z = \mathrm{RMSNorm}(z)$, and $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ is the softmax of $c$
 
-The block $\beta$ is one Transformer block: attention from the query's token to the context tokens and to itself, then a feedforward layer, with residuals. Attention rotates pair $k$ of each query and key by the angle $\omega_{k} \Delta$, for a token at offset $\Delta$ from the query, so it sees only offsets. The angles follow the harmonic ladder $\omega_{k} = \pi / (1 + 3k)$, for $k = 0, \ldots, 7$, with periods of 2 to 44 steps. With one block, the query reads the context tokens themselves, and nothing encodes the context first.
+Step 3 is the usual scaled dot-product attention, for one query. Rotating $q$ by $s$ and $k_{r}$ by $r$ makes their product depend on the steps only through the offset $s - r$. The frequencies $\omega_{j} = \pi / j$ give periods of 2 to 44 steps. With one block, only the query's token needs an output, and nothing encodes the context's tokens before the query reads them.
 
 **Code.** {class}`prolearn.nn.TorchTransformerClassifier` with `rope_base="harmonic"` and `rope_stride=3`.
 
@@ -47,6 +71,6 @@ The block $\beta$ is one Transformer block: attention from the query's token to 
 :class: schematic
 ```
 
-*__Figure 1.__ The Transformer, in the symbols above. (a) The embedding $\alpha$ maps each sample's standardized $x$ and the one-hot code $\bar e(y)$ of its label to one 16-wide token. E is the label table inside $\alpha$, with a row for each label and one for the query's unknown label $\star$. The Transformer has one block, $\beta$, and only the query's token passes through it. The context tokens enter $\beta$ only as keys and values. (b) Inside $\beta$: the query's token is scaled by two learned scalars, then goes through rotary attention with QK norm and a squared-ReLU feedforward, each wrapped by a residual sum. Rotation turns each query and key by its own step, so their dot product depends only on the offset $s - r$. This is the typical Transformer of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it.*
+*__Figure 1.__ The Transformer, in the symbols above. (a) Each context sample becomes one token, from its input and its label, so a context of 64 samples is 64 tokens. The figure draws the oldest and the latest. The query becomes one more token, with $\star$ for its label. The boxes marked "embed" share their weights. There is one attention block, and only the query's token passes through it. The context's tokens enter it as keys and values. (b) Inside the block: the query's token makes $q$, $k_{s}$ and $v_{s}$, attends to itself and to the context's keys $k_{r}$ and values $v_{r}$, then passes a squared-ReLU feedforward layer, each wrapped by a residual sum. Here $M = 16$, $F = 48$, $P = 1$ and $L = 2$. This is the typical Transformer of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it.*
 
 [^arms]: The switching experiments run the Transformer at about Pro-MLP's size. Its rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features. Two other Transformers appear in figures. Transformer (large, no query place) has the default sizes, and its attention sees only each token's place in the context, so the query takes the next place, whatever its step. Pro-Transformer adds the time features of each token's step to that token, with attention on places.

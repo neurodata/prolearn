@@ -9,13 +9,13 @@ The symbols below are the GRU's own. The rest are in the context learners sectio
 ```{container} notation
 | Symbol | Meaning |
 | --- | --- |
-| $P \in \mathbb Z_{>0}$ | the input's width, with $\mathcal X \subseteq \mathbb R^{P}$ |
-| $\mathcal V$ | step inputs, the set $\mathbb R^{P} \times \lbrace 0, 1\rbrace^{L}$ |
+| $\mathcal V = \mathbb R^{P} \times \lbrace 0, 1\rbrace^{L}$ | step inputs |
 | $v_{r} \in \mathcal V$ | the input of step $r$ |
 | $v^{\varnothing} \in \mathcal V$ | the empty input, all zeros. Its label block is zero, and no one-hot label is, so the cell can tell an empty step from a sample |
 | $z_{r} \in \mathbb R^{M}$ | the cell's state after step $r$ |
-| $\gamma$ | the GRU cell, from $\mathbb R^{M} \times \mathcal V \times \Theta^{c}$ to $\mathbb R^{M}$ |
-| $\Theta^{c}$ | the cell's parameter space, with $\Theta = \Theta^{c} \times \Theta^{h}$ |
+| $\gamma : \mathbb R^{M} \times \mathcal V \times \Theta^{c} \to \mathbb R^{M}$ | the GRU cell |
+| $\eta : \mathbb R^{M} \times \mathcal X \times \Theta^{h} \to \mathbb R^{L}$ | the head, which returns the query's logits from the state and the query's input |
+| $\Theta^{c}$, $\Theta^{h}$ | the cell's and the head's parameter spaces, with $\Theta = \Theta^{c} \times \Theta^{h}$ |
 ```
 
 (step-gru)=
@@ -25,9 +25,9 @@ The GRU reaches each query by ticking on through the steps up to the query's ste
 
 **Input:**
 
-- $s$ and $x$: a query's step and input, with $s > t$
-- $\mathcal K_{t}$: a context, the latest $C$ samples through step $t$, the oldest at step $t_{0}$
-- $\theta = (\theta^{c}, \theta^{h})$: the cell's and the head's parameters
+- $s \in \mathbb Z_{>0}$ and $x \in \mathcal X$: a query's step and input, with $s > t$
+- $\mathcal K_{t} \in \mathcal T^{\ast}$: a context, the latest $C$ samples through step $t$, the oldest at step $t_{0}$
+- $\theta = (\theta^{c}, \theta^{h}) \in \Theta$: the cell's and the head's parameters
 
 **Output:** the distribution $f(\cdot \mid s, x, \mathcal K_{t}; \theta)$ in $\mathcal P(\mathcal Y)$
 
@@ -54,3 +54,20 @@ A query at offset $\Delta$ reads $z_{t+\Delta}$, which does not depend on its in
 ```
 
 *__Figure 1.__ The GRU reads the context oldest first, then ticks forward on empty inputs to the query's step, so any clock it keeps lives in its state. (a) Each input joins the standardized $x$ and the one-hot label, and the empty input is all zeros. The cell $\gamma$ is two stacked GRU layers of 16, which carry their states across steps (blue). The head joins the top state at the query's step with the query's standardized $x$. (b) One GRU layer, as `torch.nn.GRU` computes it. It has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it.*
+
+The figure's symbols, with $P = 1$ input and $L = 2$ labels:
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $\mathrm{std} : \mathbb R \to \mathbb R$ | subtracts the training inputs' mean and divides by their standard deviation |
+| $v_{r}, v^{\varnothing} \in \mathbb R^{3}$ | the input of step $r$, and the empty input |
+| $z_{r}^{(1)}, z_{r}^{(2)} \in \mathbb R^{16}$ | the two layers' states. Together they are the cell's state $z_{r}$, so $M = 32$. The head reads $z_{s}^{(2)}$ alone |
+| $W_{1} \in \mathbb R^{8 \times 17}$, $b_{1} \in \mathbb R^{8}$ | weights and bias of the head's hidden layer |
+| $W_{2} \in \mathbb R^{2 \times 8}$, $b_{2} \in \mathbb R^{2}$ | weights and bias of the head's output layer |
+| $\rho_{r}, u_{r} \in (0, 1)^{16}$ | one layer's reset gate and update gate |
+| $\tilde z_{r} \in (-1, 1)^{16}$ | one layer's candidate state. In (b), $z_{r}$ is that layer's state alone |
+| $W_{\rho}, W_{u}, W_{\tilde z} \in \mathbb R^{16 \times 3}$ | weights on the layer's input. In layer 2 the input is $z_{r}^{(1)}$, so they are in $\mathbb R^{16 \times 16}$ |
+| $U_{\rho}, U_{u}, U_{\tilde z} \in \mathbb R^{16 \times 16}$ | weights on the layer's last state. Each $W$ and each $U$ adds a bias in $\mathbb R^{16}$, not drawn |
+| $\odot : \mathbb R^{16} \times \mathbb R^{16} \to \mathbb R^{16}$ | elementwise product |
+```

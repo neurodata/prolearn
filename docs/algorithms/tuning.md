@@ -9,21 +9,23 @@ The symbols below are the tuning's own. The rest are on {doc}`the notation page 
 ```{container} notation
 | Symbol | Meaning |
 | --- | --- |
-| $a$ | an architecture: a network's layers and widths, or the trees' leaves and count |
-| $P(a) \in \mathbb Z_{>0}$ | the size of architecture $a$: a network's parameters at the setting's input width, or the trees' nodes |
+| $\mathcal A$ | the family's architectures, a finite set |
+| $a \in \mathcal A$ | an architecture: a network's layers and widths, or the trees' leaves and count |
+| $P : \mathcal A \to \mathbb Z_{>0}$ | $P(a)$ is the size of architecture $a$: a network's parameters at the setting's input width, or the trees' nodes |
 | $P^{\ast} \in \mathbb Z_{>0}$ | the target size |
 | $\varepsilon \in [0, 1)$ | the size tolerance, as a share of $P^{\ast}$ |
 | $\nu \in \mathbb Z_{>0}$ | leaves per tree |
 | $u \in \lbrace 1, 2\rbrace$ | the round of the search |
 | $j \in \lbrace 1, 2, 3\rbrace$ | the axis of the grid |
-| $\Lambda_{j}^{(u)} \subset \mathbb R$ | the values of axis $j$ in round $u$ |
+| $\Lambda_{j}^{(u)}$ | the values of axis $j$ in round $u$, a finite subset of $\mathbb R$, or of $\mathcal A$ on a network's architecture axis |
 | $\rho_{j} \in (1, \infty)$ | the ratio between neighboring values of $\Lambda_{j}^{(1)}$ |
-| $\mathcal G_{u}$ | the grid of round $u$, the product of its three axes' values |
+| $\mathcal G_{u} = \Lambda_{1}^{(u)} \times \Lambda_{2}^{(u)} \times \Lambda_{3}^{(u)}$ | the grid of round $u$ |
 | $\lambda \in \mathcal G_{u}$ | a cell, one value on each axis |
 | $E_{u} \in \mathbb Z_{>0}$, $e \in \lbrace 1, \ldots, E_{u}\rbrace$ | the seeds per cell in round $u$, and the seed |
-| $\hat R(\lambda, e) \in [0, 1]$ | the risk of cell $\lambda$ with seed $e$, on fresh test samples |
-| $\bar R(\lambda) \in [0, 1]$ | the mean of $\hat R(\lambda, e)$ over seeds |
-| $\lambda^{(u)}$, $\lambda^{\ast}$ | the best cell of round $u$, and the recipe |
+| $\hat R : \mathcal G_{u} \times \lbrace 1, \ldots, E_{u}\rbrace \to [0, 1]$ | $\hat R(\lambda, e)$ is the risk of cell $\lambda$ with seed $e$, on fresh test samples |
+| $\bar R : \mathcal G_{u} \to [0, 1]$ | $\bar R(\lambda)$ is the mean of $\hat R(\lambda, e)$ over seeds |
+| $\lambda^{(u)} \in \mathcal G_{u}$, $\lambda_{j}^{(u)} \in \Lambda_{j}^{(u)}$ | the best cell of round $u$, and its value on axis $j$ |
+| $\lambda^{\ast} \in \mathcal G_{2}$ | the recipe |
 ```
 
 
@@ -31,16 +33,16 @@ Searches two rounds of grids over three axes, each cell at a parameter count nea
 
 **Input:**
 
-- a learner family, for example an MLP or gradient-boosted trees, with its parameter count $P(a)$ for each architecture $a$
-- $P^{\ast}$: the target count
-- $\varepsilon$: the size tolerance
+- a learner family, for example an MLP or gradient-boosted trees, with its size $P(a) \in \mathbb Z_{>0}$ for each architecture $a \in \mathcal A$
+- $P^{\ast} \in \mathbb Z_{>0}$: the target size
+- $\varepsilon \in [0, 1)$: the size tolerance
 - three axes, $j = 1, 2, 3$, with round 1's values $\Lambda_{j}^{(1)}$
-- $E_{1}$ and $E_{2}$: the seeds per cell in each round
-- the tuning setting, with $T$ steps
+- $E_{1}, E_{2} \in \mathbb Z_{>0}$: the seeds per cell in each round
+- the tuning setting, with $T \in \mathbb Z_{>0}$ steps
 
 **Output:**
 
-- $\lambda^{\ast}$: the recipe, one value on each axis
+- $\lambda^{\ast} \in \mathcal G_{2}$: the recipe, one value on each axis
 
 1. **match:** keep only architectures $a$ with $\vert P(a) - P^{\ast}\vert \le \varepsilon P^{\ast}$ `# a network counts its parameters. Trees count their nodes`
     - a network: $P(a)$ counts its parameters at the setting's input width
