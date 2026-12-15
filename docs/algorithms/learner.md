@@ -95,6 +95,49 @@ The batch MLP and the boosted trees stop by patience, with $Q$ as `n_iter_no_cha
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop, with `mode="batch"` or in online mode, and {class}`prolearn.prospective.ProspectiveClassifier` around the model. A batch `fit` takes `span=(1, t)`, the steps seen, so $\phi_{t}$ fits to steps $1, \ldots, t$ even when step $t$ or the first steps hold no samples. {class}`prolearn.nn.TorchMLPClassifier` gives $\mathrm{update}$ as `fit` in batch mode and as `partial_fit` online, each taking `early_stopping`, `validation_fraction` and `validation_loss`, which sets $\ell^{\mathrm o}$: `"zero_one_loss"`, the default, or `"log_loss"`. `"prospective"` holds out the last steps, and `"classical"` draws steps at random. {class}`prolearn.ensemble.HistGradientBoostingClassifier` gives it as `fit`, with the same `validation_loss`. Both take `refit`, default `True`, which refits under either rule in `fit`. `False` keeps the best iteration's fit. `partial_fit` ignores `refit` and always refits. {class}`prolearn.baselines.YDFObliqueClassifier`, boosted trees whose splits weigh a few inputs each, gives it as `fit` with $Q = \infty$ and the prospective hold-out. It needs the `baselines` extra. For ARF, the online learner wraps {class}`prolearn.baselines.ARFClassifier`, whose own update on each new sample takes the place of $\mathrm{update}$. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations`, `# step: batch.refit`, `# step: batch.keep_best`, `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.
 
+(learner-notation)=
+## Notation
+
+The prospective learner's own symbols. The rest are on {doc}`the notation page <notation>`.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $d \in \mathbb Z_{\ge 0}$ | number of time features |
+| $\Phi \subset \mathbb R^{d}$ | time embeddings, the values $\phi(s)$ and $\phi_{t}(s)$ take over $t$ and $s$ |
+| $\phi : \mathbb Z_{>0} \to \Phi$ | time features of step $s$: harmonic $\left(\sin \omega_{j} s, \cos \omega_{j} s\right)$ for $j = 1, \ldots, J$, polynomial $\left(\tilde s, \ldots, \tilde s^{D}\right)$, or empty, with $d = 0$ |
+| $\phi_{t} : \mathbb Z_{>0} \to \Phi$ | the time features fit to steps $1, \ldots, t$. Harmonic features ignore the fit, so $\phi_{t} = \phi$ |
+| $D \in \mathbb Z_{>0}$ | the degree of polynomial features |
+| $a, b \in \mathbb R$ | the first and last step of a polynomial window, with $a < b$ |
+| $\tilde s \in \mathbb R$ | step $s$ scaled by the window: $\tilde s = 2 (s - a) / (b - a) - 1$, so the window maps to $[-1, 1]$ |
+| $J = d/2 \in \mathbb Z_{>0}$, $j \in \lbrace 1, \ldots, J\rbrace$ | number of harmonic frequencies, and its index |
+| $\omega_{j} \in (0, \pi]$ | harmonic frequency, $\omega_{j} = \pi / j$ |
+| $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ | predictive distribution of the label, written $f(\cdot \mid \phi(t), x; \theta)$ |
+| $\mathrm{update} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^{\ast} \to \Theta$ | training from starting parameters, with early stopping. Each sample enters with its time features in place of its step |
+```
+
+The symbols of $\mathrm{update}$:
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $\mathcal S \in (\Phi \times \mathcal X \times \mathcal Y)^{\ast}$ | the samples an update trains on, in step order |
+| $I \in \mathbb Z_{>0}$, $i \in \lbrace 0, \ldots, I\rbrace$ | the most iterations, and the iteration index. An iteration is an epoch for a batch MLP, a tree for the boosted trees, and one epoch over the buffer for the online MLP, one optimizer step when the buffer fits in one batch |
+| $\theta^{(0)} \in \Theta$ | the starting parameters of an update: $\theta_{0}$ for a batch learner, $\theta_{t-1}$ for the online MLP |
+| $\theta^{(i)} \in \Theta$ | parameters after iteration $i$ of an update. For the trees, the first $i$ trees |
+| $\mathcal D^{\mathrm{i}}, \mathcal D^{\mathrm{o}} \in (\Phi \times \mathcal X \times \mathcal Y)^{\ast}$ | the held-in and held-out samples of an update, which split $\mathcal S$ |
+| $v \in (0, 1)$ | the held-out share of the units |
+| $r \in \mathbb Z_{>0}$ | the number of held-out units: steps in batch, samples online |
+| $\mathrm{iterate} : \Theta \times (\Phi \times \mathcal X \times \mathcal Y)^{\ast} \to \Theta$ | $\mathrm{iterate}(\theta, \mathcal S)$ is the parameters one iteration on from $\theta$, on samples $\mathcal S$ |
+| $L_{i} \in [0, \infty]$ | held-out loss after iteration $i$: the mean over the held-out units of each unit's mean of $\ell^{\mathrm o}$. A batch update sets $L_{0} = \infty$ |
+| $m_{i} \in [0, \infty]$ | the least held-out loss through iteration $i$ |
+| $\bar I \in \lbrace 0, \ldots, I\rbrace$ | the last iteration the early stop ran |
+| $i^{\ast} \in \lbrace 0, \ldots, I\rbrace$ | the iteration with the least $L_{i}$ |
+| $Q \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$ | patience. $Q = \infty$ searches all $I$ iterations |
+| $I_{0} \in \lbrace 0, \ldots, I\rbrace$ | the fewest iterations the search may choose. Iterations before it count neither as chosen nor against patience |
+| $\delta \in [0, \infty)$ | tolerance |
+```
+
 (arch-mlp)=
 ## Architecture: Pro-MLP and MLP
 

@@ -68,3 +68,25 @@ $$\ell\big(f(\cdot \mid s, x_{s}, \mathcal K_{s - \Delta_{s}}; \theta), \ y_{s}\
 Each $\Delta_{s} \le H$ is drawn with probability proportional to $w_{\Delta}$, among the offsets the buffer holds. The buffer holds a fixed $C + H + B$ samples. With one sample per step, each query can take a context that ends up to $H$ steps before it. With $N \in \mathbb Z_{>0}$ samples per step, the buffer spans fewer steps, so it reaches about $H \mathbin{/} N$ steps back and longer offsets drop out.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier` or {class}`prolearn.nn.TorchGRUClassifier`, which share these steps. Its `fit` takes `early_stopping`, `validation_fraction`, `validation_loss`, `tol`, `n_iter_no_change` and `max_iter`, and `n_queries` is $B$. Online, its `buffer_size` is $C + H + B$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps. Prediction, and the scoring of held-out samples in `fit`, compute each context token once per block, and each query attends to the context and to itself, so they compute only the attention the mask keeps.
+
+(context-notation)=
+## Notation
+
+The context learner's own symbols, shared with {doc}`the GRU <gru>` and {doc}`the Transformer <transformer>`. The rest are on {doc}`the notation page <notation>`.
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $u : \mathcal T^{\ast} \to \mathcal T^{\ast}$ | infer: the context, the latest $C$ samples of the buffer |
+| $C \in \mathbb Z_{>0}$ | context length, the number of samples a context holds |
+| $\mathcal K_{r} \in \mathcal T^{\ast}$ | context at step $r$: the latest $C$ samples through $r$, each as $\left(s, x_{s}, y_{s}\right)$ with its raw step $s$ |
+| $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal T^{\ast} \times \Theta \to \mathcal P(\mathcal Y)$ | the context learner's predictive distribution of a query's label at step $s$ with input $x$, given a context $\mathcal K$, written $f(\cdot \mid s, x, \mathcal K; \theta)$ |
+| $\mathrm{update} : \Theta \times \mathcal T^{\ast} \to \Theta$ | training from starting parameters, on samples with their raw steps |
+| $\theta^{(i)} \in \Theta$, $L_{i} \in [0, \infty]$ | the parameters after iteration $i \in \mathbb Z_{\ge 0}$ of an update, and their held-out loss |
+| $B \in \mathbb Z_{>0}$ | the number of queries in an online update |
+| $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ | offset drawn for the online context learner's training query at step $s$ |
+| $t_{0} \in \lbrace 1, \ldots, t\rbrace$ | the step of the context's oldest sample |
+| $L = \vert \mathcal Y \vert \in \mathbb Z_{>0}$ | the number of labels |
+| $e : \mathcal Y \to \lbrace 0, 1\rbrace^{L}$ | one-hot code of a label |
+| $M \in \mathbb Z_{>0}$ | the model's width: the GRU's state size, or the Transformer's token width |
+```

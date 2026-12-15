@@ -2,7 +2,7 @@
 
 The Transformer fills the predictive distribution $f$ of {doc}`the context learner <context-learner>`. A context of $C$ samples is $C$ tokens, one per sample, each made from that sample's input and label. The query is one more token, made from its input and a learned stand-in for its unknown label. The query's token attends to the context's tokens and to itself. Attention rotates each query and key by its token's step, so the Transformer sees the offsets between steps and reads no time features.[^arms]
 
-The symbols below are the Transformer's own. The rest are in the context learners section of {doc}`the notation <notation>`.
+The symbols below are the Transformer's own. The rest are {ref}`the context learner's <context-notation>` or on {doc}`the notation page <notation>`.
 
 ```{container} notation
 | Symbol | Meaning |

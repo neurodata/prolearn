@@ -4,7 +4,7 @@ The GRU is a recurrent network that fills the predictive distribution $f$ of {do
 
 An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each of the $H$ offsets, in place of the ticks. Figures label it GRU (offset table).
 
-The symbols below are the GRU's own. The rest are in the context learners section of {doc}`the notation <notation>`.
+The symbols below are the GRU's own. The rest are {ref}`the context learner's <context-notation>` or on {doc}`the notation page <notation>`.
 
 ```{container} notation
 | Symbol | Meaning |
