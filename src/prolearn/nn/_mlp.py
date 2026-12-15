@@ -350,7 +350,7 @@ class TorchMLPClassifier(TorchBase):
             return self
         # step: online.choose_steps
         chosen = self._choose_steps(features, targets, self._tensor(held))
-        # step: online.refit
+        # step: online.iterate
         before = self.n_updates_
         for _ in range(chosen):
             self._epoch(features, targets)
@@ -569,7 +569,7 @@ class TorchMLPClassifier(TorchBase):
             self._optimizer.load_state_dict(best[1])
             self.n_iter_ = chosen
             return self
-        # step: batch.refit
+        # step: batch.iterate
         self._initialize(inputs.shape[1], time.shape[1], self.classes_)
         self._update_scaler(inputs)
         features = self._inputs(inputs, time)

@@ -21,7 +21,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     # The same recipe without time, as its control.
     "batch-mlp-tuned": ("MLP (tuned)", "MLP", "batch", None),
     "batch-transformer-tuned-harmonic": (
-        "Pro-TF (tuned)",
+        "Pro-Transformer (tuned)",
         "Transformer",
         "batch",
         "harmonic",
@@ -33,9 +33,9 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     # The typical GRU and Transformer, with no parameter that depends on the
     # horizon. Their recipes are in run_settings.py.
     "batch-gru-step": ("GRU", "GRU", "batch", None),
-    "batch-transformer-rope": ("TF", "Transformer", "batch", "rotary"),
+    "batch-transformer-rope": ("Transformer", "Transformer", "batch", "rotary"),
     # The same recipes without time features (#281 Q60).
-    "batch-transformer-tuned": ("TF (tuned)", "Transformer", "batch", None),
+    "batch-transformer-tuned": ("Transformer (tuned)", "Transformer", "batch", None),
     "batch-gbt-tuned": ("Forest (tuned)", "GBT", "batch", None),
     "batch-ydf-tuned": ("Oblique Forest (tuned)", "YDF", "batch", None),
     "batch-ydf-tuned-harmonic": (
@@ -52,45 +52,60 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "online-arf-harmonic": ("Pro-OForest", "ARF", "online", "harmonic"),
     "online-arf": ("OForest", "ARF", "online", None),
     "batch-transformer-harmonic": (
-        "Pro-TF (large)",
+        "Pro-Transformer (large)",
         "Transformer",
         "batch",
         "harmonic",
     ),
-    "batch-transformer-rotary": ("RoPE-TF (large)", "Transformer", "batch", "rotary"),
-    "batch-transformer": ("TF (large, no query place)", "Transformer", "batch", None),
+    "batch-transformer-rotary": (
+        "Transformer (large)",
+        "Transformer",
+        "batch",
+        "rotary",
+    ),
+    "batch-transformer": (
+        "Transformer (large, no query place)",
+        "Transformer",
+        "batch",
+        None,
+    ),
     "batch-transformer-small-harmonic": (
-        "Pro-TF",
+        "Pro-Transformer",
         "Transformer",
         "batch",
         "harmonic",
     ),
     "batch-transformer-small-rotary": (
-        "RoPE-TF",
+        "RoPE-Transformer",
         "Transformer",
         "batch",
         "rotary",
     ),
-    "batch-transformer-small": ("TF (no query place)", "Transformer", "batch", None),
+    "batch-transformer-small": (
+        "Transformer (no query place)",
+        "Transformer",
+        "batch",
+        None,
+    ),
     "batch-transformer-small-rotary-context64": (
-        "RoPE-TF (context 64)",
+        "RoPE-Transformer (context 64)",
         "Transformer",
         "batch",
         "rotary",
     ),
     "online-transformer-harmonic": (
-        "Pro-OTF (large)",
+        "Pro-OTransformer (large)",
         "Transformer",
         "online",
         "harmonic",
     ),
     "online-transformer-rotary": (
-        "RoPE-OTF (large)",
+        "RoPE-OTransformer (large)",
         "Transformer",
         "online",
         "rotary",
     ),
-    "online-transformer": ("OTF (large)", "Transformer", "online", None),
+    "online-transformer": ("OTransformer (large)", "Transformer", "online", None),
     "batch-gru": ("GRU (offset table)", "GRU", "batch", None),
     "online-gru": ("OGRU", "GRU", "online", None),
     "batch-chronos2": ("Chronos-2", "Chronos-2", "batch", None),
@@ -114,19 +129,19 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
         "polynomial",
     ),
     "batch-transformer-monomial-ahead": (
-        "Pro-TF (large, monomial)",
+        "Pro-Transformer (large, monomial)",
         "Transformer",
         "batch",
         "polynomial",
     ),
     "batch-transformer-small-monomial-ahead": (
-        "Pro-TF (monomial)",
+        "Pro-Transformer (monomial)",
         "Transformer",
         "batch",
         "polynomial",
     ),
     "online-transformer-monomial-ahead": (
-        "Pro-OTF (large, monomial)",
+        "Pro-OTransformer (large, monomial)",
         "Transformer",
         "online",
         "polynomial",
@@ -142,7 +157,7 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     # rate, which ARM_OPTIONS sets.
     "batch-mlp-adagrad-0.03": ("MLP (AdaGrad 0.03)", "MLP", "batch", None),
     "batch-transformer-small-muon-1": (
-        "TF (Muon 1x)",
+        "Transformer (Muon 1x)",
         "Transformer",
         "batch",
         None,
@@ -336,6 +351,7 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-gemma",
         "batch-gru-step",
         "batch-transformer-rope",
+        "batch-ydf-tuned-harmonic",
     ],
     "xor-trunk": [
         "batch-mlp-adagrad-0.03",

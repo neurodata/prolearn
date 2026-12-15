@@ -287,7 +287,7 @@ class HistGradientBoostingClassifier(BoostedTreesMixin):
                 features[~held], labels[~held], chosen
             )
         else:
-            # step: batch.refit
+            # step: batch.iterate
             self._boosted, self._only = self._grow(features, labels, chosen)
         self.n_iter_ = self._iterations(self._boosted)
         self.n_updates_ = self._iterations(search) + self.n_iter_

@@ -1,96 +1,125 @@
 # Prospective Learners
 
-## Algorithm: the learner
+(arch-mlp)=
+## Architecture: decide ($f$) with Pro-MLP and MLP
 
-Keeps the samples of its latest $m$ steps, updates its parameters on them at its update steps, and predicts every later step from the latest parameters. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and updates from its last parameters at every step.
+In {ref}`the learner <the-learner>`, perceive ($h$) stores the samples and learn ($g$) sets the parameters $\theta$. Decide ($f$) is the network below, which turns $\theta$ and a query into a distribution over labels.
+
+```{image} architectures/mlp.svg
+:alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
+:class: schematic
+```
+
+*__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x$ and the 50 Fourier features $\phi(s)$ of its step $s$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
+
+Decide ($f$) labels input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. Pro-MLP has:
+
+- $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x$ has $P$ entries. Here $P = 1$
+- $\vert \mathcal Y \vert$: the number of labels. Here $\vert \mathcal Y \vert = 2$
+- $d \in \mathbb Z_{>0}$: the number of time features. Here $d = 50$
+- $M \in \mathbb Z_{>0}$: the number of hidden units per layer. Here $M = 32$
+- $\phi : \mathbb Z_{>0} \to \mathbb R^{d}$: the Fourier features
+- $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
+- $W_{1} \in \mathbb R^{M \times (P + d)}$, $W_{2} \in \mathbb R^{M \times M}$ and $W_{3} \in \mathbb R^{\vert \mathcal Y \vert \times M}$: the weights
+- $b_{1}, b_{2} \in \mathbb R^{M}$ and $b_{3} \in \mathbb R^{\vert \mathcal Y \vert}$: the biases
+- $\theta = \left(W_{1}, b_{1}, W_{2}, b_{2}, W_{3}, b_{3}\right)$: the parameters
+
+$$
+\begin{array}{rcll}
+v & = & (\mathrm{std}(x), \phi(s)) & \in \mathbb R^{P + d} \\
+h_{1} & = & \mathrm{ReLU}(W_{1} v + b_{1}) & \in \mathbb R^{M} \\
+h_{2} & = & \mathrm{ReLU}(W_{2} h_{1} + b_{2}) & \in \mathbb R^{M} \\
+f(\cdot \mid \phi(s), x; \theta) & = & \mathrm{softmax}(W_{3} h_{2} + b_{3}) & \in [0, 1]^{\vert \mathcal Y \vert}
+\end{array}
+$$
+
+(the-learner)=
+## The learner
 
 **Input:**
 
-- $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
-- $f(\cdot \mid \phi(t), x; \theta)$: a predictive distribution, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
-- $\phi$: time features. Some fit a window to the steps seen, such as polynomial features
+- $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
+- $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$: a predictive distribution, written $f(\cdot \mid \phi(t), x; \theta)$, where $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
+- $\phi : \mathbb Z_{>0} \to \Phi$: time features, with values in $\Phi \subset \mathbb R^{d}$, such as the Fourier and monomial features of {doc}`the algorithms page <index>`
+- $H \in \mathbb Z_{>0}$: the horizon
 - a mode: batch or online
-- $m$: the buffer size. Batch: $m = t$
-- $\mathcal U$: the update steps. Batch: the checkpoints $\mathcal C$. Online: every step
+- $m \in \mathbb Z_{>0}$: the buffer size. Batch: $m = t$
+- $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$: the update steps. Batch: the checkpoints $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$, at which it is evaluated. Online: every step with a sample
 
 **Output:**
 
-- $\theta_{t}$ for each $t = 1, \ldots, T$: parameters
-- $\hat y_{s}$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\phi_{t}$ and $\theta_{t}$
+- $\theta_{t} \in \Theta$ for each $t = 1, \ldots, T$: parameters
+- $\hat y_{s} \in \mathcal Y$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\phi_{t}$ and $\theta_{t}$
 
-initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
+initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here $\mathcal D_{s:t}$ holds the samples of steps $s$ through $t$, from step 1 when $s < 1$
 
 **for** $t = 1, 2, \ldots, T$ **do**
 
 <!-- step: batch.perceive -->
 <!-- step: batch.learn -->
-<!-- step: batch.predict -->
+<!-- step: batch.decide -->
 <!-- step: online.perceive -->
 <!-- step: online.learn -->
-<!-- step: online.predict -->
+<!-- step: online.decide -->
 
 > 1. **perceive ($h$):** `# SL: store (x_t, y_t), without t`
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$ `# drops step t - m`
-> 2. **learn ($g$):** `# SL: same fit, with x alone`
+> 2. **learn ($g$):** call {ref}`update <update>` `# SL: same update, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
->         - $\phi_{t} \gets$ $\phi$ fit to the steps seen, $1, \ldots, t$ `# fixed features ignore them`
+>         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# scales steps 1 to t + H onto -1 to 1`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$, each sample $(s, x_{s}, y_{s})$ entering as $\left(\phi_{t}(s), x_{s}, y_{s}\right)$
+>         - $\mathcal S \gets$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# replace each step by its time features`
+>         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
-> 3. **predict ($f$):** `# SL: predict from x alone`
->     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y} f(y \mid \phi_{t}(s),x_{s};\theta_{t})$ **end for**
+> 3. **decide ($f$):** call $f$, such as {ref}`Pro-MLP <arch-mlp>` `# SL: decide from x alone`
+>     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid \phi_{t}(s),x_{s};\theta_{t})$ **end for**
 
 **end for**
 
 With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$.
 
-An online learner keeps only its latest $m$ samples, but fits its time features to every step seen. Each update recomputes the features of the buffer's samples under $\phi_{t}$. A window that moves therefore changes the features of samples the parameters have already trained on.
+(update)=
+## Subroutine: $\mathrm{update}$
 
-A step may hold several samples or none. The online buffer then counts samples, not steps. Perceive ($h$) keeps the latest $m$ samples, or every sample of step $t$ when it holds more than $m$. At a step with no samples, an online learner skips learn ($g$): $\theta_{t} \gets \theta_{t-1}$. A batch learner still fits at each checkpoint once it holds a sample, since its data may have grown since the last one.
-
-## Algorithm: $\mathrm{fit}$
-
-The learn ($g$) step of both learners.
+The learn ($g$) step of both learners calls it.
 
 **Input:**
 
-- $\theta^{(0)}$: starting parameters
-- $\mathcal S$: samples, in step order
-- $v$: the held-out share
-- $I$: the most iterations
-- $Q$: patience. $Q = \infty$ searches all $I$ iterations
-- $I_{0}$: the fewest iterations the search may choose
-- $\delta$: tolerance
+- $\theta^{(0)} \in \Theta$: starting parameters
+- $\mathcal S$, in $\left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$: samples, in step order
+- $\mathrm{iterate} : \Theta \times \left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$ $\to \Theta$: one iteration of training on samples, starting at given parameters. It is an epoch for an MLP and a tree for the boosted trees
+- $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$: the held-out loss, the 0-1 loss by default, or the cross-entropy
+- $v \in (0, 1)$: the held-out share
+- $I \in \mathbb Z_{>0}$: the most iterations
+- $I_{\mathrm p} \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$: patience. $I_{\mathrm p} = \infty$ searches all $I$ iterations
+- $I_{0} \in \lbrace 0, \ldots, I\rbrace$: the fewest iterations the search may choose
+- $\delta \in [0, \infty)$: tolerance
 
 **Output:**
 
-- $\theta$: parameters
+- $\theta \in \Theta$: parameters
 
 <!-- step: batch.hold_out -->
 <!-- step: batch.choose_epochs -->
 <!-- step: batch.choose_iterations -->
-<!-- step: batch.refit -->
+<!-- step: batch.iterate -->
 <!-- step: batch.keep_best -->
 <!-- step: online.hold_out -->
 <!-- step: online.choose_steps -->
-<!-- step: online.refit -->
+<!-- step: online.iterate -->
 
-> 1. **hold out:** $r$ units, the share $v$ of the units in $\mathcal S$, rounded up. A unit is a step in batch, so a step's samples stay together, and a sample online `# SL: draws the r units uniformly without replacement`
->     - $\mathcal D^{\mathrm{o}}$ holds the samples of the last $r$ units, and $\mathcal D^{\mathrm{i}}$ holds the rest
+> 1. **hold out:** $r \gets \lceil v n \rceil$, with $n = \vert \mathcal S \vert$ `# SL: draws the r samples uniformly without replacement`
+>     - $\mathcal D^{\mathrm{i}} \gets \mathcal S_{1:n-r}$ and $\mathcal D^{\mathrm{o}} \gets \mathcal S_{n-r+1:n}$
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
->         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{update}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch. Boosted trees: one more tree`
->         - $L_{i} \gets$ the mean over the $r$ held-out units of each unit's mean of $\ell^{\mathrm o}(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
+>         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{iterate}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch. Boosted trees: one more tree`
+>         - $L_{i} \gets \frac{1}{r} \sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\ell^{\mathrm o}(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
 >         - **if** $i < I_{0}$ **then** $m_{i} \gets \infty$, and go on to the next $i$ `# too early to choose or to count against patience`
 >         - $m_{i} \gets \min_{I_{0} \le i' \le i} L_{i'}$
->         - **if** $i \ge I_{0} + Q$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - Q + 1, \ldots, i$ **then break**
+>         - **if** $i \ge I_{0} + I_{\mathrm p}$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - I_{\mathrm p} + 1, \ldots, i$ **then break**
 >     - **end for**, with $\bar I$ the last $i$ the loop ran
 >     - $i^{\ast} \gets \arg\min_{I_{0} \le i \le \bar I} L_{i}$, the smallest on ties
-> 3. **refit:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
->     - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{update}(\theta, \mathcal S)$ **end for**
+> 3. **iterate:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
+>     - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{iterate}(\theta, \mathcal S)$ **end for**
 
-The online learner always refits. Its search and its refit both start from the last parameters, and $I$ is its most epochs. An epoch over the buffer is one optimizer step when the buffer fits in one batch.
-
-The batch MLP and the boosted trees stop by patience, with $Q$ as `n_iter_no_change` and $\delta$ as `tol`. The batch MLP, the Transformer and the GRU take $I_{0}$ as `min_iter`, default 0. The trees and the online MLP take $I_{0} = 0$. The trees default to $Q = \infty$, and the online MLP always takes it: they search all $I$ iterations and keep the best. The trees boost all $I$ trees before the search, so their patience changes $i^{\ast}$ but saves no compute. Patience never finds a lower $L_{i^{\ast}}$, since the loop without it searches a superset of the iterations.
-
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop, with `mode="batch"` or in online mode, and {class}`prolearn.prospective.ProspectiveClassifier` around the model. A batch `fit` takes `span=(1, t)`, the steps seen, so $\phi_{t}$ fits to steps $1, \ldots, t$ even when step $t$ or the first steps hold no samples. {class}`prolearn.nn.TorchMLPClassifier` gives $\mathrm{fit}$ as `fit` in batch mode and as `partial_fit` online, each taking `early_stopping`, `validation_fraction` and `validation_loss`, which sets $\ell^{\mathrm o}$: `"zero_one_loss"`, the default, or `"log_loss"`. `"prospective"` holds out the last steps, and `"classical"` draws steps at random. {class}`prolearn.ensemble.HistGradientBoostingClassifier` gives it as `fit`, with the same `validation_loss`. Both take `refit`, default `True`, which refits under either rule in `fit`. `False` keeps the best iteration's fit. `partial_fit` ignores `refit` and always refits. {class}`prolearn.baselines.YDFObliqueClassifier`, boosted trees whose splits weigh a few inputs each, gives it as `fit` with $Q = \infty$ and the prospective hold-out. It needs the `baselines` extra. For ARF, the online learner wraps {class}`prolearn.baselines.ARFClassifier`, whose own update on each new sample takes the place of $\mathrm{fit}$. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations`, `# step: batch.refit`, `# step: batch.keep_best`, `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the learner. Its models are {class}`prolearn.nn.TorchMLPClassifier`, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, {class}`prolearn.baselines.YDFObliqueClassifier` and {class}`prolearn.baselines.ARFClassifier`.

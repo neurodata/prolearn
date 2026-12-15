@@ -115,8 +115,9 @@ def test_trees_and_forecasters_have_no_weight_count(pages: ModuleType) -> None:
     """Only the networks are counted from their architecture."""
     assert pages.weight_count(run(family="batch GBT")) is None
     assert pages.weight_count(run(family="batch DeepAR")) is None
-    tree = run(family="online ARF", series=[{"parameters": {"value": 7}}])
-    assert pages.size_of(tree) == (7.0, True)
+    for family in ("online ARF", "batch YDF"):
+        tree = run(family=family, series=[{"parameters": {"value": 7}}])
+        assert pages.size_of(tree) == (7.0, True)
 
 
 @pytest.mark.slow
@@ -194,10 +195,10 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
         return _draw.Arm(name, family, features, mode, (0,), ())
 
     arms = [
-        arm("Pro-TF (large)", "batch Transformer", "harmonic", "batch"),
-        arm("RoPE-TF (large)", "batch Transformer", "rotary", "batch"),
-        arm("TF (large, no query place)", "batch Transformer", None, "batch"),
-        arm("Pro-TF", "batch Transformer", "harmonic", "batch"),
+        arm("Pro-Transformer (large)", "batch Transformer", "harmonic", "batch"),
+        arm("Transformer (large)", "batch Transformer", "rotary", "batch"),
+        arm("Transformer (large, no query place)", "batch Transformer", None, "batch"),
+        arm("Pro-Transformer", "batch Transformer", "harmonic", "batch"),
     ]
     spec = pages.RiskFigure(
         "x",
@@ -213,21 +214,26 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
     }
     green = _draw.FAMILY_COLORS["batch Transformer"]
     assert {color for color, *_ in look.values()} == {green}
-    assert look["TF (large, no query place)"][1] == "--"
-    assert {look[n][1] for n in ("Pro-TF (large)", "RoPE-TF (large)", "Pro-TF")} == {
-        "-"
-    }
-    assert look["Pro-TF"][3] == pages.THIN
+    assert look["Transformer (large, no query place)"][1] == "--"
+    assert {
+        look[n][1]
+        for n in (
+            "Pro-Transformer (large)",
+            "Transformer (large)",
+            "Pro-Transformer",
+        )
+    } == {"-"}
+    assert look["Pro-Transformer"][3] == pages.THIN
     assert (
-        look["Pro-TF (large)"][3]
-        == look["TF (large, no query place)"][3]
+        look["Pro-Transformer (large)"][3]
+        == look["Transformer (large, no query place)"][3]
         == pages.THICK
     )
     # The two large arms share color, style and width, so one takes a marker.
-    assert look["Pro-TF (large)"][2] == ""
-    assert look["RoPE-TF (large)"][2] != ""
-    assert look["TF (large, no query place)"][2] == ""
-    assert look["Pro-TF"][2] == ""
+    assert look["Pro-Transformer (large)"][2] == ""
+    assert look["Transformer (large)"][2] != ""
+    assert look["Transformer (large, no query place)"][2] == ""
+    assert look["Pro-Transformer"][2] == ""
 
 
 def test_contrast_styles_refuse_more_arms_than_markers(pages: ModuleType) -> None:
@@ -238,7 +244,9 @@ def test_contrast_styles_refuse_more_arms_than_markers(pages: ModuleType) -> Non
     from prolearn.plotting import MARKERS
 
     arms = [
-        _draw.Arm(f"Pro-TF {i}", "batch Transformer", "harmonic", "batch", (0,), ())
+        _draw.Arm(
+            f"Pro-Transformer {i}", "batch Transformer", "harmonic", "batch", (0,), ()
+        )
         for i in range(len(MARKERS) + 1)
     ]
     spec = pages.RiskFigure("x", (), "", "")
@@ -321,20 +329,77 @@ def test_hierarchical_markov_is_not_shaded(pages: ModuleType) -> None:
     plt.close(figure)
 
 
-def test_a_figure_without_a_stream_draws_its_time_blind_line(
+def test_the_hierarchical_figure_draws_its_stream_and_time_blind_line(
     pages: ModuleType,
 ) -> None:
-    """The hierarchical Markov figure draws no stream panel, and draws the
+    """The hierarchical Markov figure draws one stream, by quadrant, and the
     Bayes risk of a rule that does not read the step, ticked on the axis."""
     import matplotlib.pyplot as plt
 
     (page,) = [p for p in pages.PAGES if p.slug == "hierarchical-markov"]
     (spec,) = page.figures
-    assert not spec.tasks
+    assert spec.tasks
     figure, _, drawn = pages.draw_risk(ROOT, spec)
     assert drawn == {"hierarchical-markov": list(spec.panels[0].arms)}
+    (samples,) = [a for a in figure.axes if a.get_ylabel() == "Quadrant"]
+    assert sum(len(dots.get_offsets()) for dots in samples.collections) == 500
     (ax,) = [a for a in figure.axes if a.get_lines()]
     labels = [line.get_label() for line in ax.get_lines()]
     assert pages.BLIND_LABEL in labels
     assert spec.blind in ax.get_yticks()
     plt.close(figure)
+
+
+def test_architecture_figures_match_their_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The committed schematics are what experiments/draw_architectures.py
+    draws, so a change to the script redraws them."""
+    import importlib.util
+
+    path = ROOT / "experiments" / "draw_architectures.py"
+    spec = importlib.util.spec_from_file_location("draw_architectures", path)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "HERE", tmp_path)
+    committed = ROOT / "docs" / "algorithms" / "architectures"
+    names = sorted(p.stem for p in committed.glob("*.svg"))
+    assert names
+    for name in names:
+        getattr(module, name)()
+        assert (tmp_path / f"{name}.svg").read_text() == (
+            committed / f"{name}.svg"
+        ).read_text(), name
+
+
+def test_the_legend_fits_the_figure_with_its_sizes(pages: ModuleType) -> None:
+    """The legend is measured with each label's size written in, so long
+    names with sizes fold into fewer columns and stay inside the figure."""
+    from matplotlib.lines import Line2D
+
+    from prolearn import _draw
+
+    names = [f"A learner with a long name {i}" for i in range(4)]
+    with _draw.style():
+        figure = pages.plt.figure(figsize=(7, 3), layout="constrained")
+    pages.fitted_legend(
+        figure,
+        {name: Line2D([], []) for name in names},
+        [[name] for name in names],
+        sizes=dict.fromkeys(names, "100k parameters"),
+    )
+    (box,) = figure.legends
+    figure.canvas.draw()
+    assert box.get_window_extent().width <= figure.bbox.width
+    texts = {text.get_text() for text in box.get_texts()}
+    assert {f"{name}, 100k parameters" for name in names} <= texts
+    pages.plt.close(figure)
+
+
+def test_quadrant_height_orders_the_generators_quadrants(pages: ModuleType) -> None:
+    """Each quadrant fills its own band, in the generator's order, so task
+    ``k`` gives band ``k`` label 0 and band ``k + 1`` label 1."""
+    X = [[-1.5, 1.2], [-1.2, -1.5], [1.5, -1.2], [1.2, 1.5]]
+    assert np.floor(pages.quadrant_height(np.array(X))).tolist() == [0, 1, 2, 3]

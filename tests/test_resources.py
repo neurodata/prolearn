@@ -106,7 +106,7 @@ def test_training_seconds_are_cumulative() -> None:
 def test_inference_is_mean_per_sample_since_last_snapshot() -> None:
     """Inference seconds are per predicted sample, since the last snapshot."""
     meter = ResourceMeter()
-    with meter.measure("predict", n_samples=4):
+    with meter.measure("decide", n_samples=4):
         time.sleep(0.02)
     first = meter.snapshot()["inference_seconds"]["value"]
     assert 0.02 / 4 <= first < 0.02
@@ -116,14 +116,14 @@ def test_inference_is_mean_per_sample_since_last_snapshot() -> None:
 def test_predict_calls_do_not_count_as_training() -> None:
     """A predict call leaves the training readings unchanged."""
     meter = ResourceMeter()
-    with meter.measure("predict", n_samples=1):
+    with meter.measure("decide", n_samples=1):
         time.sleep(0.01)
     assert meter.snapshot()["train_seconds"]["value"] == 0.0
 
 
 @pytest.mark.parametrize("step", ["fit", "", "Learn"])
 def test_unknown_step(step: str) -> None:
-    """Steps other than perceive, learn and predict are refused."""
+    """Steps other than perceive, learn and decide are refused."""
     meter = ResourceMeter()
     with pytest.raises(ValueError, match="step must be one of"), meter.measure(step):
         pass
@@ -135,7 +135,7 @@ def test_predict_needs_samples(n_samples: Any) -> None:
     meter = ResourceMeter()
     with (
         pytest.raises(ValueError, match="n_samples"),
-        meter.measure("predict", n_samples=n_samples),
+        meter.measure("decide", n_samples=n_samples),
     ):
         pass
 
@@ -209,7 +209,7 @@ def test_declared_flops_are_estimated() -> None:
     with meter.measure("learn"):
         meter.add_flops(100)
         meter.add_flops(20)
-    with meter.measure("predict", n_samples=4):
+    with meter.measure("decide", n_samples=4):
         meter.add_flops(8)
     record = meter.snapshot()
     assert record["train_flops"] == {"value": 120.0, "status": "estimated"}
@@ -238,7 +238,7 @@ def test_declared_flops_need_a_known_label() -> None:
 def test_flops_can_follow_the_call() -> None:
     """FLOPs added after a call go to it, and add nothing to its time."""
     meter = ResourceMeter()
-    with meter.measure("predict", n_samples=2):
+    with meter.measure("decide", n_samples=2):
         pass
     time.sleep(0.01)
     meter.add_flops(6, status="measured")
@@ -369,7 +369,7 @@ def test_torch_flops_of_a_matrix_product() -> None:
     torch = pytest.importorskip("torch")
     a, b = torch.ones(8, 16), torch.ones(16, 4)
     meter = ResourceMeter(torch_flops=True)
-    with meter.measure("predict", n_samples=8):
+    with meter.measure("decide", n_samples=8):
         a @ b
     record = meter.snapshot()
     assert record["inference_flops"] == {
@@ -831,7 +831,7 @@ def test_hardware_names_a_cuda_gpu() -> None:
 
 
 calls = st.lists(
-    st.tuples(st.sampled_from(["perceive", "learn", "predict"]), st.integers(1, 5)),
+    st.tuples(st.sampled_from(["perceive", "learn", "decide"]), st.integers(1, 5)),
     max_size=8,
 )
 
@@ -845,7 +845,7 @@ def test_training_totals_never_fall(rounds: list[list[tuple[str, int]]]) -> None
     updates: list[Any] = []
     for round_ in rounds:
         for step, n in round_:
-            with meter.measure(step, n_samples=n if step == "predict" else None):
+            with meter.measure(step, n_samples=n if step == "decide" else None):
                 if step == "learn":
                     meter.add_updates(n)
         record = meter.snapshot()
@@ -1041,7 +1041,7 @@ def test_meter_reads_energy_through_zeus(monkeypatch: pytest.MonkeyPatch) -> Non
     for _ in range(3):
         with meter.measure("learn"):
             pass
-    with meter.measure("predict", n_samples=4):
+    with meter.measure("decide", n_samples=4):
         pass
     record = meter.snapshot()
     energy = meter.resources()["energy"]
@@ -1110,7 +1110,7 @@ def test_a_zero_gpu_reading_is_estimated(monkeypatch: pytest.MonkeyPatch) -> Non
     with meter.measure("learn"):
         pass
     monitor.joules = 2.0
-    with meter.measure("predict", n_samples=1):
+    with meter.measure("decide", n_samples=1):
         pass
     record = meter.snapshot()
     assert record["train_joules"] == {
@@ -1229,7 +1229,7 @@ def test_totals_match_snapshot_and_change_nothing() -> None:
     meter = ResourceMeter()
     with meter.measure("learn"):
         meter.add_flops(100)
-    with meter.measure("predict", n_samples=2):
+    with meter.measure("decide", n_samples=2):
         meter.add_flops(8)
     assert meter.totals()["train_flops"] == {"value": 100.0, "status": "estimated"}
     # The predict call is still the last one, so FLOPs declared now are its.

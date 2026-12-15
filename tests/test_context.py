@@ -34,7 +34,7 @@ def network(request: pytest.FixtureRequest) -> tuple[type, Callable[..., Any]]:
 
 
 def test_infer_keeps_the_latest_samples(network: Any) -> None:
-    """Infer: the context is the latest context_length samples of the call."""
+    """Update beliefs: the context is the latest context_length samples of the call."""
     _, model = network
     X, y, t = sign_stream(20)
     fitted = model(max_iter=1).fit(X, y, t=t)
@@ -101,7 +101,7 @@ def test_seeded_fits_repeat(network: Any) -> None:
 
 
 def test_predictions_are_distributions(network: Any) -> None:
-    """Predict: each query gets a distribution over the classes, and labels
+    """Decide: each query gets a distribution over the classes, and labels
     come from classes_."""
     _, model = network
     X, y, t = sign_stream(30)
@@ -121,7 +121,7 @@ def test_model_pickles(network: Any) -> None:
 
 
 def test_update_context_changes_predictions(network: Any) -> None:
-    """Predict: a query reads the context that update_context moved.
+    """Decide: a query reads the context that update_context moved.
 
     The query sits one step after the context's latest sample both times,
     so only the samples read differ.

@@ -94,9 +94,9 @@ HIERARCHICAL = ("hierarchical-markov",)
 FOURIER = {
     "Pro-MLP": "Pro-MLP (Fourier)",
     "Pro-OMLP": "Pro-OMLP (Fourier)",
-    "Pro-TF": "Pro-TF (Fourier)",
-    "Pro-OTF": "Pro-OTF (Fourier)",
-    "Pro-TF (large)": "Pro-TF (Fourier, large)",
+    "Pro-Transformer": "Pro-Transformer (Fourier)",
+    "Pro-OTransformer": "Pro-OTransformer (Fourier)",
+    "Pro-Transformer (large)": "Pro-Transformer (Fourier, large)",
     "Pro-Forest": "Pro-Forest (Fourier)",
     "Pro-OForest": "Pro-OForest (Fourier)",
 }
@@ -176,9 +176,11 @@ SIZE_PANELS = (
         (
             "batch-mlp-harmonic",
             "batch-gbt-harmonic",
-            "batch-transformer-harmonic",
-            "batch-transformer-small-harmonic",
+            "batch-ydf-tuned-harmonic",
+            "batch-transformer-rope",
+            "batch-gru-step",
             "batch-deepar",
+            "batch-deepar-small",
         ),
     ),
 )
@@ -211,7 +213,7 @@ PAGES: tuple[Page, ...] = (
                     "Top: one stream's samples, filled for label 1 and hollow "
                     "for label 0, with the steps of task B shaded. MLP sits on "
                     "the chance line throughout, since each input is labeled "
-                    "both ways in equal measure. Pro-MLP leaves chance and ends "
+                    "both ways in equal measure. Pro-MLP falls below chance and ends "
                     "near the Bayes risk."
                 ),
                 alt=(
@@ -268,12 +270,18 @@ PAGES: tuple[Page, ...] = (
                 caption=(
                     "MLP reaches the Bayes risk of a rule that does not read "
                     "the step, 0.25, and stays there. Pro-MLP falls below it "
-                    "and keeps falling toward the Bayes risk of 0."
+                    "and keeps falling toward the Bayes risk of 0. Above, one "
+                    "stream by the quadrant of its input, given as the signs "
+                    "of its two coordinates. Task 1 holds the shaded steps, and "
+                    "task 0 or 2 the rest. The middle two quadrants hold both "
+                    "labels."
                 ),
                 alt=(
-                    "Prospective risk over time on the hierarchical Markov "
-                    "setting for the MLP with and without time features"
+                    "One stream of the hierarchical Markov setting, and "
+                    "prospective risk over time for the MLP with and without "
+                    "time features"
                 ),
+                tasks=True,
                 columns=1,
                 blind=0.25,
                 renames=(("Pro-MLP (tuned)", "Pro-MLP"), ("MLP (tuned)", "MLP")),
@@ -298,7 +306,7 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "Forest stays at chance. Pro-Forest leaves chance and ends "
+                    "Forest stays at chance. Pro-Forest falls below chance and ends "
                     "near the Bayes risk. Pro-Oblique Forest splits on sparse "
                     "combinations of its inputs. Pro-MLP, from "
                     "[the first page](prospective-learning.md), is drawn for "
@@ -336,7 +344,7 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "OMLP stays at chance. Pro-OMLP leaves chance, and ends "
+                    "OMLP stays at chance. Pro-OMLP falls below chance, and ends "
                     "above the batch Pro-MLP of "
                     "[the first page](prospective-learning.md), drawn for "
                     "contrast."
@@ -369,15 +377,17 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "TF and the GRU, each about Pro-MLP's size and without time "
-                    "features, leave chance before Pro-MLP and approach the "
-                    "Bayes risk. TF leaves chance first. On some seeds the "
+                    "The Transformer and the GRU, each about Pro-MLP's size, "
+                    "fall below chance before Pro-MLP and approach the "
+                    "Bayes risk. The Transformer falls below chance first. "
+                    "On some seeds the "
                     "GRU's risk jumps back toward chance late in the run. "
                     "Pro-MLP is the baseline."
                 ),
                 alt=(
                     "One stream of the switching setting with one sample per "
-                    "step, and prospective risk over time for TF, the GRU and "
+                    "step, and prospective risk over time for the "
+                    "Transformer, the GRU and "
                     "Pro-MLP"
                 ),
                 columns=1,
@@ -415,7 +425,7 @@ PAGES: tuple[Page, ...] = (
                 caption=(
                     "Top: one stream of each setting, with the steps of task B "
                     "shaded on switching. Left: on switching, Chronos-2 and "
-                    "DeepAR stay at chance, DeepAR (large) leaves it late, and "
+                    "DeepAR stay at chance, DeepAR (large) falls below it late, and "
                     "Pro-MLP (Fourier) ends near the Bayes risk. Right: on "
                     "drift, Chronos-2 reaches the Bayes risk by step 100, "
                     "before Pro-MLP (monomial). DeepAR (large) reaches it by "
@@ -441,10 +451,11 @@ PAGES: tuple[Page, ...] = (
                 "r6-flops",
                 SIZE_PANELS,
                 caption=(
-                    "Pro-TF reaches the lowest late risk, at about a "
-                    "hundredth of Pro-TF (large)'s training FLOPs. Pro-MLP and "
-                    "Pro-Forest train cheapest. DeepAR (large) costs the most and ends "
-                    "highest. A dot's area grows with the learner's size, "
+                    "Transformer reaches the lowest late risk. "
+                    "Pro-MLP and Pro-Forest train cheapest. GRU's late risk varies "
+                    "widely across seeds. DeepAR stays near chance, and "
+                    "DeepAR (large) falls below it at the highest cost. "
+                    "A dot's area grows with the learner's size, "
                     "which the legend gives."
                 ),
                 alt="Late prospective risk against total training FLOPs, per seed",
@@ -587,6 +598,10 @@ def weight_count(run: Mapping[str, Any], setting: str = "") -> int | None:
     return None
 
 
+# The model kinds that are trees, sized by nodes and drawn as stars.
+TREE_KINDS = ("GBT", "ARF", "YDF")
+
+
 def size_of(run: Mapping[str, Any]) -> tuple[float | None, bool]:
     """The run's size, and whether it is a tree count.
 
@@ -599,7 +614,7 @@ def size_of(run: Mapping[str, Any]) -> tuple[float | None, bool]:
     if count is not None:
         return float(count), False
     value = (run["series"][-1].get("parameters") or {}).get("value")
-    if run["family"].split(maxsplit=1)[1] in ("GBT", "ARF"):
+    if run["family"].split(maxsplit=1)[1] in TREE_KINDS:
         return (float(value) if value else None), True
     # A forecaster's worker records the weights it predicts with.
     return (float(value) if value else None), False
@@ -709,10 +724,27 @@ def shade_switching(ax: Any, setting: str) -> None:
         shade_task_b(ax, spec["params"]["period"], spec["n_steps"])
 
 
+# The hierarchical Markov quadrants, as the signs of the two coordinates, in
+# the generator's order, which goes around the square.
+QUADRANTS = (
+    "\N{MINUS SIGN} +",
+    "\N{MINUS SIGN} \N{MINUS SIGN}",
+    "+ \N{MINUS SIGN}",
+    "+ +",
+)
+
+
+def quadrant_height(X: Any) -> Any:
+    """Each two-coordinate input's angle in quarter turns, from 0 at the start
+    of the generator's quadrant 0, so quadrant ``q`` spans ``q`` to ``q + 1``."""
+    return (np.arctan2(X[:, 1], X[:, 0]) / (np.pi / 2) - 1) % 4
+
+
 def draw_tasks(samples: Any, setting: str) -> None:
     """Draw one stream of a setting on ``samples``, as run_settings.py draws
     seed 0's, input against step. On a switching setting, shade task B's
-    steps."""
+    steps. The hierarchical Markov input has two coordinates, so its height
+    is its angle, one band per quadrant, and task 1's steps are shaded."""
     spec = SETTINGS[setting]
     params, n_steps = spec["params"], spec["n_steps"]
     with _draw.style():
@@ -722,20 +754,28 @@ def draw_tasks(samples: Any, setting: str) -> None:
         if setting in DRIFT:
             keep = t % DRIFT_EVERY == 0
             X, y, t = X[keep], y[keep], t[keep]
+        height = quadrant_height(X) if setting in HIERARCHICAL else X[:, 0]
         for label, edge, face in LABEL_STYLES:
             keep = y == label
             samples.scatter(
                 t[keep],
-                X[keep, 0],
-                s=6,
+                height[keep],
+                s=9,
                 edgecolors=edge,
                 facecolors=face,
                 marker="o",
-                linewidths=0.6,
+                linewidths=0.9,
                 label=f"y = {label}",
             )
         samples.set_ylabel("Input")
         samples.tick_params(axis="x", labelbottom=False)
+        if setting in HIERARCHICAL:
+            samples.set_ylabel("Quadrant")
+            samples.set_ylim(0, 4)
+            samples.set_yticks([0.5, 1.5, 2.5, 3.5], QUADRANTS)
+            # Task 1 holds the second half of each block.
+            shade_task_b(samples, params["period"] // 2, n_steps)
+            return
         if "period" not in params:
             return
         samples.set_ylim(-2.4, 2.4)
@@ -817,11 +857,13 @@ def legend(
     axes: Sequence[Any],
     arms: Sequence[_draw.Arm],
     handles: Mapping[str, Any] | None = None,
+    sizes: Mapping[str, str] | None = None,
 ) -> None:
     """One legend below the panels, a column per model, by the house rule.
 
     ``handles`` replaces the handles the axes give for these labels, as the
-    size figures' markers do. The reference lines take a last column.
+    size figures' markers do. ``sizes`` gives the size that follows a label.
+    The reference lines take a last column.
     """
     unique = unique_arms(arms)
     labels = _draw.labels(unique)
@@ -842,7 +884,7 @@ def legend(
         ]
     ]
     kept = [(g, key) for g, key in kept if any(g)]
-    fitted_legend(figure, entries, [g for g, _ in kept], [k for _, k in kept])
+    fitted_legend(figure, entries, [g for g, _ in kept], [k for _, k in kept], sizes)
 
 
 def fitted_legend(
@@ -850,6 +892,7 @@ def fitted_legend(
     entries: Mapping[str, Any],
     groups: list[list[str | None]],
     models: Sequence[str | None] | None = None,
+    sizes: Mapping[str, str] | None = None,
 ) -> None:
     """Draw the legend's columns, stacking columns until it fits the width.
 
@@ -859,12 +902,16 @@ def fitted_legend(
     time, so the models stay laid out alike. Next, the reference lines move
     below the last model's column. Past that, the two neighboring columns
     whose stack is shortest become one column, the first above the second.
+    ``sizes`` is written after each label before the width is measured.
     """
     groups = [[n for n in g if n is not None] for g in groups]
     keys = list(models) if models is not None else [None] * len(groups)
     while True:
         with _draw.style():
             drawn = _draw.draw_legend(figure, entries, groups)
+        for text in drawn.get_texts():
+            if sizes and text.get_text() in sizes:
+                text.set_text(f"{text.get_text()}, {sizes[text.get_text()]}")
         figure.canvas.draw()
         if drawn.get_window_extent().width <= figure.bbox.width or len(groups) < 2:
             return
@@ -1015,10 +1062,17 @@ SIZE_LABELS = {
 TREE_MARKER = "*"
 
 
-# The size figure's smallest dot, in points across, and the opacity of a
-# batch dot's fill, so a large dot does not hide the dots under it.
-DOT_SIZE = 5.0
-DOT_FILL = 0.3
+# The size figure's smallest dot and its legend's dots, in points across, and
+# a dot's outline, which is always opaque. A batch dot's fill is slightly
+# transparent, so a large dot does not hide the dots under it.
+DOT_SIZE = 9.0
+DOT_EDGE = 1.5
+DOT_FILL = 0.6
+# A dot's area grows as this power of its size. Sizes span two decades, so
+# at power 1 the smallest dots would be specks beside the largest.
+DOT_POWER = 0.5
+# The line figures' "x" has no fill, so a dot takes this marker instead.
+DOT_MARKERS = {"x": "D"}
 
 
 def size_label(count: float, tree: bool) -> str:
@@ -1050,7 +1104,7 @@ def draw_size(
     has no place for 0, so it draws no Bayes line, and a seed whose late
     risk is 0 sits at the bottom of the axis, as the caption says.
 
-    A dot's area is proportional to its run's size, by :func:`size_of`, and
+    A dot's area grows with its run's size, by :func:`size_of`, and
     each learner's legend entry gives its median size. A seed that records
     no size takes its arm's median."""
     names = figure_names(spec)
@@ -1065,7 +1119,7 @@ def draw_size(
     ]
     every = [arm for group in groups for arm in group]
     styles, labels = styled(every)
-    figure, axes = panel_grid(len(spec.panels), spec.columns, 2.3)
+    figure, axes = panel_grid(len(spec.panels), spec.columns, 3.0)
     handles: dict[str, Any] = {}
     seeds: list[int] = []
     left_out = 0
@@ -1086,8 +1140,8 @@ def draw_size(
                 if middle is not None:
                     tree_count = size_of(runs[0])[1]
                     counts[labels[arm_key(arm)]] = (middle, tree_count)
-                tree = arm.family.split(maxsplit=1)[1] in ("GBT", "ARF")
-                marker = TREE_MARKER if tree else (marker or "o")
+                tree = arm.family.split(maxsplit=1)[1] in TREE_KINDS
+                marker = TREE_MARKER if tree else DOT_MARKERS.get(marker, marker or "o")
                 # Batch dots fill faintly, so overlapping seeds stay apart.
                 # The legend's marker takes the same fill.
                 fill = to_rgba(color, DOT_FILL) if arm.mode == "batch" else "none"
@@ -1107,6 +1161,7 @@ def draw_size(
                                 "color": color,
                                 "mfc": fill,
                                 "mec": color,
+                                "mew": DOT_EDGE,
                                 "size": size,
                                 "linestyle": "none",
                                 "label": labels[arm_key(arm)],
@@ -1121,7 +1176,9 @@ def draw_size(
                         marker=marker,
                         color=color,
                         mfc=fill,
-                        markersize=_draw.MARKER_SIZE + 1,
+                        mec=color,
+                        mew=DOT_EDGE,
+                        markersize=DOT_SIZE,
                         linestyle="none",
                     ),
                 )
@@ -1135,8 +1192,9 @@ def draw_size(
             for (x, y), style in points:
                 at_zero += int(y <= 0)
                 size = style.pop("size") or least
-                style["markersize"] = DOT_SIZE * math.sqrt(size / least)
-                ax.plot(x, max(y, floor), **style)
+                style["markersize"] = DOT_SIZE * (size / least) ** (DOT_POWER / 2)
+                # A seed at the edge of the axes is drawn whole, over the line.
+                ax.plot(x, max(y, floor), clip_on=False, zorder=3, **style)
             x_label = SIZE_LABELS[spec.kind][0]
             if xs:
                 _draw.bound(ax, "x", min(xs) / 2, max(xs) * 2, log=True)
@@ -1151,13 +1209,8 @@ def draw_size(
         axes[0].set_ylabel(SIZE_LABELS[spec.kind][1])
         for ax in axes[1:]:
             ax.set_ylabel("")
-    legend(figure, axes, every, handles)
-    for box in figure.legends:
-        for text in box.get_texts():
-            if text.get_text() in counts:
-                text.set_text(
-                    f"{text.get_text()}, {size_label(*counts[text.get_text()])}"
-                )
+    sized = {name: size_label(*count) for name, count in counts.items()}
+    legend(figure, axes, every, handles, sized)
     low, high = (min(seeds), max(seeds)) if seeds else (0, 0)
     count = f"{low}" if low == high else f"{low} to {high}"
     note = f"One dot per seed, {count} seeds per arm."

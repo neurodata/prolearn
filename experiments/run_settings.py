@@ -232,7 +232,7 @@ SMALL_TRANSFORMER_ARMS = (
     "batch-transformer-small",
     "batch-transformer-small-monomial-ahead",
 )
-# Each small Transformer arm's settings, in place of the defaults. RoPE-TF
+# Each small Transformer arm's settings, in place of the defaults. RoPE-Transformer
 # (small, context 64) keeps the small sizes with the default context of 64,
 # to tell the context apart from the size (#180). With one sample per step, a
 # context of 8 spans fewer steps than the 10 between the periodic task's

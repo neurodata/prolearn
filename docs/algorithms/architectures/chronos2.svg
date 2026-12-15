@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 220" font-family="Helvetica, Arial, sans-serif">
+  <style>
+    svg { color: #222; }
+  </style>
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="currentColor" opacity="0.5"/></marker>
+    <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
+    <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
+  </defs>
+  <path d="M 126.0 94.3 L 185.0 107.5" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 126.0 149.7 L 185.0 136.5" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 314.0 122.0 L 333.0 122.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 502.0 122.0 L 530 122" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Chronos-2 forecasts the labels, and prolearn reads its median</text>
+  <rect x="36.0" y="68.0" width="88.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="80" y="89.0" font-size="14" text-anchor="middle" fill="currentColor">y<tspan font-size="10.1" dy="4.5">1:t</tspan></text>
+  <rect x="36.0" y="144.0" width="88.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="80" y="165.0" font-size="14" text-anchor="middle" fill="currentColor">x<tspan font-size="10.1" dy="4.5">1:t+H</tspan></text>
+  <text x="80" y="118" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the labels so far</text>
+  <text x="80" y="194" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">known in the future</text>
+  <rect x="188.0" y="100.0" width="124.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="250" y="128.1" font-size="17" text-anchor="middle" fill="currentColor">Chronos-2</text>
+  <rect x="336.0" y="106.0" width="164.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="418" y="127.0" font-size="14" text-anchor="middle" fill="currentColor">median, clip to [0, 1]</text>
+  <text x="538" y="126" font-size="14" text-anchor="start" fill="currentColor">f(1 | s, x<tspan font-size="10.1" dy="4.5">1:t+H</tspan><tspan dy="-4.5">, y</tspan><tspan font-size="10.1" dy="4.5">1:t</tspan><tspan dy="-4.5">)</tspan></text>
+</svg>

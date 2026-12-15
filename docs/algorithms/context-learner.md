@@ -1,76 +1,70 @@
 # Prospective Context Learners
 
-A context learner runs the cycle of {doc}`the prospective learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context, so any model of a sequence can supply it. Each step's comment says how it differs from the same step of the prospective learner. Its notation is in the context learners section of {doc}`the notation <notation>`.
+(the-context-learner)=
+## The context learner
 
-The experiments fill $f$ with {doc}`the GRU <gru>` or {doc}`TF <tf>`, a Transformer. Each runs in batch and online modes. Neither reads time features, except Pro-TF, whose tokens carry the time features $\phi_{t}(s)$ of their steps.
-
-## Algorithm: the context learner
-
-Keeps the samples of its latest $m$ steps, each with its raw step, updates its parameters on them at its update steps, and predicts every later step from the latest parameters and the latest context. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and takes one update from its last parameters at every step.
+Labels each later sample from its latest parameters and a context, the latest $C$ samples. The sample to label is the query: its step and its input, with no label yet.
 
 **Input:**
 
-- $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
-- $f(\cdot \mid s, x, \mathcal K; \theta)$: a predictive distribution from a sequence model, such as a Transformer
-- $\phi$: time features, for Pro-TF, or none. Some fit a window to the steps seen, such as polynomial features
-- $C$: the context length
-- $H$ and $w_{\Delta}$: the horizon and the offset weights
+- $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
+- $\mathcal T$, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the samples, each with its step. $\mathcal T^{\ast}$ holds the finite sequences of them
+- $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal T^{\ast} \times \Theta$ $\to \mathcal P(\mathcal Y)$: a predictive distribution, written $f(\cdot \mid s, x, \mathcal K; \theta)$, for example a Transformer. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
+- $C \in \mathbb Z_{>0}$: the context length, in samples
+- $H \in \mathbb Z_{>0}$ and $w_{\Delta} \in [0, 1]$ for $\Delta = 1, \ldots, H$: the horizon and the offset weights
 - a mode: batch or online
-- $B$: the number of queries in an online update
-- $m$: the buffer size. Batch: $m = t$. Online: $m = C + H + B$
-- $\mathcal U$: the update steps. Batch: the checkpoints $\mathcal C$. Online: every step
+- $B \in \mathbb Z_{>0}$: the number of queries in an online update
+- $m \in \mathbb Z_{>0}$: the buffer size. Batch: $m = t$. Online: $m = C + H + B$
+- $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$: the update steps. Batch: the checkpoints $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$, at which it is evaluated. Online: every step with a sample
 
 **Output:**
 
-- $\theta_{t}$ for each $t = 1, \ldots, T$: parameters
-- $\hat y_{s}$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\theta_{t}$ and $\mathcal K_{t}$
+- $\theta_{t} \in \Theta$ for each $t = 1, \ldots, T$: parameters
+- $\hat y_{s} \in \mathcal Y$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\theta_{t}$ and $\mathcal K_{t}$
 
-initialize $\theta_{0}$, and $\mathcal D_{1:0} \gets \emptyset$
+initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here $\mathcal D_{s:t}$ holds the samples of steps $s$ through $t$, from step 1 when $s < 1$
 
 **for** $t = 1, 2, \ldots, T$ **do**
 
 <!-- step: batch_transformer.perceive -->
-<!-- step: batch_transformer.infer -->
+<!-- step: batch_transformer.update_beliefs -->
 <!-- step: batch_transformer.learn -->
-<!-- step: batch_transformer.predict -->
+<!-- step: batch_transformer.decide -->
 <!-- step: online_transformer.perceive -->
-<!-- step: online_transformer.infer -->
+<!-- step: online_transformer.update_beliefs -->
 <!-- step: online_transformer.learn -->
-<!-- step: online_transformer.predict -->
+<!-- step: online_transformer.decide -->
 
-> 1. **perceive ($h$):** `# the learner keeps the time features of t, not t itself`
+> 1. **perceive ($h$):** `# same as the learner`
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$
-> 2. **infer ($u$):** `# the learner has no infer step`
->     - $\mathcal K_{t} \gets$ the last $C$ samples of $\mathcal D_{t-m+1:t}$
-> 3. **learn ($g$):**
+> 2. **update beliefs ($u$):** `# its beliefs are the context. The learner has none`
+>     - $\mathcal K_{t} \gets \mathcal D_{t-C+1:t}$
+> 3. **learn ($g$):** call {ref}`update <update>`
 >     - **if** $t \in \mathcal U$ **then**
->         - $\phi_{t} \gets$ $\phi$ fit to the steps seen, $1, \ldots, t$ `# fixed features ignore them`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's fit, with the update and held-out loss below, each token of step s carrying phi_t(s). Batch: prospective rule. Online: no hold-out and one iteration, so one update`
->     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
-> 4. **predict ($f$):** `# the learner predicts from its parameters alone`
->     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$, each token of step $s^{\prime}$ carrying $\phi_{t}(s^{\prime})$ **end for**
+>         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's update, on the losses below`
+>     - **else** $\theta_{t} \gets \theta_{t-1}$
+> 4. **decide ($f$):** call $f$, such as the {ref}`Transformer <arch-transformer>` or the {ref}`GRU <arch-gru>` `# the learner decides from its parameters alone`
+>     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$ **end for**
 
 **end for**
 
-With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive. Its time features stay $\phi_{t}$ of the last checkpoint until the next one.
+With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive.
 
-Online, the time features are fit to every step seen, though the buffer keeps only the latest $m$ samples, as in {doc}`the prospective learner <learner>`. Each update recomputes the features of the buffer's tokens under $\phi_{t}$.
-
-**The batch update.** $\mathrm{update}(\theta, \mathcal S)$ is one epoch of gradient steps from $\theta$ on the loss below, with $t^{\prime}$ the last step of $\mathcal S$. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the predict ($f$) step: a context that ends at some step, and a query some offset later.
+**The batch loss.** Each call to $\mathrm{iterate}$ is one epoch of gradient steps on the loss below, over steps 1 to $t^{\prime}$. In the early stop step of {ref}`update <update>`, $t^{\prime} = t - r$, with the last $r \in \mathbb Z_{>0}$ steps held out. In its iterate step, $t^{\prime} = t$. The loss pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the decide ($f$) step: a context that ends at some step, and a query some offset later. Here $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the training loss, such as cross-entropy.
 
 $$\sum_{s = C}^{t^{\prime}-1} \ \sum_{\Delta = 1}^{\min(H, \, t^{\prime} - s)} w_{\Delta} \ \ell\big(f(\cdot \mid s+\Delta, x_{s+\Delta}, \mathcal K_{s}; \theta), \ y_{s+\Delta}\big)$$
 
 Each gradient step draws pairs, each with probability proportional to its weight in the loss. Several queries share a context $\mathcal K_{s}$ and are scored in one forward pass. With several samples at step $s + \Delta$, the loss sums over each of them. A context ends at every step from the first full context on, including steps with no samples.
 
-**The batch held-out loss.** The fit holds out the last $r$ steps, and scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal K_{t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples:
+**The batch held-out loss.** The early stop scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal K_{t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples. After iteration $i$, with parameters $\theta^{(i)} \in \Theta$ and the held-out loss $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$:
 
 $$L_{i} = \frac{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta} \, \ell^{\mathrm o}\big(f(\cdot \mid t-r+\Delta, x_{t-r+\Delta}, \mathcal K_{t-r}; \theta^{(i)}), \ y_{t-r+\Delta}\big)}{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta}}$$
 
-**The online update.** $\mathrm{update}(\theta, \mathcal S)$ is one gradient step from $\theta$ on the mean of the loss below over the last $B$ samples $s$ of $\mathcal S$:
+**The online loss.** Online, the update is a single gradient step, on the mean of the loss below over the last $B$ samples $s$ of the buffer $\mathcal D_{t-m+1:t}$:
 
 $$\ell\big(f(\cdot \mid s, x_{s}, \mathcal K_{s - \Delta_{s}}; \theta), \ y_{s}\big)$$
 
-Each $\Delta_{s} \le H$ is drawn with probability proportional to $w_{\Delta}$, among the offsets $\mathcal S$ holds. The buffer holds a fixed $C + H + B$ samples. With one sample per step, each query can take a context that ends up to $H$ steps before it. With $k$ samples per step, the buffer spans fewer steps, so it reaches about $H \mathbin{/} k$ steps back and longer offsets drop out.
+Each $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ is drawn with probability proportional to $w_{\Delta}$, among the offsets the buffer holds. The buffer holds a fixed $C + H + B$ samples. With one sample per step, each query can take a context that ends up to $H$ steps before it. With $N \in \mathbb Z_{>0}$ samples per step, the buffer spans fewer steps, so it reaches about $H \mathbin{/} N$ steps back and longer offsets drop out.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier` or {class}`prolearn.nn.TorchGRUClassifier`, which share these steps. Its `fit` takes `early_stopping`, `validation_fraction`, `validation_loss`, `tol`, `n_iter_no_change` and `max_iter`, and `n_queries` is $B$. Online, its `buffer_size` is $C + H + B$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps. Prediction, and the scoring of held-out samples in `fit`, compute each context token once per block, and each query attends to the context and to itself, so they compute only the attention the mask keeps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the context learner, around {class}`prolearn.nn.TorchTransformerClassifier` or {class}`prolearn.nn.TorchGRUClassifier`.

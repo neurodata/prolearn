@@ -7,12 +7,23 @@
 [![Python](https://img.shields.io/pypi/pyversions/prolearn)](https://pypi.org/project/prolearn/)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
-`prolearn` is a Python package for prospective learning. It is in early development, and it has no public API yet.
+`prolearn` is a Python package for prospective learning: supervised learning for a process that changes over time, scored on its future. It is in early development, so its API may change.
+
+## Docs
+
+The [docs](https://docs.neurodata.io/prolearn/) have four parts:
+
+- [Settings](https://docs.neurodata.io/prolearn/settings/): the tasks, and how learners are scored on them.
+- [Experiments](https://docs.neurodata.io/prolearn/experiments/): one claim per page, with its figure and the command that reproduces it.
+- [Algorithms](https://docs.neurodata.io/prolearn/algorithms/): each learner's pseudocode, and each network's figure and equations.
+- [API reference](https://docs.neurodata.io/prolearn/api.html): the classes and functions, with examples.
 
 ## Install
 
+The learners are newer than the release on PyPI, so install from GitHub. The `torch` extra adds the networks:
+
 ```bash
-pip install prolearn
+pip install "prolearn[torch] @ git+https://github.com/neurodata/prolearn"
 ```
 
 For development, clone the repo and run `uv sync`. See [CONTRIBUTING.md](CONTRIBUTING.md).

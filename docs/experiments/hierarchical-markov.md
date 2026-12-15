@@ -5,7 +5,7 @@ On Scenario 3 of De Silva et al. (2024), Pro-MLP keeps falling toward the Bayes 
 ```{include} figures/r8-hierarchical.inc
 ```
 
-**Why 0.25.** Task 1 holds the second half of every block, so it covers half the steps of any 200-step horizon. Tasks 0 and 2 share the other half, with fractions $a$ and $b$, where $a + b = 1/2$. A task labels two adjacent quadrants, and the tasks are one quadrant apart. So only the two middle quadrants hold both labels:
+**Why 0.25.** Task 1 holds the second half of every block, so it covers half the steps of any 200-step horizon. Tasks 0 and 2 share the other half, with fractions $a, b \in [0, 1/2]$, where $a + b = 1/2$. A task labels two adjacent quadrants, and the tasks are one quadrant apart. So only the two middle quadrants hold both labels:
 
 - in the quadrant that task 0 labels 1 and task 1 labels 0, the smaller label has mass $\min(a/2, 1/4) = a/2$,
 - in the quadrant that task 1 labels 1 and task 2 labels 0, it has mass $\min(1/4, b/2) = b/2$.

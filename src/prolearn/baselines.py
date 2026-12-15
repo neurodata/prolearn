@@ -649,7 +649,7 @@ class YDFObliqueClassifier(BoostedTreesMixin):
                 search, features[held], labels[held], order[held]
             )
             chosen = int(np.argmin(self.validation_losses_)) + 1
-        # step: batch.refit
+        # step: batch.iterate
         self._model, self._only = self._grow(features, labels, chosen)
         self.n_iter_ = self._count_trees(self._model)
         self.n_updates_ = len(searched) + self.n_iter_

@@ -11,6 +11,19 @@ y_{t} = \mathbf{1}\{x_{t} < \epsilon t\}
 \end{array}
 $$
 
+The symbols:
+
+```{container} notation
+| Symbol | Meaning |
+| --- | --- |
+| $T \in \mathbb Z_{>0}$, $t \in \lbrace 1, \ldots, T\rbrace$ | the number of steps, and the step |
+| $\epsilon \in \mathbb R$ | the boundary's rise per step |
+| $c_{t} \in \lbrace 0, 1\rbrace$ | the coin that picks the class |
+| $x_{t} \in \mathbb R$, $y_{t} \in \lbrace 0, 1\rbrace$ | input and label at step $t$ |
+| $\mathbf 1\lbrace \cdot \rbrace \in \lbrace 0, 1\rbrace$ | 1 when its condition holds, else 0 |
+| $H \in \mathbb Z_{>0}$ | the horizon, in steps |
+```
+
 The Bayes risk is 0. {func}`prolearn.datasets.make_linear_drift` draws the stream.
 
 ```{image} /auto_examples/images/sphx_glr_plot_make_linear_drift_001.svg

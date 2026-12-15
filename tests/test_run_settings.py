@@ -574,11 +574,12 @@ def test_online_ahead_arm_skips_checkpoint_zero_and_runs_online(
 def test_steep_drift_moves_the_gap_over_the_horizon(script: ModuleType) -> None:
     """On the steep setting the boundary moves 20 over H, the classes' gap.
 
-    It runs the MLP arms and RoPE-TF of the slope-0.1 setting it replaced,
+    It runs the MLP arms and RoPE-Transformer of the slope-0.1 setting it replaced,
     plus the online arms with the window fit H ahead in both bases, three more
-    Transformers (TF, Pro-TF and Pro-TF with that window), the trees, online
-    Transformers and GRUs of the periodic settings, the online Transformer with
-    the window fit H ahead, the four small Transformers, and Qwen.
+    Transformers (Transformer, Pro-Transformer and Pro-Transformer with that
+    window), the trees, online Transformers and GRUs of the periodic settings,
+    the online Transformer with the window fit H ahead, the four small
+    Transformers, and Qwen.
     """
     setting = script.SETTINGS["linear-drift-steep"]
     assert setting["params"]["slope"] * setting["horizon"] == pytest.approx(20)
@@ -631,7 +632,7 @@ def test_small_transformer_has_about_the_mlps_weights(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["periodic-single"]
     run = script.run(setting, "batch-transformer-small-harmonic", 0, git, device="cpu")
-    assert run["algorithm"] == "Pro-TF"
+    assert run["algorithm"] == "Pro-Transformer"
     for name, value in script.SMALL_TRANSFORMER.items():
         assert run[name] == value
         assert getattr(seen["model"], name) == value
@@ -725,7 +726,7 @@ def test_steep_drift_arms_run_on_a_tiny_drift_stream(
 def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Pro-TF (monomial) has no window at step 0, and hands the
+    """Pro-Transformer (monomial) has no window at step 0, and hands the
     Transformer an unfit window that runs H past the steps it fits."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
@@ -739,7 +740,7 @@ def test_transformer_ahead_arm_skips_checkpoint_zero_and_fits_its_window(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["linear-drift-steep"]
     run = script.run(setting, "batch-transformer-monomial-ahead", 0, git, device="cpu")
-    assert run["algorithm"] == "Pro-TF (large, monomial)"
+    assert run["algorithm"] == "Pro-Transformer (large, monomial)"
     assert seen["mode"] == "batch"
     assert run["checkpoints"] == list(range(50, 501, 50))
     assert run["time_feature_params"] == {
@@ -1081,7 +1082,7 @@ def test_main_with_folders_saves_in_each_run_folder_and_keeps_it(
 def test_small_rotary_transformer_runs_with_the_default_context(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RoPE-TF (context 64) records the small sizes and the default
+    """RoPE-Transformer (context 64) records the small sizes and the default
     context of 64 on the periodic task with one sample per step (#180)."""
     pytest.importorskip("torch")
     from prolearn.nn import TorchTransformerClassifier
@@ -1098,7 +1099,7 @@ def test_small_rotary_transformer_runs_with_the_default_context(
     git: dict[str, Any] = {"sha": None, "dirty": None}
     setting = script.SETTINGS["periodic-single"]
     run = script.run(setting, slug, 0, git, device="cpu")
-    assert run["algorithm"] == "RoPE-TF (context 64)"
+    assert run["algorithm"] == "RoPE-Transformer (context 64)"
     assert run["positions"] == "step"
     default = TorchTransformerClassifier().context_length
     expected = {**script.SMALL_TRANSFORMER, "context_length": default}
@@ -1106,7 +1107,7 @@ def test_small_rotary_transformer_runs_with_the_default_context(
     for name, value in expected.items():
         assert run[name] == value
         assert getattr(seen["model"], name) == value
-    # Only the context differs from RoPE-TF.
+    # Only the context differs from RoPE-Transformer.
     small = script.SMALL_TRANSFORMER_SETTINGS["batch-transformer-small-rotary"]
     differs = {k for k in expected if expected[k] != small[k]}
     assert differs == {"context_length"}
@@ -1116,7 +1117,7 @@ def test_small_rotary_transformer_runs_with_the_default_context(
 def test_small_rotary_transformer_predicts_past_a_full_context(
     script: ModuleType,
 ) -> None:
-    """RoPE-TF (context 64) trains and predicts on a stream of 80
+    """RoPE-Transformer (context 64) trains and predicts on a stream of 80
     steps, one sample each, so its context fills before the last checkpoint
     (#180)."""
     pytest.importorskip("torch")
@@ -1594,7 +1595,7 @@ def test_arms_imports_only_the_standard_library() -> None:
 def test_typical_gru_and_tf_take_their_recipes(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
 ) -> None:
-    """The typical GRU and TF on periodic-single are built with every option
+    """The typical GRU and Transformer on periodic-single are built with every option
     of their recipes, record each one, and read no time features."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
@@ -1621,7 +1622,7 @@ def test_typical_gru_and_tf_take_their_recipes(
 def test_typical_gru_and_tf_fit_every_epoch(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
 ) -> None:
-    """The typical GRU and TF, built as their runs build them, train every one
+    """The typical GRU and Transformer, built as their runs build them, train every one
     of their epochs on a short stream, with no early stop."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
