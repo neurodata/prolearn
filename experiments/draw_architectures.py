@@ -519,7 +519,7 @@ def transformer() -> None:
     """Draw the Transformer diagram."""
     f = Fig(1100, 860)
     f.title(
-        "TF: a Transformer with rotary attention on steps, f(y | s, x, "
+        "Transformer: rotary attention on steps, f(y | s, x, "
         "\N{MATHEMATICAL SCRIPT CAPITAL K})",
         "one block of width 16 · one head · feedforward of 48 · context of the latest "
         "64 samples · 2,658 weights with one input and two classes",

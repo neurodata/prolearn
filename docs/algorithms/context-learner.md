@@ -2,7 +2,7 @@
 
 A context learner runs the cycle of {doc}`the prospective learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context, so any model of a sequence can supply it. Each step's comment says how it differs from the same step of the prospective learner. Its notation is in the context learners section of {doc}`the notation <notation>`.
 
-The experiments fill $f$ with {doc}`the GRU <gru>` or {doc}`TF <tf>`, a Transformer. Each runs in batch and online modes. Neither reads time features, except Pro-TF, whose tokens carry the time features $\phi_{t}(s)$ of their steps.
+The experiments fill $f$ with {doc}`the GRU <gru>` or {doc}`the Transformer <transformer>`. Each runs in batch and online modes. Neither reads time features, except Pro-Transformer, whose tokens carry the time features $\phi_{t}(s)$ of their steps.
 
 ## Algorithm: the context learner
 
@@ -12,7 +12,7 @@ Keeps the samples of its latest $m$ steps, each with its raw step, updates its p
 
 - $\left(x_{t}, y_{t}\right)$ for $t = 1, \ldots, T$: a stream
 - $f(\cdot \mid s, x, \mathcal K; \theta)$: a predictive distribution from a sequence model, such as a Transformer
-- $\phi$: time features, for Pro-TF, or none. Some fit a window to the steps seen, such as polynomial features
+- $\phi$: time features, for Pro-Transformer, or none. Some fit a window to the steps seen, such as polynomial features
 - $C$: the context length
 - $H$ and $w_{\Delta}$: the horizon and the offset weights
 - a mode: batch or online

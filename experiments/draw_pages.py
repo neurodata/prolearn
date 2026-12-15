@@ -94,9 +94,9 @@ HIERARCHICAL = ("hierarchical-markov",)
 FOURIER = {
     "Pro-MLP": "Pro-MLP (Fourier)",
     "Pro-OMLP": "Pro-OMLP (Fourier)",
-    "Pro-TF": "Pro-TF (Fourier)",
-    "Pro-OTF": "Pro-OTF (Fourier)",
-    "Pro-TF (large)": "Pro-TF (Fourier, large)",
+    "Pro-Transformer": "Pro-Transformer (Fourier)",
+    "Pro-OTransformer": "Pro-OTransformer (Fourier)",
+    "Pro-Transformer (large)": "Pro-Transformer (Fourier, large)",
     "Pro-Forest": "Pro-Forest (Fourier)",
     "Pro-OForest": "Pro-OForest (Fourier)",
 }
@@ -369,15 +369,18 @@ PAGES: tuple[Page, ...] = (
                     ),
                 ),
                 caption=(
-                    "TF and the GRU, each about Pro-MLP's size and without time "
+                    "The Transformer and the GRU, each about Pro-MLP's size and "
+                    "without time "
                     "features, leave chance before Pro-MLP and approach the "
-                    "Bayes risk. TF leaves chance first. On some seeds the "
+                    "Bayes risk. The Transformer leaves chance first. "
+                    "On some seeds the "
                     "GRU's risk jumps back toward chance late in the run. "
                     "Pro-MLP is the baseline."
                 ),
                 alt=(
                     "One stream of the switching setting with one sample per "
-                    "step, and prospective risk over time for TF, the GRU and "
+                    "step, and prospective risk over time for the "
+                    "Transformer, the GRU and "
                     "Pro-MLP"
                 ),
                 columns=1,
@@ -441,8 +444,9 @@ PAGES: tuple[Page, ...] = (
                 "r6-flops",
                 SIZE_PANELS,
                 caption=(
-                    "Pro-TF reaches the lowest late risk, at about a "
-                    "hundredth of Pro-TF (large)'s training FLOPs. Pro-MLP and "
+                    "Pro-Transformer reaches the lowest late risk, at about a "
+                    "hundredth of Pro-Transformer (large)'s training FLOPs. "
+                    "Pro-MLP and "
                     "Pro-Forest train cheapest. DeepAR (large) costs the most and ends "
                     "highest. A dot's area grows with the learner's size, "
                     "which the legend gives."
@@ -817,11 +821,13 @@ def legend(
     axes: Sequence[Any],
     arms: Sequence[_draw.Arm],
     handles: Mapping[str, Any] | None = None,
+    sizes: Mapping[str, str] | None = None,
 ) -> None:
     """One legend below the panels, a column per model, by the house rule.
 
     ``handles`` replaces the handles the axes give for these labels, as the
-    size figures' markers do. The reference lines take a last column.
+    size figures' markers do. ``sizes`` gives the size that follows a label.
+    The reference lines take a last column.
     """
     unique = unique_arms(arms)
     labels = _draw.labels(unique)
@@ -842,7 +848,7 @@ def legend(
         ]
     ]
     kept = [(g, key) for g, key in kept if any(g)]
-    fitted_legend(figure, entries, [g for g, _ in kept], [k for _, k in kept])
+    fitted_legend(figure, entries, [g for g, _ in kept], [k for _, k in kept], sizes)
 
 
 def fitted_legend(
@@ -850,6 +856,7 @@ def fitted_legend(
     entries: Mapping[str, Any],
     groups: list[list[str | None]],
     models: Sequence[str | None] | None = None,
+    sizes: Mapping[str, str] | None = None,
 ) -> None:
     """Draw the legend's columns, stacking columns until it fits the width.
 
@@ -859,12 +866,16 @@ def fitted_legend(
     time, so the models stay laid out alike. Next, the reference lines move
     below the last model's column. Past that, the two neighboring columns
     whose stack is shortest become one column, the first above the second.
+    ``sizes`` is written after each label before the width is measured.
     """
     groups = [[n for n in g if n is not None] for g in groups]
     keys = list(models) if models is not None else [None] * len(groups)
     while True:
         with _draw.style():
             drawn = _draw.draw_legend(figure, entries, groups)
+        for text in drawn.get_texts():
+            if sizes and text.get_text() in sizes:
+                text.set_text(f"{text.get_text()}, {sizes[text.get_text()]}")
         figure.canvas.draw()
         if drawn.get_window_extent().width <= figure.bbox.width or len(groups) < 2:
             return
@@ -1151,13 +1162,8 @@ def draw_size(
         axes[0].set_ylabel(SIZE_LABELS[spec.kind][1])
         for ax in axes[1:]:
             ax.set_ylabel("")
-    legend(figure, axes, every, handles)
-    for box in figure.legends:
-        for text in box.get_texts():
-            if text.get_text() in counts:
-                text.set_text(
-                    f"{text.get_text()}, {size_label(*counts[text.get_text()])}"
-                )
+    sized = {name: size_label(*count) for name, count in counts.items()}
+    legend(figure, axes, every, handles, sized)
     low, high = (min(seeds), max(seeds)) if seeds else (0, 0)
     count = f"{low}" if low == high else f"{low} to {high}"
     note = f"One dot per seed, {count} seeds per arm."

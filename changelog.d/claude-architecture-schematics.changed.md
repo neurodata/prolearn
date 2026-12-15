@@ -1,0 +1,1 @@
+Figures, pages and arm names say Transformer in place of TF, so Pro-TF is now Pro-Transformer and OTF is OTransformer. The algorithm page moves from `algorithms/tf` to `algorithms/transformer`. Recorded runs keep the name they ran under.

@@ -1,10 +1,8 @@
-# TF
+# Transformer
 
-TF is a Transformer that fills the predictive distribution $f$ of {doc}`the context learner <context-learner>`. Each context sample is one token, and the query is one more token whose label is replaced by a learned code. Attention rotates each query and key by the token's offset from the query, so TF sees offsets and reads no time features.
+The Transformer fills the predictive distribution $f$ of {doc}`the context learner <context-learner>`. Each context sample is one token, and the query is one more token whose label is replaced by a learned code. Attention rotates each query and key by the token's offset from the query, so the Transformer sees offsets and reads no time features.[^arms]
 
-The switching experiments run TF at about Pro-MLP's size. Its rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features. Two other Transformers appear in figures. TF (large, no query place) has the default sizes, and its attention sees only each token's place in the context, so the query takes the next place, whatever its step. Pro-TF adds the time features of each token's step to that token, with attention on places.
-
-The symbols below are TF's own. The rest are in the context learners section of {doc}`the notation <notation>`.
+The symbols below are the Transformer's own. The rest are in the context learners section of {doc}`the notation <notation>`.
 
 ```{container} notation
 | Symbol | Meaning |
@@ -20,10 +18,10 @@ The symbols below are TF's own. The rest are in the context learners section of 
 | $\Theta^{a}$, $\Theta^{b}$ | the embedding's and the block's parameter spaces, with $\Theta = \Theta^{a} \times \Theta^{b} \times \Theta^{h}$ |
 ```
 
-(rope-tf)=
-## Algorithm: TF's predictive distribution
+(rope-transformer)=
+## Algorithm: the Transformer's predictive distribution
 
-TF reaches each query by attention that sees only offsets. It fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as in {doc}`the context learner <context-learner>`, with the same losses. It assumes one sample per step.
+The Transformer reaches each query by attention that sees only offsets. It fills only $f$: perceive ($h$), infer ($u$) and learn ($g$) run as in {doc}`the context learner <context-learner>`, with the same losses. It assumes one sample per step.
 
 **Input:**
 
@@ -41,12 +39,14 @@ The block $\beta$ is one Transformer block: attention from the query's token to 
 
 **Code.** {class}`prolearn.nn.TorchTransformerClassifier` with `rope_base="harmonic"` and `rope_stride=3`.
 
-(arch-tf)=
+(arch-transformer)=
 ## Architecture
 
 ```{image} architectures/transformer.svg
-:alt: TF, one block of rotary attention over tokens of x and label
+:alt: The Transformer, one block of rotary attention over tokens of x and label
 :class: schematic
 ```
 
-*__Figure 1.__ TF's network, in the symbols above. (a) The embedding $\alpha$ maps each sample's standardized $x$ and the one-hot code $\bar e(y)$ of its label to one 16-wide token. E is the label table inside $\alpha$, with a row for each label and one for the query's unknown label $\star$. TF has one block, $\beta$, and only the query's token passes through it. The context tokens enter $\beta$ only as keys and values. (b) Inside $\beta$: the query's token is scaled by two learned scalars, then goes through rotary attention with QK norm and a squared-ReLU feedforward, each wrapped by a residual sum. Rotation turns each query and key by its own step, so their dot product depends only on the offset $s - r$. This is the typical TF of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it.*
+*__Figure 1.__ The Transformer, in the symbols above. (a) The embedding $\alpha$ maps each sample's standardized $x$ and the one-hot code $\bar e(y)$ of its label to one 16-wide token. E is the label table inside $\alpha$, with a row for each label and one for the query's unknown label $\star$. The Transformer has one block, $\beta$, and only the query's token passes through it. The context tokens enter $\beta$ only as keys and values. (b) Inside $\beta$: the query's token is scaled by two learned scalars, then goes through rotary attention with QK norm and a squared-ReLU feedforward, each wrapped by a residual sum. Rotation turns each query and key by its own step, so their dot product depends only on the offset $s - r$. This is the typical Transformer of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it.*
+
+[^arms]: The switching experiments run the Transformer at about Pro-MLP's size. Its rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features. Two other Transformers appear in figures. Transformer (large, no query place) has the default sizes, and its attention sees only each token's place in the context, so the query takes the next place, whatever its step. Pro-Transformer adds the time features of each token's step to that token, with attention on places.

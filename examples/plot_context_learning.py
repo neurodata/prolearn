@@ -2,12 +2,11 @@
 Prospective context learning
 ============================
 
-Train RoPE-TF, a Transformer that rotates attention by each token's step, on
+Train RoPE-Transformer, which rotates attention by each token's step, on
 a short switching stream from :func:`prolearn.datasets.make_periodic` with
-one sample per step, beside TF, the same Transformer reading only the order
-of its tokens. The
-Transformer reads its context of recent samples with each query, as
-:class:`prolearn.nn.TorchTransformerClassifier` describes. The `Prospective
+one sample per step, beside Transformer, the same network reading only the
+order of its tokens. Each reads its context of recent samples with each query,
+as :class:`prolearn.nn.TorchTransformerClassifier` describes. The `Prospective
 context learning` page of the experiments runs it on longer streams. The
 shaded steps are task B.
 """
@@ -30,7 +29,7 @@ X, y, t, futures = make_periodic(
     n_futures=20,
     random_state=0,
 )
-learners = {"RoPE-TF": "step", "TF": "index"}
+learners = {"RoPE-Transformer": "step", "Transformer": "index"}
 with _draw.style():
     figure, ax = plt.subplots(figsize=(7.2, 3.0), layout="constrained")
     # Shade the steps of task B.

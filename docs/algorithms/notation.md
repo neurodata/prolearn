@@ -63,7 +63,7 @@ These symbols are shared by more than one pseudocode page. A symbol that only on
 
 ## Context learners
 
-Used by {doc}`the context learner <context-learner>`, {doc}`the GRU <gru>` and {doc}`TF <tf>`. A context learner also uses $H$ and $w_{\Delta}$ from the evaluation table, to choose its training offsets. The symbol $f$ keeps its role, with the signature below. A sample keeps its raw step in place of its time features: $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$.
+Used by {doc}`the context learner <context-learner>`, {doc}`the GRU <gru>` and {doc}`the Transformer <transformer>`. A context learner also uses $H$ and $w_{\Delta}$ from the evaluation table, to choose its training offsets. The symbol $f$ keeps its role, with the signature below. A sample keeps its raw step in place of its time features: $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$.
 
 ```{container} notation
 | Symbol | Meaning |
@@ -77,7 +77,7 @@ Used by {doc}`the context learner <context-learner>`, {doc}`the GRU <gru>` and {
 | $t_{0} \in \lbrace 1, \ldots, t\rbrace$ | the step of the context's oldest sample |
 | $L = \vert \mathcal Y \vert \in \mathbb Z_{>0}$ | the number of labels |
 | $e : \mathcal Y \to \lbrace 0, 1\rbrace^{L}$ | one-hot code of a label |
-| $M \in \mathbb Z_{>0}$ | the model's width: the GRU's state size, or TF's token width |
+| $M \in \mathbb Z_{>0}$ | the model's width: the GRU's state size, or the Transformer's token width |
 | $\eta$ | the head, a network that returns logits in $\mathbb R^{L}$ from the model's summary of a query, for example an MLP |
 | $\Theta^{h}$ | the head's parameter space |
 ```

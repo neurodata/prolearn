@@ -52,7 +52,7 @@
   <path d="M 780.0 224.0 L 780.0 211.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 780.0 178.0 L 780.0 166.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 795.9 369.6 Q 960 262 796.8 156.8" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <text x="550.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">TF: a Transformer with rotary attention on steps, f(y | s, x, 𝒦)</text>
+  <text x="550.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Transformer: rotary attention on steps, f(y | s, x, 𝒦)</text>
   <text x="550.0" y="45" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.65">one block of width 16 · one head · feedforward of 48 · context of the latest 64 samples · 2,658 weights with one input and two classes</text>
   <text x="24" y="70" font-size="14" font-weight="bold" fill="currentColor">(a) embed each token, then one block β</text>
   <circle cx="72" cy="776" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>

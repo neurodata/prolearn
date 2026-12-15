@@ -194,10 +194,10 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
         return _draw.Arm(name, family, features, mode, (0,), ())
 
     arms = [
-        arm("Pro-TF (large)", "batch Transformer", "harmonic", "batch"),
-        arm("RoPE-TF (large)", "batch Transformer", "rotary", "batch"),
-        arm("TF (large, no query place)", "batch Transformer", None, "batch"),
-        arm("Pro-TF", "batch Transformer", "harmonic", "batch"),
+        arm("Pro-Transformer (large)", "batch Transformer", "harmonic", "batch"),
+        arm("RoPE-Transformer (large)", "batch Transformer", "rotary", "batch"),
+        arm("Transformer (large, no query place)", "batch Transformer", None, "batch"),
+        arm("Pro-Transformer", "batch Transformer", "harmonic", "batch"),
     ]
     spec = pages.RiskFigure(
         "x",
@@ -213,21 +213,26 @@ def test_contrast_styles_mark_family_contrast_and_size(pages: ModuleType) -> Non
     }
     green = _draw.FAMILY_COLORS["batch Transformer"]
     assert {color for color, *_ in look.values()} == {green}
-    assert look["TF (large, no query place)"][1] == "--"
-    assert {look[n][1] for n in ("Pro-TF (large)", "RoPE-TF (large)", "Pro-TF")} == {
-        "-"
-    }
-    assert look["Pro-TF"][3] == pages.THIN
+    assert look["Transformer (large, no query place)"][1] == "--"
+    assert {
+        look[n][1]
+        for n in (
+            "Pro-Transformer (large)",
+            "RoPE-Transformer (large)",
+            "Pro-Transformer",
+        )
+    } == {"-"}
+    assert look["Pro-Transformer"][3] == pages.THIN
     assert (
-        look["Pro-TF (large)"][3]
-        == look["TF (large, no query place)"][3]
+        look["Pro-Transformer (large)"][3]
+        == look["Transformer (large, no query place)"][3]
         == pages.THICK
     )
     # The two large arms share color, style and width, so one takes a marker.
-    assert look["Pro-TF (large)"][2] == ""
-    assert look["RoPE-TF (large)"][2] != ""
-    assert look["TF (large, no query place)"][2] == ""
-    assert look["Pro-TF"][2] == ""
+    assert look["Pro-Transformer (large)"][2] == ""
+    assert look["RoPE-Transformer (large)"][2] != ""
+    assert look["Transformer (large, no query place)"][2] == ""
+    assert look["Pro-Transformer"][2] == ""
 
 
 def test_contrast_styles_refuse_more_arms_than_markers(pages: ModuleType) -> None:
@@ -238,7 +243,9 @@ def test_contrast_styles_refuse_more_arms_than_markers(pages: ModuleType) -> Non
     from prolearn.plotting import MARKERS
 
     arms = [
-        _draw.Arm(f"Pro-TF {i}", "batch Transformer", "harmonic", "batch", (0,), ())
+        _draw.Arm(
+            f"Pro-Transformer {i}", "batch Transformer", "harmonic", "batch", (0,), ()
+        )
         for i in range(len(MARKERS) + 1)
     ]
     spec = pages.RiskFigure("x", (), "", "")
@@ -362,3 +369,27 @@ def test_architecture_figures_match_their_script(
         assert (tmp_path / f"{name}.svg").read_text() == (
             committed / f"{name}.svg"
         ).read_text(), name
+
+
+def test_the_legend_fits_the_figure_with_its_sizes(pages: ModuleType) -> None:
+    """The legend is measured with each label's size written in, so long
+    names with sizes fold into fewer columns and stay inside the figure."""
+    from matplotlib.lines import Line2D
+
+    from prolearn import _draw
+
+    names = [f"A learner with a long name {i}" for i in range(4)]
+    with _draw.style():
+        figure = pages.plt.figure(figsize=(7, 3), layout="constrained")
+    pages.fitted_legend(
+        figure,
+        {name: Line2D([], []) for name in names},
+        [[name] for name in names],
+        sizes=dict.fromkeys(names, "100k parameters"),
+    )
+    (box,) = figure.legends
+    figure.canvas.draw()
+    assert box.get_window_extent().width <= figure.bbox.width
+    texts = {text.get_text() for text in box.get_texts()}
+    assert {f"{name}, 100k parameters" for name in names} <= texts
+    pages.plt.close(figure)

@@ -1,10 +1,10 @@
 # Algorithms
 
-The Learners section names the learners the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, and [the notation page](notation.md) defines those shared across pages. A schematic of each network sits with its algorithm: [Pro-MLP and MLP](#arch-mlp), [TF](#arch-tf), [the GRU](#arch-gru), [Qwen](#arch-qwen) and [Gemma](#arch-gemma). [DeepAR](#arch-deepar) and [Chronos-2](#arch-chronos2) have no pseudocode page, so theirs are below.
+The Learners section names the learners the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, and [the notation page](notation.md) defines those shared across pages. A schematic of each network sits with its algorithm: [Pro-MLP and MLP](#arch-mlp), [the Transformer](#arch-transformer), [the GRU](#arch-gru), [Qwen](#arch-qwen) and [Gemma](#arch-gemma). [DeepAR](#arch-deepar) and [Chronos-2](#arch-chronos2) have no pseudocode page, so theirs are below.
 
 ## Learners
 
-An arm's name is its learner class, with prefixes and suffixes for its time features, its size and its mode. The tables below define each class once, as a model. The lists after them define the prefixes and suffixes, and how each class trains in batch and online. The learners follow [the learner pseudocode](learner.md), and the context learners follow [the context-learner pseudocode](context-learner.md), with [the GRU](gru.md) or [TF](tf.md) as the model.
+An arm's name is its learner class, with prefixes and suffixes for its time features, its size and its mode. The tables below define each class once, as a model. The lists after them define the prefixes and suffixes, and how each class trains in batch and online. The learners follow [the learner pseudocode](learner.md), and the context learners follow [the context-learner pseudocode](context-learner.md), with [the GRU](gru.md) or [the Transformer](transformer.md) as the model.
 
 **Feedforward learners.** Each predicts a sample from its own $x$ and time features.
 
@@ -21,7 +21,7 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 ```{container} learners
 | Class | Learner |
 | --- | --- |
-| TF | A Transformer, {class}`prolearn.nn.TorchTransformerClassifier`, built on PyTorch. Each token holds one sample's $x$ and label, and a query token hides its label. Its attention rotates by each token's offset from the query, so it reads no time features |
+| Transformer | A Transformer, {class}`prolearn.nn.TorchTransformerClassifier`, built on PyTorch. Each token holds one sample's $x$ and label, and a query token hides its label. Its attention rotates by each token's offset from the query, so it reads no time features |
 | GRU | A gated recurrent network, {class}`prolearn.nn.TorchGRUClassifier`, built on PyTorch. It reads its context oldest first, one sample per step, then ticks on empty inputs from the context's last step to the query's step. A head joins its final state and the query's $x$. It reads no time features |
 ```
 
@@ -69,22 +69,22 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 
 **Size.**
 
-- **No suffix**: about as many parameters as Pro-MLP. TF has 16 dimensions, 2 heads, one block with a feedforward layer of 32, and a context of 8 samples. That gives 2,946 parameters with Fourier features and 2,146 without, against Pro-MLP's 2,786 and MLP's 1,186. DeepAR has one recurrent layer of 24 units (#250).
-- **(large)**: the default sizes. TF (large) has 64 dimensions, 4 heads, two blocks with feedforward layers of 256, and a context of 64 samples. DeepAR (large) has two recurrent layers of 128 units.
+- **No suffix**: about as many parameters as Pro-MLP. The Transformer has 16 dimensions, 2 heads, one block with a feedforward layer of 32, and a context of 8 samples. That gives 2,946 parameters with Fourier features and 2,146 without, against Pro-MLP's 2,786 and MLP's 1,186. DeepAR has one recurrent layer of 24 units (#250).
+- **(large)**: the default sizes. Transformer (large) has 64 dimensions, 4 heads, two blocks with feedforward layers of 256, and a context of 64 samples. DeepAR (large) has two recurrent layers of 128 units.
 
 **Batch.** No prefix. At each checkpoint the learner trains from new parameters on every sample so far, and keeps those parameters until the next checkpoint.
 
 - Early stopping holds out a random 20% of the steps, finds the epoch or tree count with the least held-out loss, then trains that long on every sample. A Pro- arm holds out its latest 20% of steps instead.
 - The MLP trains by SGD with momentum at a constant rate of 0.3.
 - The Forest boosts up to 100 new trees at each checkpoint.
-- The TF and GRU train on contexts of 64 samples, each paired with later samples up to $H$ steps ahead. Early stopping holds out their latest 20% of steps.
+- The Transformer and GRU train on contexts of 64 samples, each paired with later samples up to $H$ steps ahead. Early stopping holds out their latest 20% of steps.
 - Monomial features refit their window at each checkpoint.
 
 **Online.** Prefix *O*. At each step with samples the learner updates from its last parameters on a buffer of its latest samples.
 
 - OMLP's buffer holds its latest 8 samples. It holds out 2 at random, the latest 2 for a Pro- arm, searches up to 10 AdaGrad steps on the other 6, then takes the best step count, possibly none, on all 8. AdaGrad steps at a constant rate of 0.1.
 - OForest is a different model built for streams: an adaptive random forest of 100 Hoeffding trees (Gomes et al. 2017), {class}`prolearn.baselines.ARFClassifier`, from River. It learns each sample once, as it arrives, and replaces a tree whose errors drift. With monomial features it computes each sample's features once, under the window when it arrives.
-- OTF and OGRU take one gradient step per update on their latest 64 samples as queries, each with a context that ends at an offset drawn from the evaluation's weights.
+- OTransformer and OGRU take one gradient step per update on their latest 64 samples as queries, each with a context that ends at an offset drawn from the evaluation's weights.
 - Monomial features refit their window at every step, and the buffer's features are recomputed.
 
 **Training FLOPs.** The MLPs', Transformers' and GRUs' training FLOPs are measured by torch's FLOP counter. The trees' are estimated: the Forest's from its node counts, the OForest's from River's source and each tree's node snapshot, and the oblique boosted trees' from YDF's source and the fitted trees. DeepAR's are estimated by torch's FLOP counter, with oneDNN off so the counter sees the recurrent layer's matrix products.
@@ -98,7 +98,7 @@ notation
 learner
 context-learner
 gru
-tf
+transformer
 in-context
 tuning
 ```
