@@ -6,11 +6,11 @@ DeepAR is an autoregressive recurrent forecaster (Salinas et al. 2020), from `ne
 ## Architecture: decide ($f$)
 
 ```{image} architectures/deepar.svg
-:alt: DeepAR, an LSTM that reads the last label and the current x and outputs a Student-t
+:alt: DeepAR, an LSTM that reads the last label and the current x, then its own mean in the forecast
 :class: schematic
 ```
 
-*__Figure 1.__ DeepAR is an LSTM that reads the last label and the current $x$, and outputs a Student-t over the current label. In the future it feeds back its own mean. prolearn clips the median, which equals the mean, to the interval from 0 to 1 and thresholds it at one half. Two sizes run: the `neuralforecast` default, with 200,072 weights, and a small one of 2,768, near Pro-MLP's size. The figure feeds $y_{r-1}$ with $x_{r}$, as Salinas et al. (2020) define DeepAR. The alignment inside `neuralforecast`'s window code is not traced. {class}`prolearn.baselines.DeepARClassifier` wraps it.*
+*__Figure 1.__ DeepAR reads the last label and the current $x$ at each step, and its state $z_{r}$ (blue) carries the history. The output layer $W, b$ gives a Student-t over the label, and the figure follows its mean, $\mu_{r}$. Past the last known label, the mean stands in for it. prolearn clips the median, which equals the mean, to the interval from 0 to 1, and thresholds it at one half. Training maximizes the likelihood of the known labels, on windows of 100 steps. DeepAR has one layer of 24 units and 2,768 weights, near Pro-MLP's size. DeepAR (large) has the `neuralforecast` default of two layers of 128, and 200,072 weights. The figure feeds $y_{r-1}$ with $x_{r}$, as Salinas et al. (2020) define DeepAR. The alignment inside `neuralforecast`'s window code is not traced. {class}`prolearn.baselines.DeepARClassifier` wraps it.*
 
 At step $t \in \mathbb Z_{>0}$, decide ($f$) forecasts every step $s > t$ of a future at once, feeding back its own mean. With:
 

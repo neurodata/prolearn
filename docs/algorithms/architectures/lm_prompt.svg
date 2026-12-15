@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 244" font-family="Helvetica, Arial, sans-serif">
+  <style>
+    svg { color: #222; }
+  </style>
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="currentColor" opacity="0.5"/></marker>
+    <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
+    <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
+  </defs>
+  <rect x="442" y="108" width="84" height="74" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
+  <rect x="24" y="78" width="170" height="134" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
+  <path d="M 196 145 L 236 145" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 398 145 L 439 145" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 528 145 L 562 145" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">A language model reads the history as text and labels each query row</text>
+  <text x="109" y="66" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the prompt, after the task</text>
+  <text x="44" y="99" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">t,x,y</text>
+  <text x="44" y="116" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">1,0.4312,0</text>
+  <text x="44" y="133" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">2,-1.207,1</text>
+  <text x="44" y="150" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">…</text>
+  <text x="44" y="167" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">i,t,x</text>
+  <text x="44" y="184" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">1,201,0.8812</text>
+  <text x="44" y="201" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">…</text>
+  <rect x="240.0" y="123.0" width="156.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="318" y="151.1" font-size="17" text-anchor="middle" fill="currentColor">Qwen or Gemma</text>
+  <text x="484" y="96" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the reply, i,y</text>
+  <text x="464" y="130" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">1,0</text>
+  <text x="464" y="149" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">2,1</text>
+  <text x="464" y="168" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">…</text>
+  <text x="570" y="150" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="1">ŷ for each row</text>
+</svg>

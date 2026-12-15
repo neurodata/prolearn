@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 440" font-family="Helvetica, Arial, sans-serif">
+  <style>
+    svg { color: #222; }
+  </style>
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="currentColor" opacity="0.5"/></marker>
+    <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
+    <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
+  </defs>
+  <path d="M 180.0 358.0 L 180.0 345.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180.0 308.0 L 180.0 295.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180.0 258.0 L 180.0 245.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180 208 L 180 175" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500.0 358.0 L 500.0 345.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500.0 308.0 L 500.0 295.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500.0 258.0 L 500.0 245.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500 208 L 500 175" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180 126 L 180 111" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180.0 74.0 L 180 64" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside Chronos-2: both series pass the same blocks</text>
+  <rect x="30.0" y="128.0" width="620.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="340" y="155.8" font-size="16" text-anchor="middle" fill="currentColor">12 × (time attention, group attention, feedforward)</text>
+  <rect x="136.0" y="360.0" width="88.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="180" y="381.0" font-size="14" text-anchor="middle" fill="currentColor">y<tspan font-size="10.1" dy="4.5">1:t</tspan></text>
+  <rect x="98.0" y="310.0" width="164.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="180" y="331.0" font-size="14" text-anchor="middle" fill="currentColor">standardize, arcsinh</text>
+  <rect x="55.0" y="260.0" width="250.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="180" y="281.0" font-size="14" text-anchor="middle" fill="currentColor">concat time and mask, patches of 16</text>
+  <rect x="124.0" y="210.0" width="112.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="180" y="231.0" font-size="14" text-anchor="middle" fill="currentColor">residual MLP</text>
+  <text x="180" y="414" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the label series</text>
+  <rect x="456.0" y="360.0" width="88.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="500" y="381.0" font-size="14" text-anchor="middle" fill="currentColor">x<tspan font-size="10.1" dy="4.5">1:t+H</tspan></text>
+  <rect x="418.0" y="310.0" width="164.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="500" y="331.0" font-size="14" text-anchor="middle" fill="currentColor">standardize, arcsinh</text>
+  <rect x="375.0" y="260.0" width="250.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="500" y="281.0" font-size="14" text-anchor="middle" fill="currentColor">concat time and mask, patches of 16</text>
+  <rect x="444.0" y="210.0" width="112.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="500" y="231.0" font-size="14" text-anchor="middle" fill="currentColor">residual MLP</text>
+  <text x="500" y="414" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the input series</text>
+  <rect x="122.0" y="76.0" width="116.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="180" y="97.0" font-size="14" text-anchor="middle" fill="currentColor">quantile head</text>
+  <text x="180" y="56" font-size="14" text-anchor="middle" fill="currentColor">21 quantiles for each future step</text>
+</svg>

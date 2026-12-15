@@ -126,20 +126,6 @@ class Fig:
         )
         return Node(x, y, "src", r=r)
 
-    def state(
-        self, x: float, y: float, label: str, r: float = 17, fs: float = 12
-    ) -> Node:
-        """Draw a retained state, a blue circle with a label."""
-        self.front.append(
-            f'<circle cx="{x}" cy="{y}" r="{r}" fill="none" stroke="{BLUE}"'
-            ' stroke-width="1.8"/>'
-        )
-        self.front.append(
-            f'<text x="{x}" y="{y + fs * 0.36:.1f}" font-size="{fs}"'
-            f' text-anchor="middle" fill="{BLUE}">{rich(label, fs)}</text>'
-        )
-        return Node(x, y, "state", r=r)
-
     def feat(
         self,
         x: float,
@@ -148,20 +134,17 @@ class Fig:
         w: float | None = None,
         h: float = 28,
         fs: float = 12,
-        fade: bool = False,
     ) -> Node:
         """Draw a featurizer, a gray rounded box with a label."""
         w = w or max(38.0, plain_len(label) * fs * 0.58 + 18)
-        op = ' stroke-opacity="0.35"' if fade else ""
-        top = ' fill-opacity="0.4"' if fade else ""
         self.front.append(
             f'<rect x="{x - w / 2:.1f}" y="{y - h / 2:.1f}" width="{w:.1f}"'
             f' height="{h}" rx="7" fill="none" stroke="currentColor"'
-            f' stroke-width="1.6"{op}/>'
+            f' stroke-width="1.6"/>'
         )
         self.front.append(
             f'<text x="{x}" y="{y + fs * 0.36:.1f}" font-size="{fs}"'
-            f' text-anchor="middle" fill="currentColor"{top}>'
+            f' text-anchor="middle" fill="currentColor">'
             f"{rich(label, fs)}</text>"
         )
         return Node(x, y, "feat", w=w, h=h)
@@ -171,32 +154,20 @@ class Fig:
         x: float,
         y: float,
         label: str,
-        w: float | None = None,
+        w: float,
         h: float = 34,
         fs: float = 12.5,
-        sub: str | None = None,
-        shade: bool = False,
-        blue: bool = False,
     ) -> Node:
         """Draw a collapsed named subgraph, a heavy box with a label."""
-        w = w or max(60.0, plain_len(label) * fs * 0.58 + 26)
-        fill = ' fill="currentColor" fill-opacity="0.07"' if shade else ' fill="none"'
-        col = BLUE if blue else "currentColor"
         self.front.append(
             f'<rect x="{x - w / 2:.1f}" y="{y - h / 2:.1f}" width="{w:.1f}"'
-            f' height="{h}" rx="9"{fill} stroke="{col}" stroke-width="2.4"/>'
+            f' height="{h}" rx="9" fill="none" stroke="currentColor"'
+            ' stroke-width="2.4"/>'
         )
-        ty = y + fs * 0.36 - (6 if sub else 0)
         self.front.append(
-            f'<text x="{x}" y="{ty:.1f}" font-size="{fs}" text-anchor="middle"'
-            f' fill="{col}">{rich(label, fs)}</text>'
+            f'<text x="{x}" y="{y + fs * 0.36:.1f}" font-size="{fs}"'
+            f' text-anchor="middle" fill="currentColor">{rich(label, fs)}</text>'
         )
-        if sub:
-            self.front.append(
-                f'<text x="{x}" y="{ty + 14:.1f}" font-size="10"'
-                f' text-anchor="middle" fill="{col}" fill-opacity="0.7">'
-                f"{rich(sub, 10)}</text>"
-            )
         return Node(x, y, "heavy", w=w, h=h)
 
     def comb(
@@ -240,28 +211,19 @@ class Fig:
         a: Node,
         b: Node,
         kind: str = "v",
-        via: tuple[float, float] | None = None,
         label: str | None = None,
         lx: float | None = None,
         ly: float | None = None,
         anchor: str = "middle",
-        fade: bool = False,
     ) -> None:
-        """A value wire from node a to node b. kind: v value, b state, g gate."""
-        if via is None:
-            x1, y1 = a.edge_point(b.x, b.y)
-            x2, y2 = b.edge_point(a.x, a.y, pad=3.0)
-            d = f"M {x1:.1f} {y1:.1f} L {x2:.1f} {y2:.1f}"
-        else:
-            cx, cy = via
-            x1, y1 = a.edge_point(cx, cy)
-            x2, y2 = b.edge_point(cx, cy, pad=3.0)
-            d = f"M {x1:.1f} {y1:.1f} Q {cx} {cy} {x2:.1f} {y2:.1f}"
-        self.path(d, kind, fade=fade)
+        """Draw a wire from node a to node b. kind: v value, b state."""
+        x1, y1 = a.edge_point(b.x, b.y)
+        x2, y2 = b.edge_point(a.x, a.y, pad=3.0)
+        self.path(f"M {x1:.1f} {y1:.1f} L {x2:.1f} {y2:.1f}", kind)
         if label:
             mx = lx if lx is not None else (a.x + b.x) / 2
             my = ly if ly is not None else (a.y + b.y) / 2 - 5
-            col = {"v": "currentColor", "b": BLUE, "g": GREEN}[kind]
+            col = {"v": "currentColor", "b": BLUE}[kind]
             op = ' fill-opacity="0.65"' if kind == "v" else ""
             self.front.append(
                 f'<text x="{mx:.1f}" y="{my:.1f}" font-size="10.5"'
@@ -269,26 +231,15 @@ class Fig:
                 f"{rich(label, 10.5)}</text>"
             )
 
-    def path(self, d: str, kind: str = "v", fade: bool = False) -> None:
-        """Draw a path of the given kind: v value, b state, g gate."""
-        if kind == "v":
-            op = "0.22" if fade else "0.5"
-            dash = ' stroke-dasharray="4 3"' if fade else ""
-            self.back.append(
-                f'<path d="{d}" fill="none" stroke="currentColor"'
-                f' stroke-opacity="{op}" stroke-width="1.4"{dash}'
-                ' marker-end="url(#a)"/>'
-            )
-        elif kind == "b":
-            self.back.append(
-                f'<path d="{d}" fill="none" stroke="{BLUE}" stroke-width="1.7"'
-                ' marker-end="url(#ab)"/>'
-            )
-        elif kind == "g":
-            self.back.append(
-                f'<path d="{d}" fill="none" stroke="{GREEN}" stroke-width="1.5"'
-                ' stroke-dasharray="5 3" marker-end="url(#ag)"/>'
-            )
+    def path(self, d: str, kind: str = "v") -> None:
+        """Draw a path of the given kind: v value, b state."""
+        stroke, marker = {
+            "v": ('"currentColor" stroke-opacity="0.5" stroke-width="1.4"', "a"),
+            "b": (f'"{BLUE}" stroke-width="1.7"', "ab"),
+        }[kind]
+        self.back.append(
+            f'<path d="{d}" fill="none" stroke={stroke} marker-end="url(#{marker})"/>'
+        )
 
     def out_arrow(
         self,
@@ -321,15 +272,11 @@ class Fig:
         anchor: str = "middle",
         op: float = 0.65,
         color: str = "currentColor",
-        italic: bool = False,
-        bold: bool = False,
     ) -> None:
         """Write a line of annotation text."""
-        sty = ' font-style="italic"' if italic else ""
-        sty += ' font-weight="bold"' if bold else ""
         self.front.append(
             f'<text x="{x}" y="{y}" font-size="{fs}" text-anchor="{anchor}"'
-            f' fill="{color}" fill-opacity="{op}"{sty}>{rich(text, fs)}</text>'
+            f' fill="{color}" fill-opacity="{op}">{rich(text, fs)}</text>'
         )
 
     def mono(
@@ -385,18 +332,12 @@ class Fig:
                 f' fill="currentColor" fill-opacity="0.65">{rich(sub, 11)}</text>'
             )
 
-    def legend(
-        self, y: float, items: tuple[str, ...] = ("src", "feat", "comb", "heavy")
-    ) -> None:
+    def legend(self, y: float, items: tuple[str, ...]) -> None:
         """Draw a legend row of the given item kinds."""
         spec = {
             "src": "source",
             "feat": "featurizer (1 input)",
             "comb": "combiner (≥2 inputs)",
-            "heavy": "named subgraph, collapsed",
-            "state": "retained state, read one step later",
-            "memory": "retained state or K/V cache, read at later tokens",
-            "gate": "gate edge",
         }
         x = 24
         for it in items:
@@ -414,22 +355,6 @@ class Fig:
                 self.front.append(
                     f'<circle cx="{x + 9}" cy="{y}" r="9" fill="none"'
                     f' stroke="{GREEN}" stroke-width="1.8"/>'
-                )
-            elif it == "heavy":
-                self.front.append(
-                    f'<rect x="{x}" y="{y - 9}" width="22" height="18" rx="6"'
-                    ' fill="none" stroke="currentColor" stroke-width="2.4"/>'
-                )
-            elif it in ("state", "memory"):
-                self.front.append(
-                    f'<path d="M {x} {y} L {x + 26} {y}" stroke="{BLUE}"'
-                    ' stroke-width="1.7" marker-end="url(#ab)"/>'
-                )
-            elif it == "gate":
-                self.front.append(
-                    f'<path d="M {x} {y} L {x + 26} {y}" stroke="{GREEN}"'
-                    ' stroke-width="1.5" stroke-dasharray="5 3"'
-                    ' marker-end="url(#ag)"/>'
                 )
             label = spec[it]
             self.front.append(
@@ -635,370 +560,177 @@ def gru() -> None:
 
 
 def deepar() -> None:
-    """Draw the DeepAR diagram."""
-    f = Fig(1000, 650)
-    f.title(
-        "DeepAR: an autoregressive LSTM forecaster of the label series",
-        "Salinas et al. 2020, through neuralforecast 3.4.0 · trained from new weights "
-        "at each checkpoint · one sample per step",
-    )
-    f.panel(16, 66, 968, 534)
-    cols = (
-        (130, "r", "hist"),
-        (300, "t", "hist"),
-        (480, "t+1", "fut"),
-        (650, "t+2", "fut"),
-        (850, "t+Δ", "fut"),
-    )
+    """Draw the DeepAR diagram, with each step's LSTM as one box."""
+    f = Fig(680, 424)
+    minus = "\N{MINUS SIGN}"
+    f.title("DeepAR: forecasts a step, then reads its own mean as the label")
+    y_out, y_lstm, y_in = 172, 250, 330
     lstms: list[Node] = []
-    dists: list[Node] = []
-    cats: list[Node] = []
-    for cx, r, kind in cols:
-        xs = f.source(cx + 28, 520, "x_{" + r + "}", fs=11)
-        cat = f.comb(cx, 466, "concat", r=20, fs=10)
-        if kind == "hist" or r == "t+1":
-            prev = {"r": "r\N{MINUS SIGN}1", "t": "t\N{MINUS SIGN}1", "t+1": "t"}[r]
-            ys = f.source(cx - 28, 520, "y_{" + prev + "}", fs=11)
-            f.wire(ys, cat)
-        f.wire(xs, cat)
-        ls = f.heavy(cx, 400, "LSTM", w=86, sub="1 or 2 layers")
-        wd = f.feat(cx, 336, "W, b")
-        st = f.feat(cx, 286, "Student-t")
-        f.wire(cat, ls)
-        f.wire(ls, wd)
-        f.wire(wd, st)
-        lstms.append(ls)
-        dists.append(st)
-        cats.append(cat)
-        f.note(cx, 560, "step " + r, fs=11, op=0.8)
-        if kind == "fut":
-            cl = f.feat(cx, 226, "clip mean to [0, 1]")
-            th = f.feat(cx, 176, "> 1/2")
-            f.wire(st, cl)
-            f.wire(cl, th)
-            f.out_arrow(th, cx, 132, "ŷ_{" + r + "}")
-    f.out_arrow(dists[0], 130, 240, None)
-    f.note(130, 232, "log-likelihood of y_{r}", fs=10.5)
-    f.out_arrow(dists[1], 300, 240, None)
-    f.note(300, 232, "log-likelihood of y_{t}", fs=10.5)
-    for i, (a, b) in enumerate(pairwise(lstms)):
-        f.wire(a, b, kind="b", label="state" if i == 1 else None, lx=390, ly=392)
-    f.note(215, 405, "⋯", fs=16, color="#2c7fb8", op=1)
-    f.note(750, 405, "⋯", fs=16, color="#2c7fb8", op=1)
-    # mean fed back
-    f.wire(
-        dists[2], cats[3], via=(575, 500), label="mean", lx=566, ly=508, anchor="end"
-    )
-    f.wire(
-        dists[3],
-        cats[4],
-        via=(760, 500),
-        label="mean",
-        lx=752,
-        ly=508,
-        anchor="end",
-    )
-    f.note(215, 586 - 8, "history: trains on windows of 100 steps", fs=10.5)
-    f.note(665, 586 - 8, "forecast: up to 200 steps ahead, the run's horizon", fs=10.5)
-    f.note(
-        32,
-        108,
-        "DeepAR (large): 2 layers of 128 · 200,072 weights",
-        anchor="start",
-        op=0.85,
-        fs=11,
-    )
-    f.note(
-        32,
-        124,
-        "DeepAR: 1 layer of 24 · 2,768 weights",
-        anchor="start",
-        op=0.85,
-        fs=11,
-    )
-    f.legend(628, ("src", "feat", "comb", "heavy", "state"))
+    heads: list[Node] = []
+    for cx, r, last in (
+        (90, "t", "y_{t" + minus + "1}"),
+        (257, "t+1", "y_{t}"),
+        (424, "t+2", "μ_{t+1}"),
+        (591, "s", "μ_{s" + minus + "1}"),
+    ):
+        inp = f.feat(cx, y_in, last + ", x_{" + r + "}", w=100, h=32, fs=14)
+        cell = f.heavy(cx, y_lstm, "LSTM", w=104, h=44, fs=17)
+        head = f.feat(cx, y_out, "W, b", w=64, h=32, fs=14)
+        f.wire(inp, cell)
+        f.wire(cell, head)
+        f.note(cx, 370, "step " + r, fs=13, op=0.8)
+        if r != "s":
+            f.out_arrow(head, cx, 136, "μ_{" + r + "}", fs=14)
+        lstms.append(cell)
+        heads.append(head)
+    for a, b in pairwise(lstms):
+        f.wire(a, b, kind="b")
+    f.note(173, y_lstm - 10, "z_{t}", fs=14, color=BLUE, op=1)
+    f.note(507, y_lstm - 10, "⋯", fs=14, color=BLUE, op=1)
+    f.path(f"M 291 {y_out} L 340 {y_out} L 340 {y_in} L 371 {y_in}")
+    clip = f.feat(591, 112, "clip to [0, 1]", w=116, h=32, fs=14)
+    f.wire(heads[-1], clip)
+    f.note(600, 146, "μ_{s}", fs=14, anchor="start", op=0.8)
+    f.out_arrow(clip, 591, 74, "f(1 | s, x_{1:s}, y_{1:t})", fs=15)
+    f.note(90, 400, "the last known step", fs=13, op=0.8)
+    f.note(424, 400, "the forecast", fs=13, op=0.8)
     f.save("deepar")
 
 
 def chronos2() -> None:
-    """Draw the Chronos-2 diagram."""
-    f = Fig(1100, 720)
-    f.title(
-        "Chronos-2: a pretrained forecaster that reads the label series and x as a "
-        "known covariate",
-        "Ansari et al. 2025, arXiv 2510.15821 · amazon/chronos-2 at revision 29ec376 "
-        "· trains on nothing in prolearn · one sample per step",
-    )
-    # ---------------- panel (a)
-    f.panel(16, 80, 410, 580, "(a) what prolearn does with it")
-    ys = f.source(90, 600, "y_{1:t}", r=22, fs=11)
-    xs = f.source(230, 600, "x_{1:t+H}", r=24, fs=10)
-    grp = f.comb(160, 520, "concat", r=20, fs=10)
-    f.note(186, 524, "one group of two series", anchor="start", fs=10)
-    ch = f.heavy(160, 440, "Chronos-2", w=150, h=44, sub="frozen weights")
-    md = f.feat(160, 370, "median")
-    cl = f.feat(160, 320, "clip to [0, 1]")
-    th = f.feat(160, 270, "> 1/2")
-    f.wire(ys, grp)
-    f.wire(xs, grp)
-    f.wire(grp, ch)
-    f.wire(ch, md, label="21 quantiles per future step", lx=170, ly=404, anchor="start")
-    f.wire(md, cl)
-    f.wire(cl, th)
-    f.out_arrow(th, 160, 224, "ŷ_{t+1}, …, ŷ_{t+H}")
-    f.note(90, 636, "labels: the target", fs=10)
-    f.note(250, 640, "inputs: a covariate", fs=10)
-    f.note(250, 652, "known in the future", fs=10)
-    f.note(32, 116, "Each future is its own continuation, with", anchor="start", op=0.8)
-    f.note(32, 130, "the same history and its own future x.", anchor="start", op=0.8)
-    f.note(32, 148, "The clipped median is the probability", anchor="start", op=0.8)
-    f.note(32, 162, "of the second class.", anchor="start", op=0.8)
-    f.note(32, 180, "H: the run's horizon", anchor="start", op=0.8)
-    # ---------------- panel (b)
-    f.panel(446, 80, 638, 580, "(b) its published architecture")
-    blocks: list[Node] = []
-    for cx, lab, name in ((560, "y", "target"), (760, "x", "covariate")):
-        sv = f.source(cx, 620, lab)
-        sc = f.feat(cx, 566, "standardize, arcsinh")
-        tm = f.source(cx + 80, 516, "time, mask", r=25, fs=8.5)
-        cat = f.comb(cx, 516, "concat", r=20, fs=10)
-        pt = f.feat(cx, 466, "patches of 16")
-        em = f.feat(cx, 416, "residual MLP")
-        bk = f.heavy(cx, 336, "Block \N{MULTIPLICATION SIGN} 12", w=130, shade=True)
-        f.wire(sv, sc)
-        f.wire(sc, cat)
-        f.wire(tm, cat)
-        f.wire(cat, pt)
-        f.wire(pt, em)
-        f.wire(em, bk, label="768 per patch", lx=cx + 8, ly=384, anchor="start")
-        f.note(cx, 652, name, fs=10)
-        blocks.append(bk)
-    b1, b2 = blocks
-    f.wire(b1, b2, via=(660, 312), label="group attention", lx=660, ly=300)
-    f.wire(b2, b1, via=(660, 360))
-    qh = f.feat(560, 260, "quantile head")
-    f.wire(b1, qh)
-    f.out_arrow(qh, 560, 222, "21 quantiles \N{MULTIPLICATION SIGN} 16 steps per patch")
-    f.note(760, 270, "covariate outputs", fs=10)
-    f.note(760, 283, "are discarded", fs=10)
-    # inset: one block
-    f.panel(906, 210, 164, 250, None, dashed=True)
-    f.note(988, 228, "one Block", fs=11, op=0.85)
-    bi = f.source(988, 428, "patch", r=17, fs=10)
-    ta = f.comb(988, 376, "time", r=20, fs=10.5)
-    ga = f.comb(988, 318, "group", r=20, fs=10.5)
-    ff = f.feat(988, 266, "feedforward")
-    f.wire(bi, ta)
-    f.wire(ta, ga)
-    f.wire(ga, ff)
-    f.note(
-        470,
-        116,
-        "encoder only, after the T5 encoder · 12 blocks · width 768",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        470,
-        132,
-        "12 heads of 64 · feedforward 3,072, ReLU · about 120M weights",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        470,
-        148,
-        "context up to 8,192 steps · up to 64 output patches of 16",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        470,
-        168,
-        "time: attention along one series' patches, with RoPE",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        470,
-        184,
-        "group: attention across the series of a group at one patch",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(988, 476, "residual sums and norms", fs=10)
-    f.note(988, 489, "inside a Block not drawn", fs=10)
-    f.note(988, 514, "A REG token sits", fs=10)
-    f.note(988, 527, "between the context", fs=10)
-    f.note(988, 540, "and future patches", fs=10)
-    f.legend(696, ("src", "feat", "comb", "heavy"))
+    """Draw what prolearn does with Chronos-2."""
+    f = Fig(680, 220)
+    f.title("Chronos-2 forecasts the labels, and prolearn reads its median")
+    ys = f.feat(80, 84, "y_{1:t}", w=88, h=32, fs=14)
+    xs = f.feat(80, 160, "x_{1:t+H}", w=88, h=32, fs=14)
+    f.note(80, 118, "the labels so far", fs=13, op=0.8)
+    f.note(80, 194, "known in the future", fs=13, op=0.8)
+    model = f.heavy(250, 122, "Chronos-2", w=124, h=44, fs=17)
+    read = f.feat(418, 122, "median, clip to [0, 1]", w=164, h=32, fs=14)
+    f.wire(ys, model)
+    f.wire(xs, model)
+    f.wire(model, read)
+    f.out_arrow(read, 530, 122, "f(1 | s, x_{1:t+H}, y_{1:t})", fs=14)
     f.save("chronos2")
 
 
-def llm_panel(f: Fig, name: str, sampling: str) -> None:
-    """Draw panel (a), what prolearn does with a language model."""
-    f.panel(16, 80, 430, 600, "(a) what prolearn does with it")
-    hist = f.source(100, 626, "D_{1:t}", r=20, fs=11)
-    qr = f.source(250, 626, "rows", r=20, fs=11)
-    pr = f.comb(175, 560, "prompt", r=24, fs=10.5)
-    tk = f.feat(175, 500, "tokenize")
-    lm = f.heavy(175, 430, name, w=170, h=46, sub="frozen weights · bf16 · vLLM")
-    rd = f.feat(175, 360, "read the lines i,y")
-    f.wire(hist, pr)
-    f.wire(qr, pr)
-    f.wire(pr, tk)
-    f.wire(tk, lm)
-    f.wire(lm, rd, label="reply text", lx=185, ly=394, anchor="start")
-    f.out_arrow(rd, 175, 314, "ŷ for each query row")
-    f.note(100, 660, "history rows t,x,y", fs=10)
-    f.note(260, 660, "query rows i,t,x", fs=10)
-    f.note(
-        32,
-        116,
-        "Each call holds the task, every history row and",
-        anchor="start",
-        op=0.8,
+def chronos2_model() -> None:
+    """Draw Chronos-2's published architecture."""
+    f = Fig(680, 440)
+    times = "\N{MULTIPLICATION SIGN}"
+    f.title("Inside Chronos-2: both series pass the same blocks")
+    y_blocks = 150
+    f.heavy(
+        340,
+        y_blocks,
+        f"12 {times} (time attention, group attention, feedforward)",
+        w=620,
+        h=44,
+        fs=16,
     )
-    f.note(
-        32, 130, "at most 20 query rows of one future, numbered", anchor="start", op=0.8
-    )
-    f.note(
-        32, 144, "from 1. The reply gives one line i,y per row.", anchor="start", op=0.8
-    )
-    f.note(
-        32,
-        162,
-        "Numbers to 4 significant figures, steps as integers.",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(32, 176, "Thinking off · " + sampling, anchor="start", op=0.8)
-    f.note(
-        32, 190, "A bad reply is asked again, up to 2 times.", anchor="start", op=0.8
-    )
+    for cx, series, name in (
+        (180, "y_{1:t}", "the label series"),
+        (500, "x_{1:t+H}", "the input series"),
+    ):
+        boxes = [
+            f.feat(cx, 376, series, w=88, h=32, fs=14),
+            f.feat(cx, 326, "standardize, arcsinh", w=164, h=32, fs=14),
+            f.feat(cx, 276, "concat time and mask, patches of 16", w=250, h=32, fs=14),
+            f.feat(cx, 226, "residual MLP", w=112, h=32, fs=14),
+        ]
+        for a, b in pairwise(boxes):
+            f.wire(a, b)
+        f.path(f"M {cx} 208 L {cx} {y_blocks + 25}")
+        f.note(cx, 414, name, fs=13, op=0.8)
+    head = f.feat(180, 92, "quantile head", w=116, h=32, fs=14)
+    f.path(f"M 180 {y_blocks - 24} L 180 111")
+    f.out_arrow(head, 180, 64, "21 quantiles for each future step", fs=14)
+    f.save("chronos2_model")
+
+
+def lm_prompt() -> None:
+    """Draw what prolearn asks a language model, and reads back."""
+    f = Fig(680, 244)
+    f.title("A language model reads the history as text and labels each query row")
+    f.panel(24, 78, 170, 134)
+    f.note(109, 66, "the prompt, after the task", fs=13, op=0.8)
     f.mono(
-        300,
-        214,
+        44,
+        99,
         ["t,x,y", "1,0.4312,0", "2,-1.207,1", "…", "i,t,x", "1,201,0.8812", "…"],
-        fs=10,
-        lh=13,
+        fs=13,
+        lh=17,
     )
-    f.note(300, 312, "format sketch", fs=9.5, anchor="start", italic=True)
+    model = f.heavy(318, 145, "Qwen or Gemma", w=156, h=44, fs=17)
+    f.path("M 196 145 L 236 145")
+    f.panel(442, 108, 84, 74)
+    f.note(484, 96, "the reply, i,y", fs=13, op=0.8)
+    f.mono(464, 130, ["1,0", "2,1", "…"], fs=13, lh=19)
+    f.path(f"M {model.x + 80} 145 L 439 145")
+    f.path("M 528 145 L 562 145")
+    f.note(570, 150, "ŷ for each row", fs=14, anchor="start", op=1)
+    f.save("lm_prompt")
+
+
+def lm_stack(
+    f: Fig, layers: tuple[tuple[str, str], ...], repeats: int, out: str
+) -> list[Node]:
+    """Draw a language model's layers, bottom to top, with what each keeps."""
+    c = 310
+    tokens = f.feat(c, 372, "tokens", w=76, h=32, fs=14)
+    prev = f.feat(c, 316, "look up a vector per token", w=200, h=32, fs=14)
+    f.wire(tokens, prev)
+    drawn = [tokens]
+    for y, (layer, memory) in zip((246, 186), layers, strict=True):
+        box = f.heavy(c, y, layer, w=206, h=36, fs=14.5)
+        kept = f.blue_box(562, y, memory, w=212, h=32, fs=13.5)
+        f.wire(prev, box)
+        f.wire(box, kept, kind="b")
+        drawn.append(box)
+        prev = box
+    f.panel(c - 118, 156, 236, 120, dashed=True)
+    f.note(
+        c + 126, 166, f"\N{MULTIPLICATION SIGN} {repeats}", fs=16, anchor="start", op=1
+    )
+    head = f.feat(c, 116, out, h=32, fs=14)
+    f.wire(prev, head)
+    f.out_arrow(head, c, 78, "the next token", fs=14)
+    return drawn
 
 
 def qwen() -> None:
-    """Draw the Qwen diagram."""
-    f = Fig(1100, 730)
-    f.title(
-        "Qwen: Qwen3.5-0.8B labels each future in context",
-        "open weights, Apache-2.0 · trains on nothing · reads the whole history at "
-        "each checkpoint · sizes from the Hugging Face config",
+    """Draw Qwen's published architecture."""
+    f = Fig(680, 406)
+    f.title("Inside Qwen3.5-0.8B: 24 layers of two kinds")
+    lm_stack(
+        f,
+        (
+            ("3 linear-attention layers", "a state of fixed size"),
+            ("gated attention layer", "keys, values of all tokens"),
+        ),
+        6,
+        "output weights, softmax",
     )
-    llm_panel(f, "Qwen3.5-0.8B", "temperature 0.7, top-p 0.8, top-k 20, presence 1.5")
-    f.panel(466, 80, 618, 600, "(b) its published architecture")
-    c = 640
-    tok = f.source(c, 646, "tokens", r=20, fs=10)
-    em = f.feat(c, 596, "Embed, 248,320 \N{MULTIPLICATION SIGN} 1,024")
-    rows = [
-        (540, "linear-attention layer", "state, fixed size"),
-        (492, "linear-attention layer", "state, fixed size"),
-        (444, "linear-attention layer", "state, fixed size"),
-        (390, "gated attention layer", "K/V cache, grows with context"),
-    ]
-    f.wire(tok, em)
-    prev = em
-    for y, lab, mem in rows:
-        h = f.heavy(c, y, lab, w=220, h=32)
-        b = f.blue_box(c + 220, y, mem, w=170)
-        f.wire(prev, h)
-        f.wire(h, b, kind="b")
-        prev = h
-    f.panel(c - 126, 366, 252, 196, None, dashed=True)
-    f.note(
-        c - 134,
-        470,
-        "\N{MULTIPLICATION SIGN} 6",
-        anchor="end",
-        fs=14,
-        op=0.9,
-        bold=True,
-    )
-    op = f.feat(c, 316, "output projection, tied to Embed")
-    sm = f.feat(c, 266, "softmax")
-    f.wire(prev, op)
-    f.wire(op, sm)
-    f.out_arrow(sm, c, 226, "next token")
-    f.note(1068, 116, "24 layers, width 1,024 · 0.8B weights", anchor="end", op=0.8)
-    f.note(
-        1068,
-        132,
-        "the model card calls the linear-attention layer Gated DeltaNet",
-        anchor="end",
-        op=0.65,
-    )
-    f.legend(708, ("src", "feat", "comb", "heavy", "memory"))
     f.save("qwen")
 
 
 def gemma() -> None:
-    """Draw the Gemma diagram."""
-    f = Fig(1100, 730)
-    f.title(
-        "Gemma: Gemma 4 E2B labels each future in context",
-        "open weights, Apache-2.0 · trains on nothing · reads the whole history at "
-        "each checkpoint · sizes from the Hugging Face config",
+    """Draw Gemma's published architecture."""
+    f = Fig(680, 406)
+    f.title("Inside Gemma 4 E2B: 35 layers of two kinds")
+    tokens, *layers = lm_stack(
+        f,
+        (
+            ("4 sliding-window layers", "keys, values of the last 512"),
+            ("full-attention layer", "keys, values of all tokens"),
+        ),
+        7,
+        "output weights, 30 tanh(· / 30), softmax",
     )
-    llm_panel(f, "Gemma 4 E2B", "temperature 1.0, top-p 0.95, top-k 64")
-    f.panel(466, 80, 618, 600, "(b) its published architecture")
-    c = 690
-    tok = f.source(c, 646, "tokens", r=20, fs=10)
-    em = f.feat(c, 600, "Embed, 262,144 \N{MULTIPLICATION SIGN} 1,536")
-    ple = f.feat(c - 170 + 30, 600, "per-layer", w=74)
-    rows = [
-        (552, "sliding-window layer", "K/V of the last 512 tokens"),
-        (510, "sliding-window layer", "K/V of the last 512 tokens"),
-        (468, "sliding-window layer", "K/V of the last 512 tokens"),
-        (426, "sliding-window layer", "K/V of the last 512 tokens"),
-        (378, "full-attention layer", "K/V cache, grows with context"),
-    ]
-    f.wire(tok, em)
-    f.wire(tok, ple)
-    prev = em
-    hs: list[Node] = []
-    for y, lab, mem in rows:
-        h = f.heavy(c, y, lab, w=220, h=30)
-        b = f.blue_box(c + 222, y, mem, w=176)
-        f.wire(prev, h)
-        f.wire(h, b, kind="b")
-        prev = h
-        hs.append(h)
-    f.path(f"M {c - 140} 584 L {c - 140} 380")
-    for h in hs:
-        f.path(f"M {c - 140} {h.y} L {c - 113} {h.y}")
-    f.panel(c - 126, 354, 252, 216, None, dashed=True)
-    f.note(
-        c - 158,
-        470,
-        "\N{MULTIPLICATION SIGN} 7",
-        anchor="end",
-        fs=14,
-        op=0.9,
-        bold=True,
-    )
-    op = f.feat(c, 312, "output projection, tied to Embed")
-    cap = f.feat(c, 268, "30 tanh( \N{MIDDLE DOT} / 30)")
-    sm = f.feat(c, 224, "softmax")
-    f.wire(prev, op)
-    f.wire(op, cap)
-    f.wire(cap, sm)
-    f.out_arrow(sm, c, 186, "next token")
-    f.note(c - 140, 636, "per-layer embeddings,", fs=10)
-    f.note(c - 140, 649, "256 per token per layer", fs=10)
-    f.note(1068, 116, "35 layers, width 1,536", anchor="end", op=0.8)
-    f.note(
-        1068, 132, "2.3B effective weights, 5.1B with embeddings", anchor="end", op=0.8
-    )
-    f.legend(708, ("src", "feat", "comb", "heavy", "memory"))
+    per_layer = f.feat(88, 316, "a vector per layer", w=144, h=32, fs=14)
+    f.path(f"M {tokens.x - 40} {tokens.y} L {per_layer.x} {tokens.y} L 88 335")
+    f.path(f"M 88 298 L 88 {layers[1].y} L {layers[1].x - 106} {layers[1].y}")
+    f.path(f"M 88 {layers[0].y} L {layers[0].x - 106} {layers[0].y}")
     f.save("gemma")
 
 
@@ -1012,6 +744,8 @@ if __name__ == "__main__":
         "gru",
         "deepar",
         "chronos2",
+        "chronos2_model",
+        "lm_prompt",
         "qwen",
         "gemma",
     ]

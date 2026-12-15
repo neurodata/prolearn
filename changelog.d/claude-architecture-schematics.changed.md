@@ -5,4 +5,4 @@ The notation page is gone. Each page defines its symbols where it first uses the
 Each algorithm page opens with its architecture: the schematic, its symbols, then the predictive distribution as equations. Standard parts, such as an LSTM layer, are one box each. The long code notes are cut to links.
 The algorithm steps are perceive, update beliefs, decide and learn. Decide was predict, and update beliefs was infer. `ResourceMeter.measure` takes `"decide"` in place of `"predict"`. The `predict` methods keep their name.
 The tuning page is gone. The algorithms page gives the settings the figures use.
-The GRU's schematic is narrower, with larger labels and one box per step. The Transformer's is two figures, the network and its attention block. Schematics write concat where they drew a double bar.
+The GRU's schematic is narrower, with larger labels and one box per step. The Transformer's is two figures, the network and its attention block. DeepAR, Chronos-2, Qwen and Gemma are redrawn at the same scale, and Qwen and Gemma share one figure of the prompt. Schematics write concat where they drew a double bar.
