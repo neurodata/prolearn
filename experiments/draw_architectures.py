@@ -476,8 +476,7 @@ def mlp() -> None:
     sx = f.feat(150, 125, "standardize")
     phi = f.feat(150, 225, "φ(s)")
     f.note(150, 256, "50 Fourier features of the step")
-    cat = f.comb(262, y0, "‖")
-    f.note(262, y0 - 26, "concat")
+    cat = f.comb(262, y0, "concat", r=20, fs=10)
     w1 = f.feat(355, y0, "W_{1}, b_{1}")
     r1 = f.feat(445, y0, "ReLU")
     w2 = f.feat(535, y0, "W_{2}, b_{2}")
@@ -705,80 +704,40 @@ def transformer() -> None:
 
 
 def gru() -> None:
-    """Draw the GRU diagram, with the cell as one box."""
-    f = Fig(1000, 730)
+    """Draw the GRU diagram, with each step's GRU as one box."""
+    f = Fig(680, 440)
     script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
-    f.title(
-        "GRU: a recurrent network that reads the context, then ticks on to the query "
-        "step",
-        "context of the latest 64 samples · 2,802 weights with one input and two "
-        "classes",
-    )
-    f.panel(16, 66, 968, 618)
-    cols = (
-        (130, "t₀", "ctx"),
-        (330, "t", "ctx"),
-        (540, "t+1", "roll"),
-        (740, "s", "roll"),
-    )
+    f.title("GRU: reads the context, then ticks on to the query's step")
+    y_gru, y_in = 272, 350
     cells: list[Node] = []
-    for cx, r, kind in cols:
-        if kind == "ctx":
-            xs = f.source(cx - 30, 616, "x_{" + r + "}")
-            ys = f.source(cx + 30, 616, "y_{" + r + "}")
-            sx = f.feat(cx - 30, 560, "std")
-            oh = f.feat(cx + 30, 560, "e")
-            inp = f.comb(cx, 506, "‖")
-            f.wire(xs, sx)
-            f.wire(ys, oh)
-            f.wire(sx, inp)
-            f.wire(oh, inp)
-            vlab = "v_{" + r + "}"
-        else:
-            inp = f.source(cx, 506, "0")
-            vlab = None
-        cell = f.heavy(
-            cx,
-            426,
-            "cell \N{GREEK SMALL LETTER GAMMA}",
-            w=112,
-            h=44,
-            sub="2 GRU layers of 16",
-        )
-        f.wire(inp, cell, label=vlab, lx=cx + 8, ly=474, anchor="start")
-        f.note(cx, 654, "step " + r, fs=11, op=0.8)
+    for cx, r, seen in (
+        (90, "t₀", True),
+        (257, "t", True),
+        (424, "t+1", False),
+        (591, "s", False),
+    ):
+        label = f"std(x_{{{r}}}), e(y_{{{r}}})" if seen else "0"
+        inp = f.feat(cx, y_in, label, w=132 if seen else 44, h=32, fs=14)
+        cell = f.heavy(cx, y_gru, "GRU", w=104, h=44, fs=17)
+        f.wire(inp, cell)
+        f.note(cx, 390, "step " + r, fs=13, op=0.8)
         cells.append(cell)
-    for i, (a, b) in enumerate(pairwise(cells)):
-        label = "z_{t}" if i == 1 else None
-        f.wire(a, b, kind="b", label=label, lx=435, ly=418)
-    f.note(230, 431, "⋯", fs=16, color=BLUE, op=1)
-    f.note(640, 431, "⋯", fs=16, color=BLUE, op=1)
-    f.note(
-        30, 390, "z_{t₀\N{MINUS SIGN}1} = 0", anchor="start", color=BLUE, op=1, fs=11
-    )
-    f.note(230, 672, "read the context, oldest first", fs=10.5)
-    f.note(640, 672, "roll forward, one tick per step", fs=10.5)
-    q = 740
-    xq = f.source(890, 426, "x")
-    sxq = f.feat(890, 362, "std")
-    cat = f.comb(q, 362, "‖")
-    w1 = f.feat(q, 308, "W_{1}, b_{1}")
-    relu = f.feat(q, 258, "ReLU")
-    w2 = f.feat(q, 208, "W_{2}, b_{2}")
-    sm = f.feat(q, 158, "softmax")
-    f.wire(xq, sxq)
-    f.wire(sxq, cat)
-    f.wire(cells[-1], cat, label="top layer of z_{s}", lx=q - 8, ly=398, anchor="end")
-    f.wire(cat, w1)
-    f.wire(w1, relu)
-    f.wire(relu, w2)
-    f.wire(w2, sm)
-    f.out_arrow(sm, q, 116, "f(y | s, x, " + script_k + ")")
-    f.note(q + 46, 312, "17 → 8 · 144", anchor="start")
-    f.note(q + 46, 212, "8 → 2 · 18", anchor="start")
-    f.note(30, 96, "‖ joins its inputs into one vector", anchor="start", op=0.8)
-    f.note(30, 112, "0: the empty input, all zeros", anchor="start", op=0.8)
-    f.legend(710, ("src", "feat", "comb", "heavy", "state"))
+    for a, b in pairwise(cells):
+        f.wire(a, b, kind="b")
+    for x, label in ((173, "⋯"), (340, "z_{t}"), (507, "⋯")):
+        f.note(x, y_gru - 10, label, fs=14, color=BLUE, op=1)
+    f.note(173, 418, "read the context, oldest first", fs=13, op=0.8)
+    f.note(507, 418, "tick on, with empty inputs", fs=13, op=0.8)
+    q = 591
+    x = f.feat(424, 186, "std(x)", h=32, fs=14)
+    f.note(424, 160, "the query's input", fs=13, op=0.8)
+    hidden = f.feat(q, 186, "W_{1}, b_{1}, ReLU", w=132, h=32, fs=14)
+    out = f.feat(q, 120, "W_{2}, b_{2}, softmax", w=152, h=32, fs=14)
+    f.wire(x, hidden)
+    f.wire(cells[-1], hidden)
+    f.note(q + 9, 232, "top of z_{s}", fs=13, anchor="start", color=BLUE, op=1)
+    f.wire(hidden, out)
+    f.out_arrow(out, q, 78, "f(y | s, x, " + script_k + "_{t})", fs=15)
     f.save("gru")
 
 
@@ -803,7 +762,7 @@ def deepar() -> None:
     cats: list[Node] = []
     for cx, r, kind in cols:
         xs = f.source(cx + 28, 520, "x_{" + r + "}", fs=11)
-        cat = f.comb(cx, 466, "‖")
+        cat = f.comb(cx, 466, "concat", r=20, fs=10)
         if kind == "hist" or r == "t+1":
             prev = {"r": "r\N{MINUS SIGN}1", "t": "t\N{MINUS SIGN}1", "t+1": "t"}[r]
             ys = f.source(cx - 28, 520, "y_{" + prev + "}", fs=11)
@@ -864,7 +823,6 @@ def deepar() -> None:
         op=0.85,
         fs=11,
     )
-    f.note(32, 140, "‖ joins its inputs into one vector", anchor="start", op=0.8)
     f.legend(628, ("src", "feat", "comb", "heavy", "state"))
     f.save("deepar")
 
@@ -882,7 +840,7 @@ def chronos2() -> None:
     f.panel(16, 80, 410, 580, "(a) what prolearn does with it")
     ys = f.source(90, 600, "y_{1:t}", r=22, fs=11)
     xs = f.source(230, 600, "x_{1:t+H}", r=24, fs=10)
-    grp = f.comb(160, 520, "‖", r=18)
+    grp = f.comb(160, 520, "concat", r=20, fs=10)
     f.note(186, 524, "one group of two series", anchor="start", fs=10)
     ch = f.heavy(160, 440, "Chronos-2", w=150, h=44, sub="frozen weights")
     md = f.feat(160, 370, "median")
@@ -910,7 +868,7 @@ def chronos2() -> None:
         sv = f.source(cx, 620, lab)
         sc = f.feat(cx, 566, "standardize, arcsinh")
         tm = f.source(cx + 80, 516, "time, mask", r=25, fs=8.5)
-        cat = f.comb(cx, 516, "‖")
+        cat = f.comb(cx, 516, "concat", r=20, fs=10)
         pt = f.feat(cx, 466, "patches of 16")
         em = f.feat(cx, 416, "residual MLP")
         bk = f.heavy(cx, 336, "Block \N{MULTIPLICATION SIGN} 12", w=130, shade=True)

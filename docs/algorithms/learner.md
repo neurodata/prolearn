@@ -1,9 +1,9 @@
 # Prospective Learners
 
 (arch-mlp)=
-## Architecture: $f$ for Pro-MLP and MLP
+## Architecture: decide ($f$) with Pro-MLP and MLP
 
-The {ref}`learner's <the-learner>` decide ($f$) step calls this network.
+In {ref}`the learner <the-learner>`, perceive ($h$) stores the samples and learn ($g$) sets the parameters $\theta$. Decide ($f$) is the network below, which turns $\theta$ and a query into a distribution over labels.
 
 ```{image} architectures/mlp.svg
 :alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
@@ -12,7 +12,7 @@ The {ref}`learner's <the-learner>` decide ($f$) step calls this network.
 
 *__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x$ and the 50 Fourier features $\phi(s)$ of its step $s$. Here $M = 32$, $P = 1$ and $\vert \mathcal Y \vert = 2$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
 
-Pro-MLP predicts the label of input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, among the finite set of labels $\mathcal Y$. With width $M \in \mathbb Z_{>0}$, it has:
+Decide ($f$) labels input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. With width $M \in \mathbb Z_{>0}$, Pro-MLP has:
 
 - $\phi : \mathbb Z_{>0} \to \mathbb R^{d}$: the Fourier features, with $d = 50$
 - $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
