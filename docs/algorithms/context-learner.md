@@ -1,9 +1,5 @@
 # Prospective Context Learners
 
-A context learner runs the cycle of {doc}`the prospective learner <learner>`, perceive ($h$), learn ($g$) and predict ($f$), and adds one step, infer ($u$), which keeps the latest $C$ samples as a context. Its predictive distribution reads that context, so any model of a sequence can supply it. Each step's comment says how it differs from the same step of the prospective learner. The Input and Output lines give each symbol its space. The rest are in the context learners section of {doc}`the notation <notation>`.
-
-The experiments fill $f$ with {doc}`the GRU <gru>` or {doc}`the Transformer <transformer>`. Each runs in batch and online modes. Neither reads time features, except Pro-Transformer, whose tokens carry the time features $\phi_{t}(s)$ of their steps.
-
 ## Algorithm: the context learner
 
 Keeps the samples of its latest $m$ steps, each with its raw step, updates its parameters on them at its update steps, and predicts every later step from the latest parameters and the latest context. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and takes one update from its last parameters at every step.

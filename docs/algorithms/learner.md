@@ -1,7 +1,5 @@
 # Prospective Learners
 
-The Input and Output lines give each symbol its space. The rest are on {doc}`the notation page <notation>`.
-
 ## Algorithm: the learner
 
 Keeps the samples of its latest $m$ steps, updates its parameters on them at its update steps, and predicts every later step from the latest parameters. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and updates from its last parameters at every step.
