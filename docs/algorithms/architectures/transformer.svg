@@ -132,7 +132,7 @@
   <rect x="746.6" y="318.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="780" y="336.3" font-size="12" text-anchor="middle" fill="currentColor">RMSNorm</text>
   <rect x="761.0" y="272.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="780" y="290.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">fc</tspan></text>
+  <text x="780" y="290.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">1</tspan></text>
   <rect x="754.6" y="226.0" width="50.9" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="780" y="244.3" font-size="12" text-anchor="middle" fill="currentColor">ReLU<tspan font-size="8.6" dy="-5.0">2</tspan></text>
   <rect x="761.0" y="180.0" width="38.0" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>

@@ -9,7 +9,7 @@ Predicts each later step from its latest parameters and a context, the latest $C
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
 - $\mathcal T$, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the samples, each with its step. $\mathcal T^{\ast}$ holds the finite sequences of them
 - $f : \mathbb Z_{>0} \times \mathcal X \times \mathcal T^{\ast} \times \Theta$ $\to \mathcal P(\mathcal Y)$: a predictive distribution, written $f(\cdot \mid s, x, \mathcal K; \theta)$, for example a Transformer. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
-- $C \in \mathbb Z_{>0}$: the context length
+- $C \in \mathbb Z_{>0}$: the context length, in samples
 - $H \in \mathbb Z_{>0}$ and $w_{\Delta} \in [0, 1]$ for $\Delta = 1, \ldots, H$: the horizon and the offset weights
 - a mode: batch or online
 - $B \in \mathbb Z_{>0}$: the number of queries in an online update
@@ -37,7 +37,7 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 > 1. **perceive ($h$):** `# same as the learner`
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$
 > 2. **infer ($u$):** `# the learner has no infer step`
->     - $\mathcal K_{t} \gets$ the last $C$ samples of $\mathcal D_{t-m+1:t}$
+>     - $\mathcal K_{t} \gets \mathcal D_{t-C+1:t}$
 > 3. **learn ($g$):**
 >     - **if** $t \in \mathcal U$ **then**
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
@@ -68,4 +68,4 @@ $$\ell\big(f(\cdot \mid s, x_{s}, \mathcal K_{s - \Delta_{s}}; \theta), \ y_{s}\
 
 Each $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ is drawn with probability proportional to $w_{\Delta}$, among the offsets the buffer holds. The buffer holds a fixed $C + H + B$ samples. With one sample per step, each query can take a context that ends up to $H$ steps before it. With $N \in \mathbb Z_{>0}$ samples per step, the buffer spans fewer steps, so it reaches about $H \mathbin{/} N$ steps back and longer offsets drop out.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop with `mode="batch"` or `mode="online"`, around {class}`prolearn.nn.TorchTransformerClassifier` or {class}`prolearn.nn.TorchGRUClassifier`, which share these steps. Its `fit` takes `early_stopping`, `validation_fraction`, `validation_loss`, `tol`, `n_iter_no_change` and `max_iter`, and `n_queries` is $B$. Online, its `buffer_size` is $C + H + B$. The comments `# step: batch_transformer.perceive`, `# step: batch_transformer.infer`, `# step: batch_transformer.learn` and `# step: batch_transformer.predict`, and the same four for `online_transformer`, mark the steps. Prediction, and the scoring of held-out samples in `fit`, compute each context token once per block, and each query attends to the context and to itself, so they compute only the attention the mask keeps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the context learner, around {class}`prolearn.nn.TorchTransformerClassifier` or {class}`prolearn.nn.TorchGRUClassifier`.

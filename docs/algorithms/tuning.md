@@ -25,8 +25,8 @@ Searches two rounds of grids over three axes, each cell at a parameter count nea
     - boosted trees with $\nu \in \mathbb Z_{>0}$ leaves per tree: each tree has $\nu$ leaves and $\nu - 1$ splits, and $I = \lfloor P^{\ast} / (2\nu - 1) \rfloor$ trees at most
 2. **for** $u = 1, 2$ **do**
     1. **evaluate:** for each cell $\lambda$ in the grid $\mathcal G_{u}$, every combination of one value from each of $\Lambda_{1}^{(u)}$, $\Lambda_{2}^{(u)}$ and $\Lambda_{3}^{(u)}$, and each seed $e = 1, \ldots, E_{u}$, with risks $\hat R : \mathcal G_{u} \times \lbrace 1, \ldots, E_{u}\rbrace$ $\to [0, 1]$
-        - $\hat R(\lambda, e) \gets$ the risk on fresh test samples of the [learner](learner.md), trained on the setting's $T$ steps with values $\lambda$ and seed $e$
-    2. **choose:** $\lambda^{(u)} \gets \arg\min_{\lambda \in \mathcal G_{u}}$ $\bar R(\lambda)$, with $\bar R : \mathcal G_{u} \to [0, 1]$ the mean over seeds of $\hat R(\lambda, e)$
+        - $\hat R(\lambda, e) \gets \frac{1}{N} \sum_{n = 1}^{N} \mathbf 1\left[\hat y_{n} \ne y_{n}\right]$ over $N \in \mathbb Z_{>0}$ fresh test samples, with $\hat y_{n} \in \mathcal Y$ the prediction of the [learner](learner.md) trained on the setting's $T$ steps with values $\lambda$ and seed $e$
+    2. **choose:** $\lambda^{(u)} \gets \arg\min_{\lambda \in \mathcal G_{u}}$ $\frac{1}{E_{u}} \sum_{e = 1}^{E_{u}} \hat R(\lambda, e)$
     3. **center:** **if** $u = 1$ **then** for each axis $j$, with $\lambda_{j}^{(1)}$ the value of $\lambda^{(1)}$ on it and $\rho_{j} > 1$ the ratio between neighbors in $\Lambda_{j}^{(1)}$
         - $\lambda_{j}^{(1)}$ inside $\Lambda_{j}^{(1)}$: $\Lambda_{j}^{(2)}$ holds $\lambda_{j}^{(1)}$ times $\rho_{j}^{-1/2}$, one and $\rho_{j}^{1/2}$ `# half round 1's step`
         - $\lambda_{j}^{(1)}$ the largest of $\Lambda_{j}^{(1)}$: $\Lambda_{j}^{(2)}$ holds $\lambda_{j}^{(1)}$ times one, $\rho_{j}$ and $\rho_{j}^{2}$ `# the smallest is mirrored`
@@ -40,7 +40,7 @@ Size matching fixes the size and leaves the shape to the search. A network's arc
 
 Every fit stops early as the [learner](learner.md) does. It holds out the latest 20% of steps, chooses the iteration count by 0-1 loss, and refits on every step.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs each cell, and scores only its fit on all $T$ steps.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs each cell.
 
 ## Recipes
 

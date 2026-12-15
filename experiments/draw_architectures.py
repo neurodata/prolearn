@@ -478,11 +478,11 @@ def mlp() -> None:
     f.note(150, 256, "50 Fourier features of the step")
     cat = f.comb(262, y0, "‖")
     f.note(262, y0 - 26, "concat")
-    w1 = f.feat(355, y0, "linear")
+    w1 = f.feat(355, y0, "W_{1}, b_{1}")
     r1 = f.feat(445, y0, "ReLU")
-    w2 = f.feat(535, y0, "linear")
+    w2 = f.feat(535, y0, "W_{2}, b_{2}")
     r2 = f.feat(625, y0, "ReLU")
-    w3 = f.feat(715, y0, "linear")
+    w3 = f.feat(715, y0, "W_{3}, b_{3}")
     sm = f.feat(810, y0, "softmax")
     f.wire(x, sx)
     f.wire(s, phi)
@@ -634,7 +634,7 @@ def transformer() -> None:
     wo = f.feat(c, 428, "W_{O}")
     s1 = f.comb(c, 380, "Σ")
     n2 = f.feat(c, 332, "RMSNorm")
-    fc = f.feat(c, 286, "W_{fc}")
+    fc = f.feat(c, 286, "W_{1}")
     rl = f.feat(c, 240, "ReLU^{2}")
     w2 = f.feat(c, 194, "W_{2}")
     s2 = f.comb(c, 146, "Σ")
@@ -705,8 +705,8 @@ def transformer() -> None:
 
 
 def gru() -> None:
-    """Draw the GRU diagram, with the cell and the head each one box."""
-    f = Fig(1000, 640)
+    """Draw the GRU diagram, with the cell as one box."""
+    f = Fig(1000, 730)
     script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
     f.title(
         "GRU: a recurrent network that reads the context, then ticks on to the query "
@@ -714,7 +714,7 @@ def gru() -> None:
         "context of the latest 64 samples · 2,802 weights with one input and two "
         "classes",
     )
-    f.panel(16, 66, 968, 528)
+    f.panel(16, 66, 968, 618)
     cols = (
         (130, "t₀", "ctx"),
         (330, "t", "ctx"),
@@ -724,60 +724,61 @@ def gru() -> None:
     cells: list[Node] = []
     for cx, r, kind in cols:
         if kind == "ctx":
-            xs = f.source(cx - 30, 526, "x_{" + r + "}")
-            ys = f.source(cx + 30, 526, "y_{" + r + "}")
-            sx = f.feat(cx - 30, 470, "std")
-            oh = f.feat(cx + 30, 470, "e")
-            inp = f.comb(cx, 416, "‖")
+            xs = f.source(cx - 30, 616, "x_{" + r + "}")
+            ys = f.source(cx + 30, 616, "y_{" + r + "}")
+            sx = f.feat(cx - 30, 560, "std")
+            oh = f.feat(cx + 30, 560, "e")
+            inp = f.comb(cx, 506, "‖")
             f.wire(xs, sx)
             f.wire(ys, oh)
             f.wire(sx, inp)
             f.wire(oh, inp)
             vlab = "v_{" + r + "}"
         else:
-            inp = f.source(cx, 416, "v^{∅}")
+            inp = f.source(cx, 506, "0")
             vlab = None
         cell = f.heavy(
             cx,
-            336,
+            426,
             "cell \N{GREEK SMALL LETTER GAMMA}",
             w=112,
             h=44,
             sub="2 GRU layers of 16",
         )
-        f.wire(inp, cell, label=vlab, lx=cx + 8, ly=384, anchor="start")
-        f.note(cx, 564, "step " + r, fs=11, op=0.8)
+        f.wire(inp, cell, label=vlab, lx=cx + 8, ly=474, anchor="start")
+        f.note(cx, 654, "step " + r, fs=11, op=0.8)
         cells.append(cell)
     for i, (a, b) in enumerate(pairwise(cells)):
         label = "z_{t}" if i == 1 else None
-        f.wire(a, b, kind="b", label=label, lx=435, ly=328)
-    f.note(230, 341, "⋯", fs=16, color=BLUE, op=1)
-    f.note(640, 341, "⋯", fs=16, color=BLUE, op=1)
+        f.wire(a, b, kind="b", label=label, lx=435, ly=418)
+    f.note(230, 431, "⋯", fs=16, color=BLUE, op=1)
+    f.note(640, 431, "⋯", fs=16, color=BLUE, op=1)
     f.note(
-        30, 300, "z_{t₀\N{MINUS SIGN}1} = 0", anchor="start", color=BLUE, op=1, fs=11
+        30, 390, "z_{t₀\N{MINUS SIGN}1} = 0", anchor="start", color=BLUE, op=1, fs=11
     )
-    f.note(230, 582, "read the context, oldest first", fs=10.5)
-    f.note(640, 582, "roll forward, one tick per step", fs=10.5)
+    f.note(230, 672, "read the context, oldest first", fs=10.5)
+    f.note(640, 672, "roll forward, one tick per step", fs=10.5)
     q = 740
-    xq = f.source(890, 336, "x")
-    sxq = f.feat(890, 282, "std")
-    head = f.heavy(
-        q,
-        232,
-        "head \N{GREEK SMALL LETTER ETA}",
-        w=150,
-        h=44,
-        sub="ReLU, one hidden layer of 8",
-    )
-    sm = f.feat(q, 172, "softmax")
+    xq = f.source(890, 426, "x")
+    sxq = f.feat(890, 362, "std")
+    cat = f.comb(q, 362, "‖")
+    w1 = f.feat(q, 308, "W_{1}, b_{1}")
+    relu = f.feat(q, 258, "ReLU")
+    w2 = f.feat(q, 208, "W_{2}, b_{2}")
+    sm = f.feat(q, 158, "softmax")
     f.wire(xq, sxq)
-    f.wire(cells[-1], head, label="z_{s}", lx=q - 8, ly=290, anchor="end")
-    f.wire(sxq, head)
-    f.wire(head, sm)
-    f.out_arrow(sm, q, 128, "f(y | s, x, " + script_k + ")")
+    f.wire(sxq, cat)
+    f.wire(cells[-1], cat, label="top layer of z_{s}", lx=q - 8, ly=398, anchor="end")
+    f.wire(cat, w1)
+    f.wire(w1, relu)
+    f.wire(relu, w2)
+    f.wire(w2, sm)
+    f.out_arrow(sm, q, 116, "f(y | s, x, " + script_k + ")")
+    f.note(q + 46, 312, "17 → 8 · 144", anchor="start")
+    f.note(q + 46, 212, "8 → 2 · 18", anchor="start")
     f.note(30, 96, "‖ joins its inputs into one vector", anchor="start", op=0.8)
-    f.note(30, 112, "v^{∅}: the empty input, all zeros", anchor="start", op=0.8)
-    f.legend(620, ("src", "feat", "comb", "heavy", "state"))
+    f.note(30, 112, "0: the empty input, all zeros", anchor="start", op=0.8)
+    f.legend(710, ("src", "feat", "comb", "heavy", "state"))
     f.save("gru")
 
 
@@ -809,7 +810,7 @@ def deepar() -> None:
             f.wire(ys, cat)
         f.wire(xs, cat)
         ls = f.heavy(cx, 400, "LSTM", w=86, sub="1 or 2 layers")
-        wd = f.feat(cx, 336, "linear")
+        wd = f.feat(cx, 336, "W, b")
         st = f.feat(cx, 286, "Student-t")
         f.wire(cat, ls)
         f.wire(ls, wd)

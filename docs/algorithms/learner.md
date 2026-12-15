@@ -1,5 +1,32 @@
 # Prospective Learners
 
+(arch-mlp)=
+## Architecture: Pro-MLP and MLP
+
+```{image} architectures/mlp.svg
+:alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
+:class: schematic
+```
+
+*__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x$ and the 50 Fourier features $\phi(s)$ of its step $s$. Here $M = 32$, $P = 1$ and $\vert \mathcal Y \vert = 2$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
+
+Pro-MLP predicts the label of input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, among the finite set of labels $\mathcal Y$. With width $M \in \mathbb Z_{>0}$, it has:
+
+- $\phi : \mathbb Z_{>0} \to \mathbb R^{d}$: the Fourier features, with $d = 50$
+- $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
+- $W_{1} \in \mathbb R^{M \times (P + d)}$, $W_{2} \in \mathbb R^{M \times M}$ and $W_{3} \in \mathbb R^{\vert \mathcal Y \vert \times M}$: the weights
+- $b_{1}, b_{2} \in \mathbb R^{M}$ and $b_{3} \in \mathbb R^{\vert \mathcal Y \vert}$: the biases
+- $\theta = \left(W_{1}, b_{1}, W_{2}, b_{2}, W_{3}, b_{3}\right)$: the parameters
+
+$$
+\begin{array}{rcl}
+v & = & (\mathrm{std}(x), \phi(s)) \\
+h_{1} & = & \mathrm{ReLU}(W_{1} v + b_{1}) \\
+h_{2} & = & \mathrm{ReLU}(W_{2} h_{1} + b_{2}) \\
+f(\cdot \mid \phi(s), x; \theta) & = & \mathrm{softmax}(W_{3} h_{2} + b_{3})
+\end{array}
+$$
+
 ## Algorithm: the learner
 
 Keeps the samples of its latest $m$ steps, updates its parameters on them at its update steps, and predicts every later step from the latest parameters. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and updates from its last parameters at every step.
@@ -34,9 +61,9 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$ `# drops step t - m`
 > 2. **learn ($g$):** `# SL: same update, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
->         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets$ the powers of $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# scales steps 1 to t + H onto -1 to 1`
+>         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# scales steps 1 to t + H onto -1 to 1`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\mathcal S \gets$ the samples $\left(\phi_{t}(s), x_{s}, y_{s}\right)$, one for each $\left(s, x_{s}, y_{s}\right)$ in $\mathcal D_{t-m+1:t}$ `# replace each step by its time features`
+>         - $\mathcal S \gets$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# replace each step by its time features`
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
 > 3. **predict ($f$):** `# SL: predict from x alone`
@@ -79,12 +106,12 @@ The learn ($g$) step of both learners.
 <!-- step: online.choose_steps -->
 <!-- step: online.refit -->
 
-> 1. **hold out:** $r$ samples, the share $v$ of $\mathcal S$, rounded up `# SL: draws the r samples uniformly without replacement`
->     - $\mathcal D^{\mathrm{o}}$ holds the last $r$ samples, and $\mathcal D^{\mathrm{i}}$ holds the rest
+> 1. **hold out:** $r \gets \lceil v n \rceil$, with $n = \vert \mathcal S \vert$ `# SL: draws the r samples uniformly without replacement`
+>     - $\mathcal D^{\mathrm{i}} \gets \mathcal S_{1:n-r}$ and $\mathcal D^{\mathrm{o}} \gets \mathcal S_{n-r+1:n}$
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
 >         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{iterate}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch. Boosted trees: one more tree`
->         - $L_{i} \gets$ the mean over $\mathcal D^{\mathrm{o}}$ of $\ell^{\mathrm o}(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
+>         - $L_{i} \gets \frac{1}{r} \sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\ell^{\mathrm o}(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
 >         - **if** $i < I_{0}$ **then** $m_{i} \gets \infty$, and go on to the next $i$ `# too early to choose or to count against patience`
 >         - $m_{i} \gets \min_{I_{0} \le i' \le i} L_{i'}$
 >         - **if** $i \ge I_{0} + I_{\mathrm p}$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - I_{\mathrm p} + 1, \ldots, i$ **then break**
@@ -97,14 +124,4 @@ The online learner always refits. Its search and its refit both start from the l
 
 The batch MLP and the boosted trees stop by patience, with $I_{\mathrm p}$ as `n_iter_no_change` and $\delta$ as `tol`. The batch MLP, the Transformer and the GRU take $I_{0}$ as `min_iter`, default 0. The trees and the online MLP take $I_{0} = 0$. The trees default to $I_{\mathrm p} = \infty$, and the online MLP always takes it: they search all $I$ iterations and keep the best. The trees boost all $I$ trees before the search, so their patience changes $i^{\ast}$ but saves no compute. Patience never finds a lower $L_{i^{\ast}}$, since the loop without it searches a superset of the iterations.
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the loop, with `mode="batch"` or in online mode, and {class}`prolearn.prospective.ProspectiveClassifier` around the model. A batch `fit` takes `span=(1, t)`, the steps seen, so $\phi_{t}$ scales from step 1 and step $t$ even when step $t$ or the first steps hold no samples. {class}`prolearn.nn.TorchMLPClassifier` gives $\mathrm{update}$ as `fit` in batch mode and as `partial_fit` online, each taking `early_stopping`, `validation_fraction` and `validation_loss`, which sets $\ell^{\mathrm o}$: `"zero_one_loss"`, the default, or `"log_loss"`. `"prospective"` holds out the last steps, and `"classical"` draws steps at random. {class}`prolearn.ensemble.HistGradientBoostingClassifier` gives it as `fit`, with the same `validation_loss`. Both take `refit`, default `True`, which refits under either rule in `fit`. `False` keeps the best iteration's fit. `partial_fit` ignores `refit` and always refits. {class}`prolearn.baselines.YDFObliqueClassifier`, boosted trees whose splits weigh a few inputs each, gives it as `fit` with $I_{\mathrm p} = \infty$ and the prospective hold-out. It needs the `baselines` extra. For ARF, the online learner wraps {class}`prolearn.baselines.ARFClassifier`, whose own update on each new sample takes the place of $\mathrm{update}$. The comments `# step: batch.perceive`, `# step: batch.learn`, `# step: batch.predict`, `# step: batch.hold_out`, `# step: batch.choose_epochs`, `# step: batch.choose_iterations`, `# step: batch.refit`, `# step: batch.keep_best`, `# step: online.perceive`, `# step: online.learn`, `# step: online.predict`, `# step: online.hold_out`, `# step: online.choose_steps` and `# step: online.refit` mark the steps.
-
-(arch-mlp)=
-## Architecture: Pro-MLP and MLP
-
-```{image} architectures/mlp.svg
-:alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
-:class: schematic
-```
-
-*__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x$ and the 50 Fourier features $\phi(s)$ of its step $s$. Each "linear" box is a weight matrix and a bias. MLP drops that branch and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the learner. Its models are {class}`prolearn.nn.TorchMLPClassifier`, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, {class}`prolearn.baselines.YDFObliqueClassifier` and {class}`prolearn.baselines.ARFClassifier`.

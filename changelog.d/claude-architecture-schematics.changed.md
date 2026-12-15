@@ -2,4 +2,4 @@ Figures, pages and arm names say Transformer in place of TF, so Pro-TF is now Pr
 Every symbol on the algorithm and setting pages carries its space, and the Transformer's pseudocode and schematic use queries, keys and values.
 The size-and-cost page compares the Transformer with Transformer (large), in place of two Pro-Transformer arms, and draws Pro-Oblique Forest (tuned) once its runs are published. Transformer (large) was RoPE-Transformer (large).
 The notation page is gone. Each page defines its symbols where it first uses them.
-The schematics use only their pseudocode's symbols and plain words. Standard parts, such as an LSTM layer, are one box each.
+Each algorithm page opens with its architecture: the schematic, its symbols, then the predictive distribution as equations. Standard parts, such as an LSTM layer, are one box each. The long code notes are cut to links.
