@@ -8,7 +8,6 @@ Predicts each later step from its latest parameters and a context, the latest $C
 
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream
 - $f(\cdot \mid s, x, \mathcal K; \theta)$ in $\mathcal P(\mathcal Y)$, for $s \in \mathbb Z_{>0}$, $x \in \mathcal X$, $\mathcal K \in \mathcal T^{\ast}$ and $\theta \in \Theta$: a predictive distribution from a sequence model, such as a Transformer
-- $\phi : \mathbb Z_{>0} \to \Phi$: time features, for Pro-Transformer, or none. Some fit a window to the steps seen, such as polynomial features
 - $C \in \mathbb Z_{>0}$: the context length
 - $H \in \mathbb Z_{>0}$ and $w_{\Delta} \in [0, 1]$ for $\Delta = 1, \ldots, H$: the horizon and the offset weights
 - a mode: batch or online
@@ -34,24 +33,21 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$
 <!-- step: online_transformer.learn -->
 <!-- step: online_transformer.predict -->
 
-> 1. **perceive ($h$):** `# the learner keeps the time features of t, not t itself`
+> 1. **perceive ($h$):** `# same as the learner`
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$
 > 2. **infer ($u$):** `# the learner has no infer step`
 >     - $\mathcal K_{t} \gets$ the last $C$ samples of $\mathcal D_{t-m+1:t}$
 > 3. **learn ($g$):**
 >     - **if** $t \in \mathcal U$ **then**
->         - $\phi_{t} \gets$ $\phi$ fit to the steps seen, $1, \ldots, t$ `# fixed features ignore them`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's fit, with the update and held-out loss below, each token of step s carrying phi_t(s). Batch: prospective rule. Online: no hold-out and one iteration, so one update`
->     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
+>         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's fit, with the update and held-out loss below. Batch: prospective rule. Online: no hold-out and one iteration, so one update`
+>     - **else** $\theta_{t} \gets \theta_{t-1}$
 > 4. **predict ($f$):** `# the learner predicts from its parameters alone`
->     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$, each token of step $s^{\prime}$ carrying $\phi_{t}(s^{\prime})$ **end for**
+>     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$ **end for**
 
 **end for**
 
-With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive. Its time features stay $\phi_{t}$ of the last checkpoint until the next one.
-
-Online, the time features are fit to every step seen, though the buffer keeps only the latest $m$ samples, as in {doc}`the prospective learner <learner>`. Each update recomputes the features of the buffer's tokens under $\phi_{t}$.
+With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive.
 
 **The batch update.** $\mathrm{update}(\theta, \mathcal S)$ is one epoch of gradient steps from $\theta$ on the loss below, with $t^{\prime} \in \mathbb Z_{>0}$ the last step of $\mathcal S$. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the predict ($f$) step: a context that ends at some step, and a query some offset later.
 
