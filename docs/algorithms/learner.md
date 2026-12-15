@@ -79,12 +79,12 @@ The learn ($g$) step of both learners.
 <!-- step: online.choose_steps -->
 <!-- step: online.refit -->
 
-> 1. **hold out:** $r$ units, the share $v$ of the units in $\mathcal S$, rounded up. A unit is a step in batch, so a step's samples stay together, and a sample online `# SL: draws the r units uniformly without replacement`
->     - $\mathcal D^{\mathrm{o}}$ holds the samples of the last $r$ units, and $\mathcal D^{\mathrm{i}}$ holds the rest
+> 1. **hold out:** $r$ samples, the share $v$ of $\mathcal S$, rounded up `# SL: draws the r samples uniformly without replacement`
+>     - $\mathcal D^{\mathrm{o}}$ holds the last $r$ samples, and $\mathcal D^{\mathrm{i}}$ holds the rest
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
 >         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{iterate}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch. Boosted trees: one more tree`
->         - $L_{i} \gets$ the mean over the $r$ held-out units of each unit's mean of $\ell^{\mathrm o}(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
+>         - $L_{i} \gets$ the mean over $\mathcal D^{\mathrm{o}}$ of $\ell^{\mathrm o}(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
 >         - **if** $i < I_{0}$ **then** $m_{i} \gets \infty$, and go on to the next $i$ `# too early to choose or to count against patience`
 >         - $m_{i} \gets \min_{I_{0} \le i' \le i} L_{i'}$
 >         - **if** $i \ge I_{0} + I_{\mathrm p}$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - I_{\mathrm p} + 1, \ldots, i$ **then break**
