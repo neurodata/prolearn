@@ -154,3 +154,11 @@ html[data-theme="dark"] .toc-entry a.nav-link.active {
 .sphx-glr-download-link-note {
   display: none;
 }
+
+/* The network schematics are dark ink on no background. In dark mode the theme
+   puts images on a white card. A schematic instead shows the page through, with
+   its ink inverted to light and its green and blue keeping their hues. */
+html[data-theme="dark"] .bd-content img.schematic:not(.only-dark) {
+  background-color: transparent;
+  filter: invert(1) hue-rotate(180deg);
+}

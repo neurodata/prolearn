@@ -9,7 +9,8 @@ numbers on wires are widths. Run from the repository's top:
 
 It writes docs/algorithms/architectures/*.svg, which the docs commit, and a
 test checks that they match this script. Every size in a label comes from
-the code or a published config, as docs/algorithms/architectures.md lists.
+the code or a published config, as each figure's caption says. The ink is dark
+on no background, and docs/_static/theme.css inverts it in dark mode.
 """
 
 from __future__ import annotations
@@ -503,9 +504,10 @@ def mlp() -> None:
     f.note(56, 98, "input", fs=10)
     f.note(56, 198, "step", fs=10)
     f.note(
-        150,
+        30,
         284,
         "MLP, with no prefix, drops this branch: 1 input, 1,186 weights",
+        anchor="start",
         fs=10.5,
         op=0.8,
     )

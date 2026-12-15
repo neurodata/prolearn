@@ -46,3 +46,27 @@ A sample keeps its raw step here, as for the context learners: the history $\mat
 **Qwen.** The worker in `baselines/qwen/` starts a vLLM server on the job's GPU and posts each call to its chat endpoint, at most 4 at a time. The model is `Qwen/Qwen3.5-0.8B` in bf16, under Apache-2.0. Thinking is off, with the model card's sampling for that mode. Each call asks for at most $Q = 20$ query rows. Asked for all $H = 200$ rows of a future at once, a pilot left most rows unlabeled. With thinking on and capped at 2048 tokens, a pilot run wrote no labels: past the cap the model kept reasoning. The retry rule, the prompt and the failure rule are Astra's. Each checkpoint records the tokens, calls, bad replies, unlabeled rows and GPU-seconds. Its FLOPs are an estimate, 2 FLOPs per parameter per token.
 
 **Gemma.** The worker in `baselines/gemma/` is Qwen's with the model swapped: `google/gemma-4-E2B-it` in bf16, under Apache-2.0, with Gemma 4's reasoning parser. Thinking is off, with the model card's sampling, and each call asks for at most $Q = 20$ query rows. It records what Qwen records. Its FLOPs estimate counts the language model's 2.3B parameters and leaves out its per-layer embedding tables, which are only looked up.
+
+## Architectures
+
+prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `main` held. The figures follow the configs on `main` in December 2026. GPT-6.2 Astra is not drawn, since OpenAI does not publish its architecture.
+
+(arch-qwen)=
+### Qwen
+
+```{image} architectures/qwen.svg
+:alt: Qwen, which reads the history as text and writes a label per query row
+:class: schematic
+```
+
+*__Figure 1.__ Qwen reads the history as text and writes a label for each query row. (a) prolearn builds one prompt per chunk of at most 20 query rows, and reads one line `i,y` per row from the reply, as in the pseudocode above. (b) Qwen3.5-0.8B stacks six groups of three Gated DeltaNet layers and one gated attention layer. The DeltaNet layers keep a fixed-size state. The attention layers keep a cache that grows with the context. Its sizes come from its [config](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/config.json). {class}`prolearn.baselines.QwenClassifier` wraps it.*
+
+(arch-gemma)=
+### Gemma
+
+```{image} architectures/gemma.svg
+:alt: Gemma 4 E2B, sliding-window and full-attention layers with per-layer embeddings
+:class: schematic
+```
+
+*__Figure 2.__ Gemma runs the same text protocol as Qwen with another model. Gemma 4 E2B repeats four sliding-window layers and one full-attention layer seven times. Each layer also reads its own per-token embedding. Logits are capped at $z \mapsto 30 \tanh(z / 30)$. Its sizes come from its [config](https://huggingface.co/google/gemma-4-E2B-it/blob/main/config.json). The config also sets `use_double_wide_mlp` and `num_kv_shared_layers`, which the model card does not explain, so the figure prints them without interpreting them. {class}`prolearn.baselines.GemmaClassifier` wraps it.*

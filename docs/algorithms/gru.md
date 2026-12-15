@@ -44,3 +44,13 @@ The GRU reaches each query by ticking on through the steps up to the query's ste
 A query at offset $\Delta$ reads $z_{t+\Delta}$, which does not depend on its input. So one roll forward per context, to its farthest query, serves all its queries, in training and in prediction. The roll forward feeds empty inputs, though the future's inputs are known at prediction, so each query's prediction stays independent of the others.
 
 **Code.** {class}`prolearn.nn.TorchGRUClassifier` with `rollout=True`. The comments `# step: stepwise_gru.embed`, `# step: stepwise_gru.recur`, `# step: stepwise_gru.roll` and `# step: stepwise_gru.read` mark the steps.
+
+(arch-gru)=
+## Architecture
+
+```{image} architectures/gru.svg
+:alt: The GRU, unrolled over the context and then over empty inputs to the query step
+:class: schematic
+```
+
+*__Figure 1.__ The GRU reads the context oldest first, then ticks forward on empty inputs to the query's step, so any clock it keeps lives in its state. (a) Each input joins the standardized $x$ and the one-hot label, and the empty input is all zeros. The cell $\gamma$ is two stacked GRU layers of 16, which carry their states across steps (blue). The head joins the top state at the query's step with the query's standardized $x$. (b) One GRU layer, as `torch.nn.GRU` computes it. It has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it.*
