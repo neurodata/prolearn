@@ -1,0 +1,92 @@
+{
+  "arm": "batch-ydf-tuned-harmonic",
+  "seed": 3,
+  "tree": "d4f044ea3a40816b3a665759eee82b21aa3db203",
+  "run": {
+    "algorithm": "Pro-Oblique Forest (tuned)",
+    "family": "batch YDF",
+    "mode": "batch",
+    "time_features": "harmonic",
+    "seed": 3,
+    "checkpoints": [
+      0,
+      50,
+      100,
+      150,
+      200,
+      250,
+      300,
+      350,
+      400,
+      450,
+      500
+    ],
+    "checkpoint_spacing": "linear",
+    "weights": "uniform",
+    "horizon": 200,
+    "n_futures": 100,
+    "learner": "YDF GradientBoostedTreesLearner, sparse oblique splits",
+    "max_iter": 45,
+    "early_stopping": "prospective",
+    "validation_fraction": 0.2,
+    "validation_loss": "zero_one_loss",
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 5,
+    "projection_density": 2.0,
+    "n_directions": 1000,
+    "git": {
+      "sha": "7c31ec12842766f64adf7551d4dc07abb91104e8",
+      "dirty": false
+    }
+  },
+  "setting": {
+    "name": "periodic-single",
+    "params": {
+      "n_steps": 500,
+      "period": 10,
+      "samples_per_step": 1
+    }
+  },
+  "reference": {
+    "bayes": {
+      "value": 0.0
+    },
+    "chance": {
+      "value": 0.5
+    }
+  },
+  "resources": {
+    "energy": {
+      "source": null,
+      "idle_watts": {
+        "value": null,
+        "status": "absent"
+      },
+      "other_load": true
+    },
+    "hardware": {
+      "chip": "Apple M4",
+      "gpu": null,
+      "memory_bytes": 25769803776,
+      "os": "macOS-15.7.3-arm64-arm-64bit-Mach-O"
+    },
+    "versions": {
+      "python": "3.14.3",
+      "prolearn": "0.1.0.dev0",
+      "numpy": "2.5.5",
+      "scikit-learn": "1.9.1",
+      "torch": "2.15.0",
+      "jsonschema": "4.26.0",
+      "zeus": null
+    },
+    "git": {
+      "sha": "7c31ec12842766f64adf7551d4dc07abb91104e8",
+      "dirty": false
+    }
+  },
+  "environment": {
+    "torch_threads": 4,
+    "uv_lock_sha256": "54ef446a737067903674fa82680d9ea4d335cf6b972699ddde7eaf2186332739"
+  }
+}
