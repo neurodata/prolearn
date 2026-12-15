@@ -1,7 +1,9 @@
 # Prospective Learners
 
 (arch-mlp)=
-## Architecture: Pro-MLP and MLP
+## Architecture: $f$ for Pro-MLP and MLP
+
+The {ref}`learner's <the-learner>` decide ($f$) step calls this network.
 
 ```{image} architectures/mlp.svg
 :alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
@@ -27,7 +29,8 @@ f(\cdot \mid \phi(s), x; \theta) & = & \mathrm{softmax}(W_{3} h_{2} + b_{3})
 \end{array}
 $$
 
-## Algorithm: the learner
+(the-learner)=
+## The learner
 
 **Input:**
 
@@ -57,27 +60,24 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 
 > 1. **perceive ($h$):** `# SL: store (x_t, y_t), without t`
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$ `# drops step t - m`
-> 2. **learn ($g$):** `# SL: same update, with x alone`
+> 2. **learn ($g$):** call {ref}`update <update>` `# SL: same update, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
 >         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# scales steps 1 to t + H onto -1 to 1`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\mathcal S \gets$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# replace each step by its time features`
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
-> 3. **decide ($f$):** `# SL: decide from x alone`
+> 3. **decide ($f$):** call $f$, such as {ref}`Pro-MLP <arch-mlp>` `# SL: decide from x alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid \phi_{t}(s),x_{s};\theta_{t})$ **end for**
 
 **end for**
 
 With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$.
 
-Monomial features rescale as $t$ grows. An online learner recomputes the features of its buffer's samples under $\phi_{t}$ at each update, so the features change for samples its parameters have already trained on.
+(update)=
+## Subroutine: $\mathrm{update}$
 
-A step may hold several samples or none. The online buffer then counts samples, not steps. Perceive ($h$) keeps the latest $m$ samples.
-
-## Algorithm: $\mathrm{update}$
-
-The learn ($g$) step of both learners.
+The learn ($g$) step of both learners calls it.
 
 **Input:**
 

@@ -2,7 +2,7 @@
 
 A learner family can be tuned once, at a target size, on a tuning setting that no experiment uses. {ref}`Block parity <block-parity>` is the tuning setting. Two tuned recipes appear in figures: Pro-MLP and MLP on the switching task with Poisson samples, and Pro-Oblique Forest. The other learners take the defaults that {doc}`the algorithms page <index>` gives.
 
-## Algorithm: tuning at a target size
+## Tuning at a target size
 
 Searches two rounds of grids over three axes, each cell at a parameter count near a target. Round 2 centers on round 1's best cell.
 

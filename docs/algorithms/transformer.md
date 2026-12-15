@@ -4,7 +4,9 @@ The Transformer fills the predictive distribution $f$ of {doc}`the context learn
 
 (arch-transformer)=
 (rope-transformer)=
-## Architecture
+## Architecture: $f$
+
+The {ref}`context learner's <the-context-learner>` decide ($f$) step calls this network.
 
 ```{image} architectures/transformer.svg
 :alt: The Transformer, one block of rotary attention over tokens of x and label

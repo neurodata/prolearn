@@ -6,7 +6,9 @@ An earlier GRU reached the query by a learned embedding of the query's offset fr
 
 (arch-gru)=
 (step-gru)=
-## Architecture
+## Architecture: $f$
+
+The {ref}`context learner's <the-context-learner>` decide ($f$) step calls this network.
 
 ```{image} architectures/gru.svg
 :alt: The GRU, unrolled over the context and then over empty inputs to the query step

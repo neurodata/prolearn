@@ -423,9 +423,7 @@ class ResourceMeter:
         if self._current is not None:
             raise RuntimeError("meter calls cannot nest")
         if step == "decide" and not _is_count(n_samples, minimum=1):
-            raise ValueError(
-                "a 'decide' call needs an integer n_samples of at least 1"
-            )
+            raise ValueError("a 'decide' call needs an integer n_samples of at least 1")
         self._flush()
         call = _Call(step=step, start=0.0, n_samples=n_samples)
         counter = self._flop_counter() if self.torch_flops else None

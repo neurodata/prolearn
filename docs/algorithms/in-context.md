@@ -26,7 +26,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 
 *__Figure 2.__ Gemma runs the same text protocol as Qwen with another model. Gemma 4 E2B repeats four sliding-window layers and one full-attention layer seven times. Each layer also reads its own per-token embedding. A scaled tanh caps the scores at 30 in size. Its sizes come from its [config](https://huggingface.co/google/gemma-4-E2B-it/blob/main/config.json). The config also sets `use_double_wide_mlp` and `num_kv_shared_layers`, which the model card does not explain, so the figure leaves them out. {class}`prolearn.baselines.GemmaClassifier` wraps it.*
 
-## Algorithm: labeling futures in context
+## Labeling futures in context
 
 **Input:**
 

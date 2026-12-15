@@ -1,6 +1,7 @@
 # Prospective Context Learners
 
-## Algorithm: the context learner
+(the-context-learner)=
+## The context learner
 
 Predicts each later step from its latest parameters and a context, the latest $C$ samples.
 
@@ -38,12 +39,12 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$
 > 2. **update beliefs ($u$):** `# its beliefs are the context. The learner has none`
 >     - $\mathcal K_{t} \gets \mathcal D_{t-C+1:t}$
-> 3. **learn ($g$):**
+> 3. **learn ($g$):** call {ref}`update <update>`
 >     - **if** $t \in \mathcal U$ **then**
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's update, on the losses below`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
-> 4. **decide ($f$):** `# the learner decides from its parameters alone`
+> 4. **decide ($f$):** call $f$, such as the {ref}`Transformer <arch-transformer>` or the {ref}`GRU <arch-gru>` `# the learner decides from its parameters alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$ **end for**
 
 **end for**
