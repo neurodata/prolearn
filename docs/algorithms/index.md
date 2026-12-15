@@ -62,14 +62,14 @@ An arm's name is its learner class, with prefixes and suffixes for its time feat
 - The MLP trains by SGD with momentum at a constant rate of 0.3. On switching with Poisson samples and on hierarchical Markov it has one hidden layer of 52 units, and trains by AdaGrad at a rate of 0.3 with weight decay 0.03.
 - The Forest boosts up to 100 new trees at each checkpoint. The Oblique Forest boosts up to 45, of 31 leaves each, at a rate of 0.05, and tries 1000 sparse directions per node.
 - The Transformer and GRU train on contexts of 64 samples, each paired with later samples up to $H$ steps ahead. Early stopping holds out their latest 20% of steps.
-- Monomial features refit their window at each checkpoint.
+- Monomial features update their window at each checkpoint.
 
 **Online.** Prefix *O*. At each step with samples the learner updates from its last parameters on a buffer of its latest samples.
 
 - OMLP's buffer holds its latest 8 samples. It holds out 2 at random, the latest 2 for a Pro- arm, searches up to 10 AdaGrad steps on the other 6, then takes the best step count, possibly none, on all 8. AdaGrad steps at a constant rate of 0.1.
 - OForest is a different model built for streams: an adaptive random forest of 100 Hoeffding trees (Gomes et al. 2017), {class}`prolearn.baselines.ARFClassifier`, from River. It learns each sample once, as it arrives, and replaces a tree whose errors drift. With monomial features it computes each sample's features once, under the window when it arrives.
 - OTransformer and OGRU take one gradient step per update on their latest 64 samples as queries, each with a context that ends at an offset drawn from the evaluation's weights.
-- Monomial features refit their window at every step, and the buffer's features are recomputed.
+- Monomial features update their window at every step, and the buffer's features are recomputed.
 
 **Training FLOPs.** The MLPs', Transformers' and GRUs' training FLOPs are measured by torch's FLOP counter. The trees' are estimated: the Forest's from its node counts, the OForest's from River's source and each tree's node snapshot, and the oblique boosted trees' from YDF's source and the fitted trees. DeepAR's are estimated by torch's FLOP counter, with oneDNN off so the counter sees the recurrent layer's matrix products.
 

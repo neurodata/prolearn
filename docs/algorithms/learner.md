@@ -98,11 +98,11 @@ The learn ($g$) step of both learners calls it.
 <!-- step: batch.hold_out -->
 <!-- step: batch.choose_epochs -->
 <!-- step: batch.choose_iterations -->
-<!-- step: batch.refit -->
+<!-- step: batch.iterate -->
 <!-- step: batch.keep_best -->
 <!-- step: online.hold_out -->
 <!-- step: online.choose_steps -->
-<!-- step: online.refit -->
+<!-- step: online.iterate -->
 
 > 1. **hold out:** $r \gets \lceil v n \rceil$, with $n = \vert \mathcal S \vert$ `# SL: draws the r samples uniformly without replacement`
 >     - $\mathcal D^{\mathrm{i}} \gets \mathcal S_{1:n-r}$ and $\mathcal D^{\mathrm{o}} \gets \mathcal S_{n-r+1:n}$
@@ -115,7 +115,7 @@ The learn ($g$) step of both learners calls it.
 >         - **if** $i \ge I_{0} + I_{\mathrm p}$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - I_{\mathrm p} + 1, \ldots, i$ **then break**
 >     - **end for**, with $\bar I$ the last $i$ the loop ran
 >     - $i^{\ast} \gets \arg\min_{I_{0} \le i \le \bar I} L_{i}$, the smallest on ties
-> 3. **refit:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
+> 3. **iterate:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
 >     - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{iterate}(\theta, \mathcal S)$ **end for**
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the learner. Its models are {class}`prolearn.nn.TorchMLPClassifier`, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, {class}`prolearn.baselines.YDFObliqueClassifier` and {class}`prolearn.baselines.ARFClassifier`.
