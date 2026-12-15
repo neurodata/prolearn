@@ -52,4 +52,4 @@ At signal 2, each block of block parity has the Bayes risk below, alone and toge
 | 8 | 15.6% | 0.023% |
 | 9 | 17.1% | 0.014% |
 
-- **`block-parity`** takes blocks of sizes 2 to 9, $d = 51$ and $\mu = 2$, with one sample per step for $T = 500$ steps and a horizon of $H = 200$ steps. It tunes the learner families, and no experiment runs it. {doc}`The example </auto_examples/plot_make_block_parity>` draws the figure.
+- **`block-parity`** takes blocks of sizes 2 to 9, $d = 51$ and $\mu = 2$, with one sample per step for $T = 500$ steps and a horizon of $H = 200$ steps. No experiment runs it. {doc}`The example </auto_examples/plot_make_block_parity>` draws the figure.

@@ -4,4 +4,4 @@ The size-and-cost page draws the Transformer in place of two Pro-Transformer arm
 The notation page is gone. Each page defines its symbols where it first uses them.
 Each algorithm page opens with its architecture: the schematic, its symbols, then the predictive distribution as equations. Standard parts, such as an LSTM layer, are one box each. The long code notes are cut to links.
 The algorithm steps are perceive, update beliefs, decide and learn. Decide was predict, and update beliefs was infer. `ResourceMeter.measure` takes `"decide"` in place of `"predict"`. The `predict` methods keep their name.
-The tuning page gives the procedure alone. The settings the figures use are on the algorithms page.
+The tuning page is gone. The algorithms page gives the settings the figures use.

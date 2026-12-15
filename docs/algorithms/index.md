@@ -85,5 +85,4 @@ transformer
 in-context
 deepar
 chronos2
-tuning
 ```
