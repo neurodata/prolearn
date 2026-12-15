@@ -30,6 +30,7 @@ Decide ($f$) computes the equations below, for one sample per step:
 - $W_{1} \in \mathbb R^{N \times (M / 2 + P)}$, $W_{2} \in \mathbb R^{L \times N}$, $b_{1} \in \mathbb R^{N}$ and $b_{2} \in \mathbb R^{L}$: the head's weights and biases
 - $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
 - $e : \mathcal Y \to \lbrace 0, 1\rbrace^{L}$: the one-hot code of a label
+- $\mathbb 1[r \le t]$: 1 for a step $r$ up to $t$, and 0 after it, so every input past the context is zero
 - $\theta \in \Theta$: the parameters, which are the GRU's weights and $W_{1}, b_{1}, W_{2}, b_{2}$
 
 Here $r$ runs over $t_{0}, \ldots, s$, from $z_{t_{0}-1} = 0$. The right-hand column gives the space of each left-hand side:
@@ -40,19 +41,17 @@ Here $r$ runs over $t_{0}, \ldots, s$, from $z_{t_{0}-1} = 0$. The right-hand co
 <!-- step: stepwise_gru.read -->
 
 $$
-\begin{array}{rclll}
-v_{r} & = & (\mathrm{std}(x_{r}), e(y_{r})) & \in \mathbb R^{P + L} & r \le t \\
-v_{r} & = & 0 & \in \mathbb R^{P + L} & r > t \\
-z_{r} & = & \mathrm{GRU}(z_{r-1}, v_{r}) & \in \mathbb R^{M} & \\
-h_{1} & = & \mathrm{ReLU}(W_{1} (\bar z_{s}, \mathrm{std}(x)) + b_{1}) & \in \mathbb R^{N} &
+\begin{array}{rcll}
+v_{r} & = & \mathbb 1[r \le t] \, (\mathrm{std}(x_{r}), e(y_{r})) & \in \mathbb R^{P + L} \\
+z_{r} & = & \mathrm{GRU}(z_{r-1}, v_{r}) & \in \mathbb R^{M} \\
+h_{1} & = & \mathrm{ReLU}(W_{1} (\bar z_{s}, \mathrm{std}(x)) + b_{1}) & \in \mathbb R^{N} \\
+f(\cdot \mid s, x, \mathcal K_{t}; \theta) & = & \mathrm{softmax}(W_{2} h_{1} + b_{2}) & \in [0, 1]^{L}
 \end{array}
 $$
 
-$$f(\cdot \mid s, x, \mathcal K_{t}; \theta) = \mathrm{softmax}(W_{2} h_{1} + b_{2}) \in [0, 1]^{L}$$
-
 Every left-hand side is a vector, and $f$ holds one probability per label.
 
-**Inside the GRU.** Each layer keeps a state $z \in \mathbb R^{M / 2}$. At each step it reads an input $v$ and replaces $z$ with $z^{\prime}$, a mix of the old state and a new candidate $\tilde z$. Two gates, $\alpha$ and $\beta$, with entries between 0 and 1, set how much of the old state the candidate reads and how much of it stays:
+**Inside the GRU.** Each layer keeps a state $z \in \mathbb R^{M / 2}$. At each step it reads an input $v$ and replaces $z$ with $z^{\prime}$, a mix of the old state and a new candidate $\tilde z$. The reset gate $\alpha$ sets how much of the old state the candidate reads. The update gate $\beta$ sets how much of the old state stays:
 
 $$
 \begin{array}{rcll}
@@ -64,5 +63,12 @@ z^{\prime} & = & \beta \odot z + (1 - \beta) \odot \tilde z & \in \mathbb R^{M /
 $$
 
 Here $\sigma$ is the logistic function and $\odot$ multiplies entry by entry. The first layer's input is $v_{r} \in \mathbb R^{P + L}$. The second's is the first's new state, in $\mathbb R^{M / 2}$. Each layer has its own weights, and both use the same ones at every step.
+
+```{image} architectures/gru_layer.svg
+:alt: One GRU layer, whose two gates and candidate state make its new state
+:class: schematic
+```
+
+*__Figure 2.__ One layer of a GRU box in Figure 1, at one step. The input $v$ and the old state $z$ make both gates and the candidate, and the update gate mixes $z$ with the candidate.*
 
 **Empty steps.** A sample's input always holds a 1, from its label's code: with two labels, $e(y)$ is (1, 0) or (0, 1). An empty step's input is all zeros, so the GRU can tell the two apart. A query at offset $\Delta$ reads $z_{t+\Delta}$, which does not depend on its input. So one roll forward per context, to its farthest query, serves all its queries, in training and in prediction. The roll forward feeds empty inputs, though the future's inputs are known at prediction, so each query's prediction stays independent of the others.

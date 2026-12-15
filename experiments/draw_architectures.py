@@ -444,80 +444,76 @@ def mlp() -> None:
 
 def transformer() -> None:
     """Draw the Transformer, from samples to prediction, with attention as one box."""
-    f = Fig(680, 460)
+    f = Fig(680, 420)
     script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
+    star = "\N{BLACK STAR}"
     f.title("Transformer: the query's token reads the context's tokens")
-    y_in, y_tok, y_att = 384, 314, 226
-    f.heavy(340, y_att, "attention block (Figure 2)", w=620, h=44, fs=16)
-    for cx, r, inputs in (
-        (115, "t₀", "std(x_{t₀}), y_{t₀}"),
-        (315, "t", "std(x_{t}), y_{t}"),
-        (545, "s", "std(x), \N{BLACK STAR}"),
+    y_in, y_tok, y_att, q = 344, 274, 198, 510
+    f.heavy(340, y_att, "attention block (Figure 2)", w=640, h=44, fs=16)
+    for cx, r, inputs, x, y in (
+        (170, "r", "x_{r}, y_{r}", "x_{r}", "y_{r}"),
+        (q, "s", f"x, {star}", "x", star),
     ):
-        inp = f.feat(cx, y_in, inputs, w=124, h=32, fs=14)
-        tok = f.feat(cx, y_tok, "W_{in}, E, RMSNorm", w=156, h=32, fs=14)
+        inp = f.feat(cx, y_in, inputs, w=84, h=32, fs=14)
+        token = f"a_{{{r}}} = RMSNorm(W_{{in}} std({x}) + E({y}))"
+        tok = f.feat(cx, y_tok, token, w=292, h=32, fs=14)
         f.wire(inp, tok)
         f.path(f"M {cx} {y_tok - 18} L {cx} {y_att + 25}")
-        f.note(cx + 9, 276, "a_{" + r + "}", fs=14, anchor="start", op=0.8)
-        f.note(cx, 422, "step " + r, fs=13, op=0.8)
-    f.note(215, y_tok + 5, "⋯", fs=16, op=1)
-    f.note(215, 446, "the context", fs=13, op=0.8)
-    f.note(545, 446, "the query, with no label yet", fs=13, op=0.8)
-    q = 545
-    head = f.feat(q, 158, "RMSNorm, W_{head}, 15 tanh(· / 15)", w=236, h=32, fs=13.5)
-    soft = f.feat(q, 102, "softmax", w=84, h=32, fs=14)
-    f.path(f"M {q} {y_att - 24} L {q} 177")
-    f.note(q + 9, 194, "z", fs=14, anchor="start", op=0.8)
+        f.note(cx + 9, 243, "a_{" + r + "}", fs=14, anchor="start", op=0.8)
+    f.note(170, 384, "each context step r, from t₀ to t", fs=13, op=0.8)
+    f.note(q, 384, "the query, at step s, with no label yet", fs=13, op=0.8)
+    head = f.feat(q, 130, "c = 15 tanh(W_{head} RMSNorm(z) / 15)", w=272, h=32, fs=14)
+    soft = f.feat(q, 80, "softmax(c)", w=100, h=32, fs=14)
+    f.path(f"M {q} {y_att - 24} L {q} 149")
+    f.note(q + 9, 167, "z", fs=14, anchor="start", op=0.8)
     f.wire(head, soft)
-    f.out_arrow(soft, q, 66, "f(y | s, x, " + script_k + "_{t})", fs=15)
+    f.path(f"M {q - 52} 80 L {q - 92} 80")
+    f.note(q - 100, 85, "f(y | s, x, " + script_k + "_{t})", fs=15, anchor="end", op=1)
     f.save("transformer")
 
 
 def transformer_block() -> None:
     """Draw the Transformer's attention block, for the query's token."""
-    f = Fig(680, 560)
+    f = Fig(680, 496)
     f.title("The attention block, for the query's token")
-    q, k, v = 140, 350, 545
-    a_s = f.source(q, 496, "a_{s}", r=19, fs=15)
-    a_r = f.source(k, 496, "a_{r}", r=19, fs=15)
-    f.note(q, 536, "the query's token", fs=13, op=0.8)
-    f.note(k, 536, "each token, the context's and the query's", fs=13, op=0.8)
-    norm_s = f.feat(q, 432, "λ, RMSNorm", w=110, h=32, fs=14)
-    norm_r = f.feat(k, 432, "λ, RMSNorm", w=110, h=32, fs=14)
+    q, k, v = 148, 374, 556
+    bar = "a\N{COMBINING MACRON}"
+    y_a, y_norm, y_qkv, y_p, y_b, y_z = 430, 366, 300, 234, 168, 102
+    a_s = f.source(q, y_a, "a_{s}", r=19, fs=15)
+    a_r = f.source(k, y_a, "a_{r}", r=19, fs=15)
+    f.note(q, 470, "the query's token", fs=13, op=0.8)
+    f.note(k, 470, "each token, the context's and the query's", fs=13, op=0.8)
+    norm_s = f.feat(q, y_norm, bar + "_{s} = RMSNorm(λ a_{s})", w=174, h=32, fs=14)
+    norm_r = f.feat(k, y_norm, bar + "_{r} = RMSNorm(λ a_{r})", w=174, h=32, fs=14)
     f.wire(a_s, norm_s)
     f.wire(a_r, norm_r)
-    y_qkv, y_att = 364, 288
-    to_q = f.feat(q, y_qkv, "W_{Q}, R(·, s), 1.2 RMSNorm", w=194, h=32, fs=13)
-    to_k = f.feat(k, y_qkv, "W_{K}, R(·, r), 1.2 RMSNorm", w=194, h=32, fs=13)
-    f.feat(v, y_qkv, "W_{V}", w=64, h=32, fs=14)
+    to_q = f.feat(
+        q, y_qkv, "q = 1.2 RMSNorm(R(W_{Q} " + bar + "_{s}, s))", w=212, h=32, fs=13
+    )
+    to_k = f.feat(
+        k, y_qkv, "k_{r} = 1.2 RMSNorm(R(W_{K} " + bar + "_{r}, r))", w=218, h=32, fs=13
+    )
+    f.feat(v, y_qkv, "v_{r} = W_{V} " + bar + "_{r}", w=110, h=32, fs=14)
     f.wire(norm_s, to_q)
     f.wire(norm_r, to_k)
-    f.path(f"M {k + 57} 432 L {v} 432 L {v} {y_qkv + 19}")
-    att = f.heavy(
-        k,
-        y_att,
-        "sum of v_{r}, weighted by p_{r} = softmax(q · k_{r} / √M)",
-        w=470,
-        h=40,
-        fs=15,
+    f.path(f"M {k + 89} {y_norm} L {v} {y_norm} L {v} {y_qkv + 19}")
+    f.feat(
+        261,
+        y_p,
+        "p_{r} = exp(q · k_{r} / √M) / Σ_{r\N{PRIME}} exp(q · k_{r\N{PRIME}} / √M)",
+        w=356,
+        h=32,
+        fs=14,
     )
-    for cx, label in ((q, "q"), (k, "k_{r}"), (v, "v_{r}")):
-        f.path(f"M {cx} {y_qkv - 18} L {cx} {y_att + 23}")
-        f.note(cx + 9, 332, label, fs=14, anchor="start", op=0.8)
-    w_o = f.feat(k, 232, "W_{O}", w=64, h=32, fs=14)
-    add1 = f.comb(k, 182, "+", r=13, fs=17)
-    ff = f.feat(k, 128, "RMSNorm, W_{1}, ReLU^{2}, W_{2}", w=212, h=32, fs=14)
-    add2 = f.comb(k, 78, "+", r=13, fs=17)
-    f.wire(att, w_o)
-    f.wire(w_o, add1)
-    f.wire(add1, ff)
-    f.wire(ff, add2)
-    f.path(f"M {q - 22} 496 L 24 496 L 24 182 L {k - 17} 182")
-    f.note(33, 260, "\N{MULTIPLICATION SIGN} λ", fs=14, anchor="start", op=0.8)
-    f.path(f"M {k + 15} 182 L 490 182 L 490 78 L {k + 17} 78")
-    f.note(k + 24, 174, "b", fs=14, anchor="start", op=0.8)
-    f.out_arrow(add2, k, 52, None)
-    f.note(k + 9, 56, "z", fs=14, anchor="start", op=0.8)
+    f.path(f"M {q} {y_qkv - 18} L {q} {y_p + 19}")
+    f.path(f"M {k} {y_qkv - 18} L {k} {y_p + 19}")
+    b = f.heavy(k, y_b, "b = λ a_{s} + W_{O} Σ_{r} p_{r} v_{r}", w=232, h=36, fs=15)
+    f.path(f"M {k} {y_p - 18} L {k} {y_b + 21}")
+    f.path(f"M {v} {y_qkv - 18} L {v} {y_b} L {k + 121} {y_b}")
+    f.path(f"M {q - 22} {y_a} L 22 {y_a} L 22 {y_b} L {k - 121} {y_b}")
+    z = f.feat(k, y_z, "z = b + W_{2} ReLU(W_{1} RMSNorm(b))^{2}", w=272, h=32, fs=14)
+    f.wire(b, z)
+    f.out_arrow(z, k, 64, "to the head", fs=14)
     f.save("transformer_block")
 
 
@@ -561,6 +557,50 @@ def gru() -> None:
     f.wire(hidden, out)
     f.out_arrow(out, q, 78, "f(y | s, x, " + script_k + "_{t})", fs=15)
     f.save("gru")
+
+
+def gru_layer() -> None:
+    """Draw what one layer of the GRU computes at one step."""
+    f = Fig(680, 372)
+    old, cand, dot = "z", "z\N{COMBINING TILDE}", "\N{CIRCLED DOT OPERATOR}"
+    new, reset = "z\N{PRIME}", "\N{GREEK SMALL LETTER ALPHA}"
+    sigma = "\N{GREEK SMALL LETTER SIGMA}"
+    f.title("Inside the GRU: one layer, at one step")
+    y_in, y_gate, y_cand, y_new = 316, 236, 168, 100
+    f.feat(340, y_in, "v, z", w=72, h=32, fs=14)
+    f.note(340, 350, "the layer's input and its old state", fs=13, op=0.8)
+    for cx, gate in ((142, reset), (540, "β")):
+        label = f"{gate} = {sigma}(W_{{{gate}}} (v, z) + b_{{{gate}}})"
+        f.feat(cx, y_gate, label, w=196, h=32, fs=14)
+    f.feat(
+        186,
+        y_cand,
+        f"{cand} = tanh(W_{{v}} v + b_{{v}} + {reset} {dot} (W_{{z}} z + b_{{z}}))",
+        w=284,
+        h=32,
+        fs=14,
+    )
+    minus = "\N{MINUS SIGN}"
+    mix = f.heavy(
+        340,
+        y_new,
+        f"{new} = β {dot} {old} + (1 {minus} β) {dot} {cand}",
+        w=236,
+        h=36,
+        fs=15,
+    )
+    f.path(f"M 302 {y_in} L 142 {y_in} L 142 {y_gate + 19}")
+    f.path(f"M 378 {y_in} L 540 {y_in} L 540 {y_gate + 19}")
+    f.path(f"M 316 {y_in - 18} L 316 {y_cand + 19}")
+    f.path(f"M 352 {y_in - 18} L 352 {y_new + 21}")
+    f.path(f"M 142 {y_gate - 18} L 142 {y_cand + 19}")
+    f.path(f"M 270 {y_cand - 18} L 270 {y_new + 21}")
+    f.path(f"M 540 {y_gate - 18} L 540 {y_new} L 461 {y_new}")
+    f.note(151, 284, "reset gate", fs=13, anchor="start", op=0.8)
+    f.note(531, 284, "update gate", fs=13, anchor="end", op=0.8)
+    f.note(361, 208, "z", fs=14, anchor="start", op=0.8)
+    f.out_arrow(mix, 340, 62, "the layer's new state", fs=14)
+    f.save("gru_layer")
 
 
 def deepar() -> None:
@@ -746,6 +786,7 @@ if __name__ == "__main__":
         "transformer",
         "transformer_block",
         "gru",
+        "gru_layer",
         "deepar",
         "chronos2",
         "chronos2_model",

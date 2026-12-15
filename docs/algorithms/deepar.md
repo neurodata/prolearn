@@ -27,8 +27,7 @@ $$
 u_{r} & = & y_{r} & \in \mathbb R & r \le t \\
 u_{r} & = & \mu_{r} & \in \mathbb R & r > t \\
 z_{r} & = & \mathrm{LSTM}(z_{r-1}, (u_{r-1}, x_{r})) & \in \mathbb R^{M} & \\
-(\mu_{r}, \tilde \sigma_{r}, \tilde \nu_{r}) & = & W \bar z_{r} + b & \in \mathbb R^{3} &
+(\mu_{r}, \tilde \sigma_{r}, \tilde \nu_{r}) & = & W \bar z_{r} + b & \in \mathbb R^{3} & \\
+f(1 \mid s, x_{1:s}, y_{1:t}; \theta) & = & \min(1, \max(0, \mu_{s})) & \in [0, 1] &
 \end{array}
 $$
-
-$$f(1 \mid s, x_{1:s}, y_{1:t}; \theta) = \min(1, \max(0, \mu_{s}))$$

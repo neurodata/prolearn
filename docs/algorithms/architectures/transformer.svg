@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 460" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -8,43 +8,32 @@
     <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
     <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
   </defs>
-  <path d="M 115.0 366.0 L 115.0 333.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 115 296 L 115 251" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 315.0 366.0 L 315.0 333.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 315 296 L 315 251" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 545.0 366.0 L 545.0 333.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 545 296 L 545 251" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 545 202 L 545 177" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 545.0 140.0 L 545.0 121.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 545.0 84.0 L 545 66" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 170.0 326.0 L 170.0 293.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 170 256 L 170 223" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 510.0 326.0 L 510.0 293.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 510 256 L 510 223" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 510 174 L 510 149" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 510.0 112.0 L 510.0 99.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 458 80 L 418 80" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Transformer: the query's token reads the context's tokens</text>
-  <rect x="30.0" y="204.0" width="620.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="340" y="231.8" font-size="16" text-anchor="middle" fill="currentColor">attention block (Figure 2)</text>
-  <rect x="53.0" y="368.0" width="124.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="115" y="389.0" font-size="14" text-anchor="middle" fill="currentColor">std(x<tspan font-size="10.1" dy="4.5">t₀</tspan><tspan dy="-4.5">), y</tspan><tspan font-size="10.1" dy="4.5">t₀</tspan></text>
-  <rect x="37.0" y="298.0" width="156.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="115" y="319.0" font-size="14" text-anchor="middle" fill="currentColor">W<tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5">, E, RMSNorm</tspan></text>
-  <text x="124" y="276" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">t₀</tspan></text>
-  <text x="115" y="422" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t₀</text>
-  <rect x="253.0" y="368.0" width="124.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="315" y="389.0" font-size="14" text-anchor="middle" fill="currentColor">std(x<tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5">), y</tspan><tspan font-size="10.1" dy="4.5">t</tspan></text>
-  <rect x="237.0" y="298.0" width="156.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="315" y="319.0" font-size="14" text-anchor="middle" fill="currentColor">W<tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5">, E, RMSNorm</tspan></text>
-  <text x="324" y="276" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">t</tspan></text>
-  <text x="315" y="422" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t</text>
-  <rect x="483.0" y="368.0" width="124.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="545" y="389.0" font-size="14" text-anchor="middle" fill="currentColor">std(x), ★</text>
-  <rect x="467.0" y="298.0" width="156.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="545" y="319.0" font-size="14" text-anchor="middle" fill="currentColor">W<tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5">, E, RMSNorm</tspan></text>
-  <text x="554" y="276" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">s</tspan></text>
-  <text x="545" y="422" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step s</text>
-  <text x="215" y="319" font-size="16" text-anchor="middle" fill="currentColor" fill-opacity="1">⋯</text>
-  <text x="215" y="446" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the context</text>
-  <text x="545" y="446" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query, with no label yet</text>
-  <rect x="427.0" y="142.0" width="236.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="545" y="162.9" font-size="13.5" text-anchor="middle" fill="currentColor">RMSNorm, W<tspan font-size="9.7" dy="4.3">head</tspan><tspan dy="-4.3">, 15 tanh(· / 15)</tspan></text>
-  <rect x="503.0" y="86.0" width="84.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="545" y="107.0" font-size="14" text-anchor="middle" fill="currentColor">softmax</text>
-  <text x="554" y="194" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z</text>
-  <text x="545" y="58" font-size="15" text-anchor="middle" fill="currentColor">f(y | s, x, 𝒦<tspan font-size="10.8" dy="4.8">t</tspan><tspan dy="-4.8">)</tspan></text>
+  <rect x="20.0" y="176.0" width="640.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="340" y="203.8" font-size="16" text-anchor="middle" fill="currentColor">attention block (Figure 2)</text>
+  <rect x="128.0" y="328.0" width="84.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="170" y="349.0" font-size="14" text-anchor="middle" fill="currentColor">x<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">, y</tspan><tspan font-size="10.1" dy="4.5">r</tspan></text>
+  <rect x="24.0" y="258.0" width="292.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="170" y="279.0" font-size="14" text-anchor="middle" fill="currentColor">a<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> = RMSNorm(W</tspan><tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5"> std(x</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">) + E(y</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">))</tspan></text>
+  <text x="179" y="243" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">r</tspan></text>
+  <rect x="468.0" y="328.0" width="84.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="510" y="349.0" font-size="14" text-anchor="middle" fill="currentColor">x, ★</text>
+  <rect x="364.0" y="258.0" width="292.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="510" y="279.0" font-size="14" text-anchor="middle" fill="currentColor">a<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> = RMSNorm(W</tspan><tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5"> std(x) + E(★))</tspan></text>
+  <text x="519" y="243" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">s</tspan></text>
+  <text x="170" y="384" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">each context step r, from t₀ to t</text>
+  <text x="510" y="384" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query, at step s, with no label yet</text>
+  <rect x="374.0" y="114.0" width="272.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="510" y="135.0" font-size="14" text-anchor="middle" fill="currentColor">c = 15 tanh(W<tspan font-size="10.1" dy="4.5">head</tspan><tspan dy="-4.5"> RMSNorm(z) / 15)</tspan></text>
+  <rect x="460.0" y="64.0" width="100.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="510" y="85.0" font-size="14" text-anchor="middle" fill="currentColor">softmax(c)</text>
+  <text x="519" y="167" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z</text>
+  <text x="410" y="85" font-size="15" text-anchor="end" fill="currentColor" fill-opacity="1">f(y | s, x, 𝒦<tspan font-size="10.8" dy="4.8">t</tspan><tspan dy="-4.8">)</tspan></text>
 </svg>
