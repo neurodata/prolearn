@@ -118,7 +118,7 @@ The learn ($g$) step of both learners calls it.
 > 3. **refit:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
 >     - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{iterate}(\theta, \mathcal S)$ **end for**
 
-The online learner always refits. Its search and its refit both start from the last parameters, and $I$ is its most epochs. An epoch over the buffer is one optimizer step when the buffer fits in one batch.
+Online, an epoch over the buffer is one optimizer step when the buffer fits in one batch.
 
 The batch MLP and the boosted trees stop by patience, with $I_{\mathrm p}$ as `n_iter_no_change` and $\delta$ as `tol`. The batch MLP, the Transformer and the GRU take $I_{0}$ as `min_iter`, default 0. The trees and the online MLP take $I_{0} = 0$. The trees default to $I_{\mathrm p} = \infty$, and the online MLP always takes it: they search all $I$ iterations and keep the best. The trees boost all $I$ trees before the search, so their patience changes $i^{\ast}$ but saves no compute. Patience never finds a lower $L_{i^{\ast}}$, since the loop without it searches a superset of the iterations.
 
