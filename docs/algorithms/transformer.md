@@ -13,7 +13,7 @@ In {ref}`the context learner <the-context-learner>`, perceive ($h$) stores the s
 :class: schematic
 ```
 
-*__Figure 1.__ The network. The first row of boxes turns each sample's input and label into its token, $a_{r}$, with the same weights for each. The query has $\star$ in place of a label. The figure draws the oldest and the latest of the context's 64 samples. Here $M = 16$, $F = 48$, $P = 1$ and $L = 2$, which gives 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
+*__Figure 1.__ The network. The first row of boxes turns each sample's input and label into its token, $a_{r}$, with the same weights for each. The query has $\star$ in place of a label. The figure draws the oldest and the latest of the context's 64 samples. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
 
 ```{image} architectures/transformer_block.svg
 :alt: The attention block, in which the query's token attends to each token, then passes a feedforward layer
@@ -24,9 +24,13 @@ In {ref}`the context learner <the-context-learner>`, perceive ($h$) stores the s
 
 Decide ($f$) computes the equations below, for one block with one attention head, and one sample per step:
 
+- $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x$ has $P$ entries. Here $P = 1$
+- $L \in \mathbb Z_{>0}$: the number of labels. Here $L = 2$
+- $M \in \mathbb Z_{>0}$: the size of a token. Here $M = 16$
+- $F \in \mathbb Z_{>0}$: the number of hidden units in the feedforward layer. Here $F = 48$
 - $s \in \mathbb Z_{>0}$ and $x \in \mathcal X \subseteq \mathbb R^{P}$: the query, which is the step and input of the future sample to label, with $s > t$, the latest step seen
-- $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of size $L$
-- $\theta \in \Theta$: the parameters, for a token width $M \in \mathbb Z_{>0}$ and a feedforward width $F \in \mathbb Z_{>0}$
+- $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of $L$ labels
+- $\theta \in \Theta$: the parameters
     - $W_{\mathrm{in}} \in \mathbb R^{M \times P}$: the input weights
     - $E : \mathcal Y \cup \lbrace \star \rbrace \to \mathbb R^{M}$: a lookup table with one learned vector for each label and one for $\star$, which stands for the query's unknown label
     - $\lambda_{\mathrm{res}}$ and $\lambda_{\mathrm{in}}$ in $\mathbb R$: two learned scalars, with sum $\lambda$

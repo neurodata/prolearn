@@ -10,11 +10,15 @@ In {ref}`the learner <the-learner>`, perceive ($h$) stores the samples and learn
 :class: schematic
 ```
 
-*__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x$ and the 50 Fourier features $\phi(s)$ of its step $s$. Here $M = 32$, $P = 1$ and $\vert \mathcal Y \vert = 2$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
+*__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x$ and the 50 Fourier features $\phi(s)$ of its step $s$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
 
-Decide ($f$) labels input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. With width $M \in \mathbb Z_{>0}$, Pro-MLP has:
+Decide ($f$) labels input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. Pro-MLP has:
 
-- $\phi : \mathbb Z_{>0} \to \mathbb R^{d}$: the Fourier features, with $d = 50$
+- $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x$ has $P$ entries. Here $P = 1$
+- $\vert \mathcal Y \vert$: the number of labels. Here $\vert \mathcal Y \vert = 2$
+- $d \in \mathbb Z_{>0}$: the number of time features. Here $d = 50$
+- $M \in \mathbb Z_{>0}$: the number of hidden units per layer. Here $M = 32$
+- $\phi : \mathbb Z_{>0} \to \mathbb R^{d}$: the Fourier features
 - $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
 - $W_{1} \in \mathbb R^{M \times (P + d)}$, $W_{2} \in \mathbb R^{M \times M}$ and $W_{3} \in \mathbb R^{\vert \mathcal Y \vert \times M}$: the weights
 - $b_{1}, b_{2} \in \mathbb R^{M}$ and $b_{3} \in \mathbb R^{\vert \mathcal Y \vert}$: the biases

@@ -15,15 +15,19 @@ In {ref}`the context learner <the-context-learner>`, perceive ($h$) stores the s
 :class: schematic
 ```
 
-*__Figure 1.__ The GRU reads the context oldest first, then ticks forward on empty inputs to the query's step, so any clock it keeps lives in its state, $z_{r}$ (blue). Each GRU box is the same two-layer `torch.nn.GRU`, with 16 units a layer, so $M = 32$. The head, $W_{1}$ to $b_{2}$, has 8 hidden units. Here $P = 1$ and $L = 2$. It has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it, with `rollout=True`.*
+*__Figure 1.__ The GRU reads the context oldest first, then ticks forward on empty inputs to the query's step, so any clock it keeps lives in its state, $z_{r}$ (blue). Each GRU box is the same two-layer `torch.nn.GRU`, with 16 units a layer. The head, $W_{1}$ to $b_{2}$, has 8 hidden units. The network has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it, with `rollout=True`.*
 
 Decide ($f$) computes the equations below, for one sample per step:
 
+- $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x$ has $P$ entries. Here $P = 1$
+- $L \in \mathbb Z_{>0}$: the number of labels. Here $L = 2$
+- $M \in \mathbb Z_{>0}$: the size of the GRU's state, over both layers. Here $M = 32$, which is 16 per layer
+- $N \in \mathbb Z_{>0}$: the number of hidden units in the head. Here $N = 8$
 - $s \in \mathbb Z_{>0}$ and $x \in \mathcal X \subseteq \mathbb R^{P}$: the query, which is the step and input of the future sample to label, with $s > t$, the latest step seen
-- $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of size $L$
-- $\mathrm{GRU} : \mathbb R^{M} \times \mathbb R^{P + L} \to \mathbb R^{M}$: one step of a two-layer GRU, from its state, of size $M \in \mathbb Z_{>0}$, and the step's input to its next state, as given below
+- $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of $L$ labels
+- $\mathrm{GRU} : \mathbb R^{M} \times \mathbb R^{P + L} \to \mathbb R^{M}$: one step of a two-layer GRU, from its state and the step's input to its next state, as given below
 - $\bar z_{s} \in \mathbb R^{M / 2}$: the top layer's half of the state $z_{s}$
-- $W_{1} \in \mathbb R^{N \times (M / 2 + P)}$, $W_{2} \in \mathbb R^{L \times N}$, $b_{1} \in \mathbb R^{N}$ and $b_{2} \in \mathbb R^{L}$: the head's weights and biases, with $N \in \mathbb Z_{>0}$ hidden units
+- $W_{1} \in \mathbb R^{N \times (M / 2 + P)}$, $W_{2} \in \mathbb R^{L \times N}$, $b_{1} \in \mathbb R^{N}$ and $b_{2} \in \mathbb R^{L}$: the head's weights and biases
 - $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
 - $e : \mathcal Y \to \lbrace 0, 1\rbrace^{L}$: the one-hot code of a label
 - $\theta \in \Theta$: the parameters, which are the GRU's weights and $W_{1}, b_{1}, W_{2}, b_{2}$
