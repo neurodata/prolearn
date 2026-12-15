@@ -21,11 +21,11 @@ At step $t \in \mathbb Z_{>0}$, decide ($f$) forecasts every step $s > t$ of a f
 - $\theta$: the parameters, which are the LSTM's weights, $W$ and $b$
 
 $$
-\begin{array}{rcll}
-u_{r} & = & y_{r} & r \le t \\
-u_{r} & = & \mu_{r} & r > t \\
-z_{r} & = & \mathrm{LSTM}(z_{r-1}, (u_{r-1}, x_{r})) & \\
-(\mu_{r}, \tilde \sigma_{r}, \tilde \nu_{r}) & = & W \bar z_{r} + b &
+\begin{array}{rclll}
+u_{r} & = & y_{r} & \in \mathbb R & r \le t \\
+u_{r} & = & \mu_{r} & \in \mathbb R & r > t \\
+z_{r} & = & \mathrm{LSTM}(z_{r-1}, (u_{r-1}, x_{r})) & \in \mathbb R^{M} & \\
+(\mu_{r}, \tilde \sigma_{r}, \tilde \nu_{r}) & = & W \bar z_{r} + b & \in \mathbb R^{3} &
 \end{array}
 $$
 

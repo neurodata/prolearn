@@ -21,11 +21,11 @@ Decide ($f$) labels input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s 
 - $\theta = \left(W_{1}, b_{1}, W_{2}, b_{2}, W_{3}, b_{3}\right)$: the parameters
 
 $$
-\begin{array}{rcl}
-v & = & (\mathrm{std}(x), \phi(s)) \\
-h_{1} & = & \mathrm{ReLU}(W_{1} v + b_{1}) \\
-h_{2} & = & \mathrm{ReLU}(W_{2} h_{1} + b_{2}) \\
-f(\cdot \mid \phi(s), x; \theta) & = & \mathrm{softmax}(W_{3} h_{2} + b_{3})
+\begin{array}{rcll}
+v & = & (\mathrm{std}(x), \phi(s)) & \in \mathbb R^{P + d} \\
+h_{1} & = & \mathrm{ReLU}(W_{1} v + b_{1}) & \in \mathbb R^{M} \\
+h_{2} & = & \mathrm{ReLU}(W_{2} h_{1} + b_{2}) & \in \mathbb R^{M} \\
+f(\cdot \mid \phi(s), x; \theta) & = & \mathrm{softmax}(W_{3} h_{2} + b_{3}) & \in [0, 1]^{\vert \mathcal Y \vert}
 \end{array}
 $$
 

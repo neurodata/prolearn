@@ -28,7 +28,7 @@ Decide ($f$) computes the equations below, for one sample per step:
 - $e : \mathcal Y \to \lbrace 0, 1\rbrace^{L}$: the one-hot code of a label
 - $\theta \in \Theta$: the parameters, which are the GRU's weights and $W_{1}, b_{1}, W_{2}, b_{2}$
 
-Here $r$ runs over $t_{0}, \ldots, s$, from $z_{t_{0}-1} = 0$:
+Here $r$ runs over $t_{0}, \ldots, s$, from $z_{t_{0}-1} = 0$. The right-hand column gives the space of each left-hand side:
 
 <!-- step: stepwise_gru.embed -->
 <!-- step: stepwise_gru.recur -->
@@ -36,27 +36,29 @@ Here $r$ runs over $t_{0}, \ldots, s$, from $z_{t_{0}-1} = 0$:
 <!-- step: stepwise_gru.read -->
 
 $$
-\begin{array}{rcll}
-v_{r} & = & (\mathrm{std}(x_{r}), e(y_{r})) & r \le t \\
-v_{r} & = & 0 & r > t \\
-z_{r} & = & \mathrm{GRU}(z_{r-1}, v_{r}) & \\
-h_{1} & = & \mathrm{ReLU}(W_{1} (\bar z_{s}, \mathrm{std}(x)) + b_{1}) &
+\begin{array}{rclll}
+v_{r} & = & (\mathrm{std}(x_{r}), e(y_{r})) & \in \mathbb R^{P + L} & r \le t \\
+v_{r} & = & 0 & \in \mathbb R^{P + L} & r > t \\
+z_{r} & = & \mathrm{GRU}(z_{r-1}, v_{r}) & \in \mathbb R^{M} & \\
+h_{1} & = & \mathrm{ReLU}(W_{1} (\bar z_{s}, \mathrm{std}(x)) + b_{1}) & \in \mathbb R^{N} &
 \end{array}
 $$
 
-$$f(\cdot \mid s, x, \mathcal K_{t}; \theta) = \mathrm{softmax}(W_{2} h_{1} + b_{2})$$
+$$f(\cdot \mid s, x, \mathcal K_{t}; \theta) = \mathrm{softmax}(W_{2} h_{1} + b_{2}) \in [0, 1]^{L}$$
+
+Every left-hand side is a vector, and $f$ holds one probability per label.
 
 **Inside the GRU.** Each layer keeps a state $z \in \mathbb R^{M / 2}$. At each step it reads an input $v$ and replaces $z$ with $z^{\prime}$, a mix of the old state and a new candidate $\tilde z$. Two gates, $\alpha$ and $\beta$, with entries between 0 and 1, set how much of the old state the candidate reads and how much of it stays:
 
 $$
-\begin{array}{rcl}
-\alpha & = & \sigma(W_{\alpha} (v, z) + b_{\alpha}) \\
-\beta & = & \sigma(W_{\beta} (v, z) + b_{\beta}) \\
-\tilde z & = & \tanh(W_{v} v + b_{v} + \alpha \odot (W_{z} z + b_{z})) \\
-z^{\prime} & = & \beta \odot z + (1 - \beta) \odot \tilde z
+\begin{array}{rcll}
+\alpha & = & \sigma(W_{\alpha} (v, z) + b_{\alpha}) & \in (0, 1)^{M / 2} \\
+\beta & = & \sigma(W_{\beta} (v, z) + b_{\beta}) & \in (0, 1)^{M / 2} \\
+\tilde z & = & \tanh(W_{v} v + b_{v} + \alpha \odot (W_{z} z + b_{z})) & \in (-1, 1)^{M / 2} \\
+z^{\prime} & = & \beta \odot z + (1 - \beta) \odot \tilde z & \in \mathbb R^{M / 2}
 \end{array}
 $$
 
-Here $\sigma$ is the logistic function and $\odot$ multiplies entry by entry. The first layer reads $v_{r}$, and the second reads the first's new state. Each layer has its own weights, and both use the same ones at every step.
+Here $\sigma$ is the logistic function and $\odot$ multiplies entry by entry. The first layer's input is $v_{r} \in \mathbb R^{P + L}$. The second's is the first's new state, in $\mathbb R^{M / 2}$. Each layer has its own weights, and both use the same ones at every step.
 
 **Empty steps.** A sample's input always holds a 1, from its label's code: with two labels, $e(y)$ is (1, 0) or (0, 1). An empty step's input is all zeros, so the GRU can tell the two apart. A query at offset $\Delta$ reads $z_{t+\Delta}$, which does not depend on its input. So one roll forward per context, to its farthest query, serves all its queries, in training and in prediction. The roll forward feeds empty inputs, though the future's inputs are known at prediction, so each query's prediction stays independent of the others.
