@@ -13,8 +13,7 @@
   <path d="M 510.0 326.0 L 510.0 293.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 510 256 L 510 223" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 510 174 L 510 149" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 510.0 112.0 L 510.0 99.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 458 80 L 418 80" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 510.0 112.0 L 510.0 95.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Transformer: the query's token reads the context's tokens</text>
   <rect x="20.0" y="176.0" width="640.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="340" y="203.8" font-size="16" text-anchor="middle" fill="currentColor">attention block (Figure 2)</text>
@@ -32,8 +31,7 @@
   <text x="510" y="384" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query, at step s, with no label yet</text>
   <rect x="374.0" y="114.0" width="272.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="510" y="135.0" font-size="14" text-anchor="middle" fill="currentColor">c = 15 tanh(W<tspan font-size="10.1" dy="4.5">head</tspan><tspan dy="-4.5"> RMSNorm(z) / 15)</tspan></text>
-  <rect x="460.0" y="64.0" width="100.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="510" y="85.0" font-size="14" text-anchor="middle" fill="currentColor">softmax(c)</text>
+  <rect x="404.0" y="60.0" width="212.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="510" y="81.0" font-size="14" text-anchor="middle" fill="currentColor">f(· | s, x, 𝒦<tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5">) = softmax(c)</tspan></text>
   <text x="519" y="167" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z</text>
-  <text x="410" y="85" font-size="15" text-anchor="end" fill="currentColor" fill-opacity="1">f(y | s, x, 𝒦<tspan font-size="10.8" dy="4.8">t</tspan><tspan dy="-4.8">)</tspan></text>
 </svg>

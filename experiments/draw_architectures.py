@@ -463,12 +463,11 @@ def transformer() -> None:
     f.note(170, 384, "each context step r, from t₀ to t", fs=13, op=0.8)
     f.note(q, 384, "the query, at step s, with no label yet", fs=13, op=0.8)
     head = f.feat(q, 130, "c = 15 tanh(W_{head} RMSNorm(z) / 15)", w=272, h=32, fs=14)
-    soft = f.feat(q, 80, "softmax(c)", w=100, h=32, fs=14)
+    label = "f(· | s, x, " + script_k + "_{t}) = softmax(c)"
+    soft = f.feat(q, 76, label, w=212, h=32, fs=14)
     f.path(f"M {q} {y_att - 24} L {q} 149")
     f.note(q + 9, 167, "z", fs=14, anchor="start", op=0.8)
     f.wire(head, soft)
-    f.path(f"M {q - 52} 80 L {q - 92} 80")
-    f.note(q - 100, 85, "f(y | s, x, " + script_k + "_{t})", fs=15, anchor="end", op=1)
     f.save("transformer")
 
 
@@ -519,10 +518,10 @@ def transformer_block() -> None:
 
 def gru() -> None:
     """Draw the GRU diagram, with each step's GRU as one box."""
-    f = Fig(680, 440)
+    f = Fig(680, 396)
     script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
     f.title("GRU: reads the context, then ticks on to the query's step")
-    y_gru, y_in = 272, 350
+    y_gru, y_in = 228, 306
     cells: list[Node] = []
     for cx, r, seen in (
         (90, "t₀", True),
@@ -534,28 +533,28 @@ def gru() -> None:
         inp = f.feat(cx, y_in, label, w=132 if seen else 44, h=32, fs=14)
         cell = f.heavy(cx, y_gru, "GRU", w=104, h=44, fs=17)
         f.wire(inp, cell)
-        f.note(cx + 9, 318, "v_{" + r + "}", fs=14, anchor="start", op=0.8)
-        f.note(cx, 390, "step " + r, fs=13, op=0.8)
+        f.note(cx + 9, 274, "v_{" + r + "}", fs=14, anchor="start", op=0.8)
+        f.note(cx, 346, "step " + r, fs=13, op=0.8)
         cells.append(cell)
     for a, b in pairwise(cells):
         f.wire(a, b, kind="b")
     for x, label in ((173, "⋯"), (340, "z_{t}"), (507, "⋯")):
         f.note(x, y_gru - 10, label, fs=14, color=BLUE, op=1)
-    f.note(173, 418, "read the context, oldest first", fs=13, op=0.8)
-    f.note(507, 418, "tick on, with empty inputs", fs=13, op=0.8)
+    f.note(173, 374, "read the context, oldest first", fs=13, op=0.8)
+    f.note(507, 374, "tick on, with empty inputs", fs=13, op=0.8)
     q, top = 555, "z\N{COMBINING MACRON}_{s}"
-    x = f.feat(340, 186, "std(x)", w=64, h=32, fs=14)
-    f.note(340, 160, "the query's input", fs=13, op=0.8)
+    x = f.feat(340, 142, "std(x)", w=64, h=32, fs=14)
+    f.note(340, 116, "the query's input", fs=13, op=0.8)
     hidden = f.feat(
-        q, 186, "h_{1} = ReLU(W_{1} (" + top + ", std(x)) + b_{1})", w=236, h=32, fs=14
+        q, 142, "h_{1} = ReLU(W_{1} (" + top + ", std(x)) + b_{1})", w=236, h=32, fs=14
     )
-    out = f.feat(q, 120, "softmax(W_{2} h_{1} + b_{2})", w=164, h=32, fs=14)
+    label = "f(· | s, x, " + script_k + "_{t}) = softmax(W_{2} h_{1} + b_{2})"
+    out = f.feat(q, 76, label, w=236, h=32, fs=13)
     f.wire(x, hidden)
-    f.path("M 591 248 L 591 205")
+    f.path("M 591 204 L 591 161")
     read = top + ", the top layer of z_{s}"
-    f.note(582, 232, read, fs=13, anchor="end", color=BLUE, op=1)
+    f.note(582, 188, read, fs=13, anchor="end", color=BLUE, op=1)
     f.wire(hidden, out)
-    f.out_arrow(out, q, 78, "f(y | s, x, " + script_k + "_{t})", fs=15)
     f.save("gru")
 
 
