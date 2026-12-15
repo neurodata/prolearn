@@ -9,11 +9,18 @@ The Transformer is a network for the decide ($f$) step of {doc}`the context lear
 In {ref}`the context learner <the-context-learner>`, perceive ($h$) stores the samples, update beliefs ($u$) sets the context $\mathcal K_{t}$, and learn ($g$) sets the parameters $\theta$. Decide ($f$) is the network below, which turns $\mathcal K_{t}$, $\theta$ and a query into a distribution over labels.
 
 ```{image} architectures/transformer.svg
-:alt: The Transformer, one block of rotary attention over tokens of x and label
+:alt: The Transformer, which turns each sample and the query into a token and passes them to one attention block
 :class: schematic
 ```
 
-*__Figure 1.__ The Transformer, in the symbols of the equations below. (a) Each sample in the context becomes a token, and so does the query. The figure draws the oldest and the latest of the context's 64. The boxes marked "embed" share their weights. There is one attention block, and only the query's token passes through it. The context's tokens enter it as keys and values. (b) Inside the block: the query's token makes $q$, $k_{s}$ and $v_{s}$, attends to itself and to the context's keys $k_{r}$ and values $v_{r}$, then passes a squared-ReLU feedforward layer, each wrapped by a residual sum. Here $M = 16$, $F = 48$, $P = 1$ and $L = 2$. This is the typical Transformer of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
+*__Figure 1.__ The network. The first row of boxes turns each sample's input and label into its token, $a_{r}$, with the same weights for each. The query has $\star$ in place of a label. The figure draws the oldest and the latest of the context's 64 samples. Here $M = 16$, $F = 48$, $P = 1$ and $L = 2$, which gives 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
+
+```{image} architectures/transformer_block.svg
+:alt: The attention block, in which the query's token attends to each token, then passes a feedforward layer
+:class: schematic
+```
+
+*__Figure 2.__ The attention block. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
 
 Decide ($f$) computes the equations below, for one block with one attention head, and one sample per step:
 
@@ -21,7 +28,7 @@ Decide ($f$) computes the equations below, for one block with one attention head
 - $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of size $L$
 - $\theta \in \Theta$: the parameters, for a token width $M \in \mathbb Z_{>0}$ and a feedforward width $F \in \mathbb Z_{>0}$
     - $W_{\mathrm{in}} \in \mathbb R^{M \times P}$: the input weights
-    - $E : \mathcal Y \cup \lbrace \star \rbrace \to \mathbb R^{M}$: the label embedding, a lookup table with one learned vector for each label and one for $\star$, which stands for the query's unknown label
+    - $E : \mathcal Y \cup \lbrace \star \rbrace \to \mathbb R^{M}$: a lookup table with one learned vector for each label and one for $\star$, which stands for the query's unknown label
     - $\lambda_{\mathrm{res}}$ and $\lambda_{\mathrm{in}}$ in $\mathbb R$: two learned scalars, with sum $\lambda$
     - $W_{Q}, W_{K}, W_{V}, W_{O} \in \mathbb R^{M \times M}$: the query, key, value and output weights
     - $W_{1} \in \mathbb R^{F \times M}$ and $W_{2} \in \mathbb R^{M \times F}$: the feedforward weights
@@ -30,7 +37,7 @@ Decide ($f$) computes the equations below, for one block with one attention head
 - $\mathrm{RMSNorm} : \mathbb R^{M} \to \mathbb R^{M}$: divides a vector by the root of its mean square
 - $R : \mathbb R^{M} \times \mathbb Z_{>0} \to \mathbb R^{M}$: the rotary rotation of a vector by a step $r$. It turns each of the vector's 8 pairs of coordinates, at $M = 16$, by the angle $\omega_{j} r$, with one frequency $\omega_{j} = \pi / j$ per pair, for $j = 1, 4, \ldots, 22$
 
-Here $r$ and $r^{\prime}$ run over the context's steps $t_{0}, \ldots, t$ and the query's step $s$:
+The token of step $r$ is $a_{r} \in \mathbb R^{M}$. Here $r$ and $r^{\prime}$ run over the context's steps $t_{0}, \ldots, t$ and the query's step $s$:
 
 $$
 \begin{array}{rcll}

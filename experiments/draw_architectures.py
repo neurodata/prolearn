@@ -45,6 +45,9 @@ def rich(s: str, fs: float) -> str:
             shift = dy
         else:
             if shift:
+                # A tspan drops its leading space, so write it as a fixed one.
+                if part.startswith(" "):
+                    part = "\N{NO-BREAK SPACE}" + part[1:]
                 out.append(f'<tspan dy="{-shift:.1f}">{esc(part)}</tspan>')
                 shift = 0.0
             else:
@@ -515,192 +518,82 @@ def mlp() -> None:
 
 
 def transformer() -> None:
-    """Draw the Transformer diagram."""
-    f = Fig(1100, 860)
-    f.title(
-        "Transformer: rotary attention on steps, f(y | s, x, "
-        "\N{MATHEMATICAL SCRIPT CAPITAL K})",
-        "one block of width 16 · one head · feedforward of 48 · context of the latest "
-        "64 samples · 2,658 weights with one input and two classes",
-    )
-    # ---------------- panel (a): embed every token, then one block for the query
-    f.panel(
-        16,
-        80,
-        520,
-        740,
-        "(a) one token per sample, then one attention block",
-    )
-    star = "\N{STAR OPERATOR}"
-    cols = ((100, "t\N{SUBSCRIPT ZERO}", False), (240, "t", False), (420, "s", True))
-    alphas: list[Node] = []
-    for cx, r, query in cols:
-        xs = f.source(cx - 28, 776, "x" if query else "x_{" + r + "}")
-        ys = f.source(
-            cx + 28, 776, star if query else "y_{" + r + "}", fs=22 if query else 12
-        )
-        alpha = f.heavy(cx, 652, "embed", w=96)
-        f.wire(xs, alpha)
-        f.wire(ys, alpha)
-        f.note(cx, 812, "query, step s" if query else "step " + r, fs=10, op=0.8)
-        alphas.append(alpha)
-    f.note(170, 656, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18, op=0.6)
-    a0, at, as_ = alphas
-    beta = f.heavy(420, 520, "attention block (b)", w=170, shade=True)
-    f.wire(as_, beta, label="a_{s}", lx=428, ly=590, anchor="start")
-    f.wire(
-        a0,
-        beta,
-        via=(100, 520),
-        label="a_{t\N{SUBSCRIPT ZERO}}, offset s \N{MINUS SIGN} t\N{SUBSCRIPT ZERO}",
-        lx=108,
-        ly=590,
-        anchor="start",
-    )
-    f.wire(
-        at,
-        beta,
-        via=(240, 540),
-        label="a_{t}, offset s \N{MINUS SIGN} t",
-        lx=248,
-        ly=600,
-        anchor="start",
-    )
-    f.note(250, 470, "context tokens: keys and values only", fs=10)
-    # query head
-    q = 420
-    r2 = f.feat(q, 446, "RMSNorm")
-    hd = f.feat(q, 398, "W_{head}")
-    cap = f.feat(q, 350, "15 tanh( \N{MIDDLE DOT} / 15)")
-    sm = f.feat(q, 302, "softmax")
-    f.wire(beta, r2, label="z", lx=q + 8, ly=478, anchor="start")
-    f.wire(r2, hd)
-    f.wire(hd, cap, label="2", lx=q + 8, ly=378, anchor="start")
-    f.wire(cap, sm)
-    f.out_arrow(sm, q, 258, "f(y | s, x, \N{MATHEMATICAL SCRIPT CAPITAL K})")
-    f.note(q + 34, 402, "16 \N{RIGHTWARDS ARROW} 2 \N{MIDDLE DOT} 32", anchor="start")
-    f.note(
-        30,
-        116,
-        "embed: a_{r} = RMSNorm(W_{in} std(x_{r}) + E(y_{r}))",
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        30,
-        132,
-        "E: one learned vector per label, and one for the query's " + star,
-        anchor="start",
-        op=0.8,
-    )
-    f.note(
-        30,
-        148,
-        "A context of 64 samples is 64 tokens. Two are drawn.",
-        anchor="start",
-        op=0.8,
-    )
-    # ---------------- panel (b): one block
-    f.panel(
-        556,
-        80,
-        528,
-        740,
-        "(b) the attention block, for the query's token",
-    )
-    c = 780
-    v0 = f.source(c, 786, "a_{s}", fs=11)
-    lam = f.feat(c, 736, "\N{MULTIPLICATION SIGN} \u03bb")
-    f.note(
-        c + 30,
-        740,
-        "\u03bb = \u03bb_{res} + \u03bb_{in}, two learned scalars",
-        anchor="start",
-    )
-    n1 = f.feat(c, 688, "RMSNorm")
-    wq = f.feat(c - 80, 638, "W_{Q}")
-    wk = f.feat(c, 638, "W_{K}")
-    wv = f.feat(c + 80, 638, "W_{V}")
-    st = f.source(c - 40, 586, "s", r=13, fs=11)
-    rq = f.comb(c - 80, 586, "R")
-    rk = f.comb(c, 586, "R")
-    nq = f.feat(c - 80, 536, "norm")
-    nk = f.feat(c, 536, "norm")
-    kv = f.source(c + 150, 536, "k_{r}, v_{r}", r=20, fs=11)
-    f.note(c + 150, 566, "each context token's key and value,", fs=10)
-    f.note(c + 150, 578, "the key turned by its step r", fs=10)
-    att = f.comb(c, 478, "attn", r=20, fs=11)
-    wo = f.feat(c, 428, "W_{O}")
-    s1 = f.comb(c, 380, "Σ")
-    n2 = f.feat(c, 332, "RMSNorm")
-    fc = f.feat(c, 286, "W_{1}")
-    rl = f.feat(c, 240, "ReLU^{2}")
-    w2 = f.feat(c, 194, "W_{2}")
-    s2 = f.comb(c, 146, "Σ")
-    f.out_arrow(s2, c, 104, "z, to the head")
-    f.wire(v0, lam)
-    f.wire(lam, n1)
-    for w in (wq, wk, wv):
-        f.wire(n1, w)
-    f.wire(wq, rq)
-    f.wire(wk, rk)
-    f.wire(st, rq, label="s", lx=c - 62, ly=600, anchor="start")
-    f.wire(st, rk, label="s", lx=c - 18, ly=600, anchor="end")
-    f.wire(rq, nq)
-    f.wire(rk, nk)
-    f.wire(nq, att, label="q", lx=c - 54, ly=506, anchor="end")
-    f.wire(nk, att, label="k_{s}", lx=c - 6, ly=513, anchor="end")
-    f.wire(wv, att, label="v_{s}", lx=c + 48, ly=560, anchor="start")
-    f.wire(kv, att)
-    f.wire(att, wo)
-    f.wire(wo, s1)
-    f.path(f"M {c - 32} 736 L 622 736 L 622 380 L {c - 20} 380")
-    f.wire(s1, n2, label="b", lx=c - 8, ly=360, anchor="end")
-    f.wire(n2, fc)
-    f.wire(fc, rl, label="48", lx=c + 26, ly=266, anchor="start")
-    f.wire(rl, w2)
-    f.wire(w2, s2)
-    f.wire(s1, s2, via=(960, 262))
-    f.note(
-        574,
-        772,
-        "R: each pair turns by ω_{j} \N{MULTIPLICATION SIGN} step",
-        anchor="start",
-        fs=10,
-        op=0.8,
-    )
-    f.note(
-        574,
-        786,
-        "ω_{j} = π / j, j = 1, 4, …, 22",
-        anchor="start",
-        fs=10,
-        op=0.8,
-    )
-    f.note(
-        574,
-        800,
-        "norm: 1.2 \N{MULTIPLICATION SIGN} RMSNorm",
-        anchor="start",
-        fs=10,
-        op=0.8,
-    )
-    f.note(c + 26, 452, "softmax(q · k_{r} / 4)", anchor="start", fs=10)
-    f.note(c + 26, 465, "over the context and s", anchor="start", fs=10)
-    f.note(c + 30, 432, "16 → 16 · 256", anchor="start")
-    f.note(c - 30, 290, "16 → 48 · 768", anchor="end")
-    f.note(c - 30, 198, "48 → 16 · 768", anchor="end")
-    f.note(c + 112, 650, "16 → 16 · 256 each", anchor="start")
-    f.note(1070, 116, "RMSNorm has no learned scale", anchor="end", op=0.8)
-    f.note(
-        1070,
-        132,
-        "q \N{MIDDLE DOT} k_{r} depends only on the offset s \N{MINUS SIGN} r",
-        anchor="end",
-        op=0.8,
-    )
-    f.legend(846, ("src", "feat", "comb", "heavy"))
+    """Draw the Transformer, from samples to prediction, with attention as one box."""
+    f = Fig(680, 460)
+    script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
+    f.title("Transformer: the query's token reads the context's tokens")
+    y_in, y_tok, y_att = 384, 314, 226
+    f.heavy(340, y_att, "attention block (Figure 2)", w=620, h=44, fs=16)
+    for cx, r, inputs in (
+        (115, "t₀", "std(x_{t₀}), y_{t₀}"),
+        (315, "t", "std(x_{t}), y_{t}"),
+        (545, "s", "std(x), \N{BLACK STAR}"),
+    ):
+        inp = f.feat(cx, y_in, inputs, w=124, h=32, fs=14)
+        tok = f.feat(cx, y_tok, "W_{in}, E, RMSNorm", w=156, h=32, fs=14)
+        f.wire(inp, tok)
+        f.path(f"M {cx} {y_tok - 18} L {cx} {y_att + 25}")
+        f.note(cx + 9, 276, "a_{" + r + "}", fs=14, anchor="start", op=0.8)
+        f.note(cx, 422, "step " + r, fs=13, op=0.8)
+    f.note(215, y_tok + 5, "⋯", fs=16, op=1)
+    f.note(215, 446, "the context", fs=13, op=0.8)
+    f.note(545, 446, "the query, with no label yet", fs=13, op=0.8)
+    q = 545
+    head = f.feat(q, 158, "RMSNorm, W_{head}, 15 tanh(· / 15)", w=236, h=32, fs=13.5)
+    soft = f.feat(q, 102, "softmax", w=84, h=32, fs=14)
+    f.path(f"M {q} {y_att - 24} L {q} 177")
+    f.note(q + 9, 194, "z", fs=14, anchor="start", op=0.8)
+    f.wire(head, soft)
+    f.out_arrow(soft, q, 66, "f(y | s, x, " + script_k + "_{t})", fs=15)
     f.save("transformer")
+
+
+def transformer_block() -> None:
+    """Draw the Transformer's attention block, for the query's token."""
+    f = Fig(680, 560)
+    f.title("The attention block, for the query's token")
+    q, k, v = 140, 350, 545
+    a_s = f.source(q, 496, "a_{s}", r=19, fs=15)
+    a_r = f.source(k, 496, "a_{r}", r=19, fs=15)
+    f.note(q, 536, "the query's token", fs=13, op=0.8)
+    f.note(k, 536, "each token, the context's and the query's", fs=13, op=0.8)
+    norm_s = f.feat(q, 432, "λ, RMSNorm", w=110, h=32, fs=14)
+    norm_r = f.feat(k, 432, "λ, RMSNorm", w=110, h=32, fs=14)
+    f.wire(a_s, norm_s)
+    f.wire(a_r, norm_r)
+    y_qkv, y_att = 364, 288
+    to_q = f.feat(q, y_qkv, "W_{Q}, R(·, s), 1.2 RMSNorm", w=194, h=32, fs=13)
+    to_k = f.feat(k, y_qkv, "W_{K}, R(·, r), 1.2 RMSNorm", w=194, h=32, fs=13)
+    f.feat(v, y_qkv, "W_{V}", w=64, h=32, fs=14)
+    f.wire(norm_s, to_q)
+    f.wire(norm_r, to_k)
+    f.path(f"M {k + 57} 432 L {v} 432 L {v} {y_qkv + 19}")
+    att = f.heavy(
+        k,
+        y_att,
+        "sum of v_{r}, weighted by p_{r} = softmax(q · k_{r} / √M)",
+        w=470,
+        h=40,
+        fs=15,
+    )
+    for cx, label in ((q, "q"), (k, "k_{r}"), (v, "v_{r}")):
+        f.path(f"M {cx} {y_qkv - 18} L {cx} {y_att + 23}")
+        f.note(cx + 9, 332, label, fs=14, anchor="start", op=0.8)
+    w_o = f.feat(k, 232, "W_{O}", w=64, h=32, fs=14)
+    add1 = f.comb(k, 182, "+", r=13, fs=17)
+    ff = f.feat(k, 128, "RMSNorm, W_{1}, ReLU^{2}, W_{2}", w=212, h=32, fs=14)
+    add2 = f.comb(k, 78, "+", r=13, fs=17)
+    f.wire(att, w_o)
+    f.wire(w_o, add1)
+    f.wire(add1, ff)
+    f.wire(ff, add2)
+    f.path(f"M {q - 22} 496 L 24 496 L 24 182 L {k - 17} 182")
+    f.note(33, 260, "\N{MULTIPLICATION SIGN} λ", fs=14, anchor="start", op=0.8)
+    f.path(f"M {k + 15} 182 L 490 182 L 490 78 L {k + 17} 78")
+    f.note(k + 24, 174, "b", fs=14, anchor="start", op=0.8)
+    f.out_arrow(add2, k, 52, None)
+    f.note(k + 9, 56, "z", fs=14, anchor="start", op=0.8)
+    f.save("transformer_block")
 
 
 def gru() -> None:
@@ -1115,6 +1008,7 @@ if __name__ == "__main__":
     names = sys.argv[1:] or [
         "mlp",
         "transformer",
+        "transformer_block",
         "gru",
         "deepar",
         "chronos2",
