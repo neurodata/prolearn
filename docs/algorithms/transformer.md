@@ -1,6 +1,6 @@
 # Transformer
 
-The Transformer is a network for the decide ($f$) step of {doc}`the context learner <context-learner>`. A context of $C$ samples is $C$ tokens, one per sample, each made from that sample's input and label. The query is one more token, made from its input and a learned stand-in for its unknown label. The query's token attends to the context's tokens and to itself. Attention rotates each query and key by its token's step, so the Transformer sees the offsets between steps and reads no time features.[^arms]
+The Transformer is a network for the decide ($f$) step of {doc}`the context learner <context-learner>`. It turns each sample in the context into one token, made from the sample's input and label. The query is the future sample to label: its step $s$ and its input $x$, with no label yet. It gets a token in the same way, with a learned vector, $\star$, in place of the label. The query's token then attends to the context's tokens and to itself. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.[^arms]
 
 (arch-transformer)=
 (rope-transformer)=
@@ -13,11 +13,11 @@ In {ref}`the context learner <the-context-learner>`, perceive ($h$) stores the s
 :class: schematic
 ```
 
-*__Figure 1.__ The Transformer, in the symbols of the equations below. (a) Each context sample becomes one token, from its input and its label, so a context of 64 samples is 64 tokens. The figure draws the oldest and the latest. The query becomes one more token, with $\star$ for its label. The boxes marked "embed" share their weights. There is one attention block, and only the query's token passes through it. The context's tokens enter it as keys and values. (b) Inside the block: the query's token makes $q$, $k_{s}$ and $v_{s}$, attends to itself and to the context's keys $k_{r}$ and values $v_{r}$, then passes a squared-ReLU feedforward layer, each wrapped by a residual sum. Here $M = 16$, $F = 48$, $P = 1$ and $L = 2$. This is the typical Transformer of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
+*__Figure 1.__ The Transformer, in the symbols of the equations below. (a) Each sample in the context becomes a token, and so does the query. The figure draws the oldest and the latest of the context's 64. The boxes marked "embed" share their weights. There is one attention block, and only the query's token passes through it. The context's tokens enter it as keys and values. (b) Inside the block: the query's token makes $q$, $k_{s}$ and $v_{s}$, attends to itself and to the context's keys $k_{r}$ and values $v_{r}$, then passes a squared-ReLU feedforward layer, each wrapped by a residual sum. Here $M = 16$, $F = 48$, $P = 1$ and $L = 2$. This is the typical Transformer of [the context-learning page](../experiments/context-learning.md), with 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
 
 Decide ($f$) computes the equations below, for one block with one attention head, and one sample per step:
 
-- $s \in \mathbb Z_{>0}$ and $x \in \mathcal X \subseteq \mathbb R^{P}$: a query's step and input, with $s > t$, the latest step seen
+- $s \in \mathbb Z_{>0}$ and $x \in \mathcal X \subseteq \mathbb R^{P}$: the query, which is the step and input of the future sample to label, with $s > t$, the latest step seen
 - $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of size $L$
 - $\theta \in \Theta$: the parameters, for a token width $M \in \mathbb Z_{>0}$ and a feedforward width $F \in \mathbb Z_{>0}$
     - $W_{\mathrm{in}} \in \mathbb R^{M \times P}$: the input weights
@@ -51,6 +51,6 @@ Here $c \in \mathbb R^{L}$ holds one score per label, and the softmax turns the 
 
 $$f(\cdot \mid s, x, \mathcal K_{t}; \theta) = \mathrm{softmax}(c)$$
 
-The weights $p_{r}$ are the usual scaled dot-product attention, for one query. The square after the ReLU is elementwise. Rotating $q$ by $s$ and $k_{r}$ by $r$ makes their product depend on the steps only through the offset $s - r$. The frequencies $\omega_{j}$ give periods of 2 to 44 steps. With one block, only the query's token needs an output, and nothing encodes the context's tokens before the query reads them.
+The weights $p_{r}$ are the usual scaled dot-product attention, with $q$ made from the query's token. The square after the ReLU is elementwise. Rotating $q$ by $s$ and $k_{r}$ by $r$ makes their product depend on the steps only through the offset $s - r$. The frequencies $\omega_{j}$ give periods of 2 to 44 steps. With one block, only the query's token needs an output, and nothing encodes the context's tokens before the query reads them.
 
 [^arms]: The switching experiments run the Transformer at about Pro-MLP's size. Its rotary frequencies are $\pi / j$ for $j = 1, 4, \ldots, 22$, a harmonic ladder like that of Pro-MLP's features.

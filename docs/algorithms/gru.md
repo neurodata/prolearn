@@ -19,7 +19,7 @@ In {ref}`the context learner <the-context-learner>`, perceive ($h$) stores the s
 
 Decide ($f$) computes the equations below, for one sample per step:
 
-- $s \in \mathbb Z_{>0}$ and $x \in \mathcal X \subseteq \mathbb R^{P}$: a query's step and input, with $s > t$, the latest step seen
+- $s \in \mathbb Z_{>0}$ and $x \in \mathcal X \subseteq \mathbb R^{P}$: the query, which is the step and input of the future sample to label, with $s > t$, the latest step seen
 - $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of size $L$
 - $\mathrm{GRU} : \mathbb R^{M} \times \mathbb R^{P + L} \to \mathbb R^{M}$: one step of a two-layer GRU, from its state, of size $M \in \mathbb Z_{>0}$, and the step's input to its next state, as given below
 - $\bar z_{s} \in \mathbb R^{M / 2}$: the top layer's half of the state $z_{s}$

@@ -3,7 +3,7 @@
 (the-context-learner)=
 ## The context learner
 
-Predicts each later step from its latest parameters and a context, the latest $C$ samples.
+Labels each later sample from its latest parameters and a context, the latest $C$ samples. The sample to label is the query: its step and its input, with no label yet.
 
 **Input:**
 
