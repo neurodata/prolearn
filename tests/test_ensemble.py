@@ -497,7 +497,7 @@ def chosen(wrong: list[int], **kwargs: Any) -> int:
 def test_patience_keeps_the_best_iteration_before_the_stop(
     wrong: list[int], patience: int
 ) -> None:
-    """Step batch.choose_iterations with patience Q: the search ends at the
+    """Step batch.choose_iterations with patience: the search ends at the
     first iteration ending Q in a row that do not beat the best so far by
     tol, and keeps the earliest least loss up to it, as the MLP does."""
     losses = [w / 100 for w in wrong]
