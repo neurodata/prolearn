@@ -1,14 +1,14 @@
 """Meter the computation a learner spends, step by step and over time.
 
 A :class:`ResourceMeter` records each call a learner makes under a step name,
-``"perceive"``, ``"learn"`` or ``"predict"``. The caller opens and closes every
+``"perceive"``, ``"learn"`` or ``"decide"``. The caller opens and closes every
 call::
 
     meter = ResourceMeter()
     with meter.measure("learn"):
         learner.partial_fit(X, y)
         meter.add_updates(1)
-    with meter.measure("predict", n_samples=len(X_future)):
+    with meter.measure("decide", n_samples=len(X_future)):
         learner.predict(X_future)
     record = meter.snapshot(learner)
 
@@ -17,7 +17,7 @@ Every reading is a dictionary ``{"value": ..., "status": ...}``. The status is
 value, so a missing measure is never recorded as zero.
 
 Training readings cover the ``"perceive"`` and ``"learn"`` calls and are
-cumulative from the first call. Inference readings cover the ``"predict"``
+cumulative from the first call. Inference readings cover the ``"decide"``
 calls since the previous snapshot, as means per predicted sample.
 """
 
@@ -49,7 +49,7 @@ __all__ = ["ResourceMeter", "hardware"]
 Status = Literal["measured", "estimated", "absent"]
 Reading = dict[str, Any]
 
-STEPS = ("perceive", "learn", "predict")
+STEPS = ("perceive", "learn", "decide")
 TRAIN_STEPS = ("perceive", "learn")
 VERSION_PACKAGES = (
     "prolearn",
@@ -407,11 +407,11 @@ class ResourceMeter:
 
         Parameters
         ----------
-        step : {"perceive", "learn", "predict"}
+        step : {"perceive", "learn", "decide"}
             The step the call belongs to.
         n_samples : int, optional
             The number of samples the call predicts. Required for
-            ``"predict"``, so that inference readings are means per sample.
+            ``"decide"``, so that inference readings are means per sample.
 
         Yields
         ------
@@ -422,9 +422,9 @@ class ResourceMeter:
             raise ValueError(f"step must be one of {STEPS}, not {step!r}")
         if self._current is not None:
             raise RuntimeError("meter calls cannot nest")
-        if step == "predict" and not _is_count(n_samples, minimum=1):
+        if step == "decide" and not _is_count(n_samples, minimum=1):
             raise ValueError(
-                "a 'predict' call needs an integer n_samples of at least 1"
+                "a 'decide' call needs an integer n_samples of at least 1"
             )
         self._flush()
         call = _Call(step=step, start=0.0, n_samples=n_samples)

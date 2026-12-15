@@ -587,7 +587,7 @@ class AstraModel(HistoryModel):
             answers = list(
                 pool.map(self._ask, prompts, [rows.size for rows in runs], timeout=None)
             )
-        # step: in_context.predict
+        # step: in_context.decide
         for rows, (labels, usage) in zip(runs, answers, strict=True):
             usage.add("api_dollars", self._dollars(usage))
             if labels is None:

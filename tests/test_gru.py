@@ -83,7 +83,7 @@ def test_learn_uses_adamw() -> None:
 
 
 def test_network_sizes() -> None:
-    """Predict: the GRU reads x and one-hot y, and the head embeds H offsets."""
+    """Decide: the GRU reads x and one-hot y, and the head embeds H offsets."""
     X, y, t = sign_stream(20)
     fitted = model(hidden_size=8, num_layers=2, max_iter=1).fit(X, y, t=t)
     gru = fitted._network["gru"]
@@ -95,7 +95,7 @@ def test_network_sizes() -> None:
 
 
 def test_widths_set_the_offset_embedding_and_head() -> None:
-    """Predict: offset_width sets the embedding, head_width the hidden layer."""
+    """Decide: offset_width sets the embedding, head_width the hidden layer."""
     X, y, t = sign_stream(20)
     fitted = model(offset_width=3, head_width=5, max_iter=1).fit(X, y, t=t)
     assert fitted._network["offsets"].embedding_dim == 3
@@ -138,7 +138,7 @@ def fitted_model() -> TorchGRUClassifier:
 @settings(deadline=None, max_examples=20)
 @given(st.integers(0, 1000))
 def test_predict_sees_offsets_not_steps(shift: int) -> None:
-    """Predict: moving every step by the same amount changes nothing.
+    """Decide: moving every step by the same amount changes nothing.
 
     The GRU sees no step, only each query's offset from the context's latest
     sample.
@@ -152,7 +152,7 @@ def test_predict_sees_offsets_not_steps(shift: int) -> None:
 
 
 def test_predict_ignores_the_steps_of_earlier_samples() -> None:
-    """Predict: only the latest sample's step enters, through the offset."""
+    """Decide: only the latest sample's step enters, through the offset."""
     fitted = fitted_model()
     query = np.array([[0.3]])
     before = fitted.predict_proba(query, t=[32])
@@ -161,7 +161,7 @@ def test_predict_ignores_the_steps_of_earlier_samples() -> None:
 
 
 def test_predict_reads_the_order_of_the_context() -> None:
-    """Predict: the GRU reads the context in order."""
+    """Decide: the GRU reads the context in order."""
     fitted = fitted_model()
     query = np.array([[0.3]])
     before = fitted.predict_proba(query, t=[32])
@@ -172,27 +172,27 @@ def test_predict_reads_the_order_of_the_context() -> None:
 
 
 def test_predict_tells_offsets_apart() -> None:
-    """Predict: the same input at two offsets within H can differ."""
+    """Decide: the same input at two offsets within H can differ."""
     fitted = fitted_model()
     proba = fitted.predict_proba(np.zeros((2, 1)), t=[31, 34])
     assert not np.allclose(proba[0], proba[1])
 
 
 def test_predict_clips_offsets_past_the_horizon() -> None:
-    """Predict: an offset past H takes the embedding of H."""
+    """Decide: an offset past H takes the embedding of H."""
     fitted = fitted_model()
     proba = fitted.predict_proba(np.zeros((3, 1)), t=[35, 36, 90])
     np.testing.assert_allclose(proba[1:], np.repeat(proba[:1], 2, axis=0))
 
 
 def test_predict_refuses_queries_inside_the_context() -> None:
-    """Predict: a query at or before the context's latest step is refused."""
+    """Decide: a query at or before the context's latest step is refused."""
     with pytest.raises(ValueError, match="after the context's latest step"):
         fitted_model().predict_proba(np.zeros((1, 1)), t=[30])
 
 
 def test_untrained_model_predicts_from_an_empty_context() -> None:
-    """Predict: an empty context gives a zero state, and offsets from step 0."""
+    """Decide: an empty context gives a zero state, and offsets from step 0."""
     online = model().partial_fit(np.empty((0, 1)), np.empty(0), t=[], classes=[0, 1])
     proba = online.predict_proba(np.ones((3, 1)), t=[1, 2, 9])
     network = online._network
@@ -221,7 +221,7 @@ def recorder(calls: list[tuple[int, ...]]) -> Any:
 
 
 def test_one_gru_pass_per_context() -> None:
-    """Predict: every query on a context reuses one pass of the GRU."""
+    """Decide: every query on a context reuses one pass of the GRU."""
     fitted = fitted_model()
     calls: list[tuple[int, ...]] = []
     hook = fitted._network["gru"].register_forward_hook(recorder(calls))
@@ -353,7 +353,7 @@ def test_inputs_carry_the_time_features_of_their_steps(end: int) -> None:
 
 
 def test_time_features_make_the_query_step_count() -> None:
-    """Predict: with time features, two queries at one offset but different
+    """Decide: with time features, two queries at one offset but different
     steps can differ, and without them they cannot."""
     X, y, t = sign_stream(30)
     queries = np.linspace(-1, 1, 5)[:, None]

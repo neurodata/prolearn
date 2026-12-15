@@ -15,7 +15,7 @@ An earlier GRU reached the query by a learned embedding of the query's offset fr
 
 *__Figure 1.__ The GRU reads the context oldest first, then ticks forward on empty inputs to the query's step, so any clock it keeps lives in its state, $z_{r}$ (blue). The cell $\gamma$ is a standard two-layer GRU, `torch.nn.GRU`, with 16 units a layer, so $M = 32$. The head, $W_{1}$ to $b_{2}$, has 8 hidden units. Here $P = 1$ and $L = 2$. It has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it, with `rollout=True`.*
 
-The equations give $f$ for one sample per step. {doc}`The context learner <context-learner>` gives the rest: how it perceives, infers and learns.
+The equations give $f$ for one sample per step. {doc}`The context learner <context-learner>` gives the rest: how it perceives, updates its beliefs and learns.
 
 - $s \in \mathbb Z_{>0}$ and $x \in \mathcal X \subseteq \mathbb R^{P}$: a query's step and input, with $s > t$, the latest step seen
 - $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of size $L$

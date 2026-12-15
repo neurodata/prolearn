@@ -29,8 +29,6 @@ $$
 
 ## Algorithm: the learner
 
-Keeps the samples of its latest $m$ steps, updates its parameters on them at its update steps, and predicts every later step from the latest parameters. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and updates from its last parameters at every step.
-
 **Input:**
 
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
@@ -52,10 +50,10 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 
 <!-- step: batch.perceive -->
 <!-- step: batch.learn -->
-<!-- step: batch.predict -->
+<!-- step: batch.decide -->
 <!-- step: online.perceive -->
 <!-- step: online.learn -->
-<!-- step: online.predict -->
+<!-- step: online.decide -->
 
 > 1. **perceive ($h$):** `# SL: store (x_t, y_t), without t`
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$ `# drops step t - m`
@@ -66,7 +64,7 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >         - $\mathcal S \gets$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# replace each step by its time features`
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
-> 3. **predict ($f$):** `# SL: predict from x alone`
+> 3. **decide ($f$):** `# SL: decide from x alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid \phi_{t}(s),x_{s};\theta_{t})$ **end for**
 
 **end for**

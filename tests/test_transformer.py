@@ -123,7 +123,7 @@ def test_learn_draws_queries_by_their_weight() -> None:
 
 
 def test_queries_do_not_see_each_other() -> None:
-    """Predict: a query's probabilities do not depend on the other queries."""
+    """Decide: a query's probabilities do not depend on the other queries."""
     X, y, t = sign_stream(40)
     fitted = model().fit(X, y, t=t)
     queries = np.random.default_rng(1).normal(size=(6, 1))
@@ -136,7 +136,7 @@ def test_queries_do_not_see_each_other() -> None:
 
 
 def test_rotary_steps_see_only_offsets() -> None:
-    """Predict: shifting every step leaves rotary predictions unchanged."""
+    """Decide: shifting every step leaves rotary predictions unchanged."""
     X, y, t = sign_stream(30)
     fitted = model().fit(X, y, t=t)
     queries = np.linspace(-1, 1, 5)[:, None]
@@ -147,7 +147,7 @@ def test_rotary_steps_see_only_offsets() -> None:
 
 
 def test_index_positions_ignore_offsets() -> None:
-    """Predict: the no-time arm gives a query the same answer at any step."""
+    """Decide: the no-time arm gives a query the same answer at any step."""
     X, y, t = sign_stream(30)
     fitted = model(positions="index").fit(X, y, t=t)
     queries = np.linspace(-1, 1, 5)[:, None]
@@ -157,7 +157,7 @@ def test_index_positions_ignore_offsets() -> None:
 
 
 def test_time_features_join_the_tokens() -> None:
-    """Predict: with harmonic features, the query's step changes its input."""
+    """Decide: with harmonic features, the query's step changes its input."""
     X, y, t = sign_stream(30)
     fitted = model(time_features=SinusoidalTimeFeatures(n_features=4).fit()).fit(
         X, y, t=t
@@ -166,7 +166,7 @@ def test_time_features_join_the_tokens() -> None:
 
 
 def test_time_features_on_places_see_the_query_step() -> None:
-    """Predict: with harmonic features and attention on places, the step counts."""
+    """Decide: with harmonic features and attention on places, the step counts."""
     X, y, t = sign_stream(30)
     features = SinusoidalTimeFeatures(n_features=4)
     fitted = model(positions="index", time_features=features).fit(X, y, t=t)
@@ -322,7 +322,7 @@ def test_harmonic_features_are_unchanged_by_the_fit() -> None:
 
 
 def test_untrained_model_predicts() -> None:
-    """Predict: before any step, the initial weights give a distribution."""
+    """Decide: before any step, the initial weights give a distribution."""
     online = model().partial_fit(np.empty((0, 1)), np.empty(0), t=[], classes=[0, 1])
     proba = online.predict_proba(np.ones((3, 1)), t=[1, 2, 3])
     np.testing.assert_allclose(proba.sum(axis=1), 1)
@@ -440,7 +440,7 @@ def test_predict_needs_a_fit() -> None:
 
 
 def test_predict_no_queries() -> None:
-    """Predict: no queries give an empty array with one column per class."""
+    """Decide: no queries give an empty array with one column per class."""
     X, y, t = sign_stream(20)
     fitted = model().fit(X, y, t=t)
     assert fitted.predict_proba(np.empty((0, 1)), t=[]).shape == (0, 2)
@@ -553,7 +553,7 @@ ARMS = {
 def test_predict_keeps_only_the_masked_attention(
     arm: str, mode: str, n_context: int, small_chunks: None
 ) -> None:
-    """Predict: computing only kept attention matches the masked sequence.
+    """Decide: computing only kept attention matches the masked sequence.
 
     The model trains on a full stream, so attention and the MLP are live,
     and then keeps only its latest ``n_context`` samples, so contexts with
@@ -672,7 +672,7 @@ class _NoEmptySteps:
 
 
 def test_predict_with_an_empty_context_needs_no_empty_time_features() -> None:
-    """Predict: an empty context never asks the time features for zero steps."""
+    """Decide: an empty context never asks the time features for zero steps."""
     online = model(time_features=_NoEmptySteps()).partial_fit(
         np.empty((0, 1)), np.empty(0), t=np.empty(0, dtype=int), classes=[0, 1]
     )
@@ -681,7 +681,7 @@ def test_predict_with_an_empty_context_needs_no_empty_time_features() -> None:
 
 
 def test_predict_flops_count_only_kept_attention() -> None:
-    """Predict: the FLOP meter counts every kept product, and nothing masked."""
+    """Decide: the FLOP meter counts every kept product, and nothing masked."""
     flop_counter = pytest.importorskip("torch.utils.flop_counter")
 
     d, layers, ff, width, n_in, k = 16, 3, 32, 8, 1, 2
@@ -925,7 +925,7 @@ def test_muon_takes_the_weight_decay(decay: float) -> None:
 
 
 def test_harmonic_rotary_ladder_turns_by_pi_over_j() -> None:
-    """Infer: the harmonic ladder rotates pair j of each head by pi / j per
+    """Decide: the harmonic ladder rotates pair j of each head by pi / j per
     step, so a step of 2j turns it a full circle."""
     from prolearn.nn._transformer import _rotation
 
@@ -943,7 +943,7 @@ def test_harmonic_rotary_ladder_turns_by_pi_over_j() -> None:
 
 
 def test_harmonic_rotary_steps_see_only_offsets() -> None:
-    """Predict: with the harmonic ladder too, attention sees only offsets, so
+    """Decide: with the harmonic ladder too, attention sees only offsets, so
     shifting every step leaves predictions unchanged."""
     X, y, t = sign_stream(30)
     fitted = model(rope_base="harmonic").fit(X, y, t=t)
@@ -962,7 +962,7 @@ def test_rope_base_refuses_other_names() -> None:
 
 
 def test_harmonic_stride_spreads_the_ladder() -> None:
-    """Infer: a stride of 3 gives pair k the frequency pi / (1 + 3k)."""
+    """Decide: a stride of 3 gives pair k the frequency pi / (1 + 3k)."""
     from prolearn.nn._transformer import _rotation
 
     places = torch.tensor([[1.0]], dtype=torch.float64)

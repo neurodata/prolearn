@@ -34,7 +34,7 @@ def make_result(checkpoints: tuple[int, ...] = (1, 2, 3)) -> dict[str, Any]:
     for t in checkpoints:
         with meter.measure("learn"):
             meter.add_updates()
-        with meter.measure("predict", n_samples=10):
+        with meter.measure("decide", n_samples=10):
             pass
         series.append(
             {

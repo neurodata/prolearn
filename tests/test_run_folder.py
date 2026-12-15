@@ -94,7 +94,7 @@ def test_meter_totals_survive_a_save_and_load() -> None:
     with meter.measure("learn"):
         meter.add_updates(3)
     meter.add_flops(1.5)
-    with meter.measure("predict", n_samples=2):
+    with meter.measure("decide", n_samples=2):
         pass
     meter.snapshot()
     state = json.loads(json.dumps(meter.state_dict()))

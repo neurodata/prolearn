@@ -3,3 +3,4 @@ Every symbol on the algorithm and setting pages carries its space, and the Trans
 The size-and-cost page compares the Transformer with Transformer (large), in place of two Pro-Transformer arms. It adds GRU and the small DeepAR, and draws Pro-Oblique Forest (tuned) once its runs are published. Transformer (large) was RoPE-Transformer (large).
 The notation page is gone. Each page defines its symbols where it first uses them.
 Each algorithm page opens with its architecture: the schematic, its symbols, then the predictive distribution as equations. Standard parts, such as an LSTM layer, are one box each. The long code notes are cut to links.
+The algorithm steps are perceive, update beliefs, decide and learn. Decide was predict, and update beliefs was infer. `ResourceMeter.measure` takes `"decide"` in place of `"predict"`. The `predict` methods keep their name.

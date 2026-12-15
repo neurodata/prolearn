@@ -26,24 +26,24 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 **for** $t = 1, 2, \ldots, T$ **do**
 
 <!-- step: batch_transformer.perceive -->
-<!-- step: batch_transformer.infer -->
+<!-- step: batch_transformer.update_beliefs -->
 <!-- step: batch_transformer.learn -->
-<!-- step: batch_transformer.predict -->
+<!-- step: batch_transformer.decide -->
 <!-- step: online_transformer.perceive -->
-<!-- step: online_transformer.infer -->
+<!-- step: online_transformer.update_beliefs -->
 <!-- step: online_transformer.learn -->
-<!-- step: online_transformer.predict -->
+<!-- step: online_transformer.decide -->
 
 > 1. **perceive ($h$):** `# same as the learner`
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$
-> 2. **infer ($u$):** `# the learner has no infer step`
+> 2. **update beliefs ($u$):** `# its beliefs are the context. The learner has none`
 >     - $\mathcal K_{t} \gets \mathcal D_{t-C+1:t}$
 > 3. **learn ($g$):**
 >     - **if** $t \in \mathcal U$ **then**
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's update, on the losses below`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
-> 4. **predict ($f$):** `# the learner predicts from its parameters alone`
+> 4. **decide ($f$):** `# the learner decides from its parameters alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$ **end for**
 
 **end for**
@@ -52,7 +52,7 @@ With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. I
 
 **The update.** {doc}`The prospective learner <learner>` defines $\mathrm{update}$. Batch, it holds out the latest steps, trains on the rest until the held-out loss stops falling, then trains again from $\theta_{0}$ on every sample. Online, it is one gradient step from $\theta_{t-1}$, with no hold-out.
 
-**The batch loss.** Each epoch takes gradient steps on the loss below, over samples $\mathcal S \in \mathcal T^{\ast}$ with last step $t^{\prime} \in \mathbb Z_{>0}$. $\mathcal S$ is the held-in samples, then every sample. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the predict ($f$) step: a context that ends at some step, and a query some offset later. Here $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the training loss, such as cross-entropy.
+**The batch loss.** Each epoch takes gradient steps on the loss below, over samples $\mathcal S \in \mathcal T^{\ast}$ with last step $t^{\prime} \in \mathbb Z_{>0}$. $\mathcal S$ is the held-in samples, then every sample. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the decide ($f$) step: a context that ends at some step, and a query some offset later. Here $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the training loss, such as cross-entropy.
 
 $$\sum_{s = C}^{t^{\prime}-1} \ \sum_{\Delta = 1}^{\min(H, \, t^{\prime} - s)} w_{\Delta} \ \ell\big(f(\cdot \mid s+\Delta, x_{s+\Delta}, \mathcal K_{s}; \theta), \ y_{s+\Delta}\big)$$
 

@@ -44,7 +44,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 <!-- step: in_context.chunk -->
 <!-- step: in_context.prompt -->
 <!-- step: in_context.ask -->
-<!-- step: in_context.predict -->
+<!-- step: in_context.decide -->
 
 1. **learn:** keep $\mathcal D_{1:t}$. Nothing is trained `# SL: fitting sets parameters. Here it only stores rows`
 2. **for** $k = 1, \ldots, K$ **do**
@@ -56,7 +56,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
             2. stop if the reply labels at least one query row and no command ran
         3. **end for**
     3. **end for**
-    4. **predict:** $\hat y_{t+\Delta}^{(k)}$ is the label read for row $t+\Delta$. A row the last reply to its chunk leaves unlabeled counts as an error
+    4. **decide:** $\hat y_{t+\Delta}^{(k)}$ is the label read for row $t+\Delta$. A row the last reply to its chunk leaves unlabeled counts as an error
 3. **end for**
 
 **Other cases.** At $t = 0$ the history is empty, and the prompt holds only the query rows. Instantaneous risk asks once, with the history $\mathcal D_{1:t-1}$ and the rows of step $t$ as the queries. When a step holds several samples, the history holds a row for each, and a future's query rows are all of its samples over the $H$ steps.

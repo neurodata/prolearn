@@ -306,7 +306,7 @@ def evaluate_over_time(
         instantaneous = None
         guess = None
         if evaluated and new.size and (fitted or not batch):
-            with meter.measure("predict", n_samples=new.size):
+            with meter.measure("decide", n_samples=new.size):
                 guess = estimator.predict(inputs[new], t=steps[new])
             _declare_flops(meter, estimator)
             instantaneous = _error_rate(guess, labels[new])
@@ -318,7 +318,7 @@ def evaluate_over_time(
                 # step: batch_transformer.perceive
                 buffer = np.concatenate([buffer, new])
                 if not refit and new.size and hasattr(estimator, "update_context"):
-                    # step: batch_transformer.infer
+                    # step: batch_transformer.update_beliefs
                     estimator.update_context(inputs[new], labels[new], t=steps[new])
                 # Appending and copying samples do no arithmetic.
                 meter.add_flops(0, status="measured")
@@ -343,9 +343,9 @@ def evaluate_over_time(
         rows = checkpoint_of == s
         future_X = np.asarray(futures["X"], dtype=np.float64)[rows]
         future_t = np.asarray(futures["t"], dtype=np.int64)[rows]
-        with meter.measure("predict", n_samples=int(rows.sum())):
-            # step: online.predict
-            # step: batch.predict
+        with meter.measure("decide", n_samples=int(rows.sum())):
+            # step: online.decide
+            # step: batch.decide
             predicted = estimator.predict(future_X, t=future_t)
         _declare_flops(meter, estimator)
         wrong = predicted != np.asarray(futures["y"])[rows]
