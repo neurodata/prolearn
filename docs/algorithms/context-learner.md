@@ -2,7 +2,7 @@
 
 ## Algorithm: the context learner
 
-Keeps the samples of its latest $m$ steps, each with its raw step, updates its parameters on them at its update steps, and predicts every later step from the latest parameters and the latest context. It runs in one of two modes. A *batch* learner keeps every sample and trains from scratch at each checkpoint. An *online* learner keeps its latest $m$ steps and takes one update from its last parameters at every step.
+Predicts each later step from its latest parameters and a context, the latest $C$ samples.
 
 **Input:**
 
