@@ -39,8 +39,8 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$
 >     - $\mathcal K_{t} \gets$ the last $C$ samples of $\mathcal D_{t-m+1:t}$
 > 3. **learn ($g$):**
 >     - **if** $t \in \mathcal U$ **then**
->         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{fit}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's fit, with the update and held-out loss below. Batch: prospective rule. Online: no hold-out and one iteration, so one update`
+>         - **if** batch **then** $\theta_{t} \gets \mathrm{fit}(\theta_{0}, \mathcal D_{t-m+1:t})$ `# the learner's fit, which repeats update until it stops early`
+>         - **else** $\theta_{t} \gets \mathrm{update}(\theta_{t-1}, \mathcal D_{t-m+1:t})$ `# one gradient step. The learner calls fit here too`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
 > 4. **predict ($f$):** `# the learner predicts from its parameters alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$ **end for**
@@ -48,6 +48,8 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$
 **end for**
 
 With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive.
+
+**Fit and update.** $\mathrm{update}(\theta, \mathcal S)$ is one iteration of training on samples $\mathcal S \in \mathcal T^{\ast}$, starting from $\theta$. $\mathrm{fit}$ is the whole run, as {doc}`the prospective learner <learner>` defines it: it holds out the latest steps, repeats $\mathrm{update}$ on the rest until the held-out loss stops falling, then refits on every sample. The context learner changes only the update and the held-out loss, as below.
 
 **The batch update.** $\mathrm{update}(\theta, \mathcal S)$ is one epoch of gradient steps from $\theta$ on the loss below, with $t^{\prime} \in \mathbb Z_{>0}$ the last step of $\mathcal S$. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the predict ($f$) step: a context that ends at some step, and a query some offset later.
 
