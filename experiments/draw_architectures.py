@@ -538,6 +538,7 @@ def gru() -> None:
         inp = f.feat(cx, y_in, label, w=132 if seen else 44, h=32, fs=14)
         cell = f.heavy(cx, y_gru, "GRU", w=104, h=44, fs=17)
         f.wire(inp, cell)
+        f.note(cx + 9, 318, "v_{" + r + "}", fs=14, anchor="start", op=0.8)
         f.note(cx, 390, "step " + r, fs=13, op=0.8)
         cells.append(cell)
     for a, b in pairwise(cells):
@@ -546,14 +547,17 @@ def gru() -> None:
         f.note(x, y_gru - 10, label, fs=14, color=BLUE, op=1)
     f.note(173, 418, "read the context, oldest first", fs=13, op=0.8)
     f.note(507, 418, "tick on, with empty inputs", fs=13, op=0.8)
-    q = 591
-    x = f.feat(424, 186, "std(x)", h=32, fs=14)
-    f.note(424, 160, "the query's input", fs=13, op=0.8)
-    hidden = f.feat(q, 186, "W_{1}, b_{1}, ReLU", w=132, h=32, fs=14)
-    out = f.feat(q, 120, "W_{2}, b_{2}, softmax", w=152, h=32, fs=14)
+    q, top = 555, "z\N{COMBINING MACRON}_{s}"
+    x = f.feat(340, 186, "std(x)", w=64, h=32, fs=14)
+    f.note(340, 160, "the query's input", fs=13, op=0.8)
+    hidden = f.feat(
+        q, 186, "h_{1} = ReLU(W_{1} (" + top + ", std(x)) + b_{1})", w=236, h=32, fs=14
+    )
+    out = f.feat(q, 120, "softmax(W_{2} h_{1} + b_{2})", w=164, h=32, fs=14)
     f.wire(x, hidden)
-    f.wire(cells[-1], hidden)
-    f.note(q + 9, 232, "top of z_{s}", fs=13, anchor="start", color=BLUE, op=1)
+    f.path("M 591 248 L 591 205")
+    read = top + ", the top layer of z_{s}"
+    f.note(582, 232, read, fs=13, anchor="end", color=BLUE, op=1)
     f.wire(hidden, out)
     f.out_arrow(out, q, 78, "f(y | s, x, " + script_k + "_{t})", fs=15)
     f.save("gru")
