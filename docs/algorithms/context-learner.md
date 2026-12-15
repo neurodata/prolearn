@@ -51,19 +51,17 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 
 With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive.
 
-**The update.** {doc}`The prospective learner <learner>` defines $\mathrm{update}$. Batch, it holds out the latest steps, trains on the rest until the held-out loss stops falling, then trains again from $\theta_{0}$ on every sample. Online, it is one gradient step from $\theta_{t-1}$, with no hold-out.
-
-**The batch loss.** Each epoch takes gradient steps on the loss below, over samples $\mathcal S \in \mathcal T^{\ast}$ with last step $t^{\prime} \in \mathbb Z_{>0}$. $\mathcal S$ is the held-in samples, then every sample. It pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the decide ($f$) step: a context that ends at some step, and a query some offset later. Here $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the training loss, such as cross-entropy.
+**The batch loss.** Each epoch takes gradient steps on the loss below, over steps 1 to $t^{\prime}$. The early stop holds out the last $r \in \mathbb Z_{>0}$ steps, so $t^{\prime} = t - r$. The refit trains on every step, so $t^{\prime} = t$. The loss pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the decide ($f$) step: a context that ends at some step, and a query some offset later. Here $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the training loss, such as cross-entropy.
 
 $$\sum_{s = C}^{t^{\prime}-1} \ \sum_{\Delta = 1}^{\min(H, \, t^{\prime} - s)} w_{\Delta} \ \ell\big(f(\cdot \mid s+\Delta, x_{s+\Delta}, \mathcal K_{s}; \theta), \ y_{s+\Delta}\big)$$
 
 Each gradient step draws pairs, each with probability proportional to its weight in the loss. Several queries share a context $\mathcal K_{s}$ and are scored in one forward pass. With several samples at step $s + \Delta$, the loss sums over each of them. A context ends at every step from the first full context on, including steps with no samples.
 
-**The batch held-out loss.** The update holds out the last $r \in \mathbb Z_{>0}$ steps, and scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal K_{t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples. After iteration $i$, with parameters $\theta^{(i)} \in \Theta$ and the held-out loss $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$:
+**The batch held-out loss.** The early stop scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal K_{t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples. After iteration $i$, with parameters $\theta^{(i)} \in \Theta$ and the held-out loss $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$:
 
 $$L_{i} = \frac{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta} \, \ell^{\mathrm o}\big(f(\cdot \mid t-r+\Delta, x_{t-r+\Delta}, \mathcal K_{t-r}; \theta^{(i)}), \ y_{t-r+\Delta}\big)}{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta}}$$
 
-**The online loss.** The one gradient step is on the mean of the loss below over the last $B$ samples $s$ of the buffer $\mathcal D_{t-m+1:t}$:
+**The online loss.** Online, the update is a single gradient step, on the mean of the loss below over the last $B$ samples $s$ of the buffer $\mathcal D_{t-m+1:t}$:
 
 $$\ell\big(f(\cdot \mid s, x_{s}, \mathcal K_{s - \Delta_{s}}; \theta), \ y_{s}\big)$$
 
