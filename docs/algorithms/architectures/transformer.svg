@@ -21,11 +21,13 @@
   <text x="170" y="349.0" font-size="14" text-anchor="middle" fill="currentColor">x<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">, y</tspan><tspan font-size="10.1" dy="4.5">r</tspan></text>
   <rect x="24.0" y="258.0" width="292.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="170" y="279.0" font-size="14" text-anchor="middle" fill="currentColor">a<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> = RMSNorm(W</tspan><tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5"> std(x</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">) + E(y</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">))</tspan></text>
+  <text x="179" y="314" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">x<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">, y</tspan><tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="179" y="243" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <rect x="468.0" y="328.0" width="84.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="510" y="349.0" font-size="14" text-anchor="middle" fill="currentColor">x, ★</text>
   <rect x="364.0" y="258.0" width="292.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="510" y="279.0" font-size="14" text-anchor="middle" fill="currentColor">a<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> = RMSNorm(W</tspan><tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5"> std(x) + E(★))</tspan></text>
+  <text x="519" y="314" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">x, ★</text>
   <text x="519" y="243" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">s</tspan></text>
   <text x="170" y="384" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">each context step r, from t₀ to t</text>
   <text x="510" y="384" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query, at step s, with no label yet</text>
@@ -34,4 +36,5 @@
   <rect x="404.0" y="60.0" width="212.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="510" y="81.0" font-size="14" text-anchor="middle" fill="currentColor">f(· | s, x, 𝒦<tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5">) = softmax(c)</tspan></text>
   <text x="519" y="167" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z</text>
+  <text x="519" y="108" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">c</text>
 </svg>

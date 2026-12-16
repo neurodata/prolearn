@@ -24,6 +24,8 @@
   <text x="44" y="201" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">…</text>
   <rect x="240.0" y="123.0" width="156.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="318" y="151.1" font-size="17" text-anchor="middle" fill="currentColor">Qwen or Gemma</text>
+  <text x="217" y="136" font-size="12" text-anchor="middle" fill="currentColor" fill-opacity="0.8">prompt</text>
+  <text x="419" y="136" font-size="12" text-anchor="middle" fill="currentColor" fill-opacity="0.8">reply</text>
   <text x="484" y="96" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the reply, i,y</text>
   <text x="464" y="130" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">1,0</text>
   <text x="464" y="149" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">2,1</text>

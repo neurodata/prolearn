@@ -33,7 +33,7 @@ f(\cdot \mid s, x, \mathcal K_{t}; \theta) & = & \mathrm{softmax}(W_{2} h_{1} + 
 \end{array}
 $$
 
-In Figure 1, $v_{r}$ is the box under each GRU, $z_{r}$ is the GRU's output, and $h_{1}$ and $f$ are the two boxes above. Here $r$ runs over $t_{0}, \ldots, s$, from $z_{t_{0}-1} = 0$. Every left-hand side is a vector, and $f$ holds one probability per label. The symbols are:
+In Figure 1, each arrow carries the value that labels it. The box under each GRU makes $v_{r}$, the GRU makes its state $z_{r}$, and the two boxes above make $h_{1}$ and $f$. Only the top layer of the last state, $\bar z_{s}$, goes up to the head. Here $r$ runs over $t_{0}, \ldots, s$, from $z_{t_{0}-1} = 0$. Every left-hand side is a vector, and $f$ holds one probability per label. The symbols are:
 
 - $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x$ has $P$ entries. Here $P = 1$
 - $L \in \mathbb Z_{>0}$: the number of labels. Here $L = 2$

@@ -46,6 +46,8 @@
   <text x="606" y="210" font-size="18" text-anchor="middle" fill="currentColor" fill-opacity="0.65">⋯</text>
   <rect x="86.0" y="207.0" width="104.0" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="138" y="231.8" font-size="16" text-anchor="middle" fill="currentColor">Learner</text>
+  <text x="147" y="189" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5">, …, z</tspan><tspan font-size="10.1" dy="4.5">t</tspan></text>
+  <text x="147" y="282" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">f<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">, for s &gt; t</tspan></text>
   <rect x="337.0" y="274.0" width="54.0" height="32" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
   <text x="364" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">f<tspan font-size="11.5" dy="5.1">t+1</tspan></text>
   <rect x="427.0" y="274.0" width="54.0" height="32" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>

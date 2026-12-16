@@ -22,7 +22,7 @@
   <path d="M 144.0 250.0 L 202.0 250.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
   <path d="M 311.0 250.0 L 369.0 250.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
   <path d="M 478.0 250.0 L 536.0 250.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
-  <path d="M 291 172 L 340 172 L 340 330 L 371 330" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 307 172 L 322 172 L 322 330 L 371 330" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 591.0 154.0 L 591.0 131.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 591.0 94.0 L 591 74" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">DeepAR: forecasts a step, then reads its own mean as the label</text>
@@ -30,37 +30,47 @@
   <text x="90" y="335.0" font-size="14" text-anchor="middle" fill="currentColor">y<tspan font-size="10.1" dy="4.5">t−1</tspan><tspan dy="-4.5">, x</tspan><tspan font-size="10.1" dy="4.5">t</tspan></text>
   <rect x="38.0" y="228.0" width="104.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="90" y="256.1" font-size="17" text-anchor="middle" fill="currentColor">LSTM</text>
-  <rect x="58.0" y="156.0" width="64.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="90" y="177.0" font-size="14" text-anchor="middle" fill="currentColor">W, b</text>
+  <rect x="42.0" y="156.0" width="96.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="90" y="177.0" font-size="14" text-anchor="middle" fill="currentColor">W z̄<tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5"> + b</tspan></text>
+  <text x="99" y="297" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">u<tspan font-size="10.1" dy="4.5">t−1</tspan><tspan dy="-4.5">, x</tspan><tspan font-size="10.1" dy="4.5">t</tspan></text>
+  <text x="99" y="213" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z̄<tspan font-size="10.1" dy="4.5">t</tspan></text>
   <text x="90" y="370" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t</text>
   <text x="90" y="128" font-size="14" text-anchor="middle" fill="currentColor">μ<tspan font-size="10.1" dy="4.5">t</tspan></text>
   <rect x="207.0" y="314.0" width="100.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="257" y="335.0" font-size="14" text-anchor="middle" fill="currentColor">y<tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5">, x</tspan><tspan font-size="10.1" dy="4.5">t+1</tspan></text>
   <rect x="205.0" y="228.0" width="104.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="257" y="256.1" font-size="17" text-anchor="middle" fill="currentColor">LSTM</text>
-  <rect x="225.0" y="156.0" width="64.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="257" y="177.0" font-size="14" text-anchor="middle" fill="currentColor">W, b</text>
+  <rect x="209.0" y="156.0" width="96.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="257" y="177.0" font-size="14" text-anchor="middle" fill="currentColor">W z̄<tspan font-size="10.1" dy="4.5">t+1</tspan><tspan dy="-4.5"> + b</tspan></text>
+  <text x="266" y="297" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">u<tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5">, x</tspan><tspan font-size="10.1" dy="4.5">t+1</tspan></text>
+  <text x="266" y="213" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z̄<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
   <text x="257" y="370" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t+1</text>
   <text x="257" y="128" font-size="14" text-anchor="middle" fill="currentColor">μ<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
   <rect x="374.0" y="314.0" width="100.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="424" y="335.0" font-size="14" text-anchor="middle" fill="currentColor">μ<tspan font-size="10.1" dy="4.5">t+1</tspan><tspan dy="-4.5">, x</tspan><tspan font-size="10.1" dy="4.5">t+2</tspan></text>
   <rect x="372.0" y="228.0" width="104.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="424" y="256.1" font-size="17" text-anchor="middle" fill="currentColor">LSTM</text>
-  <rect x="392.0" y="156.0" width="64.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="424" y="177.0" font-size="14" text-anchor="middle" fill="currentColor">W, b</text>
+  <rect x="376.0" y="156.0" width="96.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="424" y="177.0" font-size="14" text-anchor="middle" fill="currentColor">W z̄<tspan font-size="10.1" dy="4.5">t+2</tspan><tspan dy="-4.5"> + b</tspan></text>
+  <text x="433" y="297" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">u<tspan font-size="10.1" dy="4.5">t+1</tspan><tspan dy="-4.5">, x</tspan><tspan font-size="10.1" dy="4.5">t+2</tspan></text>
+  <text x="433" y="213" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z̄<tspan font-size="10.1" dy="4.5">t+2</tspan></text>
   <text x="424" y="370" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t+2</text>
   <text x="424" y="128" font-size="14" text-anchor="middle" fill="currentColor">μ<tspan font-size="10.1" dy="4.5">t+2</tspan></text>
   <rect x="541.0" y="314.0" width="100.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="591" y="335.0" font-size="14" text-anchor="middle" fill="currentColor">μ<tspan font-size="10.1" dy="4.5">s−1</tspan><tspan dy="-4.5">, x</tspan><tspan font-size="10.1" dy="4.5">s</tspan></text>
   <rect x="539.0" y="228.0" width="104.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="591" y="256.1" font-size="17" text-anchor="middle" fill="currentColor">LSTM</text>
-  <rect x="559.0" y="156.0" width="64.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="591" y="177.0" font-size="14" text-anchor="middle" fill="currentColor">W, b</text>
+  <rect x="543.0" y="156.0" width="96.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="591" y="177.0" font-size="14" text-anchor="middle" fill="currentColor">W z̄<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> + b</tspan></text>
+  <text x="600" y="297" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">u<tspan font-size="10.1" dy="4.5">s−1</tspan><tspan dy="-4.5">, x</tspan><tspan font-size="10.1" dy="4.5">s</tspan></text>
+  <text x="600" y="213" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z̄<tspan font-size="10.1" dy="4.5">s</tspan></text>
   <text x="591" y="370" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step s</text>
   <text x="173" y="240" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">z<tspan font-size="10.1" dy="4.5">t</tspan></text>
-  <text x="507" y="240" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">⋯</text>
-  <rect x="533.0" y="96.0" width="116.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="591" y="117.0" font-size="14" text-anchor="middle" fill="currentColor">clip to [0, 1]</text>
+  <text x="340" y="240" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">z<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
+  <text x="507" y="240" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">⋯ z<tspan font-size="10.1" dy="4.5">s−1</tspan></text>
+  <text x="331" y="322" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">μ<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
+  <rect x="515.0" y="96.0" width="152.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="591" y="117.0" font-size="14" text-anchor="middle" fill="currentColor">min(1, max(0, μ<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">))</tspan></text>
   <text x="600" y="146" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">μ<tspan font-size="10.1" dy="4.5">s</tspan></text>
   <text x="591" y="66" font-size="15" text-anchor="middle" fill="currentColor">f(1 | s, x<tspan font-size="10.8" dy="4.8">1:s</tspan><tspan dy="-4.8">, y</tspan><tspan font-size="10.8" dy="4.8">1:t</tspan><tspan dy="-4.8">)</tspan></text>
   <text x="90" y="400" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the last known step</text>

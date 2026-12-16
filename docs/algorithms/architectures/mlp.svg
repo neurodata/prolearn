@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 990 350" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 452" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -8,60 +8,29 @@
     <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
     <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
   </defs>
-  <rect x="16" y="66" width="958" height="236" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.13" stroke-width="1"/>
-  <path d="M 74.0 125.0 L 99.7 125.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 74.0 225.0 L 124.1 225.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 189.8 141.0 L 240.7 161.4" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 174.9 212.8 L 241.4 180.1" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 284.0 170.0 L 324.1 170.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 384.9 170.0 L 419.1 170.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 469.9 170.0 L 504.1 170.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 564.9 170.0 L 599.1 170.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 649.9 170.0 L 684.1 170.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 744.9 170.0 L 773.6 170.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 845.4 170.0 L 880 170" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <text x="495.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Pro-MLP: f(y | φ(s), x), two hidden layers of 32</text>
-  <text x="495.0" y="45" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.65">one sample at a time · input x and 50 Fourier features of its step s · 2,786 weights with one input and two classes</text>
-  <circle cx="56" cy="125" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="56" y="129.3" font-size="12" text-anchor="middle" fill="currentColor">x</text>
-  <circle cx="56" cy="225" r="16" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="56" y="229.3" font-size="12" text-anchor="middle" fill="currentColor">s</text>
-  <rect x="102.7" y="111.0" width="94.6" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="150" y="129.3" font-size="12" text-anchor="middle" fill="currentColor">standardize</text>
-  <rect x="127.1" y="211.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="150" y="229.3" font-size="12" text-anchor="middle" fill="currentColor">φ(s)</text>
-  <text x="150" y="256" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">50 Fourier features of the step</text>
-  <circle cx="262" cy="170" r="20" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="262" y="173.6" font-size="10" text-anchor="middle" fill="#1a9850">concat</text>
-  <rect x="327.1" y="156.0" width="55.9" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="355" y="174.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">1</tspan><tspan dy="-3.8">, b</tspan><tspan font-size="8.6" dy="3.8">1</tspan></text>
-  <rect x="422.1" y="156.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="445" y="174.3" font-size="12" text-anchor="middle" fill="currentColor">ReLU</text>
-  <rect x="507.1" y="156.0" width="55.9" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="535" y="174.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">2</tspan><tspan dy="-3.8">, b</tspan><tspan font-size="8.6" dy="3.8">2</tspan></text>
-  <rect x="602.1" y="156.0" width="45.8" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="625" y="174.3" font-size="12" text-anchor="middle" fill="currentColor">ReLU</text>
-  <rect x="687.1" y="156.0" width="55.9" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="715" y="174.3" font-size="12" text-anchor="middle" fill="currentColor">W<tspan font-size="8.6" dy="3.8">3</tspan><tspan dy="-3.8">, b</tspan><tspan font-size="8.6" dy="3.8">3</tspan></text>
-  <rect x="776.6" y="156.0" width="66.7" height="28" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="810" y="174.3" font-size="12" text-anchor="middle" fill="currentColor">softmax</text>
-  <text x="212.0" y="136.0" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">1</text>
-  <text x="214.0" y="218.0" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">50</text>
-  <text x="304.0" y="164.0" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">51</text>
-  <text x="400.0" y="164.0" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">32</text>
-  <text x="580.0" y="164.0" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">32</text>
-  <text x="762.0" y="164.0" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">2</text>
-  <text x="888" y="174" font-size="13" text-anchor="start" fill="currentColor">f(y | φ(s), x)</text>
-  <text x="355" y="204" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">51 → 32 · 1,664</text>
-  <text x="535" y="204" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">32 → 32 · 1,056</text>
-  <text x="715" y="204" font-size="10.5" text-anchor="middle" fill="currentColor" fill-opacity="0.65">32 → 2 · 66</text>
-  <text x="56" y="98" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.65">input</text>
-  <text x="56" y="198" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity="0.65">step</text>
-  <text x="30" y="284" font-size="10.5" text-anchor="start" fill="currentColor" fill-opacity="0.8">MLP, with no prefix, drops this branch: 1 input, 1,186 weights</text>
-  <circle cx="33" cy="328" r="9" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="58" y="332" font-size="11.5" fill="currentColor">source</text>
-  <rect x="122.4" y="319" width="20" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="156.4" y="332" font-size="11.5" fill="currentColor">featurizer (1 input)</text>
-  <circle cx="319.4" cy="328" r="9" fill="none" stroke="#1a9850" stroke-width="1.8"/>
-  <text x="344.4" y="332" font-size="11.5" fill="currentColor">combiner (≥2 inputs)</text>
+  <path d="M 250 355 L 250 336 L 300 336 L 300 311" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 430 355 L 430 336 L 380 336 L 380 311" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 340.0 274.0 L 340.0 239.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 340.0 202.0 L 340.0 167.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 340.0 130.0 L 340.0 95.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Pro-MLP: two hidden layers, on the input and its step</text>
+  <rect x="264.0" y="276.0" width="152.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="340" y="297.0" font-size="14" text-anchor="middle" fill="currentColor">v = (std(x), φ(s))</text>
+  <circle cx="250" cy="376" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="250" y="381.4" font-size="15" text-anchor="middle" fill="currentColor">x</text>
+  <text x="250" y="416" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query's input</text>
+  <text x="241" y="350" font-size="14" text-anchor="end" fill="currentColor" fill-opacity="0.8">x</text>
+  <circle cx="430" cy="376" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="430" y="381.4" font-size="15" text-anchor="middle" fill="currentColor">s</text>
+  <text x="430" y="416" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query's step</text>
+  <text x="439" y="350" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">s</text>
+  <rect x="242.0" y="204.0" width="196.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="340" y="225.0" font-size="14" text-anchor="middle" fill="currentColor">h<tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> = ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> v + b</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5">)</tspan></text>
+  <rect x="242.0" y="132.0" width="196.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="340" y="153.0" font-size="14" text-anchor="middle" fill="currentColor">h<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> = ReLU(W</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> h</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> + b</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5">)</tspan></text>
+  <rect x="206.0" y="60.0" width="268.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="340" y="81.0" font-size="14" text-anchor="middle" fill="currentColor">f(· | φ(s), x) = softmax(W<tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5"> h</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> + b</tspan><tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5">)</tspan></text>
+  <text x="349" y="261.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v</text>
+  <text x="349" y="189.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">h<tspan font-size="10.1" dy="4.5">1</tspan></text>
+  <text x="349" y="117.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">h<tspan font-size="10.1" dy="4.5">2</tspan></text>
 </svg>

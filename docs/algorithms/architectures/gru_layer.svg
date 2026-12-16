@@ -30,6 +30,12 @@
   <text x="340" y="105.4" font-size="15" text-anchor="middle" fill="currentColor">z′ = β ⊙ z + (1 − β) ⊙ z̃</text>
   <text x="151" y="284" font-size="13" text-anchor="start" fill="currentColor" fill-opacity="0.8">reset gate</text>
   <text x="531" y="284" font-size="13" text-anchor="end" fill="currentColor" fill-opacity="0.8">update gate</text>
+  <text x="222" y="308" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">v, z</text>
+  <text x="459" y="308" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">v, z</text>
+  <text x="307" y="262" font-size="14" text-anchor="end" fill="currentColor" fill-opacity="0.8">v, z</text>
   <text x="361" y="208" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z</text>
-  <text x="340" y="54" font-size="14" text-anchor="middle" fill="currentColor">the layer's new state</text>
+  <text x="151" y="207" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">α</text>
+  <text x="279" y="139" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z̃</text>
+  <text x="549" y="168" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">β</text>
+  <text x="340" y="54" font-size="14" text-anchor="middle" fill="currentColor">z′, the layer's new state</text>
 </svg>
