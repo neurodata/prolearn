@@ -1,9 +1,9 @@
 {
   "arm": "batch-transformer-rope",
   "seed": 4,
-  "tree": "0a6fe62e6fdff116bc5af07b683aa22c7fff7819",
+  "tree": "58abc00f5f256ce5b68a8e33a1ed6a186809f117",
   "run": {
-    "algorithm": "TF",
+    "algorithm": "Transformer",
     "family": "batch Transformer",
     "mode": "batch",
     "time_features": "rotary",
@@ -42,13 +42,13 @@
     "batch_size": 32,
     "max_iter": 100,
     "tol": 0.0001,
-    "n_iter_no_change": 100,
-    "min_iter": 0,
-    "early_stopping": false,
+    "n_iter_no_change": 10,
+    "min_iter": 5,
+    "early_stopping": "prospective",
     "validation_fraction": 0.2,
     "validation_loss": "zero_one_loss",
     "git": {
-      "sha": "592d197129af1f22e4fcc3a11c1108a431a1f7a6",
+      "sha": "6bedf76330420d210475f55c37fa255c0f8130f3",
       "dirty": false
     }
   },
@@ -78,22 +78,22 @@
       "other_load": true
     },
     "hardware": {
-      "chip": "Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz",
+      "chip": "Apple M4",
       "gpu": null,
-      "memory_bytes": 202471907328,
-      "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
+      "memory_bytes": 25769803776,
+      "os": "macOS-15.7.3-arm64-arm-64bit-Mach-O"
     },
     "versions": {
-      "python": "3.12.16",
+      "python": "3.14.3",
       "prolearn": "0.1.0.dev0",
       "numpy": "2.5.5",
       "scikit-learn": "1.9.1",
-      "torch": "2.15.0+cpu",
+      "torch": "2.15.0",
       "jsonschema": "4.26.0",
       "zeus": null
     },
     "git": {
-      "sha": "592d197129af1f22e4fcc3a11c1108a431a1f7a6",
+      "sha": "6bedf76330420d210475f55c37fa255c0f8130f3",
       "dirty": false
     }
   },
