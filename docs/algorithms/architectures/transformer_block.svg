@@ -22,38 +22,38 @@
   <path d="M 374.0 84.0 L 374 64" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">The attention block, for the query's token</text>
   <circle cx="148" cy="430" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="148" y="435.4" font-size="15" text-anchor="middle" fill="currentColor">a<tspan font-size="10.8" dy="4.8">s</tspan></text>
+  <text x="148" y="435.4" font-size="15" text-anchor="middle" fill="currentColor">b<tspan font-size="10.8" dy="4.8">s</tspan></text>
   <circle cx="374" cy="430" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="374" y="435.4" font-size="15" text-anchor="middle" fill="currentColor">a<tspan font-size="10.8" dy="4.8">r</tspan></text>
+  <text x="374" y="435.4" font-size="15" text-anchor="middle" fill="currentColor">b<tspan font-size="10.8" dy="4.8">r</tspan></text>
   <text x="148" y="470" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query's token</text>
   <text x="374" y="470" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">each token, the context's and the query's</text>
   <rect x="61.0" y="350.0" width="174.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="148" y="371.0" font-size="14" text-anchor="middle" fill="currentColor">ā<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> = RMSNorm(λ a</tspan><tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">)</tspan></text>
+  <text x="148" y="371.0" font-size="14" text-anchor="middle" fill="currentColor">b̄<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> = RMSNorm(λ b</tspan><tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="287.0" y="350.0" width="174.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="374" y="371.0" font-size="14" text-anchor="middle" fill="currentColor">ā<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> = RMSNorm(λ a</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">)</tspan></text>
-  <text x="157" y="402" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">s</tspan></text>
-  <text x="383" y="402" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">r</tspan></text>
+  <text x="374" y="371.0" font-size="14" text-anchor="middle" fill="currentColor">b̄<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> = RMSNorm(λ b</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">)</tspan></text>
+  <text x="157" y="402" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b<tspan font-size="10.1" dy="4.5">s</tspan></text>
+  <text x="383" y="402" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <rect x="42.0" y="284.0" width="212.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="148" y="304.7" font-size="13" text-anchor="middle" fill="currentColor">q = 1.2 RMSNorm(R(W<tspan font-size="9.4" dy="4.2">Q</tspan><tspan dy="-4.2"> ā</tspan><tspan font-size="9.4" dy="4.2">s</tspan><tspan dy="-4.2">, s))</tspan></text>
+  <text x="148" y="304.7" font-size="13" text-anchor="middle" fill="currentColor">q = 1.2 RMSNorm(R(W<tspan font-size="9.4" dy="4.2">Q</tspan><tspan dy="-4.2"> b̄</tspan><tspan font-size="9.4" dy="4.2">s</tspan><tspan dy="-4.2">, s))</tspan></text>
   <rect x="265.0" y="284.0" width="218.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="374" y="304.7" font-size="13" text-anchor="middle" fill="currentColor">k<tspan font-size="9.4" dy="4.2">r</tspan><tspan dy="-4.2"> = 1.2 RMSNorm(R(W</tspan><tspan font-size="9.4" dy="4.2">K</tspan><tspan dy="-4.2"> ā</tspan><tspan font-size="9.4" dy="4.2">r</tspan><tspan dy="-4.2">, r))</tspan></text>
+  <text x="374" y="304.7" font-size="13" text-anchor="middle" fill="currentColor">k<tspan font-size="9.4" dy="4.2">r</tspan><tspan dy="-4.2"> = 1.2 RMSNorm(R(W</tspan><tspan font-size="9.4" dy="4.2">K</tspan><tspan dy="-4.2"> b̄</tspan><tspan font-size="9.4" dy="4.2">r</tspan><tspan dy="-4.2">, r))</tspan></text>
   <rect x="501.0" y="284.0" width="110.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="556" y="305.0" font-size="14" text-anchor="middle" fill="currentColor">v<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> = W</tspan><tspan font-size="10.1" dy="4.5">V</tspan><tspan dy="-4.5"> ā</tspan><tspan font-size="10.1" dy="4.5">r</tspan></text>
-  <text x="157" y="338" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">ā<tspan font-size="10.1" dy="4.5">s</tspan></text>
-  <text x="383" y="338" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">ā<tspan font-size="10.1" dy="4.5">r</tspan></text>
-  <text x="565" y="338" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">ā<tspan font-size="10.1" dy="4.5">r</tspan></text>
+  <text x="556" y="305.0" font-size="14" text-anchor="middle" fill="currentColor">v<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> = W</tspan><tspan font-size="10.1" dy="4.5">V</tspan><tspan dy="-4.5"> b̄</tspan><tspan font-size="10.1" dy="4.5">r</tspan></text>
+  <text x="157" y="338" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b̄<tspan font-size="10.1" dy="4.5">s</tspan></text>
+  <text x="383" y="338" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b̄<tspan font-size="10.1" dy="4.5">r</tspan></text>
+  <text x="565" y="338" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b̄<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <rect x="83.0" y="218.0" width="356.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="261" y="239.0" font-size="14" text-anchor="middle" fill="currentColor">p<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> = exp(q · k</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> / √M) / Σ</tspan><tspan font-size="10.1" dy="4.5">r′</tspan><tspan dy="-4.5"> exp(q · k</tspan><tspan font-size="10.1" dy="4.5">r′</tspan><tspan dy="-4.5"> / √M)</tspan></text>
   <text x="157" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">q</text>
   <text x="383" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">k<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="565" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="383" y="207" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">p<tspan font-size="10.1" dy="4.5">r</tspan></text>
-  <text x="31" y="207" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">s</tspan></text>
+  <text x="31" y="207" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b<tspan font-size="10.1" dy="4.5">s</tspan></text>
   <text x="383" y="140" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">o</text>
   <rect x="258.0" y="150.0" width="232.0" height="36" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="374" y="173.4" font-size="15" text-anchor="middle" fill="currentColor">o = λ a<tspan font-size="10.8" dy="4.8">s</tspan><tspan dy="-4.8"> + W</tspan><tspan font-size="10.8" dy="4.8">O</tspan><tspan dy="-4.8"> Σ</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> p</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> v</tspan><tspan font-size="10.8" dy="4.8">r</tspan></text>
-  <rect x="238.0" y="86.0" width="272.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="374" y="107.0" font-size="14" text-anchor="middle" fill="currentColor">z = o + W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> RMSNorm(o))</tspan><tspan font-size="10.1" dy="-5.9">2</tspan></text>
-  <text x="374" y="56" font-size="14" text-anchor="middle" fill="currentColor">z, to the head</text>
+  <text x="374" y="173.4" font-size="15" text-anchor="middle" fill="currentColor">o = λ b<tspan font-size="10.8" dy="4.8">s</tspan><tspan dy="-4.8"> + W</tspan><tspan font-size="10.8" dy="4.8">O</tspan><tspan dy="-4.8"> Σ</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> p</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> v</tspan><tspan font-size="10.8" dy="4.8">r</tspan></text>
+  <rect x="232.0" y="86.0" width="284.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="374" y="107.0" font-size="14" text-anchor="middle" fill="currentColor">b′<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> = o + W</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> RMSNorm(o))</tspan><tspan font-size="10.1" dy="-5.9">2</tspan></text>
+  <text x="374" y="56" font-size="14" text-anchor="middle" fill="currentColor">b′<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">, to the head</tspan></text>
   <text x="12" y="60" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
 </svg>

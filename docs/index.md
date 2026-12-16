@@ -11,7 +11,7 @@ It makes three changes. The learner takes time as an input, so a hypothesis maps
 :class: schematic
 ```
 
-*__Figure 1.__ The past, $z_{1}, \ldots, z_{t}$, happened once, and many futures may follow it. Each $z_{s} = \left(x_{s}, y_{s}\right)$ is an input and its label at step $s$. From the past, the learner makes a predictor $f_{s}$ for each future step $s > t$, so its answer to the same input may change with time. After Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*
+*__Figure 1.__ The past happened once, and many futures may follow it. Each circle is one sample, an input $x_{s}$ and its label $y_{s}$ at step $s$. The samples so far, with their steps, are $\mathcal D_{t}$. From them, the learner makes a predictor $f_{s}$ for each future step $s > t$, so its answer to the same input may change with time. After Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*
 
 Under conditions on the process, prospective empirical risk minimization on past data selects a predictor whose future risk approaches the prospective Bayes risk ([De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html)). A learner that also acts on the world reaches the Bayes-optimal risk under its own conditions ([Bai et al., 2026](https://proceedings.mlr.press/v331/bai26a.html)).
 

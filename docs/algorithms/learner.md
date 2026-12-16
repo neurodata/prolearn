@@ -3,35 +3,37 @@
 (arch-mlp)=
 ## Architecture: Pro-MLP and MLP
 
-The network runs two steps of {ref}`the learner <the-learner>`. Perceive ($h$) encodes a query, its input and its step, as $v$. Decide ($f$) is the rest, which turns $v$ into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($g$) sets the parameters $\theta$.
+The network runs two steps of {ref}`the learner <the-learner>`. Perceive ($h$) encodes a query, its input and its step, as the beliefs $b$. Decide ($f$) is the rest, which turns $b$ into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/mlp.svg
 :alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
 :class: schematic
 ```
 
-*__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x$ and the 50 Fourier features $\phi(s)$ of its step $s$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
+*__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x_{s}$ and the 50 Fourier features $\phi(s)$ of its step $s$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
 
-The network labels input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. Pro-MLP has:
+The network labels input $x_{s} \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. Pro-MLP has:
 
-- $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x$ has $P$ entries. Here $P = 1$
+- $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x_{s}$ has $P$ entries. Here $P = 1$
 - $\vert \mathcal Y \vert$: the number of labels. Here $\vert \mathcal Y \vert = 2$
 - $d \in \mathbb Z_{>0}$: the number of time features. Here $d = 50$
 - $M \in \mathbb Z_{>0}$: the number of hidden units per layer. Here $M = 32$
 - $\phi : \mathbb Z_{>0} \to \mathbb R^{d}$: the Fourier features
 - $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
 - $W_{1} \in \mathbb R^{M \times (P + d)}$, $W_{2} \in \mathbb R^{M \times M}$ and $W_{3} \in \mathbb R^{\vert \mathcal Y \vert \times M}$: the weights
-- $b_{1}, b_{2} \in \mathbb R^{M}$ and $b_{3} \in \mathbb R^{\vert \mathcal Y \vert}$: the biases
-- $\theta = \left(W_{1}, b_{1}, W_{2}, b_{2}, W_{3}, b_{3}\right)$: the parameters
+- $c_{1}, c_{2} \in \mathbb R^{M}$ and $c_{3} \in \mathbb R^{\vert \mathcal Y \vert}$: the biases
+- $\theta = \left(W_{1}, c_{1}, W_{2}, c_{2}, W_{3}, c_{3}\right)$: the parameters
 
 $$
 \begin{array}{rcll}
-v & = & (\mathrm{std}(x), \phi(s)) & \in \mathbb R^{P + d} \\
-h_{1} & = & \mathrm{ReLU}(W_{1} v + b_{1}) & \in \mathbb R^{M} \\
-h_{2} & = & \mathrm{ReLU}(W_{2} h_{1} + b_{2}) & \in \mathbb R^{M} \\
-f(\cdot \mid \phi(s), x; \theta) & = & \mathrm{softmax}(W_{3} h_{2} + b_{3}) & \in [0, 1]^{\vert \mathcal Y \vert}
+b & = & (\mathrm{std}(x_{s}), \phi(s)) & \in \mathbb R^{P + d} \\
+a_{1} & = & \mathrm{ReLU}(W_{1} b + c_{1}) & \in \mathbb R^{M} \\
+a_{2} & = & \mathrm{ReLU}(W_{2} a_{1} + c_{2}) & \in \mathbb R^{M} \\
+f(\cdot \mid \phi(s), x_{s}; \theta) & = & \mathrm{softmax}(W_{3} a_{2} + c_{3}) & \in [0, 1]^{\vert \mathcal Y \vert}
 \end{array}
 $$
+
+Each arrow in Figure 1 carries the left-hand side of the equation in the box it leaves. Decide then takes the label with the highest probability, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s), x_{s}; \theta)$.
 
 (the-learner)=
 ## The learner

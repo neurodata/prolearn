@@ -18,25 +18,25 @@
   <path d="M 340.0 80.0 L 340 62" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside the GRU: one layer, at one step</text>
   <rect x="304.0" y="300.0" width="72.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="340" y="321.0" font-size="14" text-anchor="middle" fill="currentColor">v, z</text>
+  <text x="340" y="321.0" font-size="14" text-anchor="middle" fill="currentColor">v, b</text>
   <text x="340" y="350" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the layer's input and its old state</text>
   <rect x="44.0" y="220.0" width="196.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="142" y="241.0" font-size="14" text-anchor="middle" fill="currentColor">α = σ(W<tspan font-size="10.1" dy="4.5">α</tspan><tspan dy="-4.5"> (v, z) + b</tspan><tspan font-size="10.1" dy="4.5">α</tspan><tspan dy="-4.5">)</tspan></text>
+  <text x="142" y="241.0" font-size="14" text-anchor="middle" fill="currentColor">α = σ(W<tspan font-size="10.1" dy="4.5">α</tspan><tspan dy="-4.5"> (v, b) + c</tspan><tspan font-size="10.1" dy="4.5">α</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="442.0" y="220.0" width="196.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="540" y="241.0" font-size="14" text-anchor="middle" fill="currentColor">β = σ(W<tspan font-size="10.1" dy="4.5">β</tspan><tspan dy="-4.5"> (v, z) + b</tspan><tspan font-size="10.1" dy="4.5">β</tspan><tspan dy="-4.5">)</tspan></text>
+  <text x="540" y="241.0" font-size="14" text-anchor="middle" fill="currentColor">β = σ(W<tspan font-size="10.1" dy="4.5">β</tspan><tspan dy="-4.5"> (v, b) + c</tspan><tspan font-size="10.1" dy="4.5">β</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="44.0" y="152.0" width="284.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="186" y="173.0" font-size="14" text-anchor="middle" fill="currentColor">z̃ = tanh(W<tspan font-size="10.1" dy="4.5">v</tspan><tspan dy="-4.5"> v + b</tspan><tspan font-size="10.1" dy="4.5">v</tspan><tspan dy="-4.5"> + α ⊙ (W</tspan><tspan font-size="10.1" dy="4.5">z</tspan><tspan dy="-4.5"> z + b</tspan><tspan font-size="10.1" dy="4.5">z</tspan><tspan dy="-4.5">))</tspan></text>
+  <text x="186" y="173.0" font-size="14" text-anchor="middle" fill="currentColor">b̃ = tanh(W<tspan font-size="10.1" dy="4.5">v</tspan><tspan dy="-4.5"> v + c</tspan><tspan font-size="10.1" dy="4.5">v</tspan><tspan dy="-4.5"> + α ⊙ (W</tspan><tspan font-size="10.1" dy="4.5">b</tspan><tspan dy="-4.5"> b + c</tspan><tspan font-size="10.1" dy="4.5">b</tspan><tspan dy="-4.5">))</tspan></text>
   <rect x="222.0" y="82.0" width="236.0" height="36" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="340" y="105.4" font-size="15" text-anchor="middle" fill="currentColor">z′ = β ⊙ z + (1 − β) ⊙ z̃</text>
+  <text x="340" y="105.4" font-size="15" text-anchor="middle" fill="currentColor">b′ = β ⊙ b + (1 − β) ⊙ b̃</text>
   <text x="151" y="284" font-size="13" text-anchor="start" fill="currentColor" fill-opacity="0.8">reset gate</text>
   <text x="531" y="284" font-size="13" text-anchor="end" fill="currentColor" fill-opacity="0.8">update gate</text>
-  <text x="222" y="308" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">v, z</text>
-  <text x="459" y="308" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">v, z</text>
-  <text x="307" y="262" font-size="14" text-anchor="end" fill="currentColor" fill-opacity="0.8">v, z</text>
-  <text x="361" y="208" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z</text>
+  <text x="222" y="308" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">v, b</text>
+  <text x="459" y="308" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">v, b</text>
+  <text x="307" y="262" font-size="14" text-anchor="end" fill="currentColor" fill-opacity="0.8">v, b</text>
+  <text x="361" y="208" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b</text>
   <text x="151" y="207" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">α</text>
-  <text x="279" y="139" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z̃</text>
+  <text x="279" y="139" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b̃</text>
   <text x="549" y="168" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">β</text>
-  <text x="340" y="54" font-size="14" text-anchor="middle" fill="currentColor">z′, the layer's new state</text>
+  <text x="340" y="54" font-size="14" text-anchor="middle" fill="currentColor">b′, the layer's new state</text>
   <text x="12" y="60" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
 </svg>
