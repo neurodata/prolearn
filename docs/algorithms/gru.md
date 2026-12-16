@@ -26,30 +26,30 @@ For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step see
 
 $$
 \begin{array}{rcll}
-v_{r} & = & \mathbb 1[r \le t] \, (\mathrm{std}(x_{r}), e(y_{r})) & \in \mathbb R^{P + L} \\
-z_{r} & = & \mathrm{GRU}(z_{r-1}, v_{r}) & \in \mathbb R^{M} \\
-f(\cdot \mid \bar z_{s}, x_{s}; \theta) & = & \mathrm{softmax}(W_{2} \, \mathrm{ReLU}(W_{1} (\bar z_{s}, \mathrm{std}(x_{s})) + c_{1}) + c_{2}) & \in [0, 1]^{L}
+v_{r} & = & \mathbb 1[r \le t] \, (\mathrm{std}(x_{r}), e(y_{r})) & \in \mathbb R^{D_{x} + D_{y}} \\
+z_{r} & = & \mathrm{GRU}(z_{r-1}, v_{r}) & \in \mathbb R^{D_{z}} \\
+f(\cdot \mid \bar z_{s}, x_{s}; \theta) & = & \mathrm{softmax}(W_{2} \, \mathrm{ReLU}(W_{1} (\bar z_{s}, \mathrm{std}(x_{s})) + c_{1}) + c_{2}) & \in [0, 1]^{D_{y}}
 \end{array}
 $$
 
-where $P$ is the # of inputs per sample (here 1), $L$ is the # of labels (here 2), and $M$ is the # of GRU units over both layers (here 32).
+where $D_{x}$ is the # of inputs per sample (here 1), $D_{y}$ is the # of labels (here 2), and $D_{z}$ is the # of GRU units over all $L$ layers (here 32 over 2).
 
 Here $r$ runs from the context's first step, $t_{0}$, to the query's step $s$, and the state starts at $z_{t_{0}-1} = 0$. Past the context, $\mathbb 1[r \le t]$ is 0, so every input is zero. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples, and $e$ is the one-hot code of a label. $\bar z_{s}$ is the top layer's half of the state, 16 of its 32 units. The parameters $\theta$ are the weights $W$ and biases $c$, and the GRU's own, given below.
 
 Each box in the schematic holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes its most probable label, $\hat y_{s}$.
 
-**Inside the GRU.** Each layer keeps a state $z \in \mathbb R^{M / 2}$. At each step it reads an input $v$ and replaces $z$ with $z^{\prime}$, a mix of the old state and a new candidate $\tilde z$. The reset gate $\alpha$ sets how much of the old state the candidate reads. The update gate $\beta$ sets how much of the old state stays:
+**Inside the GRU.** Each layer keeps a state $z \in \mathbb R^{D_{z} / L}$. At each step it reads an input $v$ and replaces $z$ with $z^{\prime}$, a mix of the old state and a new candidate $\tilde z$. The reset gate $\alpha$ sets how much of the old state the candidate reads. The update gate $\beta$ sets how much of the old state stays:
 
 $$
 \begin{array}{rcll}
-\alpha & = & \sigma(W_{\alpha} (v, z) + c_{\alpha}) & \in (0, 1)^{M / 2} \\
-\beta & = & \sigma(W_{\beta} (v, z) + c_{\beta}) & \in (0, 1)^{M / 2} \\
-\tilde z & = & \tanh(W_{v} v + c_{v} + \alpha \odot (W_{z} z + c_{z})) & \in (-1, 1)^{M / 2} \\
-z^{\prime} & = & \beta \odot z + (1 - \beta) \odot \tilde z & \in \mathbb R^{M / 2}
+\alpha & = & \sigma(W_{\alpha} (v, z) + c_{\alpha}) & \in (0, 1)^{D_{z} / L} \\
+\beta & = & \sigma(W_{\beta} (v, z) + c_{\beta}) & \in (0, 1)^{D_{z} / L} \\
+\tilde z & = & \tanh(W_{v} v + c_{v} + \alpha \odot (W_{z} z + c_{z})) & \in (-1, 1)^{D_{z} / L} \\
+z^{\prime} & = & \beta \odot z + (1 - \beta) \odot \tilde z & \in \mathbb R^{D_{z} / L}
 \end{array}
 $$
 
-Here $\sigma$ is the logistic function and $\odot$ multiplies entry by entry. The first layer's input is $v_{r} \in \mathbb R^{P + L}$. The second's is the first's new state, in $\mathbb R^{M / 2}$. Each layer has its own weights, and both use the same ones at every step.
+Here $\sigma$ is the logistic function and $\odot$ multiplies entry by entry. The first layer's input is $v_{r} \in \mathbb R^{D_{x} + D_{y}}$. The second's is the first's new state, in $\mathbb R^{D_{z} / L}$. Each layer has its own weights, and both use the same ones at every step.
 
 ```{image} architectures/gru_layer.svg
 :alt: One GRU layer, whose two gates and candidate state make its new state

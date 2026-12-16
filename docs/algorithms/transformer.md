@@ -19,12 +19,12 @@ For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step see
 
 $$
 \begin{array}{rcll}
-z_{r} & = & \mathrm{RMSNorm}(W_{\mathrm{in}} \, \mathrm{std}(x_{r}) + E(y_{r})) & \in \mathbb R^{M} \\
-f(\cdot \mid z_{s}^{\prime}; \theta) & = & \mathrm{softmax}(15 \tanh(W_{\mathrm{head}} \, \mathrm{RMSNorm}(z_{s}^{\prime}) / 15)) & \in [0, 1]^{L}
+z_{r} & = & \mathrm{RMSNorm}(W_{\mathrm{in}} \, \mathrm{std}(x_{r}) + E(y_{r})) & \in \mathbb R^{D_{z}} \\
+f(\cdot \mid z_{s}^{\prime}; \theta) & = & \mathrm{softmax}(15 \tanh(W_{\mathrm{head}} \, \mathrm{RMSNorm}(z_{s}^{\prime}) / 15)) & \in [0, 1]^{D_{y}}
 \end{array}
 $$
 
-where $M$ is the size of a token (here 16), and $L$ is the # of labels (here 2).
+where $D_{z}$ is the size of a token (here 16), and $D_{y}$ is the # of labels (here 2).
 
 Here $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples. $E$ looks up one learned vector for each label, and one for $\star$, which stands for the query's unknown label, $y_{s} = \star$. $\mathrm{RMSNorm}$ divides a vector by the root of its mean square. The attention block turns the tokens into $z_{s}^{\prime}$.
 
@@ -41,13 +41,13 @@ The attention block's schematic has one box for each right-hand side:
 
 $$
 \begin{array}{rcll}
-\bar z_{r} & = & \mathrm{RMSNorm}(\lambda z_{r}) & \in \mathbb R^{M} \\
-q & = & 1.2 \, \mathrm{RMSNorm}(R(W_{Q} \bar z_{s}, s)) & \in \mathbb R^{M} \\
-k_{r} & = & 1.2 \, \mathrm{RMSNorm}(R(W_{K} \bar z_{r}, r)) & \in \mathbb R^{M} \\
-v_{r} & = & W_{V} \bar z_{r} & \in \mathbb R^{M} \\
-p_{r} & = & \exp(q^{\top} k_{r} / \sqrt{M}) \, / \, \sum_{r'} \exp(q^{\top} k_{r'} / \sqrt{M}) & \in (0, 1) \\
-o & = & \lambda z_{s} + W_{O} \sum_{r} p_{r} v_{r} & \in \mathbb R^{M} \\
-z_{s}^{\prime} & = & o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2} & \in \mathbb R^{M}, \text{ with 48 hidden units}
+\bar z_{r} & = & \mathrm{RMSNorm}(\lambda z_{r}) & \in \mathbb R^{D_{z}} \\
+q & = & 1.2 \, \mathrm{RMSNorm}(R(W_{Q} \bar z_{s}, s)) & \in \mathbb R^{D_{z}} \\
+k_{r} & = & 1.2 \, \mathrm{RMSNorm}(R(W_{K} \bar z_{r}, r)) & \in \mathbb R^{D_{z}} \\
+v_{r} & = & W_{V} \bar z_{r} & \in \mathbb R^{D_{z}} \\
+p_{r} & = & \exp(q^{\top} k_{r} / \sqrt{D_{z}}) \, / \, \sum_{r'} \exp(q^{\top} k_{r'} / \sqrt{D_{z}}) & \in (0, 1) \\
+o & = & \lambda z_{s} + W_{O} \sum_{r} p_{r} v_{r} & \in \mathbb R^{D_{z}} \\
+z_{s}^{\prime} & = & o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2} & \in \mathbb R^{D_{z}}, \text{ with 48 hidden units}
 \end{array}
 $$
 

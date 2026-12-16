@@ -39,7 +39,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 
 **Input:**
 
-- $\mathcal D_{1:t}$, a sequence in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the history, $\left(s, x_{s}, y_{s}\right)$ for $s = 1, \ldots, t$, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
+- $\mathcal D_{1:t}$, a sequence in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the history, $\left(s, x_{s}, y_{s}\right)$ for $s = 1, \ldots, t$, with inputs in $\mathcal X \subseteq \mathbb R^{D_{x}}$ and labels in a finite set $\mathcal Y$
 - $\left(t+\Delta, x_{t+\Delta}^{(k)}\right)$ in $\mathbb Z_{>0} \times \mathcal X$, for $k = 1, \ldots, K$ and $\Delta = 1, \ldots, T_{\mathrm{h}}$: the query rows of $K$ futures, each $T_{\mathrm{h}}$ steps long
 
 **Output:**

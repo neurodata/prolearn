@@ -16,25 +16,24 @@ For a query with input $x_{s}$ at step $s$, the network computes:
 
 $$
 \begin{array}{rcll}
-z^{(0)} & = & (\mathrm{std}(x_{s}), \phi(s)) & \in \mathbb R^{P + d} \\
-z^{(1)} & = & \mathrm{ReLU}(W_{1} z^{(0)} + c_{1}) & \in \mathbb R^{M} \\
-z^{(2)} & = & \mathrm{ReLU}(W_{2} z^{(1)} + c_{2}) & \in \mathbb R^{M} \\
-f(\cdot \mid z^{(2)}; \theta) & = & \mathrm{softmax}(W_{3} z^{(2)} + c_{3}) & \in [0, 1]^{L}
+z^{(0)} & = & (\mathrm{std}(x_{s}), \phi(s)) & \in \mathbb R^{D_{x} + D_{\phi}} \\
+z^{(l)} & = & \mathrm{ReLU}(W_{l} z^{(l-1)} + c_{l}) & \in \mathbb R^{D_{z}}, \quad l = 1, \ldots, L \\
+f(\cdot \mid z^{(L)}; \theta) & = & \mathrm{softmax}(W_{L+1} z^{(L)} + c_{L+1}) & \in [0, 1]^{D_{y}}
 \end{array}
 $$
 
-where $P$ is the # of inputs per sample (here 1), $d$ is the # of time features (here 50), $M$ is the # of hidden units per layer (here 32), and $L$ is the # of labels (here 2).
+where $D_{x}$ is the # of inputs per sample (here 1), $D_{\phi}$ is the # of time features (here 50), $D_{z}$ is the # of hidden units per layer (here 32), $L$ is the # of hidden layers (here 2), and $D_{y}$ is the # of labels (here 2).
 
 Here $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples, and $\phi$ gives the Fourier features. The parameters $\theta$ are the weights $W$ and biases $c$.
 
-Each box in the schematic holds the right-hand side of one equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes the label with the highest probability, $\hat y_{s}$.
+The schematic draws $L = 2$ hidden layers. Each box holds the right-hand side of one equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes the label with the highest probability, $\hat y_{s}$.
 
 (the-learner)=
 ## The agent
 
 **Input:**
 
-- $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
+- $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{D_{x}}$ and labels in a finite set $\mathcal Y$
 
 **Output:**
 
@@ -54,7 +53,7 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 
 > 1. **learn ($u$):** call {ref}`update <update>` `# SL: same update, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
->         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + T_{\mathrm{h}} - 1) - 1$ `# T_h: the horizon. Scales steps 1 to t + T_h onto -1 to 1`
+>         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{D_{\phi}}\right)$, with $\tilde s = 2 (s - 1) / (t + T_{\mathrm{h}} - 1) - 1$ `# T_h: the horizon. Scales steps 1 to t + T_h onto -1 to 1`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$, with $\mathcal S =$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - N_{\mathrm{m}} + 1)}^{t}$ `# perceives each past step`
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
@@ -66,7 +65,7 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 
 where:
 
-- $\phi : \mathbb Z_{>0} \to \Phi$ gives the time features, with values in $\Phi \subset \mathbb R^{d}$, such as the Fourier and monomial features of {doc}`the algorithms page <index>`
+- $\phi : \mathbb Z_{>0} \to \Phi$ gives the time features, with values in $\Phi \subset \mathbb R^{D_{\phi}}$, such as the Fourier and monomial features of {doc}`the algorithms page <index>`
 - $h : \Phi \times \mathcal X \times \Theta \to \mathcal Z$ maps the time features and the input to an internal representation in a set $\mathcal Z$. For an MLP it is the hidden layers. For the trees it returns its inputs
 - $f : \mathcal Z \times \Theta \to \mathcal P(\mathcal Y)$ gives a predictive distribution, written $f(\cdot \mid z; \theta)$, for example from an MLP's last layer, gradient-boosted trees or an adaptive random forest (ARF). $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
 
@@ -108,12 +107,12 @@ The learn ($u$) step of both agents calls it.
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
 >         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{iterate}(\theta^{(i-1)}, \mathcal S_{\mathrm{in}})$ `# an MLP: one epoch. Boosted trees: one more tree`
->         - $L_{i} \gets \frac{1}{N_{\mathrm{out}}} \sum_{(\phi, x, y) \in \mathcal S_{\mathrm{out}}}$ $\ell^{\mathrm o}(p(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
+>         - $\bar \ell_{i} \gets \frac{1}{N_{\mathrm{out}}} \sum_{(\phi, x, y) \in \mathcal S_{\mathrm{out}}}$ $\ell^{\mathrm o}(p(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: infinite at i = 0`
 >         - **if** $i < I_{0}$ **then** $m_{i} \gets \infty$, and go on to the next $i$ `# too early to choose or to count against patience`
->         - $m_{i} \gets \min_{I_{0} \le i' \le i} L_{i'}$
->         - **if** $i \ge I_{0} + I_{\mathrm p}$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - I_{\mathrm p} + 1, \ldots, i$ **then break**
+>         - $m_{i} \gets \min_{I_{0} \le i' \le i} \bar \ell_{i'}$
+>         - **if** $i \ge I_{0} + I_{\mathrm p}$ and $\bar \ell_{i'} > m_{i'-1} - \delta$ for each $i' = i - I_{\mathrm p} + 1, \ldots, i$ **then break**
 >     - **end for**, with $\bar I$ the last $i$ the loop ran
->     - $i^{\ast} \gets \arg\min_{I_{0} \le i \le \bar I} L_{i}$, the smallest on ties
+>     - $i^{\ast} \gets \arg\min_{I_{0} \le i \le \bar I} \bar \ell_{i}$, the smallest on ties
 > 3. **iterate:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
 >     - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{iterate}(\theta, \mathcal S)$ **end for**
 

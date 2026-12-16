@@ -520,7 +520,7 @@ def transformer_block() -> None:
     f.feat(
         261,
         y_p,
-        "exp(q · k_{r} / √M) / Σ_{r\N{PRIME}} exp(q · k_{r\N{PRIME}} / √M)",
+        "exp(q · k_{r} / √D_{z}) / Σ_{r\N{PRIME}} exp(q · k_{r\N{PRIME}} / √D_{z})",
         w=330,
         h=32,
         fs=14,

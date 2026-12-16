@@ -7,7 +7,7 @@ Labels each later sample from its latest parameters and a context, the latest $N
 
 **Input:**
 
-- $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
+- $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{D_{x}}$ and labels in a finite set $\mathcal Y$
 
 **Output:**
 
@@ -66,7 +66,7 @@ Each gradient step draws pairs, each with probability proportional to its weight
 
 **The batch held-out loss.** The early stop scores each held-out step up to $T_{\mathrm{h}}$ steps after $t^{\prime} = t - T_{\mathrm{out}}$ from the context $\mathcal D_{t^{\prime}-N_{\mathrm{c}}+1:t^{\prime}}$ that ends the held-in steps. It weights each by its offset, in place of the agent's mean over the held-out samples. After iteration $i$, with parameters $\theta^{(i)} \in \Theta$ and the held-out loss $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$:
 
-$$L_{i} = \frac{\sum_{\Delta = 1}^{\min(T_{\mathrm{h}}, T_{\mathrm{out}})} w_{\Delta} \, \ell^{\mathrm o}\big(p(\cdot \mid t^{\prime}+\Delta, x_{t^{\prime}+\Delta}, \mathcal D_{t^{\prime}-N_{\mathrm{c}}+1:t^{\prime}}; \theta^{(i)}), \ y_{t^{\prime}+\Delta}\big)}{\sum_{\Delta = 1}^{\min(T_{\mathrm{h}}, T_{\mathrm{out}})} w_{\Delta}}$$
+$$\bar \ell_{i} = \frac{\sum_{\Delta = 1}^{\min(T_{\mathrm{h}}, T_{\mathrm{out}})} w_{\Delta} \, \ell^{\mathrm o}\big(p(\cdot \mid t^{\prime}+\Delta, x_{t^{\prime}+\Delta}, \mathcal D_{t^{\prime}-N_{\mathrm{c}}+1:t^{\prime}}; \theta^{(i)}), \ y_{t^{\prime}+\Delta}\big)}{\sum_{\Delta = 1}^{\min(T_{\mathrm{h}}, T_{\mathrm{out}})} w_{\Delta}}$$
 
 **The online loss.** Online, the update is a single gradient step, on the mean of the loss below over the last $N_{\mathrm{b}}$ samples $s$ of the buffer $\mathcal D_{t-N_{\mathrm{m}}+1:t}$:
 

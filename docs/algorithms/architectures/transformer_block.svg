@@ -41,7 +41,7 @@
   <text x="383" y="338" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z̄<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="565" y="338" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z̄<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <rect x="96.0" y="218.0" width="330.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="261" y="239.0" font-size="14" text-anchor="middle" fill="currentColor">exp(q · k<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> / √M) / Σ</tspan><tspan font-size="10.1" dy="4.5">r′</tspan><tspan dy="-4.5"> exp(q · k</tspan><tspan font-size="10.1" dy="4.5">r′</tspan><tspan dy="-4.5"> / √M)</tspan></text>
+  <text x="261" y="239.0" font-size="14" text-anchor="middle" fill="currentColor">exp(q · k<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> / √D</tspan><tspan font-size="10.1" dy="4.5">z</tspan><tspan dy="-4.5">) / Σ</tspan><tspan font-size="10.1" dy="4.5">r′</tspan><tspan dy="-4.5"> exp(q · k</tspan><tspan font-size="10.1" dy="4.5">r′</tspan><tspan dy="-4.5"> / √D</tspan><tspan font-size="10.1" dy="4.5">z</tspan><tspan dy="-4.5">)</tspan></text>
   <text x="157" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">q</text>
   <text x="383" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">k<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="565" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">r</tspan></text>
