@@ -33,8 +33,6 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     # The typical GRU and Transformer, with no parameter that depends on the
     # horizon. Their recipes are in run_settings.py.
     "batch-gru-step": ("GRU", "GRU", "batch", None),
-    # The same GRU, with every step it rolls through scored.
-    "batch-gru-step-all": ("GRU (every step)", "GRU", "batch", None),
     "batch-transformer-rope": ("Transformer", "Transformer", "batch", "rotary"),
     # The same recipes without time features (#281 Q60).
     "batch-transformer-tuned": ("Transformer (tuned)", "Transformer", "batch", None),
@@ -352,7 +350,6 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-qwen",
         "batch-gemma",
         "batch-gru-step",
-        "batch-gru-step-all",
         "batch-transformer-rope",
         "batch-ydf-tuned-harmonic",
     ],

@@ -380,11 +380,6 @@ ARM_OPTIONS["batch-gru-step"] = {
     "solver": "adamw",
     "learning_rate": 0.003,
 }
-# The same GRU, with every step it rolls through scored.
-ARM_OPTIONS["batch-gru-step-all"] = {
-    **ARM_OPTIONS["batch-gru-step"],
-    "n_queries": None,
-}
 # One block of width 16 with one head and a feedforward of 48, 2,658
 # parameters, with the harmonic rotary ladder of its pseudocode.
 ARM_OPTIONS["batch-transformer-rope"] = {
