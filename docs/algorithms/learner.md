@@ -33,7 +33,7 @@ f(\cdot \mid \phi(s), x_{s}; \theta) & = & \mathrm{softmax}(W_{3} a_{2} + c_{3})
 \end{array}
 $$
 
-Each box in the schematic holds the right-hand side of one equation, and the arrow out of it carries the left-hand side. The last box takes the label with the highest probability, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s), x_{s}; \theta)$.
+Each box in the schematic holds the right-hand side of one equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes the label with the highest probability, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s), x_{s}; \theta)$.
 
 (the-learner)=
 ## The agent

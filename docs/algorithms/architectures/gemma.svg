@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-86 0 766 406" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-86 0 766 424" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -16,15 +16,14 @@
   <path d="M 371.0 186.0 L 475.0 186.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
   <path d="M 266.0 166.0 L 266.0 135.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 266.0 98.0 L 266 78" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 226 372 L 80 372 L 80 335" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 237.8 373.7 L 132.0 335.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 80 298 L 80 186 L 160 186" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 80 246 L 160 246" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <text x="297.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside Gemma 4 E2B: 35 layers of two kinds</text>
-  <rect x="228.0" y="356.0" width="76.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="266" y="377.0" font-size="14" text-anchor="middle" fill="currentColor">tokens</text>
+  <circle cx="266" cy="384" r="28" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="266" y="389.0" font-size="14" text-anchor="middle" fill="currentColor">tokens</text>
   <rect x="166.0" y="300.0" width="200.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="266" y="321.0" font-size="14" text-anchor="middle" fill="currentColor">look up a vector per token</text>
-  <text x="275" y="349" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">tokens</text>
   <text x="275" y="291" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b, width 1,536</text>
   <text x="275" y="221" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b</text>
   <text x="275" y="149" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b</text>
@@ -50,6 +49,5 @@
   <text x="-7" y="320.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
   <rect x="14.0" y="300.0" width="132.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="80" y="321.0" font-size="14" text-anchor="middle" fill="currentColor">a vector per layer</text>
-  <text x="153" y="364" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">tokens</text>
   <text x="89" y="291" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">vectors, width 256</text>
 </svg>

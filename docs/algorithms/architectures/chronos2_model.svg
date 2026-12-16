@@ -8,11 +8,11 @@
     <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
     <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
   </defs>
-  <path d="M 180.0 410.0 L 180.0 385.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180.0 400.0 L 180.0 385.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 180.0 348.0 L 180.0 323.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 180.0 286.0 L 180.0 261.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 180 224 L 180 175" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500.0 410.0 L 500.0 385.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500.0 400.0 L 500.0 385.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 500.0 348.0 L 500.0 323.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 500.0 286.0 L 500.0 261.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 500 224 L 500 175" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
@@ -21,32 +21,30 @@
   <text x="305.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside Chronos-2: both series pass the same blocks</text>
   <rect x="30.0" y="128.0" width="620.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="340" y="155.8" font-size="16" text-anchor="middle" fill="currentColor">12 × (time attention, group attention, feedforward)</text>
-  <rect x="136.0" y="412.0" width="88.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="180" y="433.0" font-size="14" text-anchor="middle" fill="currentColor">y<tspan font-size="10.1" dy="4.5">1:t</tspan></text>
+  <circle cx="180" cy="428" r="26" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="180" y="432.7" font-size="13" text-anchor="middle" fill="currentColor">y<tspan font-size="9.4" dy="4.2">1:t</tspan></text>
   <rect x="98.0" y="350.0" width="164.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="180" y="371.0" font-size="14" text-anchor="middle" fill="currentColor">standardize, arcsinh</text>
   <rect x="55.0" y="288.0" width="250.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="180" y="309.0" font-size="14" text-anchor="middle" fill="currentColor">concat time and mask, patches of 16</text>
   <rect x="124.0" y="226.0" width="112.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="180" y="247.0" font-size="14" text-anchor="middle" fill="currentColor">residual MLP</text>
-  <text x="189" y="402.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">y<tspan font-size="10.1" dy="4.5">1:t</tspan></text>
   <text x="189" y="340.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">scaled values</text>
   <text x="189" y="278.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">patches</text>
   <text x="189" y="204" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b, width 768</text>
-  <text x="180" y="466" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the label series</text>
-  <rect x="456.0" y="412.0" width="88.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="500" y="433.0" font-size="14" text-anchor="middle" fill="currentColor">x<tspan font-size="10.1" dy="4.5">1:t+H</tspan></text>
+  <text x="180" y="472" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the label series</text>
+  <circle cx="500" cy="428" r="26" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="500" y="432.7" font-size="13" text-anchor="middle" fill="currentColor">x<tspan font-size="9.4" dy="4.2">1:t+H</tspan></text>
   <rect x="418.0" y="350.0" width="164.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="500" y="371.0" font-size="14" text-anchor="middle" fill="currentColor">standardize, arcsinh</text>
   <rect x="375.0" y="288.0" width="250.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="500" y="309.0" font-size="14" text-anchor="middle" fill="currentColor">concat time and mask, patches of 16</text>
   <rect x="444.0" y="226.0" width="112.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="500" y="247.0" font-size="14" text-anchor="middle" fill="currentColor">residual MLP</text>
-  <text x="509" y="402.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">x<tspan font-size="10.1" dy="4.5">1:t+H</tspan></text>
   <text x="509" y="340.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">scaled values</text>
   <text x="509" y="278.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">patches</text>
   <text x="509" y="204" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b, width 768</text>
-  <text x="500" y="466" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the input series</text>
+  <text x="500" y="472" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the input series</text>
   <rect x="122.0" y="76.0" width="116.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="180" y="97.0" font-size="14" text-anchor="middle" fill="currentColor">quantile head</text>
   <text x="189" y="123" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b, for the label series</text>

@@ -33,7 +33,7 @@ f(\cdot \mid \bar b_{s}, x_{s}; \theta) & = & \mathrm{softmax}(W_{2} a + c_{2}) 
 \end{array}
 $$
 
-In the network's schematic, the box under each GRU makes $v_{r}$, the GRU makes its state $b_{r}$, and the two boxes above make $a$ and $f$. Each box holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box takes the most probable label, $\hat y_{s}$. Only the top layer of the last state, $\bar b_{s}$, goes up to the head. Here $r$ runs over $t_{0}, \ldots, s$, from $b_{t_{0}-1} = 0$. Every left-hand side is a vector, and $f$ holds one probability per label. The symbols are:
+In the network's schematic, the box under each GRU makes $v_{r}$, the GRU makes its state $b_{r}$, and the two boxes above make $a$ and $f$. Each box holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes its most probable label, $\hat y_{s}$. Only the top layer of the last state, $\bar b_{s}$, goes up to the head. Here $r$ runs over $t_{0}, \ldots, s$, from $b_{t_{0}-1} = 0$. Every left-hand side is a vector, and $f$ holds one probability per label. The symbols are:
 
 - $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x_{r}$ has $P$ entries. Here $P = 1$
 - $L \in \mathbb Z_{>0}$: the number of labels. Here $L = 2$

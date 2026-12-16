@@ -25,7 +25,7 @@ f(\cdot \mid b_{s}^{\prime}; \theta) & = & \mathrm{softmax}(a) & \in [0, 1]^{L}
 \end{array}
 $$
 
-Here $b_{r}$ is the token of step $r$, where $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. The query's input is $x_{s}$, and $y_{s} = \star$. The attention block turns the tokens into $b_{s}^{\prime}$, and $a$ holds one score per label. The last box takes the most probable label, $\hat y_{s}$.
+Here $b_{r}$ is the token of step $r$, where $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. The query's input is $x_{s}$, and $y_{s} = \star$. The attention block turns the tokens into $b_{s}^{\prime}$, and $a$ holds one score per label. The last box computes $f$ and takes its most probable label, $\hat y_{s}$.
 
 ```{image} architectures/transformer_block.svg
 :alt: The attention block, in which the query's token attends to each token, then passes a feedforward layer

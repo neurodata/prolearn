@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -112 680 564" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -66 680 490" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -8,39 +8,33 @@
     <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
     <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
   </defs>
-  <path d="M 250 355 L 250 336 L 300 336 L 300 311" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 430 355 L 430 336 L 380 336 L 380 311" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 270 343 L 270 311" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 410 343 L 410 311" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 340.0 274.0 L 340.0 239.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 340.0 202.0 L 340.0 167.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 340.0 130.0 L 340.0 95.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 340 58.0 L 340 33.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 340.0 -4.0 L 340 -28.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <text x="340.0" y="-86" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Pro-MLP: two hidden layers, on the input and its step</text>
-  <rect x="270.0" y="276.0" width="140.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <path d="M 340.0 58.0 L 340 34" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="340.0" y="-40" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Pro-MLP: two hidden layers, on the input and its step</text>
+  <rect x="230.0" y="276.0" width="220.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="340" y="297.0" font-size="14" text-anchor="middle" fill="currentColor">(std(x<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">), φ(s))</tspan></text>
-  <circle cx="250" cy="376" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="250" y="381.4" font-size="15" text-anchor="middle" fill="currentColor">x<tspan font-size="10.8" dy="4.8">s</tspan></text>
-  <text x="250" y="416" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query's input</text>
-  <text x="241" y="350" font-size="14" text-anchor="end" fill="currentColor" fill-opacity="0.8">x<tspan font-size="10.1" dy="4.5">s</tspan></text>
-  <circle cx="430" cy="376" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="430" y="381.4" font-size="15" text-anchor="middle" fill="currentColor">s</text>
-  <text x="430" y="416" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query's step</text>
-  <text x="439" y="350" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">s</text>
+  <circle cx="270" cy="364" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="270" y="369.4" font-size="15" text-anchor="middle" fill="currentColor">x<tspan font-size="10.8" dy="4.8">s</tspan></text>
+  <text x="270" y="404" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query's input</text>
+  <circle cx="410" cy="364" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="410" y="369.4" font-size="15" text-anchor="middle" fill="currentColor">s</text>
+  <text x="410" y="404" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query's step</text>
   <rect x="260.0" y="204.0" width="160.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="340" y="225.0" font-size="14" text-anchor="middle" fill="currentColor">ReLU(W<tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> b + c</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="256.0" y="132.0" width="168.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="340" y="153.0" font-size="14" text-anchor="middle" fill="currentColor">ReLU(W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> a</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> + c</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5">)</tspan></text>
-  <rect x="248.0" y="60.0" width="184.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="340" y="81.0" font-size="14" text-anchor="middle" fill="currentColor">softmax(W<tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5"> a</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> + c</tspan><tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5">)</tspan></text>
+  <rect x="218.0" y="60.0" width="244.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="340" y="81.0" font-size="14" text-anchor="middle" fill="currentColor">argmax softmax(W<tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5"> a</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> + c</tspan><tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5">)</tspan></text>
   <text x="349" y="261.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b</text>
   <text x="349" y="189.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">1</tspan></text>
   <text x="349" y="117.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">2</tspan></text>
-  <rect x="274.0" y="-2.0" width="132.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="340" y="19.0" font-size="14" text-anchor="middle" fill="currentColor">argmax<tspan font-size="10.1" dy="4.5">y</tspan><tspan dy="-4.5"> f(y | ·)</tspan></text>
-  <text x="349" y="50.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">f(· | φ(s), x<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">)</tspan></text>
-  <text x="340" y="-36.0" font-size="15" text-anchor="middle" fill="currentColor">ŷ<tspan font-size="10.8" dy="4.8">s</tspan></text>
-  <path d="M 233 -2.0 L 226 -2.0 L 226 236 L 233 236" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="219" y="121.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
-  <path d="M 233 276 L 226 276 L 226 308 L 233 308" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="219" y="296.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
+  <text x="340" y="26" font-size="15" text-anchor="middle" fill="currentColor">ŷ<tspan font-size="10.8" dy="4.8">s</tspan></text>
+  <path d="M 207 60 L 200 60 L 200 236 L 207 236" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="193" y="152.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <path d="M 207 276 L 200 276 L 200 308 L 207 308" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="193" y="296.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>
