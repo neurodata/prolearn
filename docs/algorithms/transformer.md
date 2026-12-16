@@ -1,19 +1,24 @@
 # Transformer
 
-The Transformer is a network for {doc}`the context agent <context-learner>`. It thinks by attention. It turns each sample in the context into one token, made from the sample's input and label. The query is the future sample to label: its step $s$ and its input $x_{s}$, with no label yet. It gets a token in the same way, with a learned vector, $\star$, in place of the label. The query's token then attends to the context's tokens and to itself. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
+The Transformer is a network for {doc}`the context agent <context-learner>`. It works in two parts:
+
+1. **Make the tokens (perceive).** Each sample in the context becomes one token, made from its input and label. The query is the future sample to label, with its step $s$ and its input $x_{s}$ but no label yet. It becomes a token in the same way, with $\star$ in place of the label. No token depends on another, so all are made at once.
+2. **Attend, once (think).** The query's token is compared with every token, its own included. Each comparison gives a weight, and the block averages the tokens' values with those weights.
+
+With 64 samples in the context, every query takes 65 tokens, 65 comparisons and one run of the attention block, whether it is 1 step ahead or 100. {doc}`The GRU <gru>`, by contrast, runs once more for each step ahead. Early in a stream the context is shorter, so there are fewer tokens. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
 
 (arch-transformer)=
 (rope-transformer)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-N_{\mathrm{c}}+1:t}$, and the query, to a token $z_{r}$, with learned weights. The tokens are the internal representation. Think ($g$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-N_{\mathrm{c}}+1:t}$, and the query, to a token $z_{r}$, with the same learned weights for each. The tokens are the internal representation. Think ($g$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
 
 ```{image} architectures/transformer.svg
 :alt: The Transformer, which turns each sample and the query into a token and passes them to one attention block
 :class: schematic
 ```
 
-*The network. The first row of boxes turns each sample's input and label into its token, $z_{r}$, with the same weights for each. The query has $\star$ in place of a label. The left column stands for each of the context's 64 samples. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
+*The network, with its tokens counted in blue for a context of 64 samples, one per step. Each box in the bottom row turns one sample's input and label into its token, $z_{r}$. The query has $\star$ in place of a label. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
 
 For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step seen, the network computes these equations, for one sample per step and one block with one attention head:
 

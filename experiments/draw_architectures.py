@@ -455,25 +455,46 @@ def mlp() -> None:
 
 def transformer() -> None:
     """Draw the Transformer, from samples to prediction, with attention as one box."""
-    f = Fig(680, 420, top=-10, left=84)
+    f = Fig(680, 496, top=-10, left=84)
     star = "\N{BLACK STAR}"
-    f.title("Transformer: the query's token reads the context's tokens")
-    y_in, y_tok, y_att, q = 344, 274, 198, 510
-    f.heavy(340, y_att, "attention block, drawn below", w=640, h=44, fs=16)
-    for cx, r, inputs, x, y in (
-        (170, "r", "x_{r}, y_{r}", "x_{r}", "y_{r}"),
-        (q, "s", f"x_{{s}}, {star}", "x_{s}", star),
+    f.title("Transformer: one token per sample, all made at once")
+    y_in, y_tok, y_att, q = 364, 284, 198, 535
+    f.heavy(330, y_att, "attention block, run once, drawn below", w=620, h=44, fs=16)
+    for cx, r, y, token in (
+        (110, "t₀", "y_{t₀}", "token 1"),
+        (330, "t", "y_{t}", "token 64"),
+        (q, "s", star, "token 65"),
     ):
-        inp = f.source(cx, y_in, inputs, r=24, fs=13)
-        token = f"RMSNorm(W_{{in}} std({x}) + W_{{y}} e({y}))"
-        tok = f.feat(cx, y_tok, token, w=256, h=32, fs=14)
+        x = f"x_{{{r}}}"
+        inp = f.source(cx, y_in, f"{x}, {y}", r=24, fs=13)
+        tok = f.feat(cx, y_tok, "", w=164, h=50)
+        f.note(cx, y_tok - 5, f"RMSNorm(W_{{in}} std({x})", fs=14, op=1)
+        f.note(cx, y_tok + 15, f"+ W_{{y}} e({y}))", fs=14, op=1)
         f.wire(inp, tok)
-        f.path(f"M {cx} {y_tok - 18} L {cx} {y_att + 25}")
+        f.path(f"M {cx} {y_tok - 27} L {cx} {y_att + 25}")
         f.note(cx + 9, 243, "z_{" + r + "}", fs=14, anchor="start", op=0.8)
-    f.note(170, 388, "each context step r, from t₀ to t", fs=13, op=0.8)
-    f.note(q, 388, "the query, at step s, with no label yet", fs=13, op=0.8)
-    head = f.feat(
-        q,
+        f.note(cx, 408, "step " + r, fs=13, op=0.8)
+        f.note(cx, 428, token, fs=13, color=BLUE, op=1)
+    for y in (y_tok, y_in):
+        f.note(220, y + 6, "⋯", fs=20, op=0.8)
+    for x1, x2, what in (
+        (28, 412, "64 context samples"),
+        (453, 617, "the query, no label yet"),
+    ):
+        f.front.append(
+            f'<path d="M {x1} 438 L {x1} 445 L {x2} 445 L {x2} 438" fill="none"'
+            f' stroke="{BLUE}" stroke-width="1.6"/>'
+        )
+        f.note((x1 + x2) / 2, 464, what, fs=14, color=BLUE, op=1)
+    f.note(
+        322,
+        486,
+        "all 65 made at once, each on its own, with the same weights",
+        13,
+        op=0.8,
+    )
+    f.feat(
+        500,
         130,
         "argmax softmax(15 tanh(W_{head} RMSNorm(z\N{PRIME}_{s}) / 15))",
         w=318,
@@ -482,10 +503,11 @@ def transformer() -> None:
     )
     f.path(f"M {q} {y_att - 24} L {q} 149")
     f.note(q + 9, 167, "z\N{PRIME}_{s}", fs=14, anchor="start", op=0.8)
-    f.out_arrow(head, q, 88, LABEL, fs=15)
+    f.path(f"M {q} 112 L {q} 88")
+    f.note(q, 80, LABEL, fs=15, op=1)
     f.step(322, 114, 146, "decide (f)")
     f.step(8, 176, 220, "think (g)")
-    f.step(8, 258, 290, "perceive (h)")
+    f.step(8, 259, 309, "perceive (h)")
     f.save("transformer")
 
 
