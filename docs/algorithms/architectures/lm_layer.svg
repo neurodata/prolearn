@@ -13,7 +13,7 @@
   <path d="M 300.0 285.0 L 300.0 265.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 300.0 228.0 L 300.0 205.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 300.0 168.0 L 300.0 150.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 278 428 L 130 428 L 130 246 L 242 246" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 278 428 L 130 428 L 130 246 L 212 246" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 300 217 L 130 217 L 130 128 L 172 128" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 466.0 306.0 L 421.0 306.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
   <path d="M 300.0 107.0 L 300 84" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
@@ -24,13 +24,12 @@
   <text x="300" y="373.0" font-size="14" text-anchor="middle" fill="currentColor">RMSNorm(z<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="182.0" y="287.0" width="236.0" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="300" y="311.4" font-size="15" text-anchor="middle" fill="currentColor">attention, one of four kinds</text>
-  <rect x="245.0" y="230.0" width="110.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="300" y="251.0" font-size="14" text-anchor="middle" fill="currentColor">z<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> + o</tspan><tspan font-size="10.1" dy="4.5">r</tspan></text>
+  <rect x="215.0" y="230.0" width="170.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="300" y="251.0" font-size="14" text-anchor="middle" fill="currentColor">z<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5"> + what it read</tspan></text>
   <rect x="225.0" y="170.0" width="150.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="300" y="191.0" font-size="14" text-anchor="middle" fill="currentColor">RMSNorm(z′<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="175.0" y="109.0" width="250.0" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="300" y="133.4" font-size="15" text-anchor="middle" fill="currentColor">z′<tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> + W</tspan><tspan font-size="10.8" dy="4.8">3</tspan><tspan dy="-4.8"> (a(W</tspan><tspan font-size="10.8" dy="4.8">1</tspan><tspan dy="-4.8"> u</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8">) ⊙ W</tspan><tspan font-size="10.8" dy="4.8">2</tspan><tspan dy="-4.8"> u</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8">)</tspan></text>
-  <text x="309" y="276" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">o<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="309" y="214" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z′<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="309" y="161" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">u<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="309" y="340" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z̄<tspan font-size="10.1" dy="4.5">r</tspan></text>

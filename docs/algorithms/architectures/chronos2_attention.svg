@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 226" font-family="Helvetica, Arial, sans-serif">
+  <style>
+    svg { color: #222; }
+  </style>
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="currentColor" opacity="0.5"/></marker>
+    <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
+    <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
+  </defs>
+  <rect x="76" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="114" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="152" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="190" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="228" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0.5" stroke="currentColor" stroke-width="2.4"/>
+  <rect x="266" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="76" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="114" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="152" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="190" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="228" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="266" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="412" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="450" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="488" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="526" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="564" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0.5" stroke="currentColor" stroke-width="2.4"/>
+  <rect x="602" y="87" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="412" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="450" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="488" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="526" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="564" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="602" y="131" width="34" height="34" rx="4" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.2"/>
+  <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">What one patch of the labels reads</text>
+  <text x="190" y="72" font-size="15" text-anchor="middle" fill="currentColor" fill-opacity="1">time attention</text>
+  <text x="64" y="109" font-size="13" text-anchor="end" fill="currentColor" fill-opacity="0.8">labels</text>
+  <text x="93" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">y</text>
+  <text x="131" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">y</text>
+  <text x="169" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">y</text>
+  <text x="207" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">y</text>
+  <text x="245" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">?</text>
+  <text x="283" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">?</text>
+  <text x="64" y="153" font-size="13" text-anchor="end" fill="currentColor" fill-opacity="0.8">input</text>
+  <text x="93" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="131" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="169" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="207" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="245" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="283" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="152" y="186" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">past</text>
+  <text x="266" y="186" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">future</text>
+  <text x="526" y="72" font-size="15" text-anchor="middle" fill="currentColor" fill-opacity="1">group attention</text>
+  <text x="429" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">y</text>
+  <text x="467" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">y</text>
+  <text x="505" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">y</text>
+  <text x="543" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">y</text>
+  <text x="581" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">?</text>
+  <text x="619" y="109" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">?</text>
+  <text x="429" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="467" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="505" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="543" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="581" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="619" y="153" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">x</text>
+  <text x="488" y="186" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">past</text>
+  <text x="602" y="186" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">future</text>
+  <text x="340" y="214" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.65">bold outline: the patch that asks, shaded: what it reads</text>
+</svg>

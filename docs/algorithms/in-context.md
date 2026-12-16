@@ -18,16 +18,13 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 (lm-layer)=
 ### Inside a layer
 
-Qwen and Gemma are both stacks of layers, and each layer has two parts. Attention carries information from earlier tokens to token $r$. Then a feedforward network works on token $r$ alone. Each part adds its result to the token's vector $z_{r}$:
+Qwen and Gemma are both stacks of layers, and each layer has two parts. Attention carries information from earlier tokens to token $r$. Then a feedforward network works on token $r$ alone. Each part adds its result to the token's vector. Attention turns $z_{r}$ into $z_{r}^{\prime}$, as below, and the feedforward network turns that into
 
 $$
-\begin{array}{rcl}
-z_{r}^{\prime} & = & z_{r} + o_{r} \\
-z_{r}^{\prime\prime} & = & z_{r}^{\prime} + W_{3} \left(a(W_{1} u_{r}) \odot W_{2} u_{r}\right), \quad u_{r} = \mathrm{RMSNorm}(z_{r}^{\prime})
-\end{array}
+z_{r}^{\prime\prime} = z_{r}^{\prime} + W_{3} \left(a(W_{1} u_{r}) \odot W_{2} u_{r}\right), \quad u_{r} = \mathrm{RMSNorm}(z_{r}^{\prime})
 $$
 
-where $o_{r}$ is the attention's output, $a$ is a smooth version of the ReLU, and $\odot$ multiplies elementwise.
+where $a$ is a smooth version of the ReLU, and $\odot$ multiplies elementwise.
 
 ```{image} architectures/lm_layer.svg
 :alt: One layer of a language model, with attention that reads earlier tokens and a feedforward network on one token
@@ -36,7 +33,7 @@ where $o_{r}$ is the attention's output, $a$ is a smooth version of the ReLU, an
 
 *One layer, for token $r$. Gemma's layers also have norms after each part, and a third part that reads the layer's own vector for the token.*
 
-The layers are named for their kind of attention. In each kind, token $r$ makes three vectors from $\mathrm{RMSNorm}(z_{r})$: a query $q_{r}$, a key $k_{r}$ and a value $v_{r}$. The query says what token $r$ looks for, the key what it offers to later tokens, and the value what they receive. The steps below are for one head, and leave out the weights that join the heads.
+The layers are named for their kind of attention. In each kind, token $r$ makes three vectors from $\mathrm{RMSNorm}(z_{r})$: a query $q_{r}$, a key $k_{r}$ and a value $v_{r}$. The query says what token $r$ looks for, the key what it offers to later tokens, and the value what they receive. The steps below are for one head. With several, $W_{O}$ joins what they read.
 
 **Full attention (Gemma)** reads every token so far. It is {ref}`the Transformer's attention <attention-block>`, run for every token:
 
@@ -47,7 +44,7 @@ The layers are named for their kind of attention. In each kind, token $r$ makes 
 >
 >     **end for**
 > 2. **normalize:** $\alpha_{r'} \gets \tilde \alpha_{r'} \, / \, \sum_{r''} \tilde \alpha_{r''}$ for each $r'$
-> 3. **average:** $o_{r} \gets \sum_{r'} \alpha_{r'} v_{r'}$
+> 3. **average:** $z_{r}^{\prime} \gets z_{r} + W_{O} \sum_{r'} \alpha_{r'} v_{r'}$
 >
 > **end for**
 
@@ -55,15 +52,15 @@ Both loops run over the same text, so it takes about $N^{2} / 2$ comparisons, th
 
 **Sliding-window attention (Gemma)** takes the same steps, but its inner loop runs over the latest 512 tokens only. Its cost per token stops growing at 512 comparisons, but it cannot see further back. The full-attention layers carry what is older.
 
-**Gated attention (Qwen)** is full attention with a fourth step, which lets token $r$ turn down what it read:
+**Gated attention (Qwen)** is full attention with a gate in the third step, which lets token $r$ turn down what it read:
 
-> 4. **gate:** $o_{r} \gets \sigma(W_{\mathrm{g}} \, \mathrm{RMSNorm}(z_{r})) \odot o_{r}$ `# each number times a gate between 0 and 1`
+> 3. **average:** $z_{r}^{\prime} \gets z_{r} + W_{O} \left(\sigma(W_{\mathrm{g}} \, \mathrm{RMSNorm}(z_{r})) \odot \sum_{r'} \alpha_{r'} v_{r'}\right)$ `# sigma is the logistic function, so the gate is between 0 and 1`
 
 **Linear attention (Qwen)**, which the model card calls Gated DeltaNet, has no inner loop: it compares token $r$ with no other token. It keeps one matrix $M \in \mathbb R^{128 \times 128}$, which stores values under keys. Each token updates it, as each step updates {doc}`a GRU's <gru>` state:
 
 > 1. **fade:** $\tilde M \gets \gamma_{r} M$ `# token r sets gamma_r, between 0 and 1`
 > 2. **write:** $M \gets \tilde M + \beta_{r} \, k_{r} (v_{r} - \tilde M^{\top} k_{r})^{\top}$ `# token r sets beta_r, between 0 and 1`
-> 3. **read:** $o_{r} \gets M^{\top} q_{r}$
+> 3. **read:** $z_{r}^{\prime} \gets z_{r} + W_{O} M^{\top} q_{r}$
 
 The write step looks up what the matrix returns for the key $k_{r}$, and moves it toward $v_{r}$ by the share $\beta_{r}$. The cost per token is fixed, so over the text it is linear, which gives the layer its name. The matrix has a fixed size, so it cannot hold every token exactly. The steps leave out a gate on the output, and a short convolution that mixes each query, key and value with those of the 3 tokens before.
 
