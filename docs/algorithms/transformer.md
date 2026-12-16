@@ -76,7 +76,7 @@ The think ($g$) step of {ref}`the context agent <the-context-learner>` calls it.
 >
 >     **end for**
 
-**Cost.** The two nested loops in step 2 make $T_{\mathrm{h}} (N_{\mathrm{c}} + 1)$ comparisons, the product of two lengths. That is linear in each, since one loop runs over queries and the other over the context. It becomes quadratic when both loops run over the same tokens. With more than one block, they do: each block but the last also updates the context's tokens, and compares each of them with the whole context, for $N_{\mathrm{c}}^{2}$ more comparisons. This network has one block, so its predictions have no such term. In training, the code computes the product for every pair of tokens and masks the pairs it does not use, so that cost is quadratic.
+**Cost.** The two nested loops in step 2 make $T_{\mathrm{h}} (N_{\mathrm{c}} + 1)$ comparisons, the product of two lengths. That is linear in each, since one loop runs over queries and the other over the context. It becomes quadratic when both loops run over the same tokens. With more than one block, they do: each block but the last also updates the context's tokens, and compares each of them with the whole context, for $N_{\mathrm{c}}^{2}$ more comparisons. This network has one block, so it has no such term, in training or in prediction.
 
 Here $r^{\prime}$ runs over the same steps as $r$: the context's and the query's own, never another query's. The parameters $\theta$ are the weights $W$ and two learned scalars whose sum is $\lambda$. $R$ is the rotary rotation of a vector by a step $r$. It turns each of the vector's 8 pairs of coordinates by the angle $\omega_{j} r$, with one frequency $\omega_{j} = \pi / j$ per pair, for $j = 1, 4, \ldots, 22$.
 

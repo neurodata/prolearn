@@ -531,6 +531,33 @@ def test_update_context_checks_its_inputs() -> None:
         fitted.update_context(X[:2], y[:2], t=[22, 21])
 
 
+def _masked_logits(fitted: TorchTransformerClassifier, sequences: Any) -> Any:
+    """Each query's logits, with every pair of tokens computed and then masked.
+
+    A plain reading of the Transformer page, which the code's path must match.
+    """
+    from prolearn.nn import _transformer as code
+
+    features, labels, places, present = sequences
+    network, nhead = fitted._network, fitted.nhead
+    batch, tokens = labels.shape
+    width = fitted.context_length
+    allowed = torch.zeros((batch, tokens, tokens), dtype=torch.bool)
+    allowed[:, :, :width] = present[:, None, :]
+    allowed |= torch.eye(tokens, dtype=torch.bool)
+    x = code._embed(torch, network, features, labels)
+    head_dim = x.shape[-1] // nhead
+    rotate = code._rotation(torch, places, head_dim, fitted._ladder(), x.dtype)
+    first, scales = x, network["scales"]
+    for i, block in enumerate(network["blocks"]):
+        x = scales["residual"][i] * x + scales["input"][i] * first
+        q, k, v = code._heads(torch, block, x, rotate, nhead)
+        scores = q @ k.transpose(-2, -1) / head_dim**0.5
+        scores = scores.masked_fill(~allowed[:, None], float("-inf"))
+        x = code._block_out(torch, block, x, torch.softmax(scores, dim=-1) @ v)
+    return code._capped_logits(torch, network, x)[:, width:]
+
+
 def _masked_proba(
     fitted: TorchTransformerClassifier, X: np.ndarray, t: np.ndarray
 ) -> np.ndarray:
@@ -551,7 +578,7 @@ def _masked_proba(
             sequences = fitted._sequences(
                 known_X, known_y, known_t, np.array([n_context]), rows[None]
             )
-            logits = fitted._query_logits(sequences)[0]
+            logits = _masked_logits(fitted, sequences)[0]
             out.append(torch.softmax(logits.double(), dim=-1).numpy())
     return np.concatenate(out)
 
@@ -650,7 +677,11 @@ def _held_out_rows(
 @pytest.mark.parametrize("mode", ["batch", "online"])
 @pytest.mark.parametrize("end", [0, 5, 16])
 def test_held_out_scoring_keeps_only_the_masked_attention(
-    arm: str, mode: str, end: int, small_chunks: None
+    arm: str,
+    mode: str,
+    end: int,
+    small_chunks: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Fit: held-out logits through the prediction path match the masked path.
 
@@ -666,10 +697,53 @@ def test_held_out_scoring_keeps_only_the_masked_attention(
     fitted._network.eval()
     with torch.no_grad():
         fast = fitted._held_out_logits(X, y, steps, end, held).numpy()
+        monkeypatch.setattr(
+            fitted, "_query_logits", functools.partial(_masked_logits, fitted)
+        )
         masked = _ContextClassifier._held_out_logits(
             fitted, X, y, steps, end, held
         ).numpy()
     np.testing.assert_allclose(fast, masked, rtol=1e-5, atol=1e-5)
+
+
+@pytest.mark.parametrize("arm", list(ARMS))
+def test_learn_keeps_only_the_masked_attention(arm: str) -> None:
+    """Descend: a gradient step's loss and gradients match the masked path's.
+
+    The contexts hold 0, 5 and 16 samples, so empty slots are checked too.
+    """
+    fitted = _fitted_arm(arm, "batch")
+    X, y, t = sign_stream(40, seed=4)
+    ends = np.array([0, 5, 30])
+    queries = ends[:, None] + np.arange(4)
+    sequences = fitted._sequences(X, y, t, ends, queries)
+    targets = torch.from_numpy(y[queries]).reshape(-1)
+    parameters = list(fitted._network.parameters())
+    found = []
+    for logits in (fitted._query_logits(sequences), _masked_logits(fitted, sequences)):
+        loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 2), targets)
+        found.append((logits.detach(), torch.autograd.grad(loss, parameters)))
+    torch.testing.assert_close(found[0][0], found[1][0], rtol=1e-5, atol=1e-5)
+    for fast, masked in zip(found[0][1], found[1][1], strict=True):
+        torch.testing.assert_close(fast, masked, rtol=1e-4, atol=1e-5)
+
+
+def test_learn_computes_no_context_output_that_nothing_reads() -> None:
+    """Think: with one block, the context stops at its keys and values."""
+    fitted = model(num_layers=1, max_iter=1)
+    X, y, t = sign_stream(20)
+    fitted.fit(X, y, t=t)
+    sizes: list[int] = []
+
+    def record(_module: Any, inputs: Any, _output: Any) -> None:
+        sizes.append(inputs[0].shape[1])
+
+    block = fitted._network["blocks"][0]
+    for name in ("q", "fc"):
+        block[name].register_forward_hook(record)
+    queries = np.array([[8, 9, 10]])
+    fitted._query_logits(fitted._sequences(X, y, t, np.array([8]), queries))
+    assert sizes == [3, 3]
 
 
 def test_held_out_scoring_costs_what_prediction_costs() -> None:

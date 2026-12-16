@@ -1,0 +1,1 @@
+`TorchTransformerClassifier` trains on fewer FLOPs: a gradient step no longer computes attention that it then masks, nor the last block's outputs for the context, which nothing reads. Each gradient step matches the earlier code's up to float32 rounding. Rounding can grow over a fit, so a refit with the same seed may give different predictions.
