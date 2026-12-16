@@ -1,0 +1,1 @@
+The size-and-cost and context-learning pages now draw the Transformer stopped early on the error over its latest 20% of steps. Its runs come from the current recipe, and its training FLOPs are now more than a decade below the GRU's. The size-and-cost page is now titled "Reading time takes less compute than reading context".
