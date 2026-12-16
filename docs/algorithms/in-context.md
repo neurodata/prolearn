@@ -36,26 +36,35 @@ where $o_{r}$ is the attention's output, $a$ is a smooth version of the ReLU, an
 
 *One layer, for token $r$. Gemma's layers also have norms after each part, and a third part that reads the layer's own vector for the token.*
 
-The layers differ in how attention reads the earlier tokens, and in what it keeps of them:
+The layers are named for their kind of attention. In each kind, token $r$ makes three vectors from $\mathrm{RMSNorm}(z_{r})$: a query $q_{r}$, a key $k_{r}$ and a value $v_{r}$. The query says what token $r$ looks for, the key what it offers to later tokens, and the value what they receive. The steps below are for one head, and leave out the weights that join the heads.
 
-| Attention | Used by | How token $r$ reads | What it keeps |
-| --- | --- | --- | --- |
-| full | Gemma | compares its query with the key of each token up to $r$, and averages their values, as in {ref}`the Transformer's block <attention-block>` | a key and a value per token |
-| sliding-window | Gemma | the same, over the latest 512 tokens | the latest 512 keys and values |
-| gated | Qwen | the same as full, then multiplies each number by a gate between 0 and 1 | a key and a value per token |
-| linear (Gated DeltaNet) | Qwen | reads one matrix $M$, with no comparison to each token | one matrix $M$ per head |
+**Full attention (Gemma)** reads every token so far. It is {ref}`the Transformer's attention <attention-block>`, run for every token:
 
-Linear attention works more like {doc}`a GRU <gru>` than like the other three: it updates a state of fixed size, once per token. In each head, token $r$ makes a query $q_{r}$, a key $k_{r}$ and a value $v_{r}$. Then:
+> 1. **compare:** $p_{r'} \gets \exp(c \, q_{r}^{\top} k_{r'}) \, / \, \sum_{r''} \exp(c \, q_{r}^{\top} k_{r''})$ for each $r' = 1, \ldots, r$ `# r comparisons, with c a fixed scale`
+> 2. **average:** $o_{r} \gets \sum_{r'} p_{r'} v_{r'}$
 
-$$
-\begin{array}{rcll}
-\tilde M_{r} & = & \alpha_{r} M_{r-1} & \in \mathbb R^{128 \times 128} \\
-M_{r} & = & \tilde M_{r} + \beta_{r} \, k_{r} (v_{r} - \tilde M_{r}^{\top} k_{r})^{\top} & \in \mathbb R^{128 \times 128} \\
-o_{r} & = & M_{r}^{\top} q_{r} & \in \mathbb R^{128}
-\end{array}
-$$
+Over a text of $N$ tokens that is about $N^{2} / 2$ comparisons, the quadratic cost of attention. The layer keeps every key and value.
 
-The matrix stores values under keys. The first line fades what it holds, by $\alpha_{r} \in (0, 1)$. The second looks up what it now returns for the key $k_{r}$, and moves that toward $v_{r}$ by the share $\beta_{r} \in (0, 1)$. The third looks up the query. The token sets both $\alpha_{r}$ and $\beta_{r}$. The equations leave out the gate on the output, the weights that join the 16 heads, and a short convolution that mixes each query, key and value with those of the 3 tokens before.
+**Sliding-window attention (Gemma)** takes the same two steps over the latest 512 tokens only. Its cost per token stops growing at 512 comparisons, but it cannot see further back. The full-attention layers carry what is older.
+
+**Gated attention (Qwen)** is full attention with a third step, which lets token $r$ turn down what it read:
+
+> 3. **gate:** $o_{r} \gets \sigma(W_{\mathrm{g}} \, \mathrm{RMSNorm}(z_{r})) \odot o_{r}$ `# each number times a gate between 0 and 1`
+
+**Linear attention (Qwen)**, which the model card calls Gated DeltaNet, compares token $r$ with no other token. It keeps one matrix $M \in \mathbb R^{128 \times 128}$, which stores values under keys. Each token updates it, as each step updates {doc}`a GRU's <gru>` state:
+
+> 1. **fade:** $\tilde M \gets \alpha_{r} M$ `# token r sets alpha_r, between 0 and 1`
+> 2. **write:** $M \gets \tilde M + \beta_{r} \, k_{r} (v_{r} - \tilde M^{\top} k_{r})^{\top}$ `# token r sets beta_r, between 0 and 1`
+> 3. **read:** $o_{r} \gets M^{\top} q_{r}$
+
+The write step looks up what the matrix returns for the key $k_{r}$, and moves it toward $v_{r}$ by the share $\beta_{r}$. The cost per token is fixed, so over the text it is linear, which gives the layer its name. The matrix has a fixed size, so it cannot hold every token exactly. The steps leave out a gate on the output, and a short convolution that mixes each query, key and value with those of the 3 tokens before.
+
+**The other boxes** in the figures below are:
+
+- *look up a vector per token*: a table with one learned vector for each token in the vocabulary
+- *output weights, softmax*: the same table again. The product of the last $z$ with each token's vector scores that token, and the softmax turns the scores into probabilities of the next token
+- *a vector per layer*, in Gemma: a second, smaller vector of each token for each layer, so every layer can look up the token again
+- $30 \tanh(\cdot / 30)$, in Gemma: keeps each score between -30 and 30, as the 15 does in {doc}`the Transformer <transformer>`
 
 These follow the [Qwen](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen3_5/modeling_qwen3_5.py) and [Gemma](https://github.com/huggingface/transformers/blob/main/src/transformers/models/gemma4/modeling_gemma4.py) code in `transformers`. The experiments run the models in vLLM, whose code is not traced here.
 
