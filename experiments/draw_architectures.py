@@ -555,7 +555,7 @@ def transformer_block() -> None:
     f.tag(k + 9, 272, "k_{r}")
     f.tag(v + 9, 272, "v_{r}")
     f.tag(k + 9, 207, "\N{GREEK SMALL LETTER ALPHA}_{r}")
-    f.tag(k + 9, 140, "o")
+    f.tag(k + 9, 140, "z\N{PRIME}_{s}")
     b = f.heavy(
         k,
         y_b,
@@ -570,13 +570,13 @@ def transformer_block() -> None:
     z = f.feat(
         k,
         y_z,
-        "o + W_{2} ReLU(W_{1} RMSNorm(o))^{2}",
-        w=250,
+        "z\N{PRIME}_{s} + W_{2} ReLU(W_{1} RMSNorm(z\N{PRIME}_{s}))^{2}",
+        w=280,
         h=32,
         fs=14,
     )
     f.wire(b, z)
-    f.out_arrow(z, k, 64, "z\N{PRIME}_{s}, to the head", fs=14)
+    f.out_arrow(z, k, 64, "z\N{PRIME}\N{PRIME}_{s}, to the head", fs=14)
     f.step(6, 86, 382, "think (g)")
     f.save("transformer_block")
 
@@ -818,46 +818,82 @@ def chronos2() -> None:
 
 
 def chronos2_model() -> None:
-    """Draw Chronos-2's published architecture."""
-    f = Fig(680, 492, left=70)
-    times = "\N{MULTIPLICATION SIGN}"
-    f.title("Inside Chronos-2: both series pass the same blocks")
-    y_blocks = 150
-    f.heavy(
-        340,
-        y_blocks,
-        f"12 {times} (time attention, group attention, feedforward)",
-        w=620,
-        h=44,
-        fs=16,
+    """Draw Chronos-2's published architecture, with what each box computes."""
+    f = Fig(704, 660, left=70)
+    times, minus = "\N{MULTIPLICATION SIGN}", "\N{MINUS SIGN}"
+    mu, sigma = "\N{GREEK SMALL LETTER MU}", "\N{GREEK SMALL LETTER SIGMA}"
+    f.title("Inside Chronos-2, for patch r of each series")
+    left, right = 180, 500
+    parts = (
+        (326, "time attention: read every patch of the same series"),
+        (262, "group attention: read patch r of both series"),
+        (198, "feedforward: each patch on its own"),
     )
-    for cx, series, name in (
-        (180, "y_{1:t}", "the label series"),
-        (500, "x", "the input series, through step t + T_{h}"),
+    blocks = [f.heavy(340, y, part, w=584, h=38, fs=15) for y, part in parts]
+    f.panel(38, 168, 604, 188, dashed=True)
+    f.note(650, 182, f"{times} 12", fs=16, anchor="start", op=1)
+    for i, cx, series, value, name in (
+        (1, left, "y_{1:t}", "y_{s}", "the label series"),
+        (2, right, "x", "x_{s}", "the input series, through step t + T_{h}"),
     ):
+        scale = f"arcsinh(({value} {minus} {mu}_{{{i}}}) / {sigma}_{{{i}}})"
         boxes = [
-            f.source(cx, 428, series, r=26, fs=13),
-            f.feat(cx, 366, "standardize, arcsinh", w=164, h=32, fs=14),
-            f.feat(cx, 304, "concat time and mask, patches of 16", w=250, h=32, fs=14),
-            f.feat(cx, 242, "residual MLP", w=112, h=32, fs=14),
+            f.source(cx, 596, series, r=26, fs=13),
+            f.feat(cx, 534, scale, w=180, h=32, fs=14),
+            f.feat(cx, 472, "16 steps of (time, value, known)", w=240, h=32, fs=14),
+            f.feat(cx, 410, "W_{2} ReLU(W_{1} u) + W_{3} u", w=200, h=32, fs=14),
         ]
-        for (a, b), carried in zip(
-            pairwise(boxes), ("", "scaled values", "patches"), strict=True
-        ):
+        carried = ("", "scaled values", f"u_{{{i},r}}, 48 numbers")
+        for (a, b), what in zip(pairwise(boxes), carried, strict=True):
             f.wire(a, b)
-            if carried:
-                f.tag(cx + 9, (a.y + b.y) / 2 + 5, carried)
-        f.tag(cx + 9, 204, "z, width 768")
-        f.path(f"M {cx} 224 L {cx} {y_blocks + 25}")
-        f.note(cx, 472, name, fs=13, op=0.8)
-    head = f.feat(180, 92, "quantile head", w=116, h=32, fs=14)
-    f.path(f"M 180 {y_blocks - 24} L 180 111")
-    f.tag(189, 123, "z, for the label series")
-    f.out_arrow(head, 180, 64, "21 quantiles for each future step", fs=14)
-    f.step(108, 76, 108, "decide (f)")
-    f.step(18, 128, 172, "think (g)")
-    f.step(18, 226, 382, "perceive (h)")
+            if what:
+                f.tag(cx + 9, (a.y + b.y) / 2 + 5, what)
+        f.path(f"M {cx} 392 L {cx} 348")
+        f.tag(cx + 9, 377, f"z_{{{i},r}}, 768 numbers")
+        for (a, b), mark in zip(
+            pairwise(blocks), ("\N{PRIME}", "\N{PRIME}\N{PRIME}"), strict=True
+        ):
+            f.path(f"M {cx} {a.y - 20} L {cx} {b.y + 22}")
+            f.tag(cx + 9, (a.y + b.y) / 2 + 5, f"z{mark}_{{{i},r}}")
+        f.note(cx, 640, name, fs=13, op=0.8)
+    undo = f"{mu}_{{1}} + {sigma}_{{1}} sinh(V_{{2}} ReLU(V_{{1}} z) + V_{{3}} z)"
+    head = f.feat(left, 116, undo, w=250, h=32, fs=14)
+    f.path(f"M {left} 178 L {left} 135")
+    f.tag(left + 9, 157, "z_{1,r}, if patch r is in the future")
+    f.out_arrow(head, left, 78, "21 quantiles for each of 16 future steps", fs=14)
+    f.step(18, 100, 132, "decide (f)")
+    f.step(18, 168, 356, "think (g)")
+    f.step(18, 394, 550, "perceive (h)")
     f.save("chronos2_model")
+
+
+def chronos2_attention() -> None:
+    """Draw which patches each of Chronos-2's attentions reads."""
+    f = Fig(680, 226)
+    f.title("What one patch of the labels reads")
+    cell, rows = 38, ((104, "labels"), (148, "input"))
+    for left, name in ((76, "time attention"), (412, "group attention")):
+        f.note(left + 3 * cell, 72, name, fs=15, op=1)
+        for y, series in rows:
+            if left == 76:
+                f.note(left - 12, y + 5, series, fs=13, anchor="end", op=0.8)
+            for col in range(6):
+                label = series == "labels"
+                asks = label and col == 4
+                reads = label if name == "time attention" else col == 4
+                shade = 0.5 if asks else 0.18 if reads else 0
+                f.back.append(
+                    f'<rect x="{left + col * cell}" y="{y - 17}" width="{cell - 4}"'
+                    ' height="34" rx="4" fill="currentColor"'
+                    f' fill-opacity="{shade}" stroke="currentColor"'
+                    f' stroke-width="{2.4 if asks else 1.2}"/>'
+                )
+                mark = ("?" if col > 3 else "y") if label else "x"
+                f.note(left + col * cell + 17, y + 5, mark, fs=14, op=1)
+        f.note(left + 2 * cell, 186, "past", fs=13, op=0.8)
+        f.note(left + 5 * cell, 186, "future", fs=13, op=0.8)
+    f.note(340, 214, "bold outline: the patch that asks, shaded: what it reads", fs=13)
+    f.save("chronos2_attention")
 
 
 def lm_prompt() -> None:
@@ -939,17 +975,16 @@ def lm_layer() -> None:
     z = f.source(c, rows[0], "z_{r}", r=19, fs=15)
     norm = f.feat(c, rows[1], "RMSNorm(z_{r})", w=150, h=32, fs=14)
     read = f.heavy(c, rows[2], "attention, one of four kinds", w=236, h=38, fs=15)
-    add = f.feat(c, rows[3], "z_{r} + o_{r}", w=110, h=32, fs=14)
+    add = f.feat(c, rows[3], "z_{r} + what it read", w=170, h=32, fs=14)
     norm2 = f.feat(c, rows[4], f"RMSNorm(z{prime}_{{r}})", w=150, h=32, fs=14)
     inner = f"z{prime}_{{r}} + W_{{3}} (a(W_{{1}} u_{{r}}) {dot} W_{{2}} u_{{r}})"
     last = f.heavy(c, rows[5], inner, w=250, h=38, fs=15)
     for a, b in pairwise((z, norm, read, add, norm2, last)):
         f.wire(a, b)
     f.path(
-        f"M {c - 22} {rows[0]} L {skip} {rows[0]} L {skip} {rows[3]} L 242 {rows[3]}"
+        f"M {c - 22} {rows[0]} L {skip} {rows[0]} L {skip} {rows[3]} L 212 {rows[3]}"
     )
     f.path(f"M {c} 217 L {skip} 217 L {skip} {rows[5]} L 172 {rows[5]}")
-    f.tag(c + 9, 276, "o_{r}")
     f.tag(c + 9, 214, f"z{prime}_{{r}}")
     f.tag(c + 9, 161, "u_{r}")
     f.tag(c + 9, 340, "z\N{COMBINING MACRON}_{r}")
@@ -1016,6 +1051,7 @@ if __name__ == "__main__":
         "lstm_layer",
         "chronos2",
         "chronos2_model",
+        "chronos2_attention",
         "lm_prompt",
         "lm_layer",
         "qwen",

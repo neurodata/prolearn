@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 0 750 492" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 0 774 660" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -8,51 +8,65 @@
     <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
     <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
   </defs>
-  <path d="M 180.0 400.0 L 180.0 385.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 180.0 348.0 L 180.0 323.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 180.0 286.0 L 180.0 261.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 180 224 L 180 175" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500.0 400.0 L 500.0 385.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500.0 348.0 L 500.0 323.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500.0 286.0 L 500.0 261.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 500 224 L 500 175" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 180 126 L 180 111" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 180.0 74.0 L 180 64" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <text x="305.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside Chronos-2: both series pass the same blocks</text>
-  <rect x="30.0" y="128.0" width="620.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="340" y="155.8" font-size="16" text-anchor="middle" fill="currentColor">12 × (time attention, group attention, feedforward)</text>
-  <circle cx="180" cy="428" r="26" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="180" y="432.7" font-size="13" text-anchor="middle" fill="currentColor">y<tspan font-size="9.4" dy="4.2">1:t</tspan></text>
-  <rect x="98.0" y="350.0" width="164.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="180" y="371.0" font-size="14" text-anchor="middle" fill="currentColor">standardize, arcsinh</text>
-  <rect x="55.0" y="288.0" width="250.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="180" y="309.0" font-size="14" text-anchor="middle" fill="currentColor">concat time and mask, patches of 16</text>
-  <rect x="124.0" y="226.0" width="112.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="180" y="247.0" font-size="14" text-anchor="middle" fill="currentColor">residual MLP</text>
-  <text x="189" y="340.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">scaled values</text>
-  <text x="189" y="278.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">patches</text>
-  <text x="189" y="204" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z, width 768</text>
-  <text x="180" y="472" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the label series</text>
-  <circle cx="500" cy="428" r="26" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="500" y="432.7" font-size="13" text-anchor="middle" fill="currentColor">x</text>
-  <rect x="418.0" y="350.0" width="164.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="500" y="371.0" font-size="14" text-anchor="middle" fill="currentColor">standardize, arcsinh</text>
-  <rect x="375.0" y="288.0" width="250.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="500" y="309.0" font-size="14" text-anchor="middle" fill="currentColor">concat time and mask, patches of 16</text>
-  <rect x="444.0" y="226.0" width="112.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="500" y="247.0" font-size="14" text-anchor="middle" fill="currentColor">residual MLP</text>
-  <text x="509" y="340.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">scaled values</text>
-  <text x="509" y="278.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">patches</text>
-  <text x="509" y="204" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z, width 768</text>
-  <text x="500" y="472" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the input series, through step t + T<tspan font-size="9.4" dy="4.2">h</tspan></text>
-  <rect x="122.0" y="76.0" width="116.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="180" y="97.0" font-size="14" text-anchor="middle" fill="currentColor">quantile head</text>
-  <text x="189" y="123" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z, for the label series</text>
-  <text x="180" y="56" font-size="14" text-anchor="middle" fill="currentColor">21 quantiles for each future step</text>
-  <path d="M 115 76 L 108 76 L 108 108 L 115 108" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="101" y="96.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
-  <path d="M 25 128 L 18 128 L 18 172 L 25 172" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="11" y="154.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">think (g)</text>
-  <path d="M 25 226 L 18 226 L 18 382 L 25 382" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="11" y="308.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
+  <rect x="38" y="168" width="604" height="188" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <path d="M 180.0 568.0 L 180.0 553.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180.0 516.0 L 180.0 491.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180.0 454.0 L 180.0 429.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180 392 L 180 348" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180 306 L 180 284" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180 242 L 180 220" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500.0 568.0 L 500.0 553.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500.0 516.0 L 500.0 491.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500.0 454.0 L 500.0 429.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500 392 L 500 348" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500 306 L 500 284" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 500 242 L 500 220" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180 178 L 180 135" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 180.0 98.0 L 180 78" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="317.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside Chronos-2, for patch r of each series</text>
+  <rect x="48.0" y="307.0" width="584.0" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="340" y="331.4" font-size="15" text-anchor="middle" fill="currentColor">time attention: read every patch of the same series</text>
+  <rect x="48.0" y="243.0" width="584.0" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="340" y="267.4" font-size="15" text-anchor="middle" fill="currentColor">group attention: read patch r of both series</text>
+  <rect x="48.0" y="179.0" width="584.0" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="340" y="203.4" font-size="15" text-anchor="middle" fill="currentColor">feedforward: each patch on its own</text>
+  <text x="650" y="182" font-size="16" text-anchor="start" fill="currentColor" fill-opacity="1">× 12</text>
+  <circle cx="180" cy="596" r="26" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="180" y="600.7" font-size="13" text-anchor="middle" fill="currentColor">y<tspan font-size="9.4" dy="4.2">1:t</tspan></text>
+  <rect x="90.0" y="518.0" width="180.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="180" y="539.0" font-size="14" text-anchor="middle" fill="currentColor">arcsinh((y<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> − μ</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5">) / σ</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5">)</tspan></text>
+  <rect x="60.0" y="456.0" width="240.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="180" y="477.0" font-size="14" text-anchor="middle" fill="currentColor">16 steps of (time, value, known)</text>
+  <rect x="80.0" y="394.0" width="200.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="180" y="415.0" font-size="14" text-anchor="middle" fill="currentColor">W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> u) + W</tspan><tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5"> u</tspan></text>
+  <text x="189" y="508.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">scaled values</text>
+  <text x="189" y="446.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">u<tspan font-size="10.1" dy="4.5">1,r</tspan><tspan dy="-4.5">, 48 numbers</tspan></text>
+  <text x="189" y="377" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="4.5">1,r</tspan><tspan dy="-4.5">, 768 numbers</tspan></text>
+  <text x="189" y="299.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z′<tspan font-size="10.1" dy="4.5">1,r</tspan></text>
+  <text x="189" y="235.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z′′<tspan font-size="10.1" dy="4.5">1,r</tspan></text>
+  <text x="180" y="640" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the label series</text>
+  <circle cx="500" cy="596" r="26" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="500" y="600.7" font-size="13" text-anchor="middle" fill="currentColor">x</text>
+  <rect x="410.0" y="518.0" width="180.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="500" y="539.0" font-size="14" text-anchor="middle" fill="currentColor">arcsinh((x<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> − μ</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5">) / σ</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5">)</tspan></text>
+  <rect x="380.0" y="456.0" width="240.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="500" y="477.0" font-size="14" text-anchor="middle" fill="currentColor">16 steps of (time, value, known)</text>
+  <rect x="400.0" y="394.0" width="200.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="500" y="415.0" font-size="14" text-anchor="middle" fill="currentColor">W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> u) + W</tspan><tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5"> u</tspan></text>
+  <text x="509" y="508.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">scaled values</text>
+  <text x="509" y="446.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">u<tspan font-size="10.1" dy="4.5">2,r</tspan><tspan dy="-4.5">, 48 numbers</tspan></text>
+  <text x="509" y="377" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="4.5">2,r</tspan><tspan dy="-4.5">, 768 numbers</tspan></text>
+  <text x="509" y="299.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z′<tspan font-size="10.1" dy="4.5">2,r</tspan></text>
+  <text x="509" y="235.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z′′<tspan font-size="10.1" dy="4.5">2,r</tspan></text>
+  <text x="500" y="640" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the input series, through step t + T<tspan font-size="9.4" dy="4.2">h</tspan></text>
+  <rect x="55.0" y="100.0" width="250.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="180" y="121.0" font-size="14" text-anchor="middle" fill="currentColor">μ<tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> + σ</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> sinh(V</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> ReLU(V</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> z) + V</tspan><tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5"> z)</tspan></text>
+  <text x="189" y="157" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="4.5">1,r</tspan><tspan dy="-4.5">, if patch r is in the future</tspan></text>
+  <text x="180" y="70" font-size="14" text-anchor="middle" fill="currentColor">21 quantiles for each of 16 future steps</text>
+  <path d="M 25 100 L 18 100 L 18 132 L 25 132" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="11" y="120.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <path d="M 25 168 L 18 168 L 18 356 L 25 356" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="11" y="266.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">think (g)</text>
+  <path d="M 25 394 L 18 394 L 18 550 L 25 550" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="11" y="476.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

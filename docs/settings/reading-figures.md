@@ -25,8 +25,9 @@
 - Each circle is one sample, filled for label 1 and hollow for label 0.
 - Shading marks the steps of one task, so its edges show when the task switches. Drift has no tasks, so it has no shading.
 
-**Size and cost**
+**Training cost**
 
+- The horizontal axis is the FLOPs spent in training, and the vertical axis is late risk.
 - Each marker is one seed, in its model's color. Forests are stars.
 - A marker's area grows with the model's size.
 - Both axes are on log scales.

@@ -126,4 +126,13 @@ where:
 - $I_{\mathrm p} \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$ is the patience. $I_{\mathrm p} = \infty$ searches all $I$ iterations
 - $\delta \in [0, \infty)$ is the tolerance
 
+(training-loss)=
+**The training loss.** For Pro-MLP, each call to $\mathrm{iterate}$ is one epoch of gradient steps on the loss of $\theta$ over the samples it is given, $\mathcal D$. The loss is cumulative, with one term for every sample so far in batch mode:
+
+$$\sum_{(s, x, y) \in \mathcal D} \ell\big(p(\cdot \mid s, x; \theta), \ y\big)$$
+
+Here $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the training loss, the cross-entropy. An epoch visits each sample once, in random order, and weights each equally.
+
+One sum is enough because the prediction for step $s$ depends on $s$ and $x$ alone, not on the step it is made from. {ref}`The context agent's <the-context-learner>` prediction also depends on its context, so its loss sums over pairs of a context and a later sample. If that sum ran over every past step $r < s$ with $s - r \le T_{\mathrm{h}}$, with equal weights, an agent without context would count the sample of step $s$ a total of $\min(s - 1, T_{\mathrm{h}})$ times. Pro-MLP counts it once, so the first $T_{\mathrm{h}}$ steps weigh relatively more than in that sum.
+
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the agent. Its models are {class}`prolearn.nn.TorchMLPClassifier`, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, {class}`prolearn.baselines.YDFObliqueClassifier` and {class}`prolearn.baselines.ARFClassifier`.

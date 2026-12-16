@@ -4,7 +4,7 @@ The Transformer is a network for {doc}`the context agent <context-learner>`. It 
 
 - **perceive ($h$)** turns each context sample's input and label into a token $z_{r}$. The query, the future sample to label, has a step $s$ and an input $x_{s}$ but no label yet. It becomes a token in the same way, with $\star$ in place of the label. No token depends on another, so all are made at once
 - **think ($g$)** runs the attention block once, so $K_{s} = 1$. It compares the query's token with each of the context's tokens and with itself, through the product $q^{\top} k_{r}$ of two vectors made from the tokens. Each product gives a weight $\alpha_{r}$, and the block averages the tokens' values with those weights. {ref}`Its pseudocode <attention-block>` is below
-- **decide ($f$)** is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels
+- **decide ($f$)** is the head, which turns the result, $z_{s}^{\prime\prime}$, into a distribution over labels
 
 Predicting the whole horizon, $T_{\mathrm{h}}$ steps, takes $N_{\mathrm{c}} + T_{\mathrm{h}}$ tokens, where $N_{\mathrm{c}}$ is the context length (here 64). Early in a stream the context is shorter. The queries never read each other, so each prediction stays independent of the others. Unlike {doc}`the GRU <gru>`, the Transformer thinks no longer for a query further ahead. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
 
@@ -24,13 +24,13 @@ For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step see
 $$
 \begin{array}{rcll}
 z_{r} & = & \mathrm{RMSNorm}(W_{\mathrm{in}} \, \mathrm{std}(x_{r}) + W_{y} \, e(y_{r})) & \in \mathbb R^{D_{z}} \\
-f(\cdot \mid z_{s}^{\prime}; \theta) & = & \mathrm{softmax}(15 \tanh(W_{\mathrm{head}} \, \mathrm{RMSNorm}(z_{s}^{\prime}) / 15)) & \in [0, 1]^{D_{y}}
+f(\cdot \mid z_{s}^{\prime\prime}; \theta) & = & \mathrm{softmax}(15 \tanh(W_{\mathrm{head}} \, \mathrm{RMSNorm}(z_{s}^{\prime\prime}) / 15)) & \in [0, 1]^{D_{y}}
 \end{array}
 $$
 
 where $D_{z}$ is the size of a token (here 16), and $D_{y}$ is the # of labels (here 2).
 
-Here $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples. $e$ is the one-hot code of a label, with $\star$ as one more label. It stands for the query's unknown label, $y_{s} = \star$. So $W_{y}$ holds one learned vector for each label, and one for $\star$. $\mathrm{RMSNorm}$ divides a vector by the root of its mean square. The attention block turns the tokens into $z_{s}^{\prime}$.
+Here $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples. $e$ is the one-hot code of a label, with $\star$ as one more label. It stands for the query's unknown label, $y_{s} = \star$. So $W_{y}$ holds one learned vector for each label, and one for $\star$. $\mathrm{RMSNorm}$ divides a vector by the root of its mean square. The attention block turns the tokens into $z_{s}^{\prime\prime}$.
 
 Each box in the schematic holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes its most probable label, $\hat y_{s}$.
 
@@ -53,7 +53,7 @@ The think ($g$) step of {ref}`the context agent <the-context-learner>` calls it.
 
 **Output:**
 
-- $z_{s}^{\prime} \in \mathbb R^{D_{z}}$ for each $s$: the queries' updated tokens
+- $z_{s}^{\prime\prime} \in \mathbb R^{D_{z}}$ for each $s$: the queries' updated tokens
 
 > 1. **for** $r = t_{0}, \ldots, t$ **do** `# the context, once for all queries`
 >     - $\bar z_{r} \gets \mathrm{RMSNorm}(\lambda z_{r})$
@@ -71,8 +71,8 @@ The think ($g$) step of {ref}`the context agent <the-context-learner>` calls it.
 >
 >         **end for**
 >     - **normalize:** $\alpha_{r} \gets \tilde \alpha_{r} \, / \, \sum_{r'} \tilde \alpha_{r'}$ for each $r$
->     - **average:** $o \gets \lambda z_{s} + W_{O} \sum_{r} \alpha_{r} v_{r}$
->     - **feedforward:** $z_{s}^{\prime} \gets o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2}$ `# 48 hidden units`
+>     - **average:** $z_{s}^{\prime} \gets \lambda z_{s} + W_{O} \sum_{r} \alpha_{r} v_{r}$
+>     - **feedforward:** $z_{s}^{\prime\prime} \gets z_{s}^{\prime} + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(z_{s}^{\prime}))^{2}$ `# 48 hidden units`
 >
 >     **end for**
 
