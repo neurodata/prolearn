@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 406" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-86 0 766 406" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -19,7 +19,7 @@
   <path d="M 226 372 L 80 372 L 80 335" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 80 298 L 80 186 L 160 186" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 80 246 L 160 246" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside Gemma 4 E2B: 35 layers of two kinds</text>
+  <text x="297.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside Gemma 4 E2B: 35 layers of two kinds</text>
   <rect x="228.0" y="356.0" width="76.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="266" y="377.0" font-size="14" text-anchor="middle" fill="currentColor">tokens</text>
   <rect x="166.0" y="300.0" width="200.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -42,9 +42,12 @@
   <rect x="94.6" y="100.0" width="342.8" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="266" y="121.0" font-size="14" text-anchor="middle" fill="currentColor">output weights, 30 tanh(· / 30), softmax</text>
   <text x="266" y="70" font-size="14" text-anchor="middle" fill="currentColor">probabilities of the next token</text>
-  <text x="12" y="104" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
-  <text x="12" y="150" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
-  <text x="2" y="288" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
+  <path d="M 7 100 L 0 100 L 0 132 L 7 132" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="-7" y="120.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <path d="M 7 156 L 0 156 L 0 276 L 7 276" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="-7" y="220.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <path d="M 7 300 L 0 300 L 0 332 L 7 332" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="-7" y="320.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
   <rect x="14.0" y="300.0" width="132.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="80" y="321.0" font-size="14" text-anchor="middle" fill="currentColor">a vector per layer</text>
   <text x="153" y="364" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">tokens</text>

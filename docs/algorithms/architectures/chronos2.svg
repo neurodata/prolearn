@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 220" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 736 220" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -10,9 +10,10 @@
   </defs>
   <path d="M 110 84 L 140 84 L 140 108 L 169 108" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 110 160 L 140 160 L 140 136 L 169 136" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 491.0 122.0 L 552.0 122.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 290 122 L 331 122" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 564.0 122.0 L 598 122" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Chronos-2 forecasts the labels, and prolearn reads its median</text>
+  <path d="M 675.0 122.0 L 696 122" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="368.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Chronos-2 forecasts the labels, and prolearn reads its median</text>
   <rect x="20.0" y="68.0" width="88.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="64" y="89.0" font-size="14" text-anchor="middle" fill="currentColor">y<tspan font-size="10.1" dy="4.5">1:t</tspan></text>
   <rect x="20.0" y="144.0" width="88.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -23,11 +24,15 @@
   <text x="230" y="128.1" font-size="17" text-anchor="middle" fill="currentColor">Chronos-2</text>
   <text x="149" y="88" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">y<tspan font-size="10.1" dy="4.5">1:t</tspan></text>
   <text x="149" y="172" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">x<tspan font-size="10.1" dy="4.5">1:t+H</tspan></text>
-  <rect x="334.0" y="106.0" width="228.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="448" y="127.0" font-size="14" text-anchor="middle" fill="currentColor">f(1 | q<tspan font-size="10.1" dy="4.5">0.5</tspan><tspan dy="-4.5">) = min(1, max(0, q</tspan><tspan font-size="10.1" dy="4.5">0.5</tspan><tspan dy="-4.5">))</tspan></text>
+  <rect x="331.0" y="106.0" width="158.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="410" y="127.0" font-size="14" text-anchor="middle" fill="currentColor">min(1, max(0, q<tspan font-size="10.1" dy="4.5">0.5</tspan><tspan dy="-4.5">))</tspan></text>
+  <rect x="555.0" y="106.0" width="118.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="614" y="127.0" font-size="14" text-anchor="middle" fill="currentColor">argmax<tspan font-size="10.1" dy="4.5">y</tspan><tspan dy="-4.5"> f(y | ·)</tspan></text>
   <text x="311" y="112" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">q<tspan font-size="10.1" dy="4.5">0.5</tspan></text>
-  <text x="606" y="126" font-size="14" text-anchor="start" fill="currentColor">ŷ<tspan font-size="10.1" dy="4.5">s</tspan></text>
-  <text x="580" y="112" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">f</text>
-  <text x="150" y="62" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h), think (u)</text>
-  <text x="334" y="62" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <text x="704" y="126" font-size="15" text-anchor="start" fill="currentColor">ŷ<tspan font-size="10.8" dy="4.8">s</tspan></text>
+  <text x="522" y="112" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">f(1 | q<tspan font-size="10.1" dy="4.5">0.5</tspan><tspan dy="-4.5">)</tspan></text>
+  <path d="M 172 85 L 172 78 L 288 78 L 288 85" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="230.0" y="71" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">perceive (h), think (u)</text>
+  <path d="M 331 101 L 331 94 L 673 94 L 673 101" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="502.0" y="87" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">decide (f)</text>
 </svg>

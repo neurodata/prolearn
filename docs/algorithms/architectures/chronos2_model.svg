@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 492" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 0 750 492" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -18,7 +18,7 @@
   <path d="M 500 224 L 500 175" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 180 126 L 180 111" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 180.0 74.0 L 180 64" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <text x="340.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside Chronos-2: both series pass the same blocks</text>
+  <text x="305.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside Chronos-2: both series pass the same blocks</text>
   <rect x="30.0" y="128.0" width="620.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="340" y="155.8" font-size="16" text-anchor="middle" fill="currentColor">12 × (time attention, group attention, feedforward)</text>
   <rect x="136.0" y="412.0" width="88.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -51,7 +51,10 @@
   <text x="180" y="97.0" font-size="14" text-anchor="middle" fill="currentColor">quantile head</text>
   <text x="189" y="123" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b, for the label series</text>
   <text x="180" y="56" font-size="14" text-anchor="middle" fill="currentColor">21 quantiles for each future step</text>
-  <text x="12" y="84" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
-  <text x="12" y="118" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
-  <text x="12" y="224" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
+  <path d="M 115 76 L 108 76 L 108 108 L 115 108" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="101" y="96.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <path d="M 25 128 L 18 128 L 18 172 L 25 172" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="11" y="154.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <path d="M 25 226 L 18 226 L 18 382 L 25 382" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="11" y="308.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

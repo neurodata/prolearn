@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -20 680 444" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 -84 750 508" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -24,8 +24,9 @@
   <path d="M 478.0 250.0 L 536.0 250.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
   <path d="M 307 172 L 322 172 L 322 330 L 371 330" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 591 154 L 591 123" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 560 86.0 L 560 60.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <text x="340.0" y="6" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">DeepAR: forecasts a step, then reads its own mean as the label</text>
+  <path d="M 591 86.0 L 591 61.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 591.0 24.0 L 591 0.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="305.0" y="-58" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">DeepAR: forecasts a step, then reads its own mean as the label</text>
   <rect x="40.0" y="314.0" width="100.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="90" y="335.0" font-size="14" text-anchor="middle" fill="currentColor">y<tspan font-size="10.1" dy="4.5">t−1</tspan><tspan dy="-4.5">, x</tspan><tspan font-size="10.1" dy="4.5">t</tspan></text>
   <rect x="38.0" y="228.0" width="104.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
@@ -69,14 +70,19 @@
   <text x="340" y="240" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">b<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
   <text x="507" y="240" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">⋯ b<tspan font-size="10.1" dy="4.5">s−1</tspan></text>
   <text x="331" y="322" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">μ<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
-  <rect x="448.0" y="88.0" width="224.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="560" y="109.0" font-size="14" text-anchor="middle" fill="currentColor">f(1 | b̄<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">) = min(1, max(0, μ</tspan><tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">))</tspan></text>
+  <rect x="511.0" y="88.0" width="160.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="591" y="109.0" font-size="14" text-anchor="middle" fill="currentColor">min(1, max(0, μ<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">))</tspan></text>
   <text x="600" y="146" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">μ<tspan font-size="10.1" dy="4.5">s</tspan></text>
-  <text x="569" y="78.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">f</text>
-  <text x="560" y="52.0" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">ŷ<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> = argmax</tspan><tspan font-size="10.1" dy="4.5">y</tspan><tspan dy="-4.5"> f(y | ·)</tspan></text>
+  <rect x="525.0" y="26.0" width="132.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="591" y="47.0" font-size="14" text-anchor="middle" fill="currentColor">argmax<tspan font-size="10.1" dy="4.5">y</tspan><tspan dy="-4.5"> f(y | ·)</tspan></text>
+  <text x="600" y="78.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">f(1 | b̄<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">)</tspan></text>
+  <text x="591" y="-8.0" font-size="15" text-anchor="middle" fill="currentColor">ŷ<tspan font-size="10.8" dy="4.8">s</tspan></text>
   <text x="90" y="400" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the last known step</text>
   <text x="424" y="400" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the forecast</text>
-  <text x="12" y="148" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
-  <text x="12" y="222" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
-  <text x="12" y="307" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
+  <path d="M 29 26.0 L 22 26.0 L 22 188 L 29 188" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="15" y="111.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <path d="M 29 228 L 22 228 L 22 272 L 29 272" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="15" y="254.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <path d="M 29 314 L 22 314 L 22 346 L 29 346" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="15" y="334.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

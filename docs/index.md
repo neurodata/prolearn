@@ -13,23 +13,16 @@
 
 **Output:** predictions $\hat y_{s} \in \mathcal Y$ for each future step $s > t$
 
-**Functions:**
-
-- $g$, learn: updates the parameters $\theta_{t}$, to lower the loss on later samples
-- $h$, perceive: maps the data to the beliefs $b$, the agent's internal representation
-- $u$, think: updates the beliefs, and sets how many times it runs, $K_{t} \in \mathbb Z_{\ge 0}$
-- $f$, decide: gives each label's probability at a step $s$, from the input and the beliefs
-
 **Setting:** $m \in \mathbb Z_{>0}$, the number of latest samples the agent keeps, up to all of them
 
 initialize $\theta_{0}$ and $b_{0}$
 
 **for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\lbrace \left(r, x_{r}, y_{r}\right) \rbrace_{r = \max(1, t - m + 1)}^{t}$, **do** `# the latest m samples, the new one included, each with its step`
 
-> 1. **learn ($g$):** $\theta_{t} \gets g(\theta_{t-1}, b_{t-1}, \mathcal D_{t})$
-> 2. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta_{t})$
-> 3. **think ($u$):** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta_{t})$, $K_{t}$ times
-> 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta_{t})$ for each $s > t$ `# the step s is an input`
+> 1. **learn ($g$):** $\theta_{t} \gets g(\theta_{t-1}, b_{t-1}, \mathcal D_{t})$ `# lowers the loss on later samples`
+> 2. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta_{t})$ `# maps the data to beliefs, an internal representation`
+> 3. **think ($u$):** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta_{t})$, $K_{t} \in \mathbb Z_{\ge 0}$ times `# updates the beliefs. u sets K_t`
+> 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta_{t})$ for each $s > t$ `# f gives each label's probability at step s`
 
 **end for**
 
@@ -58,13 +51,7 @@ pip install prolearn
 
 ## People
 
-These people developed the ideas behind prospective learning:
-
 [Ashwin De Silva](https://laknath1996.github.io/), [Yuxin Bai](https://github.com/YuxinB), Cecelia Shuai, Siyu Yu, [Rahul Ramesh](https://rahulramesh.info/), [Rubing Yang](https://scholar.google.com/citations?user=Mo8VdkoAAAAJ), [Aranyak Acharyya](https://aranyak-acharyya.github.io/), Beiya (Alexa) Xu, [Pratik Chaudhari](https://pratikac.github.io/), [Konrad Kording](https://koerding.com/), [Timothy Verstynen](https://www.cognitiveaxon.com/), [Joshua T. Vogelstein](https://neurodata.io/about/jovo/).
-
-## Earlier code
-
-The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynamic Future" is in [neurodata/prolearn0](https://github.com/neurodata/prolearn0).
 
 ## Funding
 

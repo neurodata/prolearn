@@ -3,7 +3,7 @@
 (arch-mlp)=
 ## Architecture: Pro-MLP and MLP
 
-The network runs two steps of {ref}`the agent <the-learner>`. Perceive ($h$) encodes a query, its input and its step, as the beliefs $b$. Decide ($f$) is the rest, which turns $b$ into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($g$) sets the parameters $\theta$.
+The network runs two steps of {ref}`the agent <the-learner>`, each bracketed in green. Perceive ($h$) encodes a query, its input and its step, as the beliefs $b$. Decide ($f$) is the rest, which turns $b$ into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/mlp.svg
 :alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
@@ -33,7 +33,7 @@ f(\cdot \mid \phi(s), x_{s}; \theta) & = & \mathrm{softmax}(W_{3} a_{2} + c_{3})
 \end{array}
 $$
 
-Each arrow in the schematic carries the left-hand side of the equation in the box it leaves. Decide then takes the label with the highest probability, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s), x_{s}; \theta)$.
+Each box in the schematic holds the right-hand side of one equation, and the arrow out of it carries the left-hand side. The last box takes the label with the highest probability, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s), x_{s}; \theta)$.
 
 (the-learner)=
 ## The agent

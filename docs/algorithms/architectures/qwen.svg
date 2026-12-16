@@ -39,7 +39,10 @@
   <rect x="163.6" y="100.0" width="204.8" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="266" y="121.0" font-size="14" text-anchor="middle" fill="currentColor">output weights, softmax</text>
   <text x="266" y="70" font-size="14" text-anchor="middle" fill="currentColor">probabilities of the next token</text>
-  <text x="12" y="104" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
-  <text x="12" y="150" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
-  <text x="2" y="288" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
+  <path d="M 141 100 L 134 100 L 134 132 L 141 132" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="127" y="120.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <path d="M 141 156 L 134 156 L 134 276 L 141 276" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="127" y="220.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <path d="M 141 300 L 134 300 L 134 332 L 141 332" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="127" y="320.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

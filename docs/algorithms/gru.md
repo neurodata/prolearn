@@ -8,7 +8,7 @@ An earlier GRU reached the query by a learned embedding of the query's offset fr
 (step-gru)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context agent <the-context-learner>`, each marked in green. Perceive ($h$) encodes each sample of the context $\mathcal D_{t-C+1:t}$ as $v_{r}$. Think ($u$) is the GRU. Its state $b_{r}$ holds the beliefs, and it updates them once per step: first over the context, then on to the query's step with no new data. So it thinks $K_{s} = s - t_{0} + 1$ times, where $t_{0}$ is the context's first step. Decide ($f$) is the head, which turns the last state and the query's input into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) encodes each sample of the context $\mathcal D_{t-C+1:t}$ as $v_{r}$. Think ($u$) is the GRU. Its state $b_{r}$ holds the beliefs, and it updates them once per step: first over the context, then on to the query's step with no new data. So it thinks $K_{s} = s - t_{0} + 1$ times, where $t_{0}$ is the context's first step. Decide ($f$) is the head, which turns the last state and the query's input into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/gru.svg
 :alt: The GRU, unrolled over the context and then over empty inputs to the query step
@@ -33,7 +33,7 @@ f(\cdot \mid \bar b_{s}, x_{s}; \theta) & = & \mathrm{softmax}(W_{2} a + c_{2}) 
 \end{array}
 $$
 
-In the network's schematic, each arrow carries the value that labels it. The box under each GRU makes $v_{r}$, the GRU makes its state $b_{r}$, and the two boxes above make $a$ and $f$. The last arrow carries $f$, whose most probable label is $\hat y_{s}$. Only the top layer of the last state, $\bar b_{s}$, goes up to the head. Here $r$ runs over $t_{0}, \ldots, s$, from $b_{t_{0}-1} = 0$. Every left-hand side is a vector, and $f$ holds one probability per label. The symbols are:
+In the network's schematic, the box under each GRU makes $v_{r}$, the GRU makes its state $b_{r}$, and the two boxes above make $a$ and $f$. Each box holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box takes the most probable label, $\hat y_{s}$. Only the top layer of the last state, $\bar b_{s}$, goes up to the head. Here $r$ runs over $t_{0}, \ldots, s$, from $b_{t_{0}-1} = 0$. Every left-hand side is a vector, and $f$ holds one probability per label. The symbols are:
 
 - $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x_{r}$ has $P$ entries. Here $P = 1$
 - $L \in \mathbb Z_{>0}$: the number of labels. Here $L = 2$

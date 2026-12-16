@@ -34,7 +34,7 @@ The [docs](https://docs.neurodata.io/prolearn/) list the papers on prospective l
 
 ## Earlier code
 
-- [neurodata/prolearn0](https://github.com/neurodata/prolearn0)
+- [neurodata/prolearn0](https://github.com/neurodata/prolearn0): the code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynamic Future"
 - [neurodata/prolearn2](https://github.com/neurodata/prolearn2)
 - [neurodata/procontrol](https://github.com/neurodata/procontrol)
 - [neurodata/ProspectiveLearningwithControl](https://github.com/neurodata/ProspectiveLearningwithControl)

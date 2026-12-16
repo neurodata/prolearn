@@ -6,7 +6,7 @@ The Transformer is a network for {doc}`the context agent <context-learner>`. It 
 (rope-transformer)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context agent <the-context-learner>`, each marked in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-C+1:t}$, and the query, to a token $b_{r}$, with learned weights. The tokens are the beliefs. Think ($u$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $b_{s}^{\prime}$, into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-C+1:t}$, and the query, to a token $b_{r}$, with learned weights. The tokens are the beliefs. Think ($u$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $b_{s}^{\prime}$, into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/transformer.svg
 :alt: The Transformer, which turns each sample and the query into a token and passes them to one attention block
@@ -15,7 +15,7 @@ The network below runs three steps of {ref}`the context agent <the-context-learn
 
 *The network. The first row of boxes turns each sample's input and label into its token, $b_{r}$, with the same weights for each. The query has $\star$ in place of a label. The left column stands for each of the context's 64 samples. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
 
-Each left-hand side is the output of one box in the network's schematic, and the last column gives its space:
+Each box in the network's schematic holds one right-hand side, and the arrow out of it carries the left-hand side. The last column gives its space:
 
 $$
 \begin{array}{rcll}
@@ -25,7 +25,7 @@ f(\cdot \mid b_{s}^{\prime}; \theta) & = & \mathrm{softmax}(a) & \in [0, 1]^{L}
 \end{array}
 $$
 
-Here $b_{r}$ is the token of step $r$, where $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. The query's input is $x_{s}$, and $y_{s} = \star$. The attention block turns the tokens into $b_{s}^{\prime}$, and $a$ holds one score per label. The last arrow carries $f$, whose most probable label is $\hat y_{s}$.
+Here $b_{r}$ is the token of step $r$, where $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. The query's input is $x_{s}$, and $y_{s} = \star$. The attention block turns the tokens into $b_{s}^{\prime}$, and $a$ holds one score per label. The last box takes the most probable label, $\hat y_{s}$.
 
 ```{image} architectures/transformer_block.svg
 :alt: The attention block, in which the query's token attends to each token, then passes a feedforward layer
@@ -34,7 +34,7 @@ Here $b_{r}$ is the token of step $r$, where $r$ runs over the context's steps $
 
 *The attention block, which is the think ($u$) step. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
 
-Each left-hand side is the output of one box in the attention block's schematic:
+The attention block's schematic has one box for each right-hand side:
 
 $$
 \begin{array}{rcll}
