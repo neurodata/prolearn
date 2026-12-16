@@ -10,7 +10,7 @@ Labels each later sample from its latest parameters and a context, the latest $C
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
 - $\mathcal T$, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the samples, each with its step. $\mathcal T^{\ast}$ holds the finite sequences of them
 - $h : \mathcal T^{\ast} \times \mathbb Z_{>0} \times \mathcal X$ $\times \Theta \to \mathcal B$: perceives a context and a query, as beliefs in a set $\mathcal B$. Each network's page gives its own
-- $u : \mathcal B \times \Theta \to \mathcal B$: thinks, by updating the beliefs once
+- $u : \mathcal B \times \mathcal T^{\ast} \times \Theta \to \mathcal B$: thinks, by updating the beliefs once, from the beliefs and the context
 - $K \in \mathbb Z_{\ge 0}$: the number of times $u$ runs for a query. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's
 - $f : \mathcal B \times \Theta \to \mathcal P(\mathcal Y)$: decides, as a predictive distribution, written $f(\cdot \mid b; \theta)$. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
 - $C \in \mathbb Z_{>0}$: the context length, in samples
@@ -43,11 +43,11 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >     - $\mathcal K_{t} \gets \mathcal D_{t-C+1:t}$ `# the context: the latest C samples`
 >     - $b_{s}(\theta) \gets h(\mathcal K_{t}, s, x_{s}; \theta)$ `# a function of the parameters, which learn changes below`
 > 2. **think ($u$):** `# the learner does not think`
->     - **for** $k = 1, \ldots, K$ **do** $b_{s}(\theta) \gets u(b_{s}(\theta); \theta)$ **end for**
+>     - **for** $k = 1, \ldots, K$ **do** $b_{s}(\theta) \gets u(b_{s}(\theta), \mathcal K_{t}; \theta)$ **end for**
 > 3. **learn ($g$):** call {ref}`update <update>`
 >     - **if** $t \in \mathcal U$ **then**
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-m+1:t})$ `# the learner's update, on the losses below`
+>         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-m+1:t})$ `# on the losses below, which perceive and think at past steps`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
 > 4. **decide ($f$):** `# perceives and thinks with the new parameters`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} = \arg\max_{y}$ $f(y \mid b_{s}(\theta_{t}); \theta_{t})$ **end for**

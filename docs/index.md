@@ -36,13 +36,13 @@ initialize $\theta$, and $\mathcal D_{0} \gets \emptyset$
 **for** $t = 1, 2, \ldots$ **do**
 
 > 1. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta)$, with $\mathcal D_{t} =$ $\mathcal D_{t-1} \cup \lbrace \left(t, x_{t}, y_{t}\right) \rbrace$ `# stores the step too`
-> 2. **think ($u$):** **for** $k = 1, \ldots, K$ **do** $b_{t} \gets u(b_{t}; \theta)$ **end for**
-> 3. **learn ($g$):** $\theta \gets g(\theta, \mathcal D_{t})$
+> 2. **think ($u$):** **for** $k = 1, \ldots, K$ **do** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta)$ **end for**
+> 3. **learn ($g$):** $\theta \gets g(\theta, b_{t}, \mathcal D_{t})$
 > 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta)$ for each $s > t$ `# the step s is an input`
 
 **end for**
 
-In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, b_{t}; \theta)$. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K = 0$. Those pages give each step in full.
+In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, b_{t}; \theta)$. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K = 0$. When these learners learn, they compute the beliefs again from $\mathcal D_{t}$ at each past step, in place of reading $b_{t}$. Those pages give each step in full.
 
 ## Install
 
