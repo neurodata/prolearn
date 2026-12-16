@@ -363,12 +363,14 @@ for _slug in (
 # Pro-GRU takes the tuned GRU's recipe (#274, #281 Q57).
 ARM_OPTIONS["batch-gru-tuned-harmonic"] = ARM_OPTIONS["batch-gru-tuned"]
 # The typical GRU and Transformer, each within 5% of Pro-MLP's 2,786
-# parameters: AdamW at 3e-3 for 100 epochs, with no early stopping.
+# parameters: AdamW at 3e-3 for up to 100 epochs, stopped as the tuned Pro-MLP
+# is, by the error on the latest 20% of steps.
 TYPICAL: dict[str, Any] = {
     "context_length": 64,
     "weight_decay": 0.0,
-    **fixed_epochs(100),
-    "early_stopping": False,
+    "max_iter": 100,
+    "n_iter_no_change": 10,
+    "min_iter": 5,
 }
 # Two GRU layers of 16 and a head of 8, 2,802 parameters.
 ARM_OPTIONS["batch-gru-step"] = {

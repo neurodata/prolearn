@@ -1596,7 +1596,8 @@ def test_typical_gru_and_tf_take_their_recipes(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
 ) -> None:
     """The typical GRU and Transformer on periodic-single are built with every option
-    of their recipes, record each one, and read no time features."""
+    of their recipes, record each one, and read no time features. They stop on
+    the error over the latest steps, with the tuned Pro-MLP's patience."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
@@ -1615,15 +1616,25 @@ def test_typical_gru_and_tf_take_their_recipes(
         assert run[name] == value, name
     assert model.time_features is None
     assert run["time_features"] == script.ARMS[slug][3]
+    assert model.early_stopping is True
+    stopping = ("early_stopping", "validation_loss", "validation_fraction", "max_iter")
+    assert [run[name] for name in stopping] == [
+        "prospective",
+        "zero_one_loss",
+        0.2,
+        100,
+    ]
+    for name in ("n_iter_no_change", "min_iter"):
+        assert run[name] == script.ARM_OPTIONS["batch-mlp-tuned-harmonic"][name], name
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("slug", ["batch-gru-step", "batch-transformer-rope"])
-def test_typical_gru_and_tf_fit_every_epoch(
+def test_typical_gru_and_tf_stop_on_the_held_out_error(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
 ) -> None:
-    """The typical GRU and Transformer, built as their runs build them, train every one
-    of their epochs on a short stream, with no early stop."""
+    """The typical GRU and Transformer, built as their runs build them, stop once
+    the held-out error stalls for their patience, then refit for the best count."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
@@ -1640,8 +1651,24 @@ def test_typical_gru_and_tf_fit_every_epoch(
     rng = np.random.default_rng(0)
     X = rng.uniform(1, 2, (12, 1)) * rng.choice([-1, 1], (12, 1))
     y = (X[:, 0] > 0).astype(int)
+    epoch = model._epoch
+    lasts: list[int] = []
+
+    def counted(*args: Any) -> Any:
+        lasts.append(args[3])
+        return epoch(*args)
+
+    # A held-out error that never improves, so the first epoch allowed is best.
+    def constant(*args: Any) -> np.ndarray:
+        return np.ones(args[-1].size)
+
+    monkeypatch.setattr(model, "_epoch", counted)
+    monkeypatch.setattr(model, "_held_out_losses", constant)
     model.fit(X, y, t=np.arange(1, 13))
-    assert model.n_iter_ == script.ARM_OPTIONS[slug]["max_iter"]
+    least, patience = model.min_iter, model.n_iter_no_change
+    assert model.n_iter_ == least
+    # The search sees steps 1 to 9 of 12, and the refit sees all 12.
+    assert lasts == [9] * (least + patience) + [12] * least
 
 
 def test_hierarchical_markov_setting(script: ModuleType) -> None:
