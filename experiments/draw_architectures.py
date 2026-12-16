@@ -742,6 +742,51 @@ def deepar() -> None:
     f.save("deepar")
 
 
+def lstm_layer() -> None:
+    """Draw what one layer of the LSTM computes at one step."""
+    f = Fig(680, 460, left=56)
+    alpha, gamma = "\N{GREEK SMALL LETTER ALPHA}", "\N{GREEK SMALL LETTER GAMMA}"
+    sigma, dot = "\N{GREEK SMALL LETTER SIGMA}", "\N{CIRCLED DOT OPERATOR}"
+    bar, cand = "z\N{COMBINING MACRON}", "m\N{COMBINING TILDE}"
+    new = "m\N{PRIME}"
+    f.title("Inside the LSTM: one layer, at one step")
+    y_in, y_gate, y_mem, y_out = 404, 318, 206, 118
+    columns = (
+        (98, alpha, sigma, "forget gate"),
+        (260, "β", sigma, "write gate"),
+        (422, cand, "tanh", "candidate"),
+        (584, gamma, sigma, "output gate"),
+    )
+    f.source(341, y_in, f"v, {bar}", r=22, fs=14)
+    f.note(341, 444, "the layer's input and its last output", fs=13, op=0.8)
+    for cx, name, squash, role in columns:
+        sub = "m" if name == cand else name
+        label = f"{squash}(W_{{{sub}}} (v, {bar}) + c_{{{sub}}})"
+        f.feat(cx, y_gate, label, w=152, h=32, fs=13)
+        side = -1 if cx < 341 else 1
+        anchor = "end" if side < 0 else "start"
+        f.note(cx + 8 * side, 291, role, fs=13, op=0.8, anchor=anchor)
+        f.path(f"M {341 + (cx - 341) * 0.085:.0f} 383 L {cx} {y_gate + 19}")
+    mix = f"{alpha} {dot} m + β {dot} {cand}"
+    f.heavy(260, y_mem, mix, w=190, h=36, fs=15)
+    out = f.heavy(422, y_out, f"{gamma} {dot} tanh({new})", w=160, h=36, fs=15)
+    f.blue_box(341, 258, "m, the old memory", w=140, h=28, fs=13)
+    f.path(f"M 310 242 L 296 {y_mem + 21}", kind="b")
+    f.path(f"M 98 {y_gate - 18} L 98 {y_mem} L 162 {y_mem}")
+    f.path(f"M 260 {y_gate - 18} L 260 {y_mem + 21}")
+    f.path(f"M 422 {y_gate - 18} L 422 {y_mem} L 358 {y_mem}")
+    f.path(f"M 584 {y_gate - 18} L 584 {y_out} L 505 {y_out}")
+    f.path(f"M 260 {y_mem - 20} L 260 {y_out} L 339 {y_out}", kind="b")
+    f.tag(107, 250, alpha)
+    f.tag(251, 270, "β", anchor="end")
+    f.tag(431, 250, cand)
+    f.tag(593, 220, gamma)
+    f.tag(251, 160, new + ", the new memory", anchor="end", blue=True)
+    f.out_arrow(out, 422, 74, bar + "\N{PRIME}, the layer's new output", fs=14)
+    f.step(8, 98, 336, "think (g)")
+    f.save("lstm_layer")
+
+
 def chronos2() -> None:
     """Draw what prolearn does with Chronos-2."""
     f = Fig(736, 220)
@@ -877,6 +922,38 @@ def lm_stack(
     return drawn
 
 
+def lm_layer() -> None:
+    """Draw the two parts of one language model layer, for one token."""
+    f = Fig(680, 470, left=0)
+    prime, dot = "\N{PRIME}", "\N{CIRCLED DOT OPERATOR}"
+    f.title("Inside one layer, for token r")
+    c, skip = 300, 130
+    rows = (428, 368, 306, 246, 186, 128)
+    z = f.source(c, rows[0], "z_{r}", r=19, fs=15)
+    norm = f.feat(c, rows[1], "RMSNorm(z_{r})", w=150, h=32, fs=14)
+    read = f.heavy(c, rows[2], "attention, one of four kinds", w=236, h=38, fs=15)
+    add = f.feat(c, rows[3], "z_{r} + o_{r}", w=110, h=32, fs=14)
+    norm2 = f.feat(c, rows[4], f"RMSNorm(z{prime}_{{r}})", w=150, h=32, fs=14)
+    inner = f"z{prime}_{{r}} + W_{{3}} (a(W_{{1}} u_{{r}}) {dot} W_{{2}} u_{{r}})"
+    last = f.heavy(c, rows[5], inner, w=250, h=38, fs=15)
+    for a, b in pairwise((z, norm, read, add, norm2, last)):
+        f.wire(a, b)
+    f.path(
+        f"M {c - 22} {rows[0]} L {skip} {rows[0]} L {skip} {rows[3]} L 242 {rows[3]}"
+    )
+    f.path(f"M {c} 217 L {skip} 217 L {skip} {rows[5]} L 172 {rows[5]}")
+    f.tag(c + 9, 276, "o_{r}")
+    f.tag(c + 9, 214, f"z{prime}_{{r}}")
+    f.tag(c + 9, 161, "u_{r}")
+    f.tag(c + 9, 340, "z\N{COMBINING MACRON}_{r}")
+    kept = f.blue_box(570, rows[2], "what it kept of tokens 1 to r", w=204, h=32, fs=13)
+    f.wire(kept, read, kind="b")
+    f.note(570, 340, "the only place tokens meet", fs=13, op=0.8)
+    f.note(438, rows[5] + 5, "feedforward, on token r alone", fs=13, anchor="start")
+    f.out_arrow(last, c, 84, f"z{prime}{prime}_{{r}}, to the next layer", fs=14)
+    f.save("lm_layer")
+
+
 def qwen() -> None:
     """Draw Qwen's published architecture."""
     f = Fig(680, 424)
@@ -929,9 +1006,11 @@ if __name__ == "__main__":
         "gru",
         "gru_layer",
         "deepar",
+        "lstm_layer",
         "chronos2",
         "chronos2_model",
         "lm_prompt",
+        "lm_layer",
         "qwen",
         "gemma",
     ]

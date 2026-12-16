@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-56 0 736 460" font-family="Helvetica, Arial, sans-serif">
+  <style>
+    svg { color: #222; }
+  </style>
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="currentColor" opacity="0.5"/></marker>
+    <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
+    <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
+  </defs>
+  <path d="M 320 383 L 98 337" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 334 383 L 260 337" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 348 383 L 422 337" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 362 383 L 584 337" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 310 242 L 296 227" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
+  <path d="M 98 300 L 98 206 L 162 206" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 260 300 L 260 227" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 422 300 L 422 206 L 358 206" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 584 300 L 584 118 L 505 118" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 260 186 L 260 118 L 339 118" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
+  <path d="M 422.0 98.0 L 422 74" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="312.0" y="26" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Inside the LSTM: one layer, at one step</text>
+  <circle cx="341" cy="404" r="22" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="341" y="409.0" font-size="14" text-anchor="middle" fill="currentColor">v, z̄</text>
+  <text x="341" y="444" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the layer's input and its last output</text>
+  <rect x="22.0" y="302.0" width="152.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="98" y="322.7" font-size="13" text-anchor="middle" fill="currentColor">σ(W<tspan font-size="9.4" dy="4.2">α</tspan><tspan dy="-4.2"> (v, z̄) + c</tspan><tspan font-size="9.4" dy="4.2">α</tspan><tspan dy="-4.2">)</tspan></text>
+  <text x="90" y="291" font-size="13" text-anchor="end" fill="currentColor" fill-opacity="0.8">forget gate</text>
+  <rect x="184.0" y="302.0" width="152.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="260" y="322.7" font-size="13" text-anchor="middle" fill="currentColor">σ(W<tspan font-size="9.4" dy="4.2">β</tspan><tspan dy="-4.2"> (v, z̄) + c</tspan><tspan font-size="9.4" dy="4.2">β</tspan><tspan dy="-4.2">)</tspan></text>
+  <text x="252" y="291" font-size="13" text-anchor="end" fill="currentColor" fill-opacity="0.8">write gate</text>
+  <rect x="346.0" y="302.0" width="152.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="422" y="322.7" font-size="13" text-anchor="middle" fill="currentColor">tanh(W<tspan font-size="9.4" dy="4.2">m</tspan><tspan dy="-4.2"> (v, z̄) + c</tspan><tspan font-size="9.4" dy="4.2">m</tspan><tspan dy="-4.2">)</tspan></text>
+  <text x="430" y="291" font-size="13" text-anchor="start" fill="currentColor" fill-opacity="0.8">candidate</text>
+  <rect x="508.0" y="302.0" width="152.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="584" y="322.7" font-size="13" text-anchor="middle" fill="currentColor">σ(W<tspan font-size="9.4" dy="4.2">γ</tspan><tspan dy="-4.2"> (v, z̄) + c</tspan><tspan font-size="9.4" dy="4.2">γ</tspan><tspan dy="-4.2">)</tspan></text>
+  <text x="592" y="291" font-size="13" text-anchor="start" fill="currentColor" fill-opacity="0.8">output gate</text>
+  <rect x="165.0" y="188.0" width="190.0" height="36" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="260" y="211.4" font-size="15" text-anchor="middle" fill="currentColor">α ⊙ m + β ⊙ m̃</text>
+  <rect x="342.0" y="100.0" width="160.0" height="36" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="422" y="123.4" font-size="15" text-anchor="middle" fill="currentColor">γ ⊙ tanh(m′)</text>
+  <rect x="271.0" y="244.0" width="140.0" height="28" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="341" y="262.7" font-size="13" text-anchor="middle" fill="#2c7fb8">m, the old memory</text>
+  <text x="107" y="250" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">α</text>
+  <text x="251" y="270" font-size="14" text-anchor="end" fill="currentColor" fill-opacity="0.8">β</text>
+  <text x="431" y="250" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">m̃</text>
+  <text x="593" y="220" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">γ</text>
+  <text x="251" y="160" font-size="14" text-anchor="end" fill="#2c7fb8" fill-opacity="1">m′, the new memory</text>
+  <text x="422" y="66" font-size="14" text-anchor="middle" fill="currentColor">z̄′, the layer's new output</text>
+  <path d="M 15 98 L 8 98 L 8 336 L 15 336" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="1" y="221.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">think (g)</text>
+</svg>
