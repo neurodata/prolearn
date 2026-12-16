@@ -35,17 +35,11 @@ initialize $\theta_{0}$ and $b_{0}$
 
 ## Prospective learning
 
-Prospective learning is supervised learning for a world that changes. Supervised learning typically assumes that past and future data come from one fixed distribution. In practice the process drifts, cycles or switches.
-
-Reinforcement learning models an agent that acts in a changing world. It formalizes that world as a Markov decision process, fully or partially observed. Prospective learning stays within supervised learning and generalizes its theory and code.
-
-It makes three changes. The agent takes time as an input, so a hypothesis maps a time and an input to a prediction. The loss scores the predictor on future steps, not on the current example. When the agent acts on the world, a counterfactual loss scores the actions it did not take.
+Prospective learning is supervised learning to decide in a world that changes. It generalizes classical supervised learning with three changes. The agent takes time as an input, so a hypothesis maps a time and an input to a prediction. The loss scores the predictor on future steps, not on the current example. When the agent acts on the world, a counterfactual loss scores the actions it did not take.
 
 Under conditions on the process, prospective empirical risk minimization on past data selects a predictor whose future risk approaches the prospective Bayes risk ([De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html)). An agent that also acts on the world reaches the Bayes-optimal risk under its own conditions ([Bai et al., 2026](https://proceedings.mlr.press/v331/bai26a.html)).
 
-`prolearn` implements prospective agents in Python. It is in early development. For the ideas, theory and results, see the [slides from the November 2026 Columbia talk](https://neurodata.io/static/docs/talks/prospective-learning-columbia/index.html).
-
-The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynamic Future" is in [neurodata/prolearn0](https://github.com/neurodata/prolearn0).
+`prolearn` implements prospective agents in Python. It is in early development.
 
 ## Install
 
@@ -53,19 +47,24 @@ The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynami
 pip install prolearn
 ```
 
-## Papers
+## Selected papers and talks
 
 1. De Silva A, Ramesh R, Ungar L, et al. (2023). [Prospective learning: principled extrapolation to the future](https://proceedings.mlr.press/v232/de-silva23a.html). *Conference on Lifelong Learning Agents*, PMLR 232. [PDF](https://proceedings.mlr.press/v232/de-silva23a/de-silva23a.pdf)
 2. De Silva A, Ramesh R, Yang R, Yu S, Vogelstein JT, Chaudhari P (2024). [Prospective learning: learning for a dynamic future](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html). *Advances in Neural Information Processing Systems* 37. [PDF](https://proceedings.neurips.cc/paper_files/paper/2024/file/de85d3cff8512f72fd50b862979f1731-Paper-Conference.pdf)
 3. Kording KP, Vogelstein JT, Chaudhari P, Verstynen T (2025). [Toward a science of prospective learning](https://doi.org/10.1016/j.neuron.2025.11.010). *Neuron* 113(24):4103–4106. [PDF](https://neurodata.io/static/docs/papers/kording2025-toward-a-science-of-prospective-learning.pdf)
 4. Bai Y, Shuai C, De Silva A, Yu S, Chaudhari P, Vogelstein JT (2026). [Prospective learning in retrospect](https://doi.org/10.1007/978-3-032-00686-8_3). *Lecture Notes in Computer Science*, 17–29. [PDF](https://arxiv.org/pdf/2507.07965)
 5. Bai Y, Acharyya A, De Silva A, Shen Z, Hassett J, Vogelstein JT (2026). [Optimal control of the future via prospective learning with control](https://proceedings.mlr.press/v331/bai26a.html). *Learning for Dynamics and Control*, PMLR 331:1157–1180. [PDF](https://raw.githubusercontent.com/mlresearch/v331/main/assets/bai26a/bai26a.pdf)
+6. Vogelstein JT (2026). [Prospective learning: it's about time](https://neurodata.io/static/docs/talks/prospective-learning-columbia/index.html). Talk at Columbia, November 2026.
 
 ## People
 
 These people developed the ideas behind prospective learning:
 
 [Ashwin De Silva](https://laknath1996.github.io/), [Yuxin Bai](https://github.com/YuxinB), Cecelia Shuai, Siyu Yu, [Rahul Ramesh](https://rahulramesh.info/), [Rubing Yang](https://scholar.google.com/citations?user=Mo8VdkoAAAAJ), [Aranyak Acharyya](https://aranyak-acharyya.github.io/), Beiya (Alexa) Xu, [Pratik Chaudhari](https://pratikac.github.io/), [Konrad Kording](https://koerding.com/), [Timothy Verstynen](https://www.cognitiveaxon.com/), [Joshua T. Vogelstein](https://neurodata.io/about/jovo/).
+
+## Earlier code
+
+The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynamic Future" is in [neurodata/prolearn0](https://github.com/neurodata/prolearn0).
 
 ## Funding
 
