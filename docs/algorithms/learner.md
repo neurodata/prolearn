@@ -41,8 +41,14 @@ Each arrow in Figure 1 carries the left-hand side of the equation in the box it 
 **Input:**
 
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
+
+**Functions:**
+
 - $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$: a predictive distribution, written $f(\cdot \mid \phi(t), x; \theta)$, where $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
 - $\phi : \mathbb Z_{>0} \to \Phi$: time features, with values in $\Phi \subset \mathbb R^{d}$, such as the Fourier and monomial features of {doc}`the algorithms page <index>`
+
+**Settings:**
+
 - $H \in \mathbb Z_{>0}$: the horizon
 - a mode: batch or online
 - $m \in \mathbb Z_{>0}$: the buffer size. Batch: $m = t$
@@ -87,8 +93,14 @@ The learn ($g$) step of both learners calls it.
 
 - $\theta^{(0)} \in \Theta$: starting parameters
 - $\mathcal S$, in $\left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$: samples, in step order
+
+**Functions:**
+
 - $\mathrm{iterate} : \Theta \times \left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$ $\to \Theta$: one iteration of training on samples, starting at given parameters. It is an epoch for an MLP and a tree for the boosted trees
 - $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$: the held-out loss, the 0-1 loss by default, or the cross-entropy
+
+**Settings:**
+
 - $v \in (0, 1)$: the held-out share
 - $I \in \mathbb Z_{>0}$: the most iterations
 - $I_{\mathrm p} \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$: patience. $I_{\mathrm p} = \infty$ searches all $I$ iterations

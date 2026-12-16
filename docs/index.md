@@ -5,23 +5,26 @@
 :class: schematic
 ```
 
-*__Figure 1.__ The past happened once, and many futures may follow it. Each circle is one sample, an input $x_{s}$ and its label $y_{s}$ at step $s$. The samples so far, with their steps, are $\mathcal D_{t}$. The agent learns, perceives, thinks and decides. It predicts each future label as $\hat y_{s}$, for $s > t$, from the past, the step $s$ and the input $x_{s}$. So its answer to the same input may change with time. After Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*
+*__Figure 1.__ The past happened once, and many futures may follow it. Each circle is one sample, an input $x_{s}$ and its label $y_{s}$ at step $s$. The latest samples, with their steps, are $\mathcal D_{t}$. The agent learns, perceives, thinks and decides. It predicts each future label as $\hat y_{s}$, for $s > t$, from the past, the step $s$ and the input $x_{s}$. So its answer to the same input may change with time. After Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*
 
 ## The core algorithm
 
-**Input:**
-
-- $x_{t} \in \mathcal X$ and $y_{t} \in \mathcal Y$ for $t = 1, 2, \ldots$: a stream of inputs and labels
-- $h$ and $u$: make and update the beliefs $b$, the agent's internal representation of the data
-- $g$: updates the parameters $\theta$, to lower the loss on later samples
-- $f$: gives each label's probability at a step $s$, from the input and the beliefs
-- $K_{t} \in \mathbb Z_{\ge 0}$: the number of times the agent thinks at step $t$
+**Input:** a stream of steps $t = 1, 2, \ldots$, each with an input $x_{t} \in \mathcal X$ and its label $y_{t} \in \mathcal Y$
 
 **Output:** predictions $\hat y_{s} \in \mathcal Y$ for each future step $s > t$
 
-initialize $\theta$ and $b_{0}$, and $\mathcal D_{0} \gets \emptyset$
+**Functions:**
 
-**for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\mathcal D_{t-1} \cup \lbrace \left(t, x_{t}, y_{t}\right) \rbrace$, **do** `# a new sample starts each loop, with its step`
+- $g$, learn: updates the parameters $\theta$, to lower the loss on later samples
+- $h$, perceive: maps the data to the beliefs $b$, the agent's internal representation
+- $u$, think: updates the beliefs, and sets how many times it runs, $K_{t} \in \mathbb Z_{\ge 0}$
+- $f$, decide: gives each label's probability at a step $s$, from the input and the beliefs
+
+**Setting:** $m \in \mathbb Z_{>0}$, the number of latest samples the agent keeps, up to all of them
+
+initialize $\theta$ and $b_{0}$
+
+**for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\lbrace \left(r, x_{r}, y_{r}\right) \rbrace_{r = \max(1, t - m + 1)}^{t}$, **do** `# the latest m samples, the new one included, each with its step`
 
 > 1. **learn ($g$):** $\theta \gets g(\theta, b_{t-1}, \mathcal D_{t})$
 > 2. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta)$

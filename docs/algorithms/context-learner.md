@@ -8,11 +8,16 @@ Labels each later sample from its latest parameters and a context, the latest $C
 **Input:**
 
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
-- $\mathcal T$, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the samples, each with its step. $\mathcal T^{\ast}$ holds the finite sequences of them
+
+**Functions**, where $\mathcal T = \mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ holds the samples with their steps, and $\mathcal T^{\ast}$ their finite sequences:
+
 - $h : \mathcal T^{\ast} \times \mathbb Z_{>0} \times \mathcal X$ $\times \Theta \to \mathcal B$: perceives a context and a query, as beliefs in a set $\mathcal B$. Each network's page gives its own
 - $u : \mathcal B \times \mathcal T^{\ast} \times \Theta \to \mathcal B$: thinks, by updating the beliefs once, from the beliefs and the context
-- $K_{s} \in \mathbb Z_{\ge 0}$: the number of times $u$ runs for the query at step $s$. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's, so a later query gets more
+- $K_{s} \in \mathbb Z_{\ge 0}$: the number of times $u$ runs for the query at step $s$, which $u$ sets. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's, so a later query gets more
 - $f : \mathcal B \times \Theta \to \mathcal P(\mathcal Y)$: decides, as a predictive distribution, written $f(\cdot \mid b; \theta)$. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
+
+**Settings:**
+
 - $C \in \mathbb Z_{>0}$: the context length, in samples
 - $H \in \mathbb Z_{>0}$ and $w_{\Delta} \in [0, 1]$ for $\Delta = 1, \ldots, H$: the horizon and the offset weights
 - a mode: batch or online

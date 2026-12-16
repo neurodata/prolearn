@@ -41,7 +41,13 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 
 - $\mathcal D_{1:t}$, a sequence in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the history, $\left(s, x_{s}, y_{s}\right)$ for $s = 1, \ldots, t$, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
 - $\left(t+\Delta, x_{t+\Delta}^{(k)}\right)$ in $\mathbb Z_{>0} \times \mathcal X$, for $k = 1, \ldots, K$ and $\Delta = 1, \ldots, H$: the query rows of $K$ futures, each $H$ steps long
+
+**Function:**
+
 - a language model, for example GPT-6.2 Astra, Qwen3.5-0.8B or Gemma 4 E2B
+
+**Settings:**
+
 - $R \in \mathbb Z_{\ge 0}$: the number of retries
 - $Q \in \lbrace 1, \ldots, H\rbrace$: the most query rows per call, $H$ unless set
 
