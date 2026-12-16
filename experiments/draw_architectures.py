@@ -383,17 +383,19 @@ def main_idea() -> None:
             f.note(x, y - 4, f"x_{{t+{k}}}", fs=13, color=GREEN, op=1)
             f.note(x, y + 14, f"y_{{t+{k}}}", fs=13, color=GREEN, op=1)
         f.note(606, y + 4, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18)
-    # The learner turns the past into one predictor for each future step.
-    learner = f.heavy(138, 226, "", w=176, h=46)
-    f.note(138, 222, "Learner", fs=16, op=1)
-    f.note(138, 241, "learn, perceive, think", fs=13, color=GREEN, op=1)
-    f.path(f"M 138 166 L 138 {learner.y - 26}")
+    # The agent turns the past into one prediction for each future step.
+    agent = f.heavy(138, 226, "", w=216, h=46)
+    f.note(138, 222, "Agent", fs=16, op=1)
+    f.note(138, 241, "learn, perceive, think, decide", fs=13, color=GREEN, op=1)
+    f.path(f"M 138 166 L 138 {agent.y - 26}")
     f.tag(147, 187, "D_{t}")
-    f.tag(147, 282, "f_{s}, for s > t")
+    f.tag(147, 282, "y\N{COMBINING CIRCUMFLEX ACCENT}_{s}, for s > t")
     f.panel(324, 264, 300, 52, dashed=True)
-    f.path(f"M 138 {learner.y + 24} L 138 290 L 320 290")
+    f.path(f"M 138 {agent.y + 24} L 138 290 L 320 290")
     for k, x in enumerate(columns, start=1):
-        f.blue_box(x, 290, f"f_{{t+{k}}}", w=54, h=32, fs=16)
+        f.blue_box(
+            x, 290, f"y\N{COMBINING CIRCUMFLEX ACCENT}_{{t+{k}}}", w=54, h=32, fs=16
+        )
     f.note(606, 294, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18)
     # Time.
     f.back.append(

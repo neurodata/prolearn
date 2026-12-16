@@ -1,33 +1,21 @@
 # prolearn
 
-Prospective learning is supervised learning for a world that changes. Supervised learning typically assumes that past and future data come from one fixed distribution. In practice the process drifts, cycles or switches. A predictor fit to the past does not account for that change.
-
-Reinforcement learning models a learner that acts in a changing world. It formalizes that world as a Markov decision process, fully or partially observed. Prospective learning stays within supervised learning and generalizes its theory and code.
-
-It makes three changes. The learner takes time as an input, so a hypothesis maps a time and an input to a prediction. The loss scores the predictor on future steps, not on the current example. When the learner acts on the world, a counterfactual loss scores the actions it did not take.
-
 ```{image} algorithms/architectures/main_idea.svg
-:alt: A learner reads the past and returns one predictor for each future step
+:alt: An agent reads the past and predicts the label at each future step
 :class: schematic
 ```
 
-*__Figure 1.__ The past happened once, and many futures may follow it. Each circle is one sample, an input $x_{s}$ and its label $y_{s}$ at step $s$. The samples so far, with their steps, are $\mathcal D_{t}$. From them, the learner makes a predictor $f_{s}$ for each future step $s > t$, so its answer to the same input may change with time. After Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*
-
-Under conditions on the process, prospective empirical risk minimization on past data selects a predictor whose future risk approaches the prospective Bayes risk ([De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html)). A learner that also acts on the world reaches the Bayes-optimal risk under its own conditions ([Bai et al., 2026](https://proceedings.mlr.press/v331/bai26a.html)).
-
-`prolearn` implements prospective learners in Python. It is in early development. For the ideas, theory and results, see the [slides from the November 2026 Columbia talk](https://neurodata.io/static/docs/talks/prospective-learning-columbia/index.html).
-
-The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynamic Future" is in [neurodata/prolearn0](https://github.com/neurodata/prolearn0).
+*__Figure 1.__ The past happened once, and many futures may follow it. Each circle is one sample, an input $x_{s}$ and its label $y_{s}$ at step $s$. The samples so far, with their steps, are $\mathcal D_{t}$. The agent learns, perceives, thinks and decides. It predicts each future label as $\hat y_{s}$, for $s > t$, from the past, the step $s$ and the input $x_{s}$. So its answer to the same input may change with time. After Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*
 
 ## The core algorithm
 
 **Input:**
 
 - $x_{t} \in \mathcal X$ and $y_{t} \in \mathcal Y$ for $t = 1, 2, \ldots$: a stream of inputs and labels
-- $h$ and $u$: make and update the beliefs $b$, the learner's internal representation of the data
+- $h$ and $u$: make and update the beliefs $b$, the agent's internal representation of the data
 - $g$: updates the parameters $\theta$, to lower the loss on later samples
 - $f$: gives each label's probability at a step $s$, from the input and the beliefs
-- $K_{t} \in \mathbb Z_{\ge 0}$: the number of times the learner thinks at step $t$
+- $K_{t} \in \mathbb Z_{\ge 0}$: the number of times the agent thinks at step $t$
 
 **Output:** predictions $\hat y_{s} \in \mathcal Y$ for each future step $s > t$
 
@@ -37,12 +25,26 @@ initialize $\theta$ and $b_{0}$, and $\mathcal D_{0} \gets \emptyset$
 
 > 1. **learn ($g$):** $\theta \gets g(\theta, b_{t-1}, \mathcal D_{t})$
 > 2. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta)$
-> 3. **think ($u$):** **for** $k = 1, \ldots, K_{t}$ **do** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta)$ **end for**
+> 3. **think ($u$):** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta)$, $K_{t}$ times
 > 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta)$ for each $s > t$ `# the step s is an input`
 
 **end for**
 
-In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, b_{t}; \theta)$. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. They keep separate beliefs $b_{s}$, and a count $K_{s}$, for each future step $s$. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K_{t} = 0$. When these learners learn, they compute the beliefs again from $\mathcal D_{t}$ at each past step, in place of reading $b_{t-1}$. Those pages give each step in full.
+The algorithm pages call the agent a learner. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. They keep separate beliefs $b_{s}$, and a count $K_{s}$, for each future step $s$. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K_{t} = 0$. When these learners learn, they compute the beliefs again from $\mathcal D_{t}$ at each past step, in place of reading $b_{t-1}$. Those pages give each step in full.
+
+## Prospective learning
+
+Prospective learning is supervised learning for a world that changes. Supervised learning typically assumes that past and future data come from one fixed distribution. In practice the process drifts, cycles or switches. A predictor fit to the past does not account for that change.
+
+Reinforcement learning models an agent that acts in a changing world. It formalizes that world as a Markov decision process, fully or partially observed. Prospective learning stays within supervised learning and generalizes its theory and code.
+
+It makes three changes. The agent takes time as an input, so a hypothesis maps a time and an input to a prediction. The loss scores the predictor on future steps, not on the current example. When the agent acts on the world, a counterfactual loss scores the actions it did not take.
+
+Under conditions on the process, prospective empirical risk minimization on past data selects a predictor whose future risk approaches the prospective Bayes risk ([De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html)). An agent that also acts on the world reaches the Bayes-optimal risk under its own conditions ([Bai et al., 2026](https://proceedings.mlr.press/v331/bai26a.html)).
+
+`prolearn` implements prospective learners in Python. It is in early development. For the ideas, theory and results, see the [slides from the November 2026 Columbia talk](https://neurodata.io/static/docs/talks/prospective-learning-columbia/index.html).
+
+The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynamic Future" is in [neurodata/prolearn0](https://github.com/neurodata/prolearn0).
 
 ## Install
 

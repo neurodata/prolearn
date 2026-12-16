@@ -44,7 +44,7 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-m+1:t})$ `# on the losses below, which perceive and think at past steps`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
 > 2. **perceive ($h$):** $b_{s} \gets h(\mathcal D_{t-C+1:t}, s, x_{s}; \theta_{t})$ for each $s > t$ `# the context: the latest C samples`
-> 3. **think ($u$):** **for** $k = 1, \ldots, K_{s}$ **do** $b_{s} \gets u(b_{s}, \mathcal D_{t-C+1:t}; \theta_{t})$ **end for** `# the learner does not think`
+> 3. **think ($u$):** $b_{s} \gets u(b_{s}, \mathcal D_{t-C+1:t}; \theta_{t})$, $K_{s}$ times `# the learner does not think`
 > 4. **decide ($f$):** $\hat y_{s} = \arg\max_{y}$ $f(y \mid b_{s}; \theta_{t})$ for each $s > t$
 
 **end for**

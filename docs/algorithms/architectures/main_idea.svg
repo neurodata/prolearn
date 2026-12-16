@@ -68,18 +68,18 @@
   <text x="544" y="202" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">x<tspan font-size="9.4" dy="4.2">t+3</tspan></text>
   <text x="544" y="220" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">y<tspan font-size="9.4" dy="4.2">t+3</tspan></text>
   <text x="606" y="210" font-size="18" text-anchor="middle" fill="currentColor" fill-opacity="0.65">⋯</text>
-  <rect x="50.0" y="203.0" width="176.0" height="46" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <rect x="30.0" y="203.0" width="216.0" height="46" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="138" y="230.5" font-size="12.5" text-anchor="middle" fill="currentColor"></text>
-  <text x="138" y="222" font-size="16" text-anchor="middle" fill="currentColor" fill-opacity="1">Learner</text>
-  <text x="138" y="241" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">learn, perceive, think</text>
+  <text x="138" y="222" font-size="16" text-anchor="middle" fill="currentColor" fill-opacity="1">Agent</text>
+  <text x="138" y="241" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">learn, perceive, think, decide</text>
   <text x="147" y="187" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">D<tspan font-size="10.1" dy="4.5">t</tspan></text>
-  <text x="147" y="282" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">f<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">, for s &gt; t</tspan></text>
+  <text x="147" y="282" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">ŷ<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">, for s &gt; t</tspan></text>
   <rect x="337.0" y="274.0" width="54.0" height="32" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="364" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">f<tspan font-size="11.5" dy="5.1">t+1</tspan></text>
+  <text x="364" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">ŷ<tspan font-size="11.5" dy="5.1">t+1</tspan></text>
   <rect x="427.0" y="274.0" width="54.0" height="32" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="454" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">f<tspan font-size="11.5" dy="5.1">t+2</tspan></text>
+  <text x="454" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">ŷ<tspan font-size="11.5" dy="5.1">t+2</tspan></text>
   <rect x="517.0" y="274.0" width="54.0" height="32" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="544" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">f<tspan font-size="11.5" dy="5.1">t+3</tspan></text>
+  <text x="544" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">ŷ<tspan font-size="11.5" dy="5.1">t+3</tspan></text>
   <text x="606" y="294" font-size="18" text-anchor="middle" fill="currentColor" fill-opacity="0.65">⋯</text>
   <text x="268" y="360" font-size="15" text-anchor="middle" fill="currentColor" fill-opacity="1">t</text>
   <text x="664" y="360" font-size="15" text-anchor="end" fill="currentColor" fill-opacity="1">time</text>
