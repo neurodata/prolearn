@@ -13,14 +13,14 @@
 
 The [docs](https://docs.neurodata.io/prolearn/) have four parts:
 
-- [Settings](https://docs.neurodata.io/prolearn/settings/): the tasks, and how learners are scored on them.
+- [Settings](https://docs.neurodata.io/prolearn/settings/): the tasks, and how agents are scored on them.
 - [Experiments](https://docs.neurodata.io/prolearn/experiments/): one claim per page, with its figure and the command that reproduces it.
-- [Algorithms](https://docs.neurodata.io/prolearn/algorithms/): each learner's pseudocode, and each network's figure and equations.
+- [Algorithms](https://docs.neurodata.io/prolearn/algorithms/): each agent's pseudocode, and each network's figure and equations.
 - [API reference](https://docs.neurodata.io/prolearn/api.html): the classes and functions, with examples.
 
 ## Install
 
-The learners are newer than the release on PyPI, so install from GitHub. The `torch` extra adds the networks:
+The agents are newer than the release on PyPI, so install from GitHub. The `torch` extra adds the networks:
 
 ```bash
 pip install "prolearn[torch] @ git+https://github.com/neurodata/prolearn"

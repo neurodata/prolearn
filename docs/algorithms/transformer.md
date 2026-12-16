@@ -1,12 +1,12 @@
 # Transformer
 
-The Transformer is a network for {doc}`the context learner <context-learner>`. It thinks by attention. It turns each sample in the context into one token, made from the sample's input and label. The query is the future sample to label: its step $s$ and its input $x_{s}$, with no label yet. It gets a token in the same way, with a learned vector, $\star$, in place of the label. The query's token then attends to the context's tokens and to itself. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.[^arms]
+The Transformer is a network for {doc}`the context agent <context-learner>`. It thinks by attention. It turns each sample in the context into one token, made from the sample's input and label. The query is the future sample to label: its step $s$ and its input $x_{s}$, with no label yet. It gets a token in the same way, with a learned vector, $\star$, in place of the label. The query's token then attends to the context's tokens and to itself. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.[^arms]
 
 (arch-transformer)=
 (rope-transformer)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context learner <the-context-learner>`, each marked in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-C+1:t}$, and the query, to a token $b_{r}$, with learned weights. The tokens are the beliefs. Think ($u$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $b_{s}^{\prime}$, into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context agent <the-context-learner>`, each marked in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-C+1:t}$, and the query, to a token $b_{r}$, with learned weights. The tokens are the beliefs. Think ($u$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $b_{s}^{\prime}$, into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/transformer.svg
 :alt: The Transformer, which turns each sample and the query into a token and passes them to one attention block

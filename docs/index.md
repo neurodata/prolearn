@@ -15,25 +15,23 @@
 
 **Functions:**
 
-- $g$, learn: updates the parameters $\theta$, to lower the loss on later samples
+- $g$, learn: updates the parameters $\theta_{t}$, to lower the loss on later samples
 - $h$, perceive: maps the data to the beliefs $b$, the agent's internal representation
 - $u$, think: updates the beliefs, and sets how many times it runs, $K_{t} \in \mathbb Z_{\ge 0}$
 - $f$, decide: gives each label's probability at a step $s$, from the input and the beliefs
 
 **Setting:** $m \in \mathbb Z_{>0}$, the number of latest samples the agent keeps, up to all of them
 
-initialize $\theta$ and $b_{0}$
+initialize $\theta_{0}$ and $b_{0}$
 
 **for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\lbrace \left(r, x_{r}, y_{r}\right) \rbrace_{r = \max(1, t - m + 1)}^{t}$, **do** `# the latest m samples, the new one included, each with its step`
 
-> 1. **learn ($g$):** $\theta \gets g(\theta, b_{t-1}, \mathcal D_{t})$
-> 2. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta)$
-> 3. **think ($u$):** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta)$, $K_{t}$ times
-> 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta)$ for each $s > t$ `# the step s is an input`
+> 1. **learn ($g$):** $\theta_{t} \gets g(\theta_{t-1}, b_{t-1}, \mathcal D_{t})$
+> 2. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta_{t})$
+> 3. **think ($u$):** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta_{t})$, $K_{t}$ times
+> 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta_{t})$ for each $s > t$ `# the step s is an input`
 
 **end for**
-
-The algorithm pages call the agent a learner. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. They keep separate beliefs $b_{s}$, and a count $K_{s}$, for each future step $s$. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K_{t} = 0$. When these learners learn, they compute the beliefs again from $\mathcal D_{t}$ at each past step, in place of reading $b_{t-1}$. Those pages give each step in full.
 
 ## Prospective learning
 
@@ -45,7 +43,7 @@ It makes three changes. The agent takes time as an input, so a hypothesis maps a
 
 Under conditions on the process, prospective empirical risk minimization on past data selects a predictor whose future risk approaches the prospective Bayes risk ([De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html)). An agent that also acts on the world reaches the Bayes-optimal risk under its own conditions ([Bai et al., 2026](https://proceedings.mlr.press/v331/bai26a.html)).
 
-`prolearn` implements prospective learners in Python. It is in early development. For the ideas, theory and results, see the [slides from the November 2026 Columbia talk](https://neurodata.io/static/docs/talks/prospective-learning-columbia/index.html).
+`prolearn` implements prospective agents in Python. It is in early development. For the ideas, theory and results, see the [slides from the November 2026 Columbia talk](https://neurodata.io/static/docs/talks/prospective-learning-columbia/index.html).
 
 The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynamic Future" is in [neurodata/prolearn0](https://github.com/neurodata/prolearn0).
 

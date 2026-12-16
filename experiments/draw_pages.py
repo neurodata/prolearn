@@ -458,7 +458,7 @@ PAGES: tuple[Page, ...] = (
                     "FLOPs. GRU's late risk varies "
                     "widely across seeds. DeepAR stays near chance, and "
                     "DeepAR (large) falls below it at the highest cost. "
-                    "A dot's area grows with the learner's size, "
+                    "A dot's area grows with the agent's size, "
                     "which the legend gives."
                 ),
                 alt="Late prospective risk against total training FLOPs, per seed",

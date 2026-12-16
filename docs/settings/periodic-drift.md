@@ -30,7 +30,7 @@ The symbols:
 | $H \in \mathbb Z_{>0}$ | the horizon, in steps |
 ```
 
-The two sides overlap. The boundary never returns, and the labels flip every $P$ steps, so a learner has to track both. The Bayes rule predicts $\mathbf{1}\lbrace x_{t} < \epsilon t \rbrace \oplus k(t)$, and its risk is $\Phi(-\mu)$ at every step. {func}`prolearn.datasets.make_periodic_drift` draws the stream.
+The two sides overlap. The boundary never returns, and the labels flip every $P$ steps, so an agent has to track both. The Bayes rule predicts $\mathbf{1}\lbrace x_{t} < \epsilon t \rbrace \oplus k(t)$, and its risk is $\Phi(-\mu)$ at every step. {func}`prolearn.datasets.make_periodic_drift` draws the stream.
 
 ```{image} /auto_examples/images/sphx_glr_plot_make_periodic_drift_001.svg
 :alt: Inputs against time beside a rising boundary, with the labels flipping every 10 steps

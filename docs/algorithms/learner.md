@@ -1,9 +1,9 @@
-# Prospective Learners
+# Prospective Agents
 
 (arch-mlp)=
 ## Architecture: Pro-MLP and MLP
 
-The network runs two steps of {ref}`the learner <the-learner>`. Perceive ($h$) encodes a query, its input and its step, as the beliefs $b$. Decide ($f$) is the rest, which turns $b$ into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($g$) sets the parameters $\theta$.
+The network runs two steps of {ref}`the agent <the-learner>`. Perceive ($h$) encodes a query, its input and its step, as the beliefs $b$. Decide ($f$) is the rest, which turns $b$ into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/mlp.svg
 :alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
@@ -36,7 +36,7 @@ $$
 Each arrow in Figure 1 carries the left-hand side of the equation in the box it leaves. Decide then takes the label with the highest probability, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s), x_{s}; \theta)$.
 
 (the-learner)=
-## The learner
+## The agent
 
 **Input:**
 
@@ -82,12 +82,12 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 
 **end for**
 
-With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Between perceive and decide, nothing updates $b_{s}$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
+With $m = t$, a batch agent fits on every sample so far, $\mathcal D_{1:t}$. Between perceive and decide, nothing updates $b_{s}$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
 
 (update)=
 ## Subroutine: $\mathrm{update}$
 
-The learn ($g$) step of both learners calls it.
+The learn ($g$) step of both agents calls it.
 
 **Input:**
 
@@ -134,4 +134,4 @@ The learn ($g$) step of both learners calls it.
 > 3. **iterate:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
 >     - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{iterate}(\theta, \mathcal S)$ **end for**
 
-**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the learner. Its models are {class}`prolearn.nn.TorchMLPClassifier`, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, {class}`prolearn.baselines.YDFObliqueClassifier` and {class}`prolearn.baselines.ARFClassifier`.
+**Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the agent. Its models are {class}`prolearn.nn.TorchMLPClassifier`, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, {class}`prolearn.baselines.YDFObliqueClassifier` and {class}`prolearn.baselines.ARFClassifier`.

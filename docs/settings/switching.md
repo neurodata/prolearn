@@ -24,7 +24,7 @@ The symbols:
 | $H \in \mathbb Z_{>0}$ | the horizon, in steps |
 ```
 
-The label depends on the input and the step, so the Bayes risk is 0, and a learner that ignores time is right half the time. {func}`prolearn.datasets.make_periodic` draws the stream. It is the setting of Fig. 2 in Bai et al. (AGI 2025, arXiv 2507.07965).
+The label depends on the input and the step, so the Bayes risk is 0, and an agent that ignores time is right half the time. {func}`prolearn.datasets.make_periodic` draws the stream. It is the setting of Fig. 2 in Bai et al. (AGI 2025, arXiv 2507.07965).
 
 ```{image} /auto_examples/images/sphx_glr_plot_make_periodic_001.svg
 :alt: Inputs against time, with the labels of the two classes trading places every 10 steps

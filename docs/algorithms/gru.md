@@ -1,6 +1,6 @@
 # GRU
 
-The GRU is a recurrent network for {doc}`the context learner <context-learner>`. It thinks by running its recurrence. It reads the context oldest first, one sample at a time, as its input and label. It reads no time features. From the context's last step it ticks on to the query's step, one tick per step, on empty inputs, so any clock it keeps comes from its own state. A head joins its final state and the query's input.
+The GRU is a recurrent network for {doc}`the context agent <context-learner>`. It thinks by running its recurrence. It reads the context oldest first, one sample at a time, as its input and label. It reads no time features. From the context's last step it ticks on to the query's step, one tick per step, on empty inputs, so any clock it keeps comes from its own state. A head joins its final state and the query's input.
 
 An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each offset, in place of the ticks. Figures label it GRU (offset table).
 
@@ -8,7 +8,7 @@ An earlier GRU reached the query by a learned embedding of the query's offset fr
 (step-gru)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context learner <the-context-learner>`, each marked in green. Perceive ($h$) encodes each sample of the context $\mathcal D_{t-C+1:t}$ as $v_{r}$. Think ($u$) is the GRU. Its state $b_{r}$ holds the beliefs, and it updates them once per step: first over the context, then on to the query's step with no new data. So it thinks $K_{s} = s - t_{0} + 1$ times, where $t_{0}$ is the context's first step. Decide ($f$) is the head, which turns the last state and the query's input into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context agent <the-context-learner>`, each marked in green. Perceive ($h$) encodes each sample of the context $\mathcal D_{t-C+1:t}$ as $v_{r}$. Think ($u$) is the GRU. Its state $b_{r}$ holds the beliefs, and it updates them once per step: first over the context, then on to the query's step with no new data. So it thinks $K_{s} = s - t_{0} + 1$ times, where $t_{0}$ is the context's first step. Decide ($f$) is the head, which turns the last state and the query's input into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/gru.svg
 :alt: The GRU, unrolled over the context and then over empty inputs to the query step
