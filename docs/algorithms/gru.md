@@ -8,7 +8,7 @@ An earlier GRU reached the query by a learned embedding of the query's offset fr
 (step-gru)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context learner <the-context-learner>`, each marked in green. Perceive ($h$) encodes each sample of the context $\mathcal K_{t}$ as $v_{r}$. Think ($u$) updates the state $z_{r}$ in a loop, once per step: first over the context, then on to the query's step with no new data. Decide ($f$) is the head, which turns the last state and the query's input into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context learner <the-context-learner>`, each marked in green. Perceive ($h$) encodes each sample of the context $\mathcal D_{t-C+1:t}$ as $v_{r}$. Think ($u$) updates the state $z_{r}$ in a loop, once per step: first over the context, then on to the query's step with no new data. Decide ($f$) is the head, which turns the last state and the query's input into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/gru.svg
 :alt: The GRU, unrolled over the context and then over empty inputs to the query step
@@ -40,7 +40,7 @@ In Figure 1, each arrow carries the value that labels it. The box under each GRU
 - $M \in \mathbb Z_{>0}$: the size of the GRU's state, over both layers. Here $M = 32$, which is 16 per layer
 - $N \in \mathbb Z_{>0}$: the number of hidden units in the head. Here $N = 8$
 - $s \in \mathbb Z_{>0}$ and $x \in \mathcal X \subseteq \mathbb R^{P}$: the query, which is the step and input of the future sample to label, with $s > t$, the latest step seen
-- $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of $L$ labels
+- $\mathcal D_{t-C+1:t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of $L$ labels
 - $\mathrm{GRU} : \mathbb R^{M} \times \mathbb R^{P + L} \to \mathbb R^{M}$: one step of a two-layer GRU, from its state and the step's input to its next state, as given below
 - $\bar z_{s} \in \mathbb R^{M / 2}$: the top layer's half of the state $z_{s}$
 - $W_{1} \in \mathbb R^{N \times (M / 2 + P)}$, $W_{2} \in \mathbb R^{L \times N}$, $b_{1} \in \mathbb R^{N}$ and $b_{2} \in \mathbb R^{L}$: the head's weights and biases

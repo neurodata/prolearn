@@ -6,7 +6,7 @@ The Transformer is a network for {doc}`the context learner <context-learner>`. I
 (rope-transformer)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context learner <the-context-learner>`, each marked in green. Perceive ($h$) maps each sample of the context $\mathcal K_{t}$, and the query, to a token $a_{r}$, with learned weights. Think ($u$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once. Decide ($f$) is the head, which turns the result, $z$, into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context learner <the-context-learner>`, each marked in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-C+1:t}$, and the query, to a token $a_{r}$, with learned weights. Think ($u$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once. Decide ($f$) is the head, which turns the result, $z$, into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/transformer.svg
 :alt: The Transformer, which turns each sample and the query into a token and passes them to one attention block
@@ -55,7 +55,7 @@ Here $r$ and $r^{\prime}$ each run over every token's step. The equations are fo
 - $M \in \mathbb Z_{>0}$: the size of a token. Here $M = 16$
 - $F \in \mathbb Z_{>0}$: the number of hidden units in the feedforward layer. Here $F = 48$
 - $s \in \mathbb Z_{>0}$ and $x \in \mathcal X \subseteq \mathbb R^{P}$: the query, which is the step and input of the future sample to label, with $s > t$, the latest step seen
-- $\mathcal K_{t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of $L$ labels
+- $\mathcal D_{t-C+1:t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of $L$ labels
 - $\theta \in \Theta$: the parameters
     - $W_{\mathrm{in}} \in \mathbb R^{M \times P}$: the input weights
     - $E : \mathcal Y \cup \lbrace \star \rbrace \to \mathbb R^{M}$: a lookup table with one learned vector for each label and one for $\star$, which stands for the query's unknown label

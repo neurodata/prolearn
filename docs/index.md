@@ -27,7 +27,7 @@ The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynami
 - $h$ and $u$: make and update the beliefs $b$, the learner's internal representation of the data
 - $g$: updates the parameters $\theta$, to lower the loss on later samples
 - $f$: gives each label's probability at a step $s$, from the input and the beliefs
-- $K \in \mathbb Z_{\ge 0}$: the number of times the learner thinks
+- $K_{t} \in \mathbb Z_{\ge 0}$: the number of times the learner thinks at step $t$
 
 **Output:** predictions $\hat y_{s} \in \mathcal Y$ for each future step $s > t$
 
@@ -37,12 +37,12 @@ initialize $\theta$ and $b_{0}$, and $\mathcal D_{0} \gets \emptyset$
 
 > 1. **learn ($g$):** $\theta \gets g(\theta, b_{t-1}, \mathcal D_{t})$
 > 2. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta)$
-> 3. **think ($u$):** **for** $k = 1, \ldots, K$ **do** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta)$ **end for**
+> 3. **think ($u$):** **for** $k = 1, \ldots, K_{t}$ **do** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta)$ **end for**
 > 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta)$ for each $s > t$ `# the step s is an input`
 
 **end for**
 
-In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, b_{t}; \theta)$. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K = 0$. When these learners learn, they compute the beliefs again from $\mathcal D_{t}$ at each past step, in place of reading $b_{t-1}$. Those pages give each step in full.
+In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, b_{t}; \theta)$. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K_{t} = 0$. When these learners learn, they compute the beliefs again from $\mathcal D_{t}$ at each past step, in place of reading $b_{t-1}$. Those pages give each step in full.
 
 ## Install
 

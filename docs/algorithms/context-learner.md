@@ -11,7 +11,7 @@ Labels each later sample from its latest parameters and a context, the latest $C
 - $\mathcal T$, the set $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the samples, each with its step. $\mathcal T^{\ast}$ holds the finite sequences of them
 - $h : \mathcal T^{\ast} \times \mathbb Z_{>0} \times \mathcal X$ $\times \Theta \to \mathcal B$: perceives a context and a query, as beliefs in a set $\mathcal B$. Each network's page gives its own
 - $u : \mathcal B \times \mathcal T^{\ast} \times \Theta \to \mathcal B$: thinks, by updating the beliefs once, from the beliefs and the context
-- $K \in \mathbb Z_{\ge 0}$: the number of times $u$ runs for a query. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's
+- $K_{s} \in \mathbb Z_{\ge 0}$: the number of times $u$ runs for the query at step $s$. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's, so a later query gets more
 - $f : \mathcal B \times \Theta \to \mathcal P(\mathcal Y)$: decides, as a predictive distribution, written $f(\cdot \mid b; \theta)$. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
 - $C \in \mathbb Z_{>0}$: the context length, in samples
 - $H \in \mathbb Z_{>0}$ and $w_{\Delta} \in [0, 1]$ for $\Delta = 1, \ldots, H$: the horizon and the offset weights
@@ -23,7 +23,7 @@ Labels each later sample from its latest parameters and a context, the latest $C
 **Output:**
 
 - $\theta_{t} \in \Theta$ for each $t = 1, \ldots, T$: parameters
-- $\hat y_{s} \in \mathcal Y$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\theta_{t}$ and $\mathcal K_{t}$
+- $\hat y_{s} \in \mathcal Y$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\theta_{t}$ and $\mathcal D_{t-C+1:t}$
 
 initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here $\mathcal D_{s:t}$ holds the samples of steps $s$ through $t$, from step 1 when $s < 1$
 
@@ -43,27 +43,27 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-m+1:t})$ `# on the losses below, which perceive and think at past steps`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
-> 2. **perceive ($h$):** $b_{s} \gets h(\mathcal K_{t}, s, x_{s}; \theta_{t})$ for each $s > t$, with $\mathcal K_{t} = \mathcal D_{t-C+1:t}$ `# the context: the latest C samples`
-> 3. **think ($u$):** **for** $k = 1, \ldots, K$ **do** $b_{s} \gets u(b_{s}, \mathcal K_{t}; \theta_{t})$ **end for** `# the learner does not think`
+> 2. **perceive ($h$):** $b_{s} \gets h(\mathcal D_{t-C+1:t}, s, x_{s}; \theta_{t})$ for each $s > t$ `# the context: the latest C samples`
+> 3. **think ($u$):** **for** $k = 1, \ldots, K_{s}$ **do** $b_{s} \gets u(b_{s}, \mathcal D_{t-C+1:t}; \theta_{t})$ **end for** `# the learner does not think`
 > 4. **decide ($f$):** $\hat y_{s} = \arg\max_{y}$ $f(y \mid b_{s}; \theta_{t})$ for each $s > t$
 
 **end for**
 
 With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive.
 
-**The batch loss.** Each call to $\mathrm{iterate}$ is one epoch of gradient steps on the loss below, over steps 1 to $t^{\prime}$. In the early stop step of {ref}`update <update>`, $t^{\prime} = t - r$, with the last $r \in \mathbb Z_{>0}$ steps held out. In its iterate step, $t^{\prime} = t$. The loss pairs each context $\mathcal K_{s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the decide ($f$) step: a context that ends at some step, and a query some offset later. Here $p(\cdot \mid s, x, \mathcal K; \theta)$ is the distribution that perceive, think and decide give for a query $\left(s, x\right)$ and a context $\mathcal K$. The training loss is $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$, such as cross-entropy.
+**The batch loss.** Each call to $\mathrm{iterate}$ is one epoch of gradient steps on the loss below, over steps 1 to $t^{\prime}$. In the early stop step of {ref}`update <update>`, $t^{\prime} = t - r$, with the last $r \in \mathbb Z_{>0}$ steps held out. In its iterate step, $t^{\prime} = t$. The loss pairs each context $\mathcal D_{s-C+1:s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the decide ($f$) step: a context that ends at some step, and a query some offset later. Here $p(\cdot \mid s, x, \mathcal D; \theta)$ is the distribution that perceive, think and decide give for a query $\left(s, x\right)$ and a context $\mathcal D$. The training loss is $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$, such as cross-entropy.
 
-$$\sum_{s = C}^{t^{\prime}-1} \ \sum_{\Delta = 1}^{\min(H, \, t^{\prime} - s)} w_{\Delta} \ \ell\big(p(\cdot \mid s+\Delta, x_{s+\Delta}, \mathcal K_{s}; \theta), \ y_{s+\Delta}\big)$$
+$$\sum_{s = C}^{t^{\prime}-1} \ \sum_{\Delta = 1}^{\min(H, \, t^{\prime} - s)} w_{\Delta} \ \ell\big(p(\cdot \mid s+\Delta, x_{s+\Delta}, \mathcal D_{s-C+1:s}; \theta), \ y_{s+\Delta}\big)$$
 
-Each gradient step draws pairs, each with probability proportional to its weight in the loss. Several queries share a context $\mathcal K_{s}$ and are scored in one forward pass. With several samples at step $s + \Delta$, the loss sums over each of them. A context ends at every step from the first full context on, including steps with no samples.
+Each gradient step draws pairs, each with probability proportional to its weight in the loss. Several queries share a context $\mathcal D_{s-C+1:s}$ and are scored in one forward pass. With several samples at step $s + \Delta$, the loss sums over each of them. A context ends at every step from the first full context on, including steps with no samples.
 
-**The batch held-out loss.** The early stop scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal K_{t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples. After iteration $i$, with parameters $\theta^{(i)} \in \Theta$ and the held-out loss $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$:
+**The batch held-out loss.** The early stop scores each held-out step up to $H$ steps after $t - r$ from the context $\mathcal D_{t-r-C+1:t-r}$ that ends the held-in steps. It weights each by its offset, in place of the learner's mean over the held-out samples. After iteration $i$, with parameters $\theta^{(i)} \in \Theta$ and the held-out loss $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$:
 
-$$L_{i} = \frac{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta} \, \ell^{\mathrm o}\big(p(\cdot \mid t-r+\Delta, x_{t-r+\Delta}, \mathcal K_{t-r}; \theta^{(i)}), \ y_{t-r+\Delta}\big)}{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta}}$$
+$$L_{i} = \frac{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta} \, \ell^{\mathrm o}\big(p(\cdot \mid t-r+\Delta, x_{t-r+\Delta}, \mathcal D_{t-r-C+1:t-r}; \theta^{(i)}), \ y_{t-r+\Delta}\big)}{\sum_{\Delta = 1}^{\min(H, r)} w_{\Delta}}$$
 
 **The online loss.** Online, the update is a single gradient step, on the mean of the loss below over the last $B$ samples $s$ of the buffer $\mathcal D_{t-m+1:t}$:
 
-$$\ell\big(p(\cdot \mid s, x_{s}, \mathcal K_{s - \Delta_{s}}; \theta), \ y_{s}\big)$$
+$$\ell\big(p(\cdot \mid s, x_{s}, \mathcal D_{s-\Delta_{s}-C+1:s-\Delta_{s}}; \theta), \ y_{s}\big)$$
 
 Each $\Delta_{s} \in \lbrace 1, \ldots, H\rbrace$ is drawn with probability proportional to $w_{\Delta}$, among the offsets the buffer holds. The buffer holds a fixed $C + H + B$ samples. With one sample per step, each query can take a context that ends up to $H$ steps before it. With $N \in \mathbb Z_{>0}$ samples per step, the buffer spans fewer steps, so it reaches about $H \mathbin{/} N$ steps back and longer offsets drop out.
 
