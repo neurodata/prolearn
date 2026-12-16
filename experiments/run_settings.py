@@ -380,6 +380,17 @@ ARM_OPTIONS["batch-gru-step"] = {
     "solver": "adamw",
     "learning_rate": 0.003,
 }
+# The same GRU at fewer epochs, and with every step it rolls through scored.
+for _queries, _suffix in ((8, ""), (None, "-all")):
+    for _epochs in (100, 25, 10):
+        if _queries == 8 and _epochs == 100:
+            continue
+        _slug = f"batch-gru-step{_suffix}" + ("" if _epochs == 100 else f"-{_epochs}")
+        ARM_OPTIONS[_slug] = {
+            **ARM_OPTIONS["batch-gru-step"],
+            "n_queries": _queries,
+            **fixed_epochs(_epochs),
+        }
 # One block of width 16 with one head and a feedforward of 48, 2,658
 # parameters, with the harmonic rotary ladder of its pseudocode.
 ARM_OPTIONS["batch-transformer-rope"] = {
@@ -717,6 +728,7 @@ def context_params(
     """What the Transformer and the GRU both record: online, the samples
     each update holds, and in batch, how each fit trains and stops."""
     if mode == "online":
+        assert model.n_queries is not None
         return {"buffer_size": model.context_length + horizon + model.n_queries}
     return {
         "batch_size": model.batch_size,

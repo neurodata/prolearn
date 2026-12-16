@@ -62,6 +62,14 @@ def test_online_learn_steps_once_with_a_full_context(network: Any) -> None:
     assert online.n_updates_ == 1
 
 
+def test_online_learn_needs_a_query_count(network: Any) -> None:
+    """Online learn: n_queries=None scores whole horizons, in batch alone."""
+    _, model = network
+    X, y, t = sign_stream(20)
+    with pytest.raises(ValueError, match="n_queries"):
+        model(n_queries=None).partial_fit(X, y, t=t, classes=[0, 1])
+
+
 def test_early_stopping_records_its_epochs(
     network: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

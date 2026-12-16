@@ -122,6 +122,34 @@ def test_learn_draws_queries_by_their_weight() -> None:
         )
 
 
+@settings(deadline=None, max_examples=25)
+@given(
+    counts=st.lists(st.integers(0, 3), min_size=10, max_size=40),
+    horizon=st.integers(1, 8),
+)
+def test_learn_scores_every_pair_by_its_share(counts: list[int], horizon: int) -> None:
+    """Score: with n_queries=None, each context end's shares are its pairs'
+    weights in the loss, over their sum."""
+    steps = np.repeat(np.arange(1, len(counts) + 1), counts)
+    if steps.size <= 8:
+        return
+    fitted = model(weights=_Decaying(horizon), n_queries=None)
+    last = int(steps[-1])
+    ends, totals = fitted._context_weights(steps, last)
+    ends, totals = ends[totals > 0], totals[totals > 0]
+    if not ends.size:
+        return
+    queries, shares = fitted._all_pairs(steps, ends, last)
+    found: dict[tuple[int, int], float] = {}
+    for b, end in enumerate(ends.tolist()):
+        for row, share in zip(queries[b].tolist(), shares[b].tolist(), strict=True):
+            if share:
+                assert (end, row) not in found
+                found[end, row] = share * totals[b]
+    pairs = _pair_weights(steps, 8, _Decaying(horizon).to_array())
+    assert found == pytest.approx({pair: w for pair, w in pairs.items() if w > 0})
+
+
 def test_queries_do_not_see_each_other() -> None:
     """Decide: a query's probabilities do not depend on the other queries."""
     X, y, t = sign_stream(40)

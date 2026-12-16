@@ -509,6 +509,39 @@ def test_rollout_reads_the_state_at_the_query_step() -> None:
     np.testing.assert_allclose(proba, expected, rtol=1e-5, atol=1e-6)
 
 
+def test_rollout_learns_from_every_step() -> None:
+    """Score and descend: with n_queries=None, a gradient step follows the mean
+    over contexts of each one's weighted mean loss, scored one query at a time."""
+    X, y, t = sign_stream(30)
+    fitted = model(rollout=True, n_queries=None, max_iter=1).fit(X, y, t=t)
+    # The last two contexts reach 3 and 1 samples, fewer than the horizon of 5.
+    ends = np.array([12, 27, 29])
+    queries, shares = fitted._all_pairs(t, ends, 30)
+    network = fitted._network
+    expected = []
+    for end in ends:
+        reached = range(end, min(end + 5, 30))
+        terms = []
+        for row in reached:
+            logits = fitted._query_logits(
+                fitted._sequences(X, y, t, np.array([end]), np.array([[row]]))
+            )[0]
+            terms.append(
+                torch.nn.functional.cross_entropy(logits, torch.tensor([y[row]]))
+            )
+        expected.append(torch.stack(terms).mean())
+    loss = torch.stack(expected).mean()
+    gradients = torch.autograd.grad(loss, list(network.parameters()))
+    for optimizer in fitted._optimizers:
+        optimizer.step = lambda: None
+    found = fitted._step(
+        fitted._sequences(X, y, t, ends, queries), torch.from_numpy(y[queries]), shares
+    )
+    assert found == pytest.approx(float(loss.detach()), rel=1e-5)
+    for parameter, gradient in zip(network.parameters(), gradients, strict=True):
+        torch.testing.assert_close(parameter.grad, gradient, rtol=1e-4, atol=1e-6)
+
+
 def test_rollout_tells_offsets_apart() -> None:
     """Roll forward: the same input at two offsets can differ, with no time
     features and no offset embedding."""
