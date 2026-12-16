@@ -1596,8 +1596,9 @@ def test_typical_gru_and_tf_take_their_recipes(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
 ) -> None:
     """The typical GRU and Transformer on periodic-single are built with every option
-    of their recipes, record each one, and read no time features. They stop on
-    the error over the latest steps, with the tuned Pro-MLP's patience."""
+    of their recipes, record each one, and read no time features. The GRU has no
+    early stopping. The Transformer stops on the error over the latest steps,
+    with the tuned Pro-MLP's patience."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
@@ -1616,25 +1617,26 @@ def test_typical_gru_and_tf_take_their_recipes(
         assert run[name] == value, name
     assert model.time_features is None
     assert run["time_features"] == script.ARMS[slug][3]
+    assert run["max_iter"] == 100
+    if slug == "batch-gru-step":
+        assert model.early_stopping is False
+        assert run["early_stopping"] is False
+        return
     assert model.early_stopping is True
-    stopping = ("early_stopping", "validation_loss", "validation_fraction", "max_iter")
-    assert [run[name] for name in stopping] == [
-        "prospective",
-        "zero_one_loss",
-        0.2,
-        100,
-    ]
+    stopping = ("early_stopping", "validation_loss", "validation_fraction")
+    assert [run[name] for name in stopping] == ["prospective", "zero_one_loss", 0.2]
     for name in ("n_iter_no_change", "min_iter"):
         assert run[name] == script.ARM_OPTIONS["batch-mlp-tuned-harmonic"][name], name
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("slug", ["batch-gru-step", "batch-transformer-rope"])
-def test_typical_gru_and_tf_stop_on_the_held_out_error(
+def test_typical_gru_and_tf_train_by_their_stopping_rules(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, slug: str
 ) -> None:
-    """The typical GRU and Transformer, built as their runs build them, stop once
-    the held-out error stalls for their patience, then refit for the best count."""
+    """Built as their runs build them, the typical GRU trains every one of its epochs,
+    and the typical Transformer stops once the held-out error stalls for its
+    patience, then refits for the best count."""
     pytest.importorskip("torch")
     seen: dict[str, Any] = {}
 
@@ -1665,6 +1667,9 @@ def test_typical_gru_and_tf_stop_on_the_held_out_error(
     monkeypatch.setattr(model, "_epoch", counted)
     monkeypatch.setattr(model, "_held_out_losses", constant)
     model.fit(X, y, t=np.arange(1, 13))
+    if slug == "batch-gru-step":
+        assert lasts == [12] * script.ARM_OPTIONS[slug]["max_iter"]
+        return
     least, patience = model.min_iter, model.n_iter_no_change
     assert model.n_iter_ == least
     # The search sees steps 1 to 9 of 12, and the refit sees all 12.

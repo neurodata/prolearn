@@ -65,7 +65,7 @@ An arm's name is its agent class, with prefixes and suffixes for its time featur
 - Early stopping holds out a random 20% of the steps, finds the epoch or tree count with the least held-out loss, then trains that long on every sample. A Pro- arm holds out its latest 20% of steps instead.
 - The MLP trains by SGD with momentum at a constant rate of 0.3. On switching with Poisson samples and on hierarchical Markov it has one hidden layer of 52 units, and trains by AdaGrad at a rate of 0.3 with weight decay 0.03.
 - The Forest boosts up to 100 new trees at each checkpoint. The Oblique Forest boosts up to 45, of 31 leaves each, at a rate of 0.05, and tries 1000 sparse directions per node.
-- The Transformer and GRU train on contexts of 64 samples, each paired with later samples up to $T_{\mathrm{h}}$ steps ahead. Early stopping holds out their latest 20% of steps.
+- The Transformer and GRU train on contexts of 64 samples, each paired with later samples up to $T_{\mathrm{h}}$ steps ahead. Early stopping holds out their latest 20% of steps. The GRU on switching with one sample per step has no early stopping, and trains for 100 epochs.
 - Monomial features update their window at each checkpoint.
 
 **Online.** Prefix *O*. At each step with samples the agent updates from its last parameters on a buffer of its latest samples.
