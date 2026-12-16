@@ -4,6 +4,8 @@ Gives a language model the history as text, and asks it for the labels of one fu
 
 ## Architectures
 
+The prompt is what a language model perceives. It thinks in its layers, once per layer for each token it reads or writes. The experiments turn off the setting that Qwen and Gemma call thinking, so neither writes reasoning text before it answers. That text would be more loops of the think step, with no new data.
+
 prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `main` held. The figures follow the configs on `main` in December 2026. GPT-6.2 Astra is not drawn, since OpenAI does not publish its architecture.
 
 ```{image} architectures/lm_prompt.svg
@@ -47,19 +49,19 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 
 - $\hat y_{t+\Delta}^{(k)} \in \mathcal Y$ for each $k$ and $\Delta$: predicted labels
 
-<!-- step: in_context.learn -->
+<!-- step: in_context.perceive -->
 <!-- step: in_context.chunk -->
 <!-- step: in_context.prompt -->
 <!-- step: in_context.ask -->
 <!-- step: in_context.decide -->
 
-1. **learn:** keep $\mathcal D_{1:t}$. Nothing is trained `# SL: fitting sets parameters. Here it only stores rows`
+1. **perceive:** keep $\mathcal D_{1:t}$ `# SL: would then learn. Here nothing is trained`
 2. **for** $k = 1, \ldots, K$ **do**
     1. **chunk:** split the $H$ query rows of future $k$, in step order, into consecutive chunks of at most $Q$ rows
     2. **for** each chunk **do**
         1. **prompt:** write as text the task, the rows of $\mathcal D_{1:t}$, and the chunk's query rows, numbered from 1
         2. **for** $r = 0, 1, \ldots, R$ **do**
-            1. **ask:** send the prompt to the model, and read each query row's label from its reply, by the row's number
+            1. **ask:** send the prompt to the model, which thinks, and read each query row's label from its reply, by the row's number
             2. stop if the reply labels at least one query row and no command ran
         3. **end for**
     3. **end for**

@@ -23,25 +23,26 @@ The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynami
 
 **Input:**
 
-- $z_{t} = \left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, 2, \ldots$: a stream of inputs and labels
-- $u$: updates the beliefs $\mathcal K$, what the learner holds about the recent past
+- $x_{t} \in \mathcal X$ and $y_{t} \in \mathcal Y$ for $t = 1, 2, \ldots$: a stream of inputs and labels
+- $h$ and $u$: make and update the beliefs $b$, the learner's internal representation of the data
 - $g$: updates the parameters $\theta$, to lower the loss on later samples
-- $f(y \mid s, x, \mathcal K; \theta)$: the probability of label $y$ for input $x$ at step $s$
+- $f$: gives each label's probability at a step $s$, from the input and the beliefs
+- $K \in \mathbb Z_{\ge 0}$: the number of times the learner thinks
 
 **Output:** predictions $\hat y_{s} \in \mathcal Y$ for each future step $s > t$
 
-initialize $\theta_{0}$, $\mathcal K_{0} \gets \emptyset$ and $\mathcal D_{0} \gets \emptyset$
+initialize $\theta$, and $\mathcal D_{0} \gets \emptyset$
 
 **for** $t = 1, 2, \ldots$ **do**
 
-> 1. **perceive ($h$):** $\mathcal D_{t} \gets \mathcal D_{t-1} \cup \lbrace (t, z_{t}) \rbrace$ `# stores the step too`
-> 2. **update beliefs ($u$):** $\mathcal K_{t} \gets u(\mathcal K_{t-1}, (t, z_{t}))$
-> 3. **learn ($g$):** $\theta_{t} \gets g(\theta_{t-1}, \mathcal D_{t})$
-> 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$ for each $s > t$ `# the step s is an input`
+> 1. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta)$, with $\mathcal D_{t} =$ $\mathcal D_{t-1} \cup \lbrace \left(t, x_{t}, y_{t}\right) \rbrace$ `# stores the step too`
+> 2. **think ($u$):** **for** $k = 1, \ldots, K$ **do** $b_{t} \gets u(b_{t}; \theta)$ **end for**
+> 3. **learn ($g$):** $\theta \gets g(\theta, \mathcal D_{t})$
+> 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta)$ for each $s > t$ `# the step s is an input`
 
 **end for**
 
-In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, \mathcal K_{t}; \theta_{t})$. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, hold no beliefs and skip step 2. {doc}`Context learners <algorithms/context-learner>`, such as the Transformer and the GRU, hold their latest samples as $\mathcal K_{t}$. Those pages give each step in full.
+In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, b_{t}; \theta)$. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K = 0$. Those pages give each step in full.
 
 ## Install
 

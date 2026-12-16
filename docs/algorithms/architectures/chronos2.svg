@@ -26,5 +26,8 @@
   <rect x="334.0" y="106.0" width="160.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="414" y="127.0" font-size="14" text-anchor="middle" fill="currentColor">min(1, max(0, q<tspan font-size="10.1" dy="4.5">0.5</tspan><tspan dy="-4.5">))</tspan></text>
   <text x="311" y="112" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">q<tspan font-size="10.1" dy="4.5">0.5</tspan></text>
-  <text x="532" y="126" font-size="14" text-anchor="start" fill="currentColor">f(1 | s, x<tspan font-size="10.1" dy="4.5">1:t+H</tspan><tspan dy="-4.5">, y</tspan><tspan font-size="10.1" dy="4.5">1:t</tspan><tspan dy="-4.5">)</tspan></text>
+  <text x="532" y="126" font-size="14" text-anchor="start" fill="currentColor">f(1 | q<tspan font-size="10.1" dy="4.5">0.5</tspan><tspan dy="-4.5">)</tspan></text>
+  <text x="20" y="60" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
+  <text x="172" y="60" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <text x="334" y="60" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
 </svg>

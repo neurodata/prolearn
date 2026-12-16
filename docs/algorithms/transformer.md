@@ -1,12 +1,12 @@
 # Transformer
 
-The Transformer is a network for the decide ($f$) step of {doc}`the context learner <context-learner>`. It turns each sample in the context into one token, made from the sample's input and label. The query is the future sample to label: its step $s$ and its input $x$, with no label yet. It gets a token in the same way, with a learned vector, $\star$, in place of the label. The query's token then attends to the context's tokens and to itself. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.[^arms]
+The Transformer is a network for {doc}`the context learner <context-learner>`. It thinks by attention. It turns each sample in the context into one token, made from the sample's input and label. The query is the future sample to label: its step $s$ and its input $x$, with no label yet. It gets a token in the same way, with a learned vector, $\star$, in place of the label. The query's token then attends to the context's tokens and to itself. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.[^arms]
 
 (arch-transformer)=
 (rope-transformer)=
-## Architecture: decide ($f$)
+## Architecture
 
-In {ref}`the context learner <the-context-learner>`, perceive ($h$) stores the samples, update beliefs ($u$) sets the context $\mathcal K_{t}$, and learn ($g$) sets the parameters $\theta$. Decide ($f$) is the network below, which turns $\mathcal K_{t}$, $\theta$ and a query into a distribution over labels.
+The network below runs three steps of {ref}`the context learner <the-context-learner>`, each marked in green. Perceive ($h$) maps each sample of the context $\mathcal K_{t}$, and the query, to a token $a_{r}$, with learned weights. Think ($u$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once. Decide ($f$) is the head, which turns the result, $z$, into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/transformer.svg
 :alt: The Transformer, which turns each sample and the query into a token and passes them to one attention block
@@ -21,7 +21,7 @@ $$
 \begin{array}{rcll}
 a_{r} & = & \mathrm{RMSNorm}(W_{\mathrm{in}} \, \mathrm{std}(x_{r}) + E(y_{r})) & \in \mathbb R^{M} \\
 c & = & 15 \tanh(W_{\mathrm{head}} \, \mathrm{RMSNorm}(z) / 15) & \in \mathbb R^{L} \\
-f(\cdot \mid s, x, \mathcal K_{t}; \theta) & = & \mathrm{softmax}(c) & \in [0, 1]^{L}
+f(\cdot \mid z; \theta) & = & \mathrm{softmax}(c) & \in [0, 1]^{L}
 \end{array}
 $$
 
@@ -32,7 +32,7 @@ Here $a_{r}$ is the token of step $r$, where $r$ runs over the context's steps $
 :class: schematic
 ```
 
-*__Figure 2.__ The attention block. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
+*__Figure 2.__ The attention block, which is the think ($u$) step. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
 
 Each left-hand side is the output of one box in Figure 2:
 
@@ -43,8 +43,8 @@ q & = & 1.2 \, \mathrm{RMSNorm}(R(W_{Q} \bar a_{s}, s)) & \in \mathbb R^{M} \\
 k_{r} & = & 1.2 \, \mathrm{RMSNorm}(R(W_{K} \bar a_{r}, r)) & \in \mathbb R^{M} \\
 v_{r} & = & W_{V} \bar a_{r} & \in \mathbb R^{M} \\
 p_{r} & = & \exp(q^{\top} k_{r} / \sqrt{M}) \, / \, \sum_{r'} \exp(q^{\top} k_{r'} / \sqrt{M}) & \in (0, 1) \\
-b & = & \lambda a_{s} + W_{O} \sum_{r} p_{r} v_{r} & \in \mathbb R^{M} \\
-z & = & b + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(b))^{2} & \in \mathbb R^{M}
+o & = & \lambda a_{s} + W_{O} \sum_{r} p_{r} v_{r} & \in \mathbb R^{M} \\
+z & = & o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2} & \in \mathbb R^{M}
 \end{array}
 $$
 

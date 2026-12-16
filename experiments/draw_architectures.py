@@ -269,6 +269,10 @@ class Fig:
         else:
             self.note(x, y, text, fs=14, anchor=anchor, op=0.8)
 
+    def step(self, x: float, y: float, name: str) -> None:
+        """Name the algorithm step that the boxes below run."""
+        self.note(x, y, name, fs=13, anchor="start", color=GREEN, op=1)
+
     def mono(
         self, x: float, y: float, lines: list[str], fs: float = 10.5, lh: float = 13
     ) -> None:
@@ -410,13 +414,14 @@ def mlp() -> None:
     for a, b, name in ((v, h1, "v"), (h1, h2, "h_{1}"), (h2, out, "h_{2}")):
         f.wire(a, b)
         f.tag(c + 9, (a.y + b.y) / 2 + 5, name)
+    f.step(12, 60, "decide (f)")
+    f.step(12, 282, "perceive (h)")
     f.save("mlp")
 
 
 def transformer() -> None:
     """Draw the Transformer, from samples to prediction, with attention as one box."""
     f = Fig(680, 420)
-    script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
     star = "\N{BLACK STAR}"
     f.title("Transformer: the query's token reads the context's tokens")
     y_in, y_tok, y_att, q = 344, 274, 198, 510
@@ -435,12 +440,15 @@ def transformer() -> None:
     f.note(170, 384, "each context step r, from t₀ to t", fs=13, op=0.8)
     f.note(q, 384, "the query, at step s, with no label yet", fs=13, op=0.8)
     head = f.feat(q, 130, "c = 15 tanh(W_{head} RMSNorm(z) / 15)", w=272, h=32, fs=14)
-    label = "f(· | s, x, " + script_k + "_{t}) = softmax(c)"
+    label = "f(· | z) = softmax(c)"
     soft = f.feat(q, 76, label, w=212, h=32, fs=14)
     f.path(f"M {q} {y_att - 24} L {q} 149")
     f.note(q + 9, 167, "z", fs=14, anchor="start", op=0.8)
     f.wire(head, soft)
     f.tag(q + 9, 108, "c")
+    f.step(12, 60, "decide (f)")
+    f.step(12, 168, "think (u)")
+    f.step(12, 250, "perceive (h)")
     f.save("transformer")
 
 
@@ -489,21 +497,21 @@ def transformer_block() -> None:
     f.tag(v + 9, 272, "v_{r}")
     f.tag(k + 9, 207, "p_{r}")
     f.tag(31, 207, "a_{s}")
-    f.tag(k + 9, 140, "b")
-    b = f.heavy(k, y_b, "b = λ a_{s} + W_{O} Σ_{r} p_{r} v_{r}", w=232, h=36, fs=15)
+    f.tag(k + 9, 140, "o")
+    b = f.heavy(k, y_b, "o = λ a_{s} + W_{O} Σ_{r} p_{r} v_{r}", w=232, h=36, fs=15)
     f.path(f"M {k} {y_p - 18} L {k} {y_b + 21}")
     f.path(f"M {v} {y_qkv - 18} L {v} {y_b} L {k + 121} {y_b}")
     f.path(f"M {q - 22} {y_a} L 22 {y_a} L 22 {y_b} L {k - 121} {y_b}")
-    z = f.feat(k, y_z, "z = b + W_{2} ReLU(W_{1} RMSNorm(b))^{2}", w=272, h=32, fs=14)
+    z = f.feat(k, y_z, "z = o + W_{2} ReLU(W_{1} RMSNorm(o))^{2}", w=272, h=32, fs=14)
     f.wire(b, z)
     f.out_arrow(z, k, 64, "z, to the head", fs=14)
+    f.step(12, 60, "think (u)")
     f.save("transformer_block")
 
 
 def gru() -> None:
     """Draw the GRU diagram, with each step's GRU as one box."""
     f = Fig(680, 396)
-    script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
     f.title("GRU: reads the context, then ticks on to the query's step")
     y_gru, y_in = 228, 306
     cells: list[Node] = []
@@ -537,7 +545,7 @@ def gru() -> None:
     hidden = f.feat(
         q, 142, "h_{1} = ReLU(W_{1} (" + top + ", std(x)) + b_{1})", w=236, h=32, fs=14
     )
-    label = "f(· | s, x, " + script_k + "_{t}) = softmax(W_{2} h_{1} + b_{2})"
+    label = "f(· | " + top + ", x) = softmax(W_{2} h_{1} + b_{2})"
     out = f.feat(q, 76, label, w=236, h=32, fs=13)
     f.wire(x, hidden)
     f.tag(398, 134, "std(x)", anchor="middle")
@@ -546,6 +554,9 @@ def gru() -> None:
     f.note(582, 188, read, fs=13, anchor="end", color=BLUE, op=1)
     f.wire(hidden, out)
     f.tag(q + 9, 114, "h_{1}")
+    f.step(12, 60, "decide (f)")
+    f.step(12, 196, "think (u)")
+    f.step(12, 283, "perceive (h)")
     f.save("gru")
 
 
@@ -596,6 +607,7 @@ def gru_layer() -> None:
     f.tag(279, 139, cand)
     f.tag(549, 168, "β")
     f.out_arrow(mix, 340, 62, new + ", the layer's new state", fs=14)
+    f.step(12, 60, "think (u)")
     f.save("gru_layer")
 
 
@@ -640,9 +652,12 @@ def deepar() -> None:
     clip = f.feat(591, 112, "min(1, max(0, μ_{s}))", w=152, h=32, fs=14)
     f.wire(heads[-1], clip)
     f.note(600, 146, "μ_{s}", fs=14, anchor="start", op=0.8)
-    f.out_arrow(clip, 591, 74, "f(1 | s, x_{1:s}, y_{1:t})", fs=15)
+    f.out_arrow(clip, 591, 74, "f(1 | z\N{COMBINING MACRON}_{s})", fs=15)
     f.note(90, 400, "the last known step", fs=13, op=0.8)
     f.note(424, 400, "the forecast", fs=13, op=0.8)
+    f.step(12, 148, "decide (f)")
+    f.step(12, 222, "think (u)")
+    f.step(12, 307, "perceive (h)")
     f.save("deepar")
 
 
@@ -662,7 +677,10 @@ def chronos2() -> None:
     read = f.feat(414, 122, "min(1, max(0, q_{0.5}))", w=160, h=32, fs=14)
     f.path("M 290 122 L 331 122")
     f.tag(311, 112, "q_{0.5}", anchor="middle")
-    f.out_arrow(read, 524, 122, "f(1 | s, x_{1:t+H}, y_{1:t})", fs=14)
+    f.out_arrow(read, 524, 122, "f(1 | q_{0.5})", fs=14)
+    f.step(20, 60, "perceive (h)")
+    f.step(172, 60, "think (u)")
+    f.step(334, 60, "decide (f)")
     f.save("chronos2")
 
 
@@ -728,6 +746,9 @@ def lm_prompt() -> None:
     f.path(f"M {model.x + 80} 145 L 439 145")
     f.path("M 528 145 L 562 145")
     f.note(570, 150, "ŷ for each row", fs=14, anchor="start", op=1)
+    f.step(24, 48, "perceive (h)")
+    f.step(240, 114, "think (u)")
+    f.step(570, 130, "decide (f)")
     f.save("lm_prompt")
 
 

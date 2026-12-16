@@ -312,7 +312,9 @@ class TorchGRUClassifier(_ContextClassifier):
             else np.empty((n_contexts, length, n_time))
         )
         one_hot = np.eye(self.classes_.size)[labels[rows]]
-        # step: stepwise_gru.embed
+        # step: batch_transformer.perceive
+        # step: online_transformer.perceive
+        # step: stepwise_gru.perceive
         context = np.concatenate([scaled[rows], phi_context, one_hot], axis=2)
         query = np.concatenate([scaled[queries], phi_query], axis=2)
         latest = (
@@ -358,6 +360,8 @@ class TorchGRUClassifier(_ContextClassifier):
         """The logits of each query, from the state the roll forward reaches."""
         network = self._network
         n_contexts = queries.shape[0]
+        # step: batch_transformer.think
+        # step: online_transformer.think
         # step: stepwise_gru.recur
         final = network["gru"](context)[1] if context.shape[1] else None
         # step: stepwise_gru.roll
@@ -366,6 +370,8 @@ class TorchGRUClassifier(_ContextClassifier):
             n_contexts, n_ticks, network["gru"].input_size, device=queries.device
         )
         states = network["gru"](empty, final)[0]
+        # step: batch_transformer.decide
+        # step: online_transformer.decide
         # step: stepwise_gru.read
         reached = torch.gather(
             states,

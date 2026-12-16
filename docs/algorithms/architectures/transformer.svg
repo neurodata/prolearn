@@ -34,7 +34,10 @@
   <rect x="374.0" y="114.0" width="272.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="510" y="135.0" font-size="14" text-anchor="middle" fill="currentColor">c = 15 tanh(W<tspan font-size="10.1" dy="4.5">head</tspan><tspan dy="-4.5"> RMSNorm(z) / 15)</tspan></text>
   <rect x="404.0" y="60.0" width="212.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="510" y="81.0" font-size="14" text-anchor="middle" fill="currentColor">f(· | s, x, 𝒦<tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5">) = softmax(c)</tspan></text>
+  <text x="510" y="81.0" font-size="14" text-anchor="middle" fill="currentColor">f(· | z) = softmax(c)</text>
   <text x="519" y="167" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z</text>
   <text x="519" y="108" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">c</text>
+  <text x="12" y="60" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <text x="12" y="168" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <text x="12" y="250" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

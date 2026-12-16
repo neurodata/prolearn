@@ -33,4 +33,6 @@
   <text x="349" y="261.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v</text>
   <text x="349" y="189.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">h<tspan font-size="10.1" dy="4.5">1</tspan></text>
   <text x="349" y="117.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">h<tspan font-size="10.1" dy="4.5">2</tspan></text>
+  <text x="12" y="60" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <text x="12" y="282" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

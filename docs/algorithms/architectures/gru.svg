@@ -54,8 +54,11 @@
   <rect x="437.0" y="126.0" width="236.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="555" y="147.0" font-size="14" text-anchor="middle" fill="currentColor">h<tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> = ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> (z̄</tspan><tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">, std(x)) + b</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="437.0" y="60.0" width="236.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="555" y="80.7" font-size="13" text-anchor="middle" fill="currentColor">f(· | s, x, 𝒦<tspan font-size="9.4" dy="4.2">t</tspan><tspan dy="-4.2">) = softmax(W</tspan><tspan font-size="9.4" dy="4.2">2</tspan><tspan dy="-4.2"> h</tspan><tspan font-size="9.4" dy="4.2">1</tspan><tspan dy="-4.2"> + b</tspan><tspan font-size="9.4" dy="4.2">2</tspan><tspan dy="-4.2">)</tspan></text>
+  <text x="555" y="80.7" font-size="13" text-anchor="middle" fill="currentColor">f(· | z̄<tspan font-size="9.4" dy="4.2">s</tspan><tspan dy="-4.2">, x) = softmax(W</tspan><tspan font-size="9.4" dy="4.2">2</tspan><tspan dy="-4.2"> h</tspan><tspan font-size="9.4" dy="4.2">1</tspan><tspan dy="-4.2"> + b</tspan><tspan font-size="9.4" dy="4.2">2</tspan><tspan dy="-4.2">)</tspan></text>
   <text x="398" y="134" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">std(x)</text>
   <text x="582" y="188" font-size="13" text-anchor="end" fill="#2c7fb8" fill-opacity="1">z̄<tspan font-size="9.4" dy="4.2">s</tspan><tspan dy="-4.2">, the top layer of z</tspan><tspan font-size="9.4" dy="4.2">s</tspan></text>
   <text x="564" y="114" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">h<tspan font-size="10.1" dy="4.5">1</tspan></text>
+  <text x="12" y="60" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <text x="12" y="196" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <text x="12" y="283" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

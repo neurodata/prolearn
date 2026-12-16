@@ -31,4 +31,7 @@
   <text x="464" y="149" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">2,1</text>
   <text x="464" y="168" font-size="13" font-family="Menlo, Consolas, monospace" fill="currentColor" fill-opacity="0.8">…</text>
   <text x="570" y="150" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="1">ŷ for each row</text>
+  <text x="24" y="48" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
+  <text x="240" y="114" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <text x="570" y="130" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
 </svg>

@@ -2,6 +2,8 @@
 
 The Learners section names the learners the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, with the space of each: $\mathbb Z$ holds the integers, $\mathbb R$ the real numbers, $\mathcal P(\mathcal A)$ the distributions on a set $\mathcal A$, and $\mathcal A^{\ast}$ its finite sequences. A schematic of each network is on its algorithm's page.
 
+The pages share four steps, in a loop over time. **Perceive** ($h$) takes the latest sample, with its step, and maps the data so far to an internal representation. **Think** ($u$) updates that representation, in as many loops as the learner takes. **Learn** ($g$) updates the parameters $\theta$, which perceive, think and decide all use. **Decide** ($f$) turns the representation into a prediction. The feedforward learners do not think.
+
 ## Learners
 
 An arm's name is its learner class, with prefixes and suffixes for its time features, its size and its mode. The tables below define each class once, as a model. The lists after them define the prefixes and suffixes, and how each class trains in batch and online. The learners follow [the learner pseudocode](learner.md), and the context learners follow [the context-learner pseudocode](context-learner.md), with [the GRU](gru.md) or [the Transformer](transformer.md) as the model.

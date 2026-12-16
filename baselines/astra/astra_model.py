@@ -377,7 +377,7 @@ class AstraModel(HistoryModel):
     # The history.
 
     def _extend(self, inputs: np.ndarray, y: Any, steps: np.ndarray) -> None:
-        # step: in_context.learn
+        # step: in_context.perceive
         labels = np.asarray(y)
         if not np.all(np.isin(labels, self.classes)):
             raise ValueError("y has a label outside classes")

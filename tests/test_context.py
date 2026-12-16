@@ -33,8 +33,8 @@ def network(request: pytest.FixtureRequest) -> tuple[type, Callable[..., Any]]:
     return NETWORKS[request.param]
 
 
-def test_infer_keeps_the_latest_samples(network: Any) -> None:
-    """Update beliefs: the context is the latest context_length samples of the call."""
+def test_perceive_keeps_the_latest_samples(network: Any) -> None:
+    """Perceive: the context is the latest context_length samples of the call."""
     _, model = network
     X, y, t = sign_stream(20)
     fitted = model(max_iter=1).fit(X, y, t=t)

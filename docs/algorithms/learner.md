@@ -1,9 +1,9 @@
 # Prospective Learners
 
 (arch-mlp)=
-## Architecture: decide ($f$) with Pro-MLP and MLP
+## Architecture: Pro-MLP and MLP
 
-In {ref}`the learner <the-learner>`, perceive ($h$) stores the samples and learn ($g$) sets the parameters $\theta$. Decide ($f$) is the network below, which turns $\theta$ and a query into a distribution over labels.
+The network runs two steps of {ref}`the learner <the-learner>`. Perceive ($h$) encodes a query, its input and its step, as $v$. Decide ($f$) is the rest, which turns $v$ into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/mlp.svg
 :alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
@@ -12,7 +12,7 @@ In {ref}`the learner <the-learner>`, perceive ($h$) stores the samples and learn
 
 *__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x$ and the 50 Fourier features $\phi(s)$ of its step $s$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
 
-Decide ($f$) labels input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. Pro-MLP has:
+The network labels input $x \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. Pro-MLP has:
 
 - $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x$ has $P$ entries. Here $P = 1$
 - $\vert \mathcal Y \vert$: the number of labels. Here $\vert \mathcal Y \vert = 2$
@@ -62,21 +62,23 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 <!-- step: online.learn -->
 <!-- step: online.decide -->
 
-> 1. **perceive ($h$):** `# SL: store (x_t, y_t), without t`
+> 1. **perceive ($h$):** `# SL: store (x_t, y_t), without t, and no time features`
 >     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$ `# drops step t - m`
-> 2. **learn ($g$):** call {ref}`update <update>` `# SL: same update, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
 >         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# scales steps 1 to t + H onto -1 to 1`
->         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\mathcal S \gets$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# replace each step by its time features`
+>     - **else** $\phi_{t} \gets \phi_{t-1}$
+> 2. **learn ($g$):** call {ref}`update <update>` `# SL: same update, with x alone`
+>     - **if** $t \in \mathcal U$ **then**
+>         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$
->     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
+>     - **else** $\theta_{t} \gets \theta_{t-1}$
 > 3. **decide ($f$):** call $f$, such as {ref}`Pro-MLP <arch-mlp>` `# SL: decide from x alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid \phi_{t}(s),x_{s};\theta_{t})$ **end for**
 
 **end for**
 
-With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$.
+With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Between perceive and learn, nothing updates the representation $\mathcal S$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
 
 (update)=
 ## Subroutine: $\mathrm{update}$

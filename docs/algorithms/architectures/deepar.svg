@@ -72,7 +72,10 @@
   <rect x="515.0" y="96.0" width="152.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="591" y="117.0" font-size="14" text-anchor="middle" fill="currentColor">min(1, max(0, μ<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">))</tspan></text>
   <text x="600" y="146" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">μ<tspan font-size="10.1" dy="4.5">s</tspan></text>
-  <text x="591" y="66" font-size="15" text-anchor="middle" fill="currentColor">f(1 | s, x<tspan font-size="10.8" dy="4.8">1:s</tspan><tspan dy="-4.8">, y</tspan><tspan font-size="10.8" dy="4.8">1:t</tspan><tspan dy="-4.8">)</tspan></text>
+  <text x="591" y="66" font-size="15" text-anchor="middle" fill="currentColor">f(1 | z̄<tspan font-size="10.8" dy="4.8">s</tspan><tspan dy="-4.8">)</tspan></text>
   <text x="90" y="400" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the last known step</text>
   <text x="424" y="400" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the forecast</text>
+  <text x="12" y="148" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <text x="12" y="222" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <text x="12" y="307" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

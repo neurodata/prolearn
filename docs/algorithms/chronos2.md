@@ -3,7 +3,9 @@
 Chronos-2 is a forecaster pretrained on time series, from Amazon's `chronos-forecasting` with the `amazon/chronos-2` weights. It reads the labels $y_{1:t}$ through step $t$ as a series, with the inputs $x_{1:t+H}$ through the horizon $H$ as a covariate, one value per step. At each checkpoint it reads the whole history in context, and each future's inputs as known covariates. It trains on nothing.
 
 (arch-chronos2)=
-## Architecture: decide ($f$)
+## Architecture
+
+Chronos-2 itself perceives ($h$) both series, as patches, and thinks ($u$) in its 12 blocks and its quantile head. Decide ($f$) reads its median forecast.
 
 ```{image} architectures/chronos2.svg
 :alt: Chronos-2 reads the labels and the inputs, and prolearn clips its median
@@ -22,5 +24,5 @@ Chronos-2 is a forecaster pretrained on time series, from Amazon's `chronos-fore
 Decide ($f$) reads one quantile. With $q_{0.5}(s, x_{1:t+H}, y_{1:t}) \in \mathbb R$ the median Chronos-2 forecasts for step $s$, for $s = t + 1, \ldots, t + H$:
 
 $$
-f(1 \mid s, x_{1:t+H}, y_{1:t}) = \min(1, \max(0, q_{0.5}(s, x_{1:t+H}, y_{1:t})))
+f(1 \mid q_{0.5}) = \min(1, \max(0, q_{0.5}(s, x_{1:t+H}, y_{1:t})))
 $$

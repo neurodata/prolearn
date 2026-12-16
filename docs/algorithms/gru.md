@@ -1,14 +1,14 @@
 # GRU
 
-The GRU is a recurrent network for the decide ($f$) step of {doc}`the context learner <context-learner>`. It reads the context oldest first, one sample at a time, as its input and label. It reads no time features. From the context's last step it ticks on to the query's step, one tick per step, on empty inputs, so any clock it keeps comes from its own state. A head joins its final state and the query's input.
+The GRU is a recurrent network for {doc}`the context learner <context-learner>`. It thinks by running its recurrence. It reads the context oldest first, one sample at a time, as its input and label. It reads no time features. From the context's last step it ticks on to the query's step, one tick per step, on empty inputs, so any clock it keeps comes from its own state. A head joins its final state and the query's input.
 
 An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each offset, in place of the ticks. Figures label it GRU (offset table).
 
 (arch-gru)=
 (step-gru)=
-## Architecture: decide ($f$)
+## Architecture
 
-In {ref}`the context learner <the-context-learner>`, perceive ($h$) stores the samples, update beliefs ($u$) sets the context $\mathcal K_{t}$, and learn ($g$) sets the parameters $\theta$. Decide ($f$) is the network below, which turns $\mathcal K_{t}$, $\theta$ and a query into a distribution over labels.
+The network below runs three steps of {ref}`the context learner <the-context-learner>`, each marked in green. Perceive ($h$) encodes each sample of the context $\mathcal K_{t}$ as $v_{r}$. Think ($u$) updates the state $z_{r}$ in a loop, once per step: first over the context, then on to the query's step with no new data. Decide ($f$) is the head, which turns the last state and the query's input into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
 
 ```{image} architectures/gru.svg
 :alt: The GRU, unrolled over the context and then over empty inputs to the query step
@@ -17,9 +17,9 @@ In {ref}`the context learner <the-context-learner>`, perceive ($h$) stores the s
 
 *__Figure 1.__ The GRU reads the context oldest first, then ticks forward on empty inputs to the query's step, so any clock it keeps lives in its state, $z_{r}$ (blue). Each GRU box is the same two-layer `torch.nn.GRU`, with 16 units a layer. The head, $W_{1}$ to $b_{2}$, has 8 hidden units. The network has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it, with `rollout=True`.*
 
-Decide ($f$) computes these equations, for one sample per step. The last column gives the space of each left-hand side:
+The network computes these equations, for one sample per step. The last column gives the space of each left-hand side:
 
-<!-- step: stepwise_gru.embed -->
+<!-- step: stepwise_gru.perceive -->
 <!-- step: stepwise_gru.recur -->
 <!-- step: stepwise_gru.roll -->
 <!-- step: stepwise_gru.read -->
@@ -29,7 +29,7 @@ $$
 v_{r} & = & \mathbb 1[r \le t] \, (\mathrm{std}(x_{r}), e(y_{r})) & \in \mathbb R^{P + L} \\
 z_{r} & = & \mathrm{GRU}(z_{r-1}, v_{r}) & \in \mathbb R^{M} \\
 h_{1} & = & \mathrm{ReLU}(W_{1} (\bar z_{s}, \mathrm{std}(x)) + b_{1}) & \in \mathbb R^{N} \\
-f(\cdot \mid s, x, \mathcal K_{t}; \theta) & = & \mathrm{softmax}(W_{2} h_{1} + b_{2}) & \in [0, 1]^{L}
+f(\cdot \mid \bar z_{s}, x; \theta) & = & \mathrm{softmax}(W_{2} h_{1} + b_{2}) & \in [0, 1]^{L}
 \end{array}
 $$
 

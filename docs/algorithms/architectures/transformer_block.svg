@@ -49,10 +49,11 @@
   <text x="565" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="383" y="207" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">p<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="31" y="207" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">s</tspan></text>
-  <text x="383" y="140" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b</text>
+  <text x="383" y="140" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">o</text>
   <rect x="258.0" y="150.0" width="232.0" height="36" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="374" y="173.4" font-size="15" text-anchor="middle" fill="currentColor">b = λ a<tspan font-size="10.8" dy="4.8">s</tspan><tspan dy="-4.8"> + W</tspan><tspan font-size="10.8" dy="4.8">O</tspan><tspan dy="-4.8"> Σ</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> p</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> v</tspan><tspan font-size="10.8" dy="4.8">r</tspan></text>
+  <text x="374" y="173.4" font-size="15" text-anchor="middle" fill="currentColor">o = λ a<tspan font-size="10.8" dy="4.8">s</tspan><tspan dy="-4.8"> + W</tspan><tspan font-size="10.8" dy="4.8">O</tspan><tspan dy="-4.8"> Σ</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> p</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> v</tspan><tspan font-size="10.8" dy="4.8">r</tspan></text>
   <rect x="238.0" y="86.0" width="272.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="374" y="107.0" font-size="14" text-anchor="middle" fill="currentColor">z = b + W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> RMSNorm(b))</tspan><tspan font-size="10.1" dy="-5.9">2</tspan></text>
+  <text x="374" y="107.0" font-size="14" text-anchor="middle" fill="currentColor">z = o + W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> RMSNorm(o))</tspan><tspan font-size="10.1" dy="-5.9">2</tspan></text>
   <text x="374" y="56" font-size="14" text-anchor="middle" fill="currentColor">z, to the head</text>
+  <text x="12" y="60" font-size="13" text-anchor="start" fill="#1a9850" fill-opacity="1">think (u)</text>
 </svg>
