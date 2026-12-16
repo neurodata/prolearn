@@ -24,25 +24,22 @@ from prolearn.nn._optim import MOMENTUM, NESTEROV, WEIGHT_DECAY, make_optimizer
 
 
 class TorchMLPClassifier(TorchBase):
-    """A multilayer perceptron classifier, trained by SGD, AdamW or AdaGrad.
+    r"""A multilayer perceptron classifier, trained by SGD, AdamW or AdaGrad.
 
-    The network has ReLU hidden layers and a linear output layer, trained
-    with cross-entropy. :meth:`fit` trains from new weights until the
-    training loss stops falling, and :meth:`partial_fit` takes one epoch
-    from the current weights. Inputs ``X`` are standardized inside the model.
-    :meth:`fit` uses the mean and variance of the samples it receives. With
-    ``early_stopping`` set and ``refit=False``, it uses only the samples it
-    does not hold out.
-    :meth:`partial_fit` keeps running means and variances, updated from the
-    samples each call receives, as scikit-learn's ``StandardScaler`` does in
-    its ``partial_fit``. A column with zero variance is centered and
-    keeps a scale of 1. Time features passed as ``phi`` join the input
-    unscaled.
+    :ref:`The MLP's page <arch-mlp>` gives its equations, and
+    :ref:`the update subroutine <update>` how early stopping trains it. The
+    symbols below are that page's.
+
+    Inputs ``X`` are standardized inside the model, and time features passed as
+    ``phi`` are not. :meth:`fit` uses the mean and variance of the samples it
+    trains on. :meth:`partial_fit` keeps running ones, updated from the samples
+    each call receives, as scikit-learn's ``StandardScaler`` does. A column with
+    zero variance is centered and keeps a scale of 1.
 
     Parameters
     ----------
     hidden_layer_sizes : tuple of int, default=(32, 32)
-        The width of each hidden layer.
+        The width of each hidden layer, :math:`D_z`, one entry per layer.
     solver : {"sgd", "adamw", "adagrad"}, default="sgd"
         The optimizer, named as in scikit-learn's ``MLPClassifier``:
         ``"sgd"`` is SGD with momentum, ``"adamw"`` is PyTorch's ``AdamW``,
@@ -65,7 +62,7 @@ class TorchMLPClassifier(TorchBase):
         The exponent of the ``"invscaling"`` schedule.
     learning_rate_min : float, default=0.0
         The least step size of the ``"invscaling"`` schedule, so that the
-        learner keeps adapting to a target that changes.
+        model keeps adapting to a target that changes.
     momentum : float, default=0.9
         The SGD momentum.
     nesterov : bool, default=True
@@ -81,74 +78,64 @@ class TorchMLPClassifier(TorchBase):
     batch_size : int, default=32
         The minibatch size.
     max_iter : int, default=100
-        The most epochs :meth:`fit` takes.
+        The most epochs :meth:`fit` takes, :math:`I`.
     tol : float, default=1e-4
-        The least fall in an epoch's mean loss, below the best so far, that
-        counts as an improvement in :meth:`fit`, or the least fall in the
-        held-out loss under ``early_stopping``. A fall of exactly ``tol``
-        counts, as in scikit-learn.
+        The least fall in the loss :meth:`fit` stops by, below the best so
+        far, that counts as an improvement, :math:`\delta`. A fall of exactly
+        ``tol`` counts, as in scikit-learn.
     n_iter_no_change : int, default=10
         :meth:`fit` stops after this many epochs in a row without an
-        improvement. :meth:`partial_fit` ignores it and ``tol``.
+        improvement, :math:`I_{\mathrm p}`. :meth:`partial_fit` ignores it
+        and ``tol``.
     min_iter : int, default=0
         Under ``early_stopping``, :meth:`fit` chooses no fewer epochs than
-        this, and the epochs before it do not count against
+        this, :math:`I_0`, and the epochs before it do not count against
         ``n_iter_no_change``. It must not exceed ``max_iter``.
         :meth:`partial_fit` ignores it.
     early_stopping : {False, "prospective", "classical"}, default=False
-        How :meth:`fit` and :meth:`partial_fit` stop early. ``True`` means
-        ``"prospective"``. With ``False``, :meth:`fit` stops by the training
-        loss and :meth:`partial_fit` takes one epoch.
+        How to choose the number of epochs. With ``False``, :meth:`fit` stops
+        by the training loss and :meth:`partial_fit` takes one epoch.
+        ``"prospective"`` runs :ref:`the update subroutine <update>`, which
+        holds out the latest samples. ``True`` means the same.
+        ``"classical"`` draws the held-out samples at random.
 
-        :meth:`fit` holds out ``validation_fraction`` of the steps: the
-        latest steps under ``"prospective"``, steps drawn at random under
-        ``"classical"``. It trains on the rest, and after each epoch scores
-        the held-out steps: the mean over held-out steps of each step's mean
-        ``validation_loss``. With the default ``refit=True`` it then
-        refits from new weights on every sample for the epoch count that
-        scored best, under either rule. With too few steps to hold out, it
-        falls back to the training-loss rule.
-
-        :meth:`partial_fit` holds out ``validation_fraction`` of the samples
-        it receives: the latest under ``"prospective"``, drawn at random
-        under ``"classical"``. From the current weights it takes all
-        ``max_partial_fit_steps`` epochs on the rest, with no patience,
-        scoring the held-out loss before and after each. It then
-        returns to the starting weights and optimizer state, and takes the
-        epoch count that scored best, possibly none, on every sample. With
-        too few samples to hold out, it takes one epoch.
+        :meth:`fit` holds out whole steps, and averages the loss within each
+        step, then over steps. With too few steps to hold out, it stops by the
+        training loss. :meth:`partial_fit` starts from the current
+        parameters, holds out samples, and searches from 0 to
+        ``max_partial_fit_steps`` epochs, with no patience. With too few
+        samples to hold out, it takes one epoch.
     validation_fraction : float, default=0.2
         The share of steps, or of samples in :meth:`partial_fit`, held out
-        when ``early_stopping`` is set.
+        when ``early_stopping`` is set, :math:`v`.
     validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
-        The loss ``early_stopping`` scores on the held-out samples, named as
-        in ``sklearn.metrics``. ``"zero_one_loss"`` counts a sample whose most
-        probable class is not its label. ``"log_loss"`` is the cross-entropy,
-        the training loss. Training minimizes the cross-entropy either way.
+        The loss ``early_stopping`` scores on the held-out samples,
+        :math:`\ell^{\mathrm o}`, named as in ``sklearn.metrics``.
+        ``"zero_one_loss"`` counts a sample whose most probable class is not
+        its label. ``"log_loss"`` is the cross-entropy. Training minimizes the
+        cross-entropy either way.
     refit : bool, default=True
         How :meth:`fit` finishes when ``early_stopping`` is set, named after
-        scikit-learn's ``GridSearchCV(refit=True)``. ``True`` refits from new
-        weights on every sample for the epoch count that scored best.
-        ``False`` keeps the weights of that epoch, trained without the
-        held-out steps, as scikit-learn's
+        scikit-learn's ``GridSearchCV(refit=True)``. ``True`` trains from new
+        parameters on every sample for the epoch count that scored best.
+        ``False`` keeps the parameters of that epoch, trained and
+        standardized without the held-out steps, as scikit-learn's
         ``MLPClassifier(early_stopping=True)`` does. :meth:`partial_fit`
-        ignores it and always takes the chosen steps on every sample, as
-        scikit-learn's ``partial_fit`` ignores ``early_stopping``.
+        ignores it and always takes the chosen steps on every sample.
     max_partial_fit_steps : int, default=10
         The epochs :meth:`partial_fit` searches when ``early_stopping`` is
         set. An epoch is one optimizer step when the samples fit in one
         batch.
     random_state : int or None, default=None
-        Seeds the initial weights and the minibatch order. With an integer
-        seed, each call to :meth:`fit` starts from the same initial weights.
+        Seeds the initial parameters and the minibatch order. With an integer
+        seed, each call to :meth:`fit` starts from the same parameters.
     device : str, default="cpu"
         The torch device the network trains and predicts on, such as
         ``"cpu"``, ``"cuda"`` or ``"mps"``. ``"auto"`` takes CUDA when it is
-        available, then MPS, then the CPU. The network is small, so the CPU
-        is the default. The network works in float64,
-        except on MPS, which has no float64, where it works in float32. The
-        initial weights are drawn on the CPU, so a seed gives the same ones
-        on every device.
+        available, then MPS, then the CPU. The initial parameters are drawn on
+        the CPU, so a seed gives the same ones on every device. This network
+        is small, so the CPU is its default. It works in float64, except on
+        MPS, which has no float64, where it works in float32.
 
     Attributes
     ----------
@@ -162,13 +149,13 @@ class TorchMLPClassifier(TorchBase):
         The steps of an early-stopping search count.
     n_iter_ : int
         The number of epochs of the last call to :meth:`fit`: with early
-        stopping, the epochs of its final refit, or the epoch whose weights
-        it kept.
+        stopping, the epochs trained on every sample, or the epoch whose
+        parameters it kept.
     partial_fit_steps_ : int
         The optimizer steps the last :meth:`partial_fit` took on every
         sample. The steps of an early-stopping search do not count.
     parameters_ : int
-        The network's weights, the numbers prediction reads.
+        The number of parameters prediction reads.
     model_bytes_ : int
         The bytes of the network's ``state_dict`` as stored, without the
         optimizer's state or the scaler.

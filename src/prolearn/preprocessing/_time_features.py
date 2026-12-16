@@ -11,19 +11,17 @@ from numpy.typing import ArrayLike, NDArray
 class SinusoidalTimeFeatures:
     r"""Map each step :math:`t` to sines and cosines of it.
 
-    With :math:`J` frequencies :math:`\omega_1, \ldots, \omega_J`, the
-    features of :math:`t` are
-    :math:`(\sin \omega_1 t, \ldots, \sin \omega_J t, \cos \omega_1 t, \ldots,
-    \cos \omega_J t)`, so ``n_features`` is :math:`2J`. The harmonic
-    frequencies are :math:`\omega_j = \pi / j`, so frequency :math:`j` has
-    period :math:`2j` steps. Every feature lies in :math:`[-1, 1]`.
+    These are the Fourier features of :doc:`the algorithms page
+    </algorithms/index>`, with every sine first, then every cosine. With the
+    harmonic frequencies :math:`\omega_j = \pi / j`, feature pair :math:`j` has
+    period :math:`2j` steps.
 
     Parameters
     ----------
     frequencies : {"harmonic"}, default="harmonic"
         The set of frequencies.
     n_features : int, default=50
-        The number of features, an even number at least 2.
+        The number of features, an even number at least 2, :math:`D_{\phi}`.
 
     Attributes
     ----------
@@ -112,22 +110,20 @@ class SinusoidalTimeFeatures:
 class PolynomialTimeFeatures:
     r"""Map each step :math:`t` to polynomials of it, on a window.
 
+    The default gives the monomial features of :ref:`the agent <the-learner>`.
     A window :math:`(a, b)` scales the step to
     :math:`\tilde t = 2 (t - a) / (b - a) - 1`, so the window maps to
-    :math:`[-1, 1]`, and steps outside it map outside. The features of
-    :math:`t` are :math:`(P_1(\tilde t), \ldots, P_D(\tilde t))`, with
-    :math:`D` the ``degree``: the powers :math:`P_k(\tilde t) = \tilde t^k`,
-    or the Legendre polynomials of degree :math:`k`, which are orthogonal on
-    :math:`[-1, 1]`. There is no constant feature, so ``n_features`` is
-    :math:`D`. Unlike sines and cosines, polynomials keep rising or falling
-    past the steps they were fit on, so a model can extend a trend.
+    :math:`[-1, 1]`, and steps outside it map outside. The features are the
+    polynomials of :math:`\tilde t` of each degree from 1 to ``degree``, with no
+    constant. Unlike sines and cosines, polynomials keep rising or falling past
+    the steps they were fit on, so a model can extend a trend.
 
     Parameters
     ----------
     basis : {"monomial", "legendre"}, default="monomial"
         The polynomials.
     degree : int, default=4
-        The highest degree :math:`D`, at least 1.
+        The highest degree, at least 1, :math:`D_{\phi}`.
     window : tuple of (float, float) or None, default=None
         The window :math:`(a, b)`, with :math:`a < b`. ``None`` takes it from
         the steps :meth:`fit` sees, their least and greatest, which is

@@ -404,12 +404,10 @@ class YDFObliqueClassifier(BoostedTreesMixin):
     ``MIN_MAX`` normalization. YDF's own early stopping is off, and it runs
     on one thread. Trees read the inputs and the time features as they are.
 
-    :meth:`fit` holds out the latest ``validation_fraction`` of the steps,
-    grows ``max_iter`` trees on the rest, and scores the held-out steps after
-    each tree count: the mean over held-out steps of each step's mean 0-1
-    loss. It keeps the count that scored least, the fewest on a tie, and
-    refits that many trees on every sample. With too few steps to hold any
-    out, it grows ``max_iter`` trees on every sample.
+    :meth:`fit` runs :ref:`the update subroutine <update>`, with one tree per
+    iteration, the 0-1 loss and no patience. It holds out whole steps, and
+    averages the loss within each step, then over steps. With too few steps to
+    hold any out, it grows ``max_iter`` trees on every sample.
 
     Parameters
     ----------
@@ -1501,16 +1499,11 @@ class WorkerClassifier:
 class Chronos2Classifier(WorkerClassifier):
     """Chronos-2's forecast of the label series, as a classifier.
 
-    Chronos-2 (Ansari et al. 2025, arXiv 2510.15821) is a pretrained
-    forecaster that reads past and known future covariates. Each :meth:`fit`
-    keeps the history, the labels as a series with the inputs as past
-    covariates, and trains nothing. To predict, it splits the rows into
-    continuations wherever the step fails to increase, takes each
-    continuation's inputs as known future covariates, and forecasts the
-    median of the series. The median, clipped to the interval from 0 to 1,
-    is the probability of the second class, and a row is predicted that
-    class when it exceeds one half. With no history, it predicts the first
-    class. The worker is ``baselines/chronos2/``, and its weights,
+    :ref:`The Chronos-2 page <arch-chronos2>` describes the model and how its
+    median becomes a label. Each :meth:`fit` keeps the history, and trains
+    nothing. To predict, it splits the rows into futures wherever the step
+    fails to increase. With no history, it predicts the first class. The worker
+    is ``baselines/chronos2/``, and the model's parameters,
     ``amazon/chronos-2``, are under the Apache License 2.0.
 
     Parameters
@@ -1548,18 +1541,13 @@ class Chronos2Classifier(WorkerClassifier):
 class DeepARClassifier(WorkerClassifier):
     """DeepAR's forecast of the label series, as a classifier.
 
-    DeepAR (Salinas et al. 2020, International Journal of Forecasting 36(3),
-    arXiv 1704.04110) is an autoregressive recurrent forecaster. It runs
-    through ``neuralforecast``, by default with its default sizes: two LSTM
-    layers of 128 units and a Student-t likelihood. Each :meth:`fit` keeps the
-    history, the labels as a series with the inputs as future exogenous
-    columns, and trains on it from new initial weights. To predict, it splits
-    the rows into continuations wherever the step fails to increase, takes
-    each continuation's inputs as known, with a missing input as 0, and
-    forecasts the median of the series. The median, clipped to the interval
-    from 0 to 1, is the probability of the second class, and a row is
-    predicted that class when it exceeds one half. With no history, it
-    predicts the first class. The worker is ``baselines/deepar/``.
+    :ref:`The DeepAR page <arch-deepar>` gives its equations, and how its median
+    becomes a label. It runs through ``neuralforecast``, by default with its
+    default sizes and a Student-t likelihood. Each :meth:`fit` trains on the
+    whole history from new initial parameters. To predict, it splits the rows
+    into futures wherever the step fails to increase, and reads a missing input
+    as 0. With no history, it predicts the first class. The worker is
+    ``baselines/deepar/``.
 
     Parameters
     ----------
@@ -1616,19 +1604,12 @@ class DeepARClassifier(WorkerClassifier):
 class AstraClassifier(WorkerClassifier):
     """GPT-6.2 Astra's labels for each future, from the history in context.
 
-    Astra is OpenAI's frontier language model. Each :meth:`fit` keeps the
-    history and trains nothing. To predict, it splits the rows into futures
-    wherever the step goes back. For each future, one call to OpenAI's
-    Responses API, or to ``codex exec`` on the caller's Codex login, gives
-    the model the history as rows of
-    ``t``, ``x`` and ``y``, then the future's rows of ``t`` and ``x``, each
-    numbered by ``i``, and asks for one line ``i,y`` per row, with a label of
-    0 or 1. Numbers are written to 4 significant figures. Each label is
-    matched to its row by ``i``. A reply with no usable ``i,y`` line, or in
-    which the model ran a command or used another tool, is asked again, up
-    to ``n_retries`` times. A row the last reply leaves unlabeled gets a
-    label outside ``classes_``, so it counts as an error. The worker is
-    ``baselines/astra/``.
+    :doc:`The in-context page </algorithms/in-context>` gives the prompt, the
+    reply format and the retry rule. Each :meth:`fit` keeps the history and
+    trains nothing. To predict, it splits the rows into futures wherever the
+    step goes back, and makes one call per future. Labels must be 0 or 1. A row
+    the last reply leaves unlabeled gets a label outside ``classes_``, so it
+    counts as an error. The worker is ``baselines/astra/``.
 
     The model's FLOPs are unknown, so the worker reports none. It reports
     its tokens, calls, bad replies, unlabeled rows and dollars in
@@ -1709,17 +1690,14 @@ class AstraClassifier(WorkerClassifier):
 class QwenClassifier(WorkerClassifier):
     """Qwen3.5-0.8B's labels for each future, from the history in context.
 
-    Qwen3.5-0.8B is an open-weight language model from Alibaba's Qwen team,
-    under Apache-2.0. It runs as :class:`AstraClassifier` does, with the
-    same prompt, reply format and retry rule, and only the model swapped.
-    The worker, ``baselines/qwen/``, starts a vLLM server on this
-    machine's GPU at the first prediction, and posts each future's prompt
-    to its chat endpoint, with thinking on and capped at
-    ``thinking_budget`` tokens. vLLM runs on Linux only.
+    It runs as :class:`AstraClassifier` does, with the model swapped.
+    :doc:`The in-context page </algorithms/in-context>` describes both, and the
+    settings the experiments use, which differ from the defaults here. The
+    worker, ``baselines/qwen/``, starts a vLLM server on this machine's GPU at
+    the first prediction. vLLM runs on Linux only.
 
-    The worker estimates each prediction's FLOPs as 2 per language model
-    parameter per token, and reports its tokens, calls, bad replies,
-    unlabeled rows and the seconds its predictions held the GPU in
+    The worker estimates each prediction's FLOPs, and reports its tokens, calls,
+    bad replies, unlabeled rows and the seconds its predictions held the GPU in
     ``usage_``. Nothing is priced.
 
     Parameters
@@ -1733,16 +1711,8 @@ class QwenClassifier(WorkerClassifier):
         mode: 0.6, 0.95, 20 and 1.5.
     seed : int, default=0
         The server's seed.
-    n_retries : int, default=2
-        How many times a bad reply is asked again.
-    n_failures : int, default=5
-        How many calls in a row that fail outright make the call raise
-        :class:`WorkerError`. Before that, each failure waits, from
-        ``backoff`` seconds and doubling, and tries again.
-    backoff : float, default=30.0
-        The first wait after a failed call, in seconds.
-    call_timeout : float, default=1800.0
-        The seconds one call may take before it counts as failed.
+    n_retries, n_failures, backoff, call_timeout
+        As for :class:`AstraClassifier`.
     max_concurrency : int, default=4
         How many calls run at once.
     max_rows_per_call : int, optional
@@ -1831,16 +1801,9 @@ class QwenClassifier(WorkerClassifier):
 class GemmaClassifier(QwenClassifier):
     """Gemma 4 E2B's labels for each future, from the history in context.
 
-    Gemma 4 E2B is an open-weight language model from Google DeepMind,
-    under Apache-2.0, with 2.3B effective parameters. It runs as
-    :class:`QwenClassifier` does, with the same prompt, reply format, retry
-    rule and records, and only the model swapped. The worker,
-    ``baselines/gemma/``, starts a vLLM server on this machine's GPU at the
-    first prediction. Thinking is off by default. vLLM runs on Linux only.
-
-    The worker estimates each prediction's FLOPs as 2 per language model
-    parameter per token, leaving out the per-layer embedding tables, which
-    are only looked up.
+    It runs as :class:`QwenClassifier` does, with the model swapped, as
+    :doc:`the in-context page </algorithms/in-context>` describes. The worker is
+    ``baselines/gemma/``.
 
     Parameters
     ----------
@@ -1851,8 +1814,9 @@ class GemmaClassifier(QwenClassifier):
     temperature, top_p, top_k, presence_penalty : float, int
         The sampling settings. By default the model card's: 1.0, 0.95 and
         64, with no presence penalty.
-    seed, n_retries, n_failures, backoff, call_timeout, max_concurrency, \
-max_rows_per_call, dtype, max_model_len, start_timeout, api_base
+    seed, n_retries, n_failures, backoff, call_timeout, max_concurrency
+        As for :class:`QwenClassifier`.
+    max_rows_per_call, dtype, max_model_len, start_timeout, api_base
         As for :class:`QwenClassifier`.
     baselines_dir, timeout, log_file
         As for :class:`WorkerClassifier`.

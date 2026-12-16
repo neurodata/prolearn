@@ -15,106 +15,66 @@ _SOLVERS = ("adamw", "sgd", "adagrad")
 
 
 class TorchGRUClassifier(_ContextClassifier):
-    """A GRU that predicts each query from a context of samples.
+    r"""A GRU that predicts each query from a context of samples.
 
-    The context is the latest ``context_length`` samples of the last training
-    call, and of any :meth:`update_context` calls since then. The GRU reads
-    it oldest first, one sample at a time, as its standardized input and its
-    one-hot label. Without ``time_features`` it never sees a step. With them,
-    each context sample's input carries the features of its step, and so
-    does each query's input in the head. A query at step ``s`` sits
-    ``s - r`` steps after the step ``r`` of the context's latest sample, or
-    after step 0 when the context is empty. A head with one hidden layer and
-    a ReLU joins the GRU's final state, the query's input and a learned
-    embedding of that offset, one for each offset from 1 to the horizon of
-    ``weights``. An offset past the horizon takes the horizon's embedding.
-    The GRU runs once per context, and every query on that context reuses its
-    final state.
+    :ref:`The GRU page <arch-gru>` gives its equations with ``rollout=True``,
+    and :ref:`the context agent <the-context-learner>` how it trains and
+    predicts. The roll forward counts steps, so it assumes one sample per step.
 
-    With ``rollout``, the head reads no offset embedding. The GRU instead
-    ticks on from its final state through the steps up to the query's step,
-    one tick per step, each on an empty input of zeros. A context sample's
-    input holds a one-hot label, so it is never all zeros. The head joins
-    the state at the query's step and the query's input. One roll forward
-    per context, to its farthest query, serves every query on it. The roll
-    forward counts steps, so it assumes one sample per step.
+    Without ``rollout``, the GRU stops at the context's latest sample. The head
+    joins its final state, the query's input and a learned embedding of the
+    query's offset, one for each offset from 1 to the horizon of ``weights``.
+    The offset counts from the step of the context's latest sample, or from step
+    0 when the context is empty. An offset past the horizon takes the horizon's
+    embedding.
 
-    Training is that of :class:`prolearn.nn.TorchTransformerClassifier`.
-    Training pairs a context that ends at some step with a later sample as
-    its query. The offset from the context's end to the query is drawn from
-    ``weights``, among the offsets the samples hold, so training weights
-    offsets as the evaluation does. A pair needs a full context, so with
-    ``context_length`` samples or fewer the model keeps its initial weights.
-    One optimizer, named by ``solver``, trains every parameter at
-    ``learning_rate`` with ``weight_decay`` and no schedule.
+    Without ``time_features`` the GRU never sees a step. The context is kept,
+    and the training pairs drawn, as in
+    :class:`prolearn.nn.TorchTransformerClassifier`.
 
     Parameters
     ----------
     hidden_size : int, default=64
-        The width of the GRU's state.
+        The units in each GRU layer, :math:`D_z / L`.
     num_layers : int, default=2
-        The number of stacked GRU layers.
+        The number of stacked GRU layers, :math:`L`.
     offset_width : int, default=64
         The width of the offset embedding.
     head_width : int, default=64
         The width of the head's hidden layer.
     rollout : bool, default=False
         Reach each query by ticking the GRU forward on empty inputs to its
-        step, in place of the offset embedding. It takes no
-        ``time_features``, and ``offset_width`` goes unused.
+        step, in place of the offset embedding. It ticks once per step, so a
+        query 5 steps past the context's latest sample takes 5 ticks. It
+        takes no ``time_features``, and ``offset_width`` goes unused.
     context_length : int, default=64
-        The number of samples a context holds.
-    n_queries : int, default=8
-        The queries per context in :meth:`fit`, and the latest samples that
-        serve as queries in :meth:`partial_fit`.
+        The number of samples a context holds, :math:`N_{\mathrm{c}}`.
     weights : object, optional
-        The weights over offsets, such as :class:`prolearn.weights.UniformWeights`,
-        from which each training query's offset is drawn. Their horizon sets
-        the offsets the head embeds. Required to train.
+        The weights over offsets, :math:`w_\Delta`, such as
+        :class:`prolearn.weights.UniformWeights`. Their horizon sets the
+        offsets the head embeds. Required to train.
     time_features : object, optional
-        A transformer whose ``transform(t)`` returns the features of each
-        step, such as :class:`prolearn.preprocessing.SinusoidalTimeFeatures`.
-        They join each context sample's input and each query's input,
-        unscaled, as in :class:`prolearn.nn.TorchTransformerClassifier`,
-        which fits its copy, ``time_features_``, the same way.
+        As for :class:`prolearn.nn.TorchTransformerClassifier`. The features
+        join each context sample's input and each query's input, unscaled.
     solver : {"adamw", "sgd", "adagrad"}, default="adamw"
-        The optimizer: PyTorch's ``AdamW``, SGD with Nesterov momentum 0.9,
-        or ``Adagrad``, as :class:`prolearn.nn.TorchMLPClassifier` sets them.
+        The optimizer, with no schedule: PyTorch's ``AdamW``, SGD with
+        Nesterov momentum 0.9, or ``Adagrad``, as
+        :class:`prolearn.nn.TorchMLPClassifier` sets them.
     learning_rate : float, default=0.001
         The optimizer's rate.
     weight_decay : float, default=0.01
         The optimizer's weight decay.
-    batch_size : int, default=32
-        The contexts per minibatch in :meth:`fit`.
-    max_iter : int, default=100
-        The most epochs :meth:`fit` takes.
-    tol : float, default=1e-4
-        The least fall in a loss, below the best so far, that counts as an
-        improvement in :meth:`fit`.
-    n_iter_no_change : int, default=10
-        :meth:`fit` stops after this many epochs in a row without an
-        improvement.
-    min_iter : int, default=0
-        Under ``early_stopping``, :meth:`fit` chooses no fewer epochs than
-        this, and the epochs before it do not count against
-        ``n_iter_no_change``. It must not exceed ``max_iter``.
-    early_stopping : bool, default=False
-        Stop :meth:`fit` by prospective risk on the latest steps, not by the
-        training loss, as :class:`prolearn.nn.TorchTransformerClassifier`
-        stops.
-    validation_fraction : float, default=0.2
-        The share of steps held out when ``early_stopping`` is set.
-    validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
-        The loss ``early_stopping`` scores on the held-out samples, as in
-        :class:`prolearn.nn.TorchTransformerClassifier`.
-    random_state : int or None, default=None
-        Seeds the initial weights and the drawn pairs. With an integer seed,
-        each call to :meth:`fit` starts from the same initial weights.
+    n_queries, batch_size, early_stopping, random_state
+        As for :class:`prolearn.nn.TorchTransformerClassifier`, with the same
+        defaults.
+    max_iter, tol, n_iter_no_change, min_iter
+        As for :class:`prolearn.nn.TorchMLPClassifier`, with the same
+        defaults.
+    validation_fraction, validation_loss
+        As for :class:`prolearn.nn.TorchMLPClassifier`, with the same
+        defaults.
     device : str, default="auto"
-        The torch device the network trains and predicts on, such as
-        ``"cpu"``, ``"cuda"`` or ``"mps"``. ``"auto"`` takes CUDA when it is
-        available, then MPS, then the CPU. The initial weights are drawn on
-        the CPU, so a seed gives the same ones on every device.
+        As for :class:`prolearn.nn.TorchMLPClassifier`.
 
     Attributes
     ----------
@@ -126,11 +86,11 @@ class TorchGRUClassifier(_ContextClassifier):
         The number of gradient steps since the model was last set up.
     n_iter_ : int
         The number of epochs of the last call to :meth:`fit`: with
-        ``early_stopping``, the epochs of its final refit.
+        ``early_stopping``, the epochs trained on every sample.
     time_features_ : object or None
         The fitted copy of ``time_features`` that computes the features.
     parameters_ : int
-        The network's weights, the numbers prediction reads.
+        The number of parameters prediction reads.
     model_bytes_ : int
         The bytes of the network's ``state_dict`` as stored, without the
         optimizer's state, the context or the scaler.

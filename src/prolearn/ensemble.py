@@ -27,19 +27,20 @@ __all__ = ["HistGradientBoostingClassifier"]
 
 
 class HistGradientBoostingClassifier(BoostedTreesMixin):
-    """Histogram gradient-boosted trees on inputs and time features.
+    r"""Histogram gradient-boosted trees on inputs and time features.
 
     Each tree is grown by :class:`sklearn.ensemble.HistGradientBoostingClassifier`,
     with the arguments below passed through and scikit-learn's own early
     stopping off. Trees read the inputs and the time features as they are,
-    with no standardizing.
+    with no standardizing. :ref:`The update subroutine <update>` gives the early
+    stopping, with one tree per iteration.
 
     Parameters
     ----------
     learning_rate : float, default=0.1
         The shrinkage of each tree, as in scikit-learn.
     max_iter : int, default=100
-        The most boosting iterations.
+        The most boosting iterations, :math:`I`.
     max_leaf_nodes : int or None, default=31
         The most leaves per tree, as in scikit-learn.
     max_depth : int or None, default=None
@@ -51,38 +52,30 @@ class HistGradientBoostingClassifier(BoostedTreesMixin):
     max_bins : int, default=255
         The most bins per feature, as in scikit-learn.
     early_stopping : {False, "prospective", "classical"}, default=False
-        How :meth:`fit` chooses the number of iterations. ``True`` means
-        ``"prospective"``. :meth:`fit` holds out ``validation_fraction`` of
-        the steps: the latest steps under ``"prospective"``, steps drawn at
-        random under ``"classical"``. It boosts ``max_iter`` trees on the
-        rest, and scores the held-out steps after each iteration: the mean
-        over held-out steps of each step's mean ``validation_loss``. The
-        iteration count that scored least, the fewest on a tie, is kept,
-        among the iterations before ``n_iter_no_change`` in a row fail to
-        beat the best by ``tol``. With the default ``refit=True`` it then
-        refits that many trees on every sample, under either rule. With too
-        few steps to hold any out, it boosts ``max_iter`` trees on every
-        sample.
+        How :meth:`fit` chooses the number of iterations. ``"prospective"``
+        holds out the latest steps, and ``True`` means the same.
+        ``"classical"`` draws the held-out steps at random. The loss is
+        averaged within each held-out step, then over steps. With ``False``,
+        or too few steps to hold any out, it boosts ``max_iter`` trees on
+        every sample.
     validation_fraction : float, default=0.2
-        The share of steps held out when ``early_stopping`` is set.
+        The share of steps held out when ``early_stopping`` is set,
+        :math:`v`.
     validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
-        The loss ``early_stopping`` scores on the held-out steps, named as in
-        ``sklearn.metrics``. ``"zero_one_loss"`` counts a sample whose most
-        probable class is not its label. ``"log_loss"`` is the cross-entropy,
-        the loss the trees boost. A held-out label the search fit never saw
-        has probability 0.
+        As for :class:`prolearn.nn.TorchMLPClassifier`. A held-out label the
+        search fit never saw has probability 0.
     n_iter_no_change : int or None, default=None
-        The patience of the search when ``early_stopping`` is set: it keeps
-        no iteration after this many in a row that do not score ``tol``
-        below the best so far. None searches every iteration. The search
-        still boosts ``max_iter`` trees, so patience changes the choice, not
-        the compute.
+        The patience of the search when ``early_stopping`` is set,
+        :math:`I_{\mathrm p}`: it keeps no iteration after this many in a row
+        that do not score ``tol`` below the best so far. None searches every
+        iteration. The search still boosts ``max_iter`` trees, so patience
+        changes the choice, not the compute.
     tol : float, default=1e-4
         The least fall in the held-out loss, below the best so far, that
-        counts as an improvement under ``n_iter_no_change``.
+        counts as an improvement under ``n_iter_no_change``, :math:`\delta`.
     refit : bool, default=True
         How :meth:`fit` finishes when ``early_stopping`` is set, named after
-        scikit-learn's ``GridSearchCV(refit=True)``. ``True`` refits the
+        scikit-learn's ``GridSearchCV(refit=True)``. ``True`` boosts the
         chosen number of trees on every sample. ``False`` keeps that many
         trees of the fit without the held-out steps. scikit-learn's own
         early stopping also trains without its held-out samples, but keeps

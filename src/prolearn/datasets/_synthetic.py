@@ -181,37 +181,15 @@ def make_bernoulli(
         ``alternating``.
     alternating : bool, default=False
         Use :math:`1 - p` at even steps.
-    samples_per_step : int or distribution, default=1
-        The number of samples at each step: an int fixes it, and a frozen
-        discrete distribution from :mod:`scipy.stats`, such as
-        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
-        may have none. Futures are drawn the same way.
-    checkpoints : sequence of int, optional
-        The steps from which to draw futures, increasing, in ``0..n_steps``.
-        Futures from step 0 start at step 1, before any data.
-    horizon : int, optional
-        The number of future steps :math:`H` in each future.
-    n_futures : int, optional
-        The number of futures :math:`K` drawn from each checkpoint.
-    random_state : int, numpy.random.Generator or None, default=None
-        The seed. The stream is drawn before the futures, so it does not
-        depend on whether futures are asked for.
+    samples_per_step, checkpoints, horizon, n_futures, random_state
+        As for :func:`make_periodic`.
 
     Returns
     -------
     X : ndarray of shape (n_samples, 1)
         The inputs, all ones, one row per sample.
-    y : ndarray of shape (n_samples,)
-        The labels, 0 or 1.
-    t : ndarray of shape (n_samples,)
-        The step of each sample, in ``1..n_steps``, nondecreasing.
-    futures : dict
-        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
-        given. Flat arrays with one row per future sample, ordered by
-        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
-        sample's step, which runs past ``n_steps`` near the end,
-        ``"checkpoint"``, the step it continues from, and ``"future"``, its
-        index in ``0..n_futures - 1``.
+    y, t, futures
+        As for :func:`make_periodic`.
     """
     n_steps = _check_count("n_steps", n_steps)
     if not 0 <= p <= 1:
@@ -270,21 +248,15 @@ def make_periodic(
 ) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
     r"""Draw a stream whose label rule flips every ``period`` steps.
 
-    Each step has ``samples_per_step`` samples, each with :math:`x_t` uniform on
-    :math:`[-2, -1] \cup [1, 2]`. The task :math:`k(t) = \lfloor (t - 1) / P
-    \rfloor \bmod 2` switches every :math:`P` steps, starting at 0, and the
-    label is :math:`y_t = \mathbf 1\{x_t > 0\} \oplus k(t)`: the sign of
-    :math:`x_t` in task 0 and its opposite in task 1. The label is a function
-    of :math:`x_t` and :math:`t`, so the Bayes risk is 0 for any weights over
-    the future. A learner that ignores time is right half the time, on average
-    over a full cycle of :math:`2P` steps.
+    :doc:`The switching page </settings/switching>` defines it. The Bayes risk
+    is 0 for any weights over the future.
 
     Parameters
     ----------
     n_steps : int
         The number of steps :math:`T`.
     period : int, default=20
-        The number of steps :math:`P` between switches.
+        The number of steps :math:`T_{\mathrm{p}}` between switches.
     samples_per_step : int or distribution, default=1
         The number of samples at each step: an int fixes it, and a frozen
         discrete distribution from :mod:`scipy.stats`, such as
@@ -294,7 +266,7 @@ def make_periodic(
         The steps from which to draw futures, increasing, in ``0..n_steps``.
         Futures from step 0 start at step 1, before any data.
     horizon : int, optional
-        The number of future steps :math:`H` in each future.
+        The number of future steps :math:`T_{\mathrm{h}}` in each future.
     n_futures : int, optional
         The number of futures :math:`K` drawn from each checkpoint.
     random_state : int, numpy.random.Generator or None, default=None
@@ -372,16 +344,9 @@ def make_linear_drift(
 ) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
     r"""Draw a stream whose two classes drift at a constant rate.
 
-    Each step has ``samples_per_step`` samples. A fair coin picks one of two
-    unit intervals, :math:`[\epsilon t + 10, \epsilon t + 11]` or
-    :math:`[\epsilon t - 11, \epsilon t - 10]`, and :math:`x_t` is uniform on
-    it, with :math:`\epsilon` the ``slope``. The label is
-    :math:`y_t = \mathbf 1\{x_t < \epsilon t\}`: 1 on the lower interval and 0
-    on the upper. The boundary :math:`\epsilon t` moves at every step and
-    never returns. The label is a function of :math:`x_t` and :math:`t`, so
-    the Bayes risk is 0 for any weights over the future. This is the
-    linear-drift setting of Fig. 3 in Bai et al. (AGI 2025,
-    arXiv 2507.07965).
+    :doc:`The drift page </settings/steep-drift>` defines it. The Bayes risk is 0
+    for any weights over the future. This is the linear-drift setting of Fig. 3
+    in Bai et al. (AGI 2025, arXiv 2507.07965).
 
     Parameters
     ----------
@@ -389,37 +354,15 @@ def make_linear_drift(
         The number of steps :math:`T`.
     slope : float, default=0.1
         The drift :math:`\epsilon` of both intervals per step.
-    samples_per_step : int or distribution, default=1
-        The number of samples at each step: an int fixes it, and a frozen
-        discrete distribution from :mod:`scipy.stats`, such as
-        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
-        may have none. Futures are drawn the same way.
-    checkpoints : sequence of int, optional
-        The steps from which to draw futures, increasing, in ``0..n_steps``.
-        Futures from step 0 start at step 1, before any data.
-    horizon : int, optional
-        The number of future steps :math:`H` in each future.
-    n_futures : int, optional
-        The number of futures :math:`K` drawn from each checkpoint.
-    random_state : int, numpy.random.Generator or None, default=None
-        The seed. The stream is drawn before the futures, so it does not
-        depend on whether futures are asked for.
+    samples_per_step, checkpoints, horizon, n_futures, random_state
+        As for :func:`make_periodic`.
 
     Returns
     -------
     X : ndarray of shape (n_samples, 1)
         The inputs, one row per sample, not rescaled.
-    y : ndarray of shape (n_samples,)
-        The labels, 0 or 1.
-    t : ndarray of shape (n_samples,)
-        The step of each sample, in ``1..n_steps``, nondecreasing.
-    futures : dict
-        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
-        given. Flat arrays with one row per future sample, ordered by
-        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
-        sample's step, which runs past ``n_steps`` near the end,
-        ``"checkpoint"``, the step it continues from, and ``"future"``, its
-        index in ``0..n_futures - 1``.
+    y, t, futures
+        As for :func:`make_periodic`.
     """
     n_steps = _check_count("n_steps", n_steps)
     if isinstance(slope, bool) or not np.isfinite(slope):
@@ -483,20 +426,8 @@ def make_periodic_drift(
 ) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
     r"""Draw a stream whose classes drift and whose labels flip periodically.
 
-    Each step has ``samples_per_step`` samples. A fair coin picks a side
-    :math:`s_t = \pm 1`, and :math:`x_t = \epsilon t + \mu s_t + \varepsilon_t`,
-    with :math:`\epsilon` the ``slope``, :math:`\mu` the ``signal`` and
-    :math:`\varepsilon_t` standard normal, as each coordinate of
-    :func:`make_block_parity`. So each side is a unit-variance Gaussian
-    centered :math:`\mu` above or below the boundary :math:`\epsilon t`, and
-    the two overlap. The task :math:`k(t) = \lfloor (t - 1) / P \rfloor \bmod
-    2` switches every :math:`P` steps, starting at 0, as in
-    :func:`make_periodic`. The label is
-    :math:`y_t = \mathbf 1\{s_t = -1\} \oplus k(t)`: 1 below the boundary in
-    task 0, and 1 above it in task 1. The boundary moves at every step and
-    never returns, and the labels flip every :math:`P` steps. The Bayes rule
-    predicts :math:`\mathbf 1\{x_t < \epsilon t\} \oplus k(t)`, and its risk
-    is :math:`\Phi(-\mu)` at every step, for any weights over the future.
+    :doc:`The periodic drift page </settings/periodic-drift>` defines it, and
+    gives its Bayes rule and risk, which hold for any weights over the future.
 
     Parameters
     ----------
@@ -505,41 +436,19 @@ def make_periodic_drift(
     slope : float, default=0.1
         The drift :math:`\epsilon` of the boundary per step.
     period : int, default=20
-        The number of steps :math:`P` between switches.
+        The number of steps :math:`T_{\mathrm{p}}` between switches.
     signal : float, default=2.0
         The distance :math:`\mu` of each side's mean from the boundary, in
         units of the noise's standard deviation, at least 0.
-    samples_per_step : int or distribution, default=1
-        The number of samples at each step: an int fixes it, and a frozen
-        discrete distribution from :mod:`scipy.stats`, such as
-        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
-        may have none. Futures are drawn the same way.
-    checkpoints : sequence of int, optional
-        The steps from which to draw futures, increasing, in ``0..n_steps``.
-        Futures from step 0 start at step 1, before any data.
-    horizon : int, optional
-        The number of future steps :math:`H` in each future.
-    n_futures : int, optional
-        The number of futures :math:`K` drawn from each checkpoint.
-    random_state : int, numpy.random.Generator or None, default=None
-        The seed. The stream is drawn before the futures, so it does not
-        depend on whether futures are asked for.
+    samples_per_step, checkpoints, horizon, n_futures, random_state
+        As for :func:`make_periodic`.
 
     Returns
     -------
     X : ndarray of shape (n_samples, 1)
         The inputs, one row per sample, not rescaled.
-    y : ndarray of shape (n_samples,)
-        The labels, 0 or 1.
-    t : ndarray of shape (n_samples,)
-        The step of each sample, in ``1..n_steps``, nondecreasing.
-    futures : dict
-        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
-        given. Flat arrays with one row per future sample, ordered by
-        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
-        sample's step, which runs past ``n_steps`` near the end,
-        ``"checkpoint"``, the step it continues from, and ``"future"``, its
-        index in ``0..n_futures - 1``.
+    y, t, futures
+        As for :func:`make_periodic`.
     """
     n_steps = _check_count("n_steps", n_steps)
     if isinstance(slope, bool) or not np.isfinite(slope):
@@ -633,13 +542,14 @@ def make_xor_trunk(
 ) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
     r"""Draw a stream of rotated XOR Trunk samples, the same at every step.
 
-    Trunk (Trunk 1979, IEEE TPAMI) has means :math:`\mu_i = b / \sqrt{2i + 1}`
-    and a diagonal covariance :math:`\Sigma_{ii} = \sigma^2 / \sqrt{d - i}`,
-    for :math:`i = 0, \dots, d - 1`. Let :math:`\tilde\mu` be :math:`\mu` with
+    Trunk (Trunk 1979, IEEE TPAMI) has means :math:`\mu_d = b / \sqrt{2d + 1}`
+    and a diagonal covariance :math:`\Sigma_{dd} = \sigma^2 / \sqrt{D_x - d}`,
+    for :math:`d = 0, \dots, D_x - 1`. Let :math:`\tilde\mu` be :math:`\mu` with
     its odd coordinates negated. Class 0 is the equal mixture of
-    :math:`N(\mu, \Sigma)` and :math:`N(-\mu, \Sigma)`, and class 1 that of
-    :math:`N(\tilde\mu, \Sigma)` and :math:`N(-\tilde\mu, \Sigma)`, with equal
-    priors. Each sample :math:`z` is rotated to :math:`x = Q z` by one
+    :math:`\mathcal N(\mu, \Sigma)` and :math:`\mathcal N(-\mu, \Sigma)`, and
+    class 1 that of :math:`\mathcal N(\tilde\mu, \Sigma)` and
+    :math:`\mathcal N(-\tilde\mu, \Sigma)`, with equal priors. Each sample
+    :math:`z` is rotated to :math:`x = Q z` by one
     Haar-random orthogonal :math:`Q`, drawn from ``rotation_state``, so every
     ``random_state`` shares it. Both classes are symmetric about 0, so every
     linear rule is right half the time. The Bayes rule labels :math:`x` as 1
@@ -653,44 +563,22 @@ def make_xor_trunk(
     n_steps : int
         The number of steps :math:`T`.
     n_features : int, default=51
-        The dimension :math:`d`.
+        The dimension :math:`D_x`.
     mean_scale : float, default=0.5
         The scale :math:`b` of the means.
     noise_scale : float, default=1.0
         The scale :math:`\sigma` of the standard deviations.
     rotation_state : int, default=999
         The seed of the rotation :math:`Q`.
-    samples_per_step : int or distribution, default=1
-        The number of samples at each step: an int fixes it, and a frozen
-        discrete distribution from :mod:`scipy.stats`, such as
-        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
-        may have none. Futures are drawn the same way.
-    checkpoints : sequence of int, optional
-        The steps from which to draw futures, increasing, in ``0..n_steps``.
-        Futures from step 0 start at step 1, before any data.
-    horizon : int, optional
-        The number of future steps :math:`H` in each future.
-    n_futures : int, optional
-        The number of futures :math:`K` drawn from each checkpoint.
-    random_state : int, numpy.random.Generator or None, default=None
-        The seed of the samples. The stream is drawn before the futures, so it
-        does not depend on whether futures are asked for.
+    samples_per_step, checkpoints, horizon, n_futures, random_state
+        As for :func:`make_periodic`.
 
     Returns
     -------
     X : ndarray of shape (n_samples, n_features)
         The inputs, one row per sample.
-    y : ndarray of shape (n_samples,)
-        The labels, 0 or 1.
-    t : ndarray of shape (n_samples,)
-        The step of each sample, in ``1..n_steps``, nondecreasing.
-    futures : dict
-        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
-        given. Flat arrays with one row per future sample, ordered by
-        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
-        sample's step, which runs past ``n_steps`` near the end,
-        ``"checkpoint"``, the step it continues from, and ``"future"``, its
-        index in ``0..n_futures - 1``.
+    y, t, futures
+        As for :func:`make_periodic`.
     """
     n_steps = _check_count("n_steps", n_steps)
     n_features = _check_count("n_features", n_features)
@@ -783,37 +671,19 @@ def make_block_parity(
 ) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
     r"""Draw a stream of block-parity samples, the same at every step.
 
-    The coordinates come in order: one block :math:`B_m` of each size
-    :math:`m` from ``min_block_size`` to ``max_block_size``, then noise
-    coordinates up to ``n_features`` in all. Each sample draws
-    :math:`y \sim \text{Bernoulli}(1/2)` and signs :math:`s_i \in \{-1, 1\}`.
-    Within each block the signs are uniform among the patterns whose product
-    is :math:`2y - 1`, and the noise coordinates' signs are uniform. Then
-    :math:`x_i = \mu s_i + \varepsilon_i` with :math:`\varepsilon_i \sim
-    N(0, 1)` i.i.d. and :math:`\mu` the ``signal``.
-
-    Any set of coordinates that holds no whole block has the same
-    distribution in both classes, so it says nothing of :math:`y`. With
-    blocks of size at least 2, every linear rule is right half the time.
-
-    Each sign has posterior mean :math:`E[s_i \mid x_i] = \tanh(\mu x_i)`,
-    and the coordinates are independent, so block :math:`B_m` has
-    :math:`T_m(x) = \prod_{i \in B_m} \tanh(\mu x_i)` as the posterior mean
-    of :math:`2y - 1`. Used alone, a block of size :math:`m` has Bayes risk
-    :math:`(1 - a^m) / 2`, with :math:`a = E|\tanh(\mu V)|` and
-    :math:`V \sim N(\mu, 1)`. All blocks together, the Bayes rule labels
-    :math:`x` as 1 when :math:`\sum_m \operatorname{artanh} T_m(x) > 0`.
-    Its risk has no closed form, and :func:`block_parity_bayes_risk`
-    computes it. The samples do not depend on the step, so the Bayes risk is
-    the same for any weights over the future. Sparse Parity, in Tomita et al.
-    (2020, JMLR), is one block of uniform inputs.
+    :ref:`The block parity page <block-parity>` defines it, and
+    :func:`block_parity_bayes_risk` computes its Bayes risk, the same for any
+    weights over the future. The coordinates come in order: one block of each
+    size from ``min_block_size`` to ``max_block_size``, then noise coordinates
+    up to ``n_features`` in all. Sparse Parity, in Tomita et al. (2020, JMLR),
+    is one block of uniform inputs.
 
     Parameters
     ----------
     n_steps : int
         The number of steps :math:`T`.
     n_features : int, default=51
-        The number of coordinates :math:`d`, blocks and noise together.
+        The number of coordinates :math:`D_x`, blocks and noise together.
     min_block_size : int, default=2
         The size of the first and smallest block.
     max_block_size : int, default=9
@@ -821,37 +691,15 @@ def make_block_parity(
     signal : float, default=2.0
         The mean's size :math:`\mu`, in units of the noise's standard
         deviation.
-    samples_per_step : int or distribution, default=1
-        The number of samples at each step: an int fixes it, and a frozen
-        discrete distribution from :mod:`scipy.stats`, such as
-        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
-        may have none. Futures are drawn the same way.
-    checkpoints : sequence of int, optional
-        The steps from which to draw futures, increasing, in ``0..n_steps``.
-        Futures from step 0 start at step 1, before any data.
-    horizon : int, optional
-        The number of future steps :math:`H` in each future.
-    n_futures : int, optional
-        The number of futures :math:`K` drawn from each checkpoint.
-    random_state : int, numpy.random.Generator or None, default=None
-        The seed of the samples. The stream is drawn before the futures, so it
-        does not depend on whether futures are asked for.
+    samples_per_step, checkpoints, horizon, n_futures, random_state
+        As for :func:`make_periodic`.
 
     Returns
     -------
     X : ndarray of shape (n_samples, n_features)
         The inputs, one row per sample.
-    y : ndarray of shape (n_samples,)
-        The labels, 0 or 1.
-    t : ndarray of shape (n_samples,)
-        The step of each sample, in ``1..n_steps``, nondecreasing.
-    futures : dict
-        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
-        given. Flat arrays with one row per future sample, ordered by
-        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
-        sample's step, which runs past ``n_steps`` near the end,
-        ``"checkpoint"``, the step it continues from, and ``"future"``, its
-        index in ``0..n_futures - 1``.
+    y, t, futures
+        As for :func:`make_periodic`.
 
     Raises
     ------
@@ -897,14 +745,14 @@ def xor_trunk_bayes_risk(
     r"""The Bayes risk of :func:`make_xor_trunk`, in closed form.
 
     The rotation does not change it, so take :math:`Q = I`. With :math:`w =
-    \Sigma^{-1} \mu`, let :math:`u` and :math:`v` sum :math:`w_i z_i` over the
+    \Sigma^{-1} \mu`, let :math:`u` and :math:`v` sum :math:`w_d z_d` over the
     even and the odd coordinates, counted from 0. The Bayes rule labels
     :math:`z` as 1 when :math:`u` and :math:`v` differ in sign. Given the class
     and the mixture's sign, :math:`u` and :math:`v` are independent normals,
     because they share no coordinate and :math:`\Sigma` is diagonal. Their
     means are :math:`\pm a` and :math:`\pm b`, with the mixture's sign, and
     their variances :math:`a` and :math:`b`, where :math:`a` and :math:`b` sum
-    :math:`\mu_i^2 / \sigma_i^2` over the even and the odd coordinates. The
+    :math:`\mu_d^2 / \sigma_d^2` over the even and the odd coordinates. The
     rule errs when exactly one of them has the wrong sign, so with :math:`p =
     \Phi(-\sqrt a)` and :math:`q = \Phi(-\sqrt b)` the risk is
     :math:`p(1 - q) + q(1 - p)`.
@@ -912,7 +760,7 @@ def xor_trunk_bayes_risk(
     Parameters
     ----------
     n_features : int, default=51
-        The dimension :math:`d`.
+        The dimension :math:`D_x`.
     mean_scale : float, default=0.5
         The scale :math:`b` of the means.
     noise_scale : float, default=1.0
@@ -956,13 +804,17 @@ def block_parity_bayes_risk(
 ) -> float:
     r"""The Bayes risk of :func:`make_block_parity`, to about :math:`10^{-5}`.
 
+    With :math:`T_m(x) = \prod_{d \in B_m} \tanh(\mu x_d)` the posterior mean
+    of :math:`2y - 1` from block :math:`B_m`, the Bayes rule labels :math:`x`
+    as 1 when :math:`\sum_m \operatorname{artanh} T_m(x) > 0`.
+
     Given :math:`y = 1`, every block's sign product is 1, so with
-    :math:`v_i = s_i x_i \sim N(\mu, 1)` i.i.d., each block's statistic is
-    :math:`T_m = \prod_{i \in B_m} \tanh(\mu v_i)`, the blocks are
+    :math:`v_d = s_d x_d \sim \mathcal N(\mu, 1)` i.i.d., each block's statistic is
+    :math:`T_m = \prod_{d \in B_m} \tanh(\mu v_d)`, the blocks are
     independent, and the risk is :math:`P(\sum_m \operatorname{artanh} T_m
     < 0)`. The noise coordinates do not enter. For one block of size
     :math:`m` it is :math:`(1 - a^m) / 2`, with :math:`a = E|\tanh(\mu V)|`
-    and :math:`V \sim N(\mu, 1)`. With ``min_block_size`` and
+    and :math:`V \sim \mathcal N(\mu, 1)`. With ``min_block_size`` and
     ``max_block_size`` both :math:`m`, this computes that formula, with
     :math:`a` by quadrature, so the grid arguments do not enter. For several
     blocks, this computes it on grids: the law of the sign and
@@ -973,7 +825,7 @@ def block_parity_bayes_risk(
     Parameters
     ----------
     n_features : int, default=51
-        The number of coordinates :math:`d`, blocks and noise together. It
+        The number of coordinates :math:`D_x`, blocks and noise together. It
         does not change the risk, and is checked as
         :func:`make_block_parity` checks it.
     min_block_size : int, default=2
@@ -1119,42 +971,20 @@ def make_hierarchical_markov(
 ) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
     r"""Draw the hierarchical Markov stream of De Silva et al. (2024).
 
-    This is Scenario 3 of De Silva et al. (NeurIPS 2024, arXiv 2411.00109),
-    as its code, ``markov4`` in ``SyntheticScenario3``, draws it. Tasks are
-    counted from 0. Step 1 has task 0. Each later step's task comes from the
-    step before: at the start of each block of :math:`P` steps it is reset to
-    task 0, and halfway through the block to task 1. Then, with probability
-    0.2, task 0 moves to task 2. Tasks 1 and 2 keep their task, since the
-    code's move maps each to itself. So the first half of a block holds task
-    0, or task 2 once a jump has happened, and the second half holds task 1.
-    The code's fourth task is never reached.
-
-    Each sample draws :math:`y \sim \text{Bernoulli}(1/2)` and
-    :math:`|x_1|, |x_2|` uniform on :math:`[1, 2]`. The quadrant is
-    :math:`q = (k + y) \bmod 4`, with signs :math:`(-, +)`, :math:`(-, -)`,
-    :math:`(+, -)` and :math:`(+, +)` for :math:`q = 0, 1, 2, 3`. Every
-    sample at a step shares its task. Within each half of a block, the
-    quadrant fixes the label, so the Bayes risk is 0 for a learner that knows
-    the step's place in its block.
+    :doc:`The hierarchical Markov page </settings/hierarchical-markov>` defines
+    it. It follows Scenario 3 of the paper (NeurIPS 2024, arXiv 2411.00109) as
+    its code, ``markov4`` in ``SyntheticScenario3``, draws it, where the fourth
+    task is never reached. Every sample at a step shares its task. The Bayes
+    risk is 0 for an agent that knows the step's place in its block.
 
     Parameters
     ----------
     n_steps : int
         The number of steps :math:`T`.
     period : int, default=20
-        The block length :math:`P`, even. The paper's code uses 20.
-    samples_per_step : int or distribution, default=1
-        The number of samples at each step: an int fixes it, and a frozen
-        discrete distribution from :mod:`scipy.stats`, such as
-        ``scipy.stats.poisson(1)``, draws it afresh at each step, so a step
-        may have none. Futures are drawn the same way.
-    checkpoints : sequence of int, optional
-        The steps from which to draw futures, increasing, in ``0..n_steps``.
-        Futures from step 0 start at step 1, before any data.
-    horizon : int, optional
-        The number of future steps :math:`H` in each future.
-    n_futures : int, optional
-        The number of futures :math:`K` drawn from each checkpoint.
+        The block length :math:`T_{\mathrm{p}}`, even. The paper's code uses 20.
+    samples_per_step, checkpoints, horizon, n_futures
+        As for :func:`make_periodic`.
     random_state : int, numpy.random.Generator or None, default=None
         The seed. The stream is drawn before the futures, so it does not
         depend on whether futures are asked for. The draws differ from the
@@ -1164,18 +994,9 @@ def make_hierarchical_markov(
     -------
     X : ndarray of shape (n_samples, 2)
         The inputs, one row per sample.
-    y : ndarray of shape (n_samples,)
-        The labels, 0 or 1.
-    t : ndarray of shape (n_samples,)
-        The step of each sample, in ``1..n_steps``, nondecreasing.
-    futures : dict
-        Returned only when ``checkpoints``, ``horizon`` and ``n_futures`` are
-        given. Flat arrays with one row per future sample, ordered by
-        checkpoint, then future, then step: ``"X"``, ``"y"``, ``"t"``, the
-        sample's step, which runs past ``n_steps`` near the end,
-        ``"checkpoint"``, the step it continues from, and ``"future"``, its
-        index in ``0..n_futures - 1``. Each future continues from the
-        stream's task at its checkpoint.
+    y, t, futures
+        As for :func:`make_periodic`. Each future continues from the stream's
+        task at its checkpoint.
 
     Raises
     ------
