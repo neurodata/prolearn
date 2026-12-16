@@ -717,6 +717,7 @@ def context_params(
     """What the Transformer and the GRU both record: online, the samples
     each update holds, and in batch, how each fit trains and stops."""
     if mode == "online":
+        assert model.n_queries is not None
         return {"buffer_size": model.context_length + horizon + model.n_queries}
     return {
         "batch_size": model.batch_size,

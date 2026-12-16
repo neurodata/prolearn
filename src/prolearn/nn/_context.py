@@ -45,7 +45,7 @@ class _ContextClassifier(TorchBase):
     """
 
     context_length: int
-    n_queries: int
+    n_queries: int | None
     weights: _Weights | None
     time_features: _TimeFeatures | None
     batch_size: int
@@ -250,6 +250,7 @@ class _ContextClassifier(TorchBase):
         proportional to the weight of its offset, so every sample at a step
         counts. Each context end must reach a row of positive weight.
         """
+        assert self.n_queries is not None
         w = self._offset_weights()
         queries = np.empty((end_steps.size, self.n_queries), dtype=np.int64)
         for b, end in enumerate(end_steps):
@@ -260,6 +261,31 @@ class _ContextClassifier(TorchBase):
             )
         return queries
 
+    def _all_pairs(
+        self,
+        steps: NDArray[np.int64],
+        end_steps: NDArray[np.int64],
+        last_step: int,
+    ) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
+        """Every row each context end step reaches, and its share of the loss.
+
+        Row ``b`` of both arrays belongs to ``end_steps[b]``. Each reached
+        row's share is the weight of its offset over their sum, so a row of
+        shares sums to 1. Where a context reaches fewer rows than another, its
+        last row repeats with a share of 0. Each context end must reach a row
+        of positive weight.
+        """
+        w = self._offset_weights()
+        reach = [self._reach(steps, int(e), last_step, w.size) for e in end_steps]
+        width = max(hi - lo for lo, hi in reach)
+        queries = np.empty((end_steps.size, width), dtype=np.int64)
+        shares = np.zeros((end_steps.size, width))
+        for b, (end, (lo, hi)) in enumerate(zip(end_steps, reach, strict=True)):
+            queries[b] = np.minimum(lo + np.arange(width), hi - 1)
+            weights = w[steps[lo:hi] - end - 1]
+            shares[b, : hi - lo] = weights / weights.sum()
+        return queries, shares
+
     @staticmethod
     def _reach(
         steps: NDArray[np.int64], end: int, last_step: int, horizon: int
@@ -269,16 +295,32 @@ class _ContextClassifier(TorchBase):
         hi = int(np.searchsorted(steps, min(end + horizon, last_step), side="right"))
         return lo, hi
 
-    def _step(self, sequences: Any, targets: Any) -> float:
+    def _step(
+        self,
+        sequences: Any,
+        targets: Any,
+        shares: NDArray[np.float64] | None = None,
+    ) -> float:
+        """One gradient step on the mean loss, or on its ``shares``-weighted sum.
+
+        ``shares`` holds each query's share of its context's loss, and the
+        step is then on the mean over contexts. Returns the loss.
+        """
         torch = self._import_torch()
         self._network.train()
         for optimizer in self._optimizers:
             optimizer.zero_grad()
         logits = self._query_logits(sequences)
-        loss = torch.nn.functional.cross_entropy(
+        losses = torch.nn.functional.cross_entropy(
             logits.reshape(-1, logits.shape[-1]),
             targets.to(logits.device).reshape(-1),
+            reduction="mean" if shares is None else "none",
         )
+        if shares is None:
+            loss = losses
+        else:
+            share = torch.from_numpy(shares.astype(np.float32)).to(logits.device)
+            loss = (share.reshape(-1) * losses).sum() / shares.shape[0]
         loss.backward()
         for optimizer in self._optimizers:
             optimizer.step()
@@ -322,8 +364,10 @@ class _ContextClassifier(TorchBase):
         with probability proportional to its pairs' total weight, and then
         ``n_queries`` queries for each by :meth:`_draw_pairs`. Each (context
         end, query) pair is then drawn with probability proportional to its
-        weight in the loss. Returns the mean training loss, or None when no
-        pair has positive weight.
+        weight in the loss. With ``n_queries=None``, each drawn context scores
+        every row it reaches instead, by :meth:`_all_pairs`, which has the same
+        expected gradient. Returns the mean training loss, or None when no pair
+        has positive weight.
         """
         torch = self._import_torch()
         ends, totals = self._context_weights(steps, last_step)
@@ -337,12 +381,16 @@ class _ContextClassifier(TorchBase):
         total, count = 0.0, 0
         for start in range(0, drawn.size, self.batch_size):
             batch = drawn[start : start + self.batch_size]
-            queries = self._draw_pairs(steps, batch, last_step)
+            shares = None
+            if self.n_queries is None:
+                queries, shares = self._all_pairs(steps, batch, last_step)
+            else:
+                queries = self._draw_pairs(steps, batch, last_step)
             rows = np.searchsorted(steps, batch, side="right")
             sequences = self._sequences(X, labels, steps, rows, queries)
-            loss = self._step(sequences, torch.from_numpy(labels[queries]))
-            total += loss * queries.size
-            count += queries.size
+            loss = self._step(sequences, torch.from_numpy(labels[queries]), shares)
+            total += loss * batch.size
+            count += batch.size
         return total / count if count else None
 
     # Training.
@@ -361,7 +409,8 @@ class _ContextClassifier(TorchBase):
         It minimizes the batch loss of
         :ref:`the context agent <the-context-learner>`. An epoch draws as many
         contexts as the loss has, in minibatches of ``batch_size`` contexts, each
-        with ``n_queries`` queries. Training stops as
+        with ``n_queries`` queries, or every sample within the horizon when it is
+        None. Training stops as
         :class:`prolearn.nn.TorchMLPClassifier` stops, or by the batch held-out
         loss with ``early_stopping``. The latest ``context_length`` samples become
         the context for :meth:`predict`.
@@ -549,6 +598,8 @@ class _ContextClassifier(TorchBase):
             This model.
         """
         torch = self._import_torch()
+        if self.n_queries is None:
+            raise ValueError("partial_fit needs n_queries")
         inputs, labels, steps = self._check(X, y, t)
         assert labels is not None
         if np.any(np.diff(steps) < 0):

@@ -105,7 +105,7 @@ class TorchGRUClassifier(_ContextClassifier):
         head_width: int = 64,
         rollout: bool = False,
         context_length: int = 64,
-        n_queries: int = 8,
+        n_queries: int | None = 8,
         weights: _Weights | None = None,
         time_features: _TimeFeatures | None = None,
         solver: str = "adamw",

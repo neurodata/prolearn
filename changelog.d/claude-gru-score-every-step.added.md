@@ -1,0 +1,1 @@
+`TorchGRUClassifier` and `TorchTransformerClassifier` take `n_queries=None`, with which `fit` scores every sample within the horizon of each context, weighted by its offset, in place of a random draw. The default stays at 8 queries, and `partial_fit` needs a count.

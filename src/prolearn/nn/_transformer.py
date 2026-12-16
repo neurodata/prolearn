@@ -343,9 +343,11 @@ class TorchTransformerClassifier(_ContextClassifier):
         The width of each block's MLP.
     context_length : int, default=64
         The number of samples a context holds, :math:`N_{\mathrm{c}}`.
-    n_queries : int, default=8
+    n_queries : int or None, default=8
         The queries per context in :meth:`fit`, and the latest samples that
-        serve as queries in :meth:`partial_fit`, :math:`N_{\mathrm{b}}`.
+        serve as queries in :meth:`partial_fit`, :math:`N_{\mathrm{b}}`. With
+        None, :meth:`fit` scores every sample within the horizon of each
+        context, weighted by its offset, and :meth:`partial_fit` is refused.
     positions : {"step", "index"}, default="step"
         What the rotary angles count. ``"step"`` uses each token's step.
         ``"index"`` uses each context token's place in the context, oldest
@@ -433,7 +435,7 @@ class TorchTransformerClassifier(_ContextClassifier):
         dim_feedforward: int = 256,
         *,
         context_length: int = 64,
-        n_queries: int = 8,
+        n_queries: int | None = 8,
         positions: str = "step",
         rope_base: float | str = 10000.0,
         rope_stride: int = 1,
