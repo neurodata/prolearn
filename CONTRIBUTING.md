@@ -18,7 +18,7 @@ uv run pre-commit install
 ## Make a change
 
 - Branch from the latest `main`. Keep each pull request to one purpose.
-- Write numpydoc docstrings on every public module, class and function.
+- Write numpydoc docstrings on every public module, class and function. Where a docs page defines an algorithm or a setting, link to the page and use its symbols instead of repeating it. Explain a parameter that several classes share in one of them, and point the others to it.
 - Add tests. CI fails a pull request that lowers coverage by more than 1% from `main`.
 - Add your user-facing changes as files in `changelog.d/`, named as `changelog.d/README.md` says, and leave `CHANGELOG.md` alone.
 

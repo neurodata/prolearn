@@ -318,48 +318,34 @@ def _predict_forward(
 
 
 class TorchTransformerClassifier(_ContextClassifier):
-    """A Transformer that predicts each query from a context of samples.
+    r"""A Transformer that predicts each query from a context of samples.
 
-    Each sample is one token: its input, its label and its step. A query is
-    one more token, with its input and step, and a learned embedding in
-    place of its label. The context is the latest ``context_length`` samples
-    of the last training call, and of any :meth:`update_context` calls since
-    then. Context tokens attend to each other, and each
-    query to the context and to itself only, so queries do not see each
-    other. Attention is rotary, so a query sees its offset to each context
-    sample. The blocks follow nanochat's GPT (``karpathy/nanochat``): QK norm
-    after the rotation, RMSNorm with no learned scale, a squared-ReLU MLP, no
-    biases, learned scales on the residual stream and on the first
-    embedding, and logits capped by ``15 tanh(z / 15)``.
+    :ref:`The Transformer page <arch-transformer>` gives its equations, and
+    :ref:`the context agent <the-context-learner>` how it trains and predicts.
+    With more than one block, the context's tokens also attend to each other. A
+    query attends to the context and to itself only, so queries do not see each
+    other. The blocks follow nanochat's GPT (``karpathy/nanochat``).
 
-    Training pairs a context that ends at some step with a later sample as
-    its query. The offset from the context's end to the query is drawn from
-    ``weights``, among the offsets the samples hold, so training weights
-    offsets as the evaluation does. A pair needs a full context, so with
-    ``context_length`` samples or fewer the model keeps its initial weights.
-    With ``solver="muon"``, Muon trains the blocks' matrices, and AdamW the
-    input layers, the head and the scales, at nanochat's rates times
-    ``learning_rate_scale``. The other solvers train every parameter with one
-    optimizer at ``learning_rate_init``, with weight decay 1e-5, as
-    :class:`prolearn.nn.TorchMLPClassifier` does. No solver has a schedule.
-    Inputs ``X`` are standardized inside the model, as
-    :class:`prolearn.nn.TorchMLPClassifier` standardizes them.
+    The context is the latest ``context_length`` samples of the last training
+    call, and of any :meth:`update_context` calls since then. Training pairs
+    need a full context, so with ``context_length`` samples or fewer the model
+    keeps its initial parameters.
 
     Parameters
     ----------
     d_model : int, default=64
-        The width of each token.
+        The width of each token, :math:`D_z`.
     nhead : int, default=4
         The number of attention heads.
     num_layers : int, default=2
-        The number of blocks.
+        The number of blocks, :math:`K`.
     dim_feedforward : int, default=256
         The width of each block's MLP.
     context_length : int, default=64
-        The number of samples a context holds.
+        The number of samples a context holds, :math:`N_{\mathrm{c}}`.
     n_queries : int, default=8
         The queries per context in :meth:`fit`, and the latest samples that
-        serve as queries in :meth:`partial_fit`.
+        serve as queries in :meth:`partial_fit`, :math:`N_{\mathrm{b}}`.
     positions : {"step", "index"}, default="step"
         What the rotary angles count. ``"step"`` uses each token's step.
         ``"index"`` uses each context token's place in the context, oldest
@@ -370,9 +356,7 @@ class TorchTransformerClassifier(_ContextClassifier):
         The rotary frequencies of each head. A float is the base of the usual
         geometric ladder, ``rope_base ** (-2i / head_dim)``. ``"harmonic"``
         is the ladder ``pi / j`` for ``j = 1, 1 + rope_stride, ...``, one
-        frequency per pair of each head: frequencies of
-        :class:`prolearn.preprocessing.SinusoidalTimeFeatures`, with periods
-        of ``2j`` steps.
+        frequency per pair of each head.
     rope_stride : int, default=1
         The step between the harmonics of the ``"harmonic"`` ladder, so a
         narrow head can span a wide range of periods. Unused otherwise.
@@ -380,69 +364,46 @@ class TorchTransformerClassifier(_ContextClassifier):
         A transformer whose ``transform(t)`` returns the features of each
         step, such as :class:`prolearn.preprocessing.SinusoidalTimeFeatures`.
         They join each token's input, unscaled. A copy with a ``fit(t)``
-        method is fit to the first
-        and last step seen: by :meth:`fit` to its steps, and by
-        :meth:`partial_fit` to every step since the model was set up, though
-        its buffer holds only the latest. Features with a fixed window ignore
-        the steps. The copy is ``time_features_``.
+        method is fit to the first and last step seen: by :meth:`fit` to its
+        steps, and by :meth:`partial_fit` to every step since the model was
+        set up, though its buffer holds only the latest. Features with a
+        fixed window ignore the steps. The copy is ``time_features_``.
     weights : object, optional
-        The weights over offsets, such as :class:`prolearn.weights.UniformWeights`,
-        from which each training query's offset is drawn. Required to train.
+        The weights over offsets, :math:`w_\Delta`, such as
+        :class:`prolearn.weights.UniformWeights`. Required to train.
     solver : {"muon", "sgd", "adagrad", "adamw"}, default="muon"
-        The optimizer. ``"muon"`` is nanochat's recipe: Muon on the blocks'
-        matrices and AdamW on the rest, at nanochat's rates and weight decays.
-        ``"sgd"`` is SGD with momentum 0.9 and Nesterov, ``"adagrad"`` is
-        PyTorch's ``Adagrad`` and ``"adamw"`` is PyTorch's ``AdamW``, each
-        over every parameter, as :class:`prolearn.nn.TorchMLPClassifier`
-        sets them.
+        The optimizer, with no schedule. ``"muon"`` is nanochat's recipe: Muon
+        on the blocks' matrices, and AdamW on the input layers, the head and
+        the scales, at nanochat's rates and weight decays. The others train
+        every parameter with one optimizer, set as in
+        :class:`prolearn.nn.TorchMLPClassifier`, with weight decay 1e-5.
     learning_rate_scale : float, default=1.0
         The factor on every rate. Only used when ``solver="muon"``.
     learning_rate_init : float, default=0.001
         The rate of the single optimizer. Not used when ``solver="muon"``.
     batch_size : int, default=32
         The contexts per minibatch in :meth:`fit`.
-    max_iter : int, default=100
-        The most epochs :meth:`fit` takes.
-    tol : float, default=1e-4
-        The least fall in a loss, below the best so far, that counts as an
-        improvement in :meth:`fit`.
-    n_iter_no_change : int, default=10
-        :meth:`fit` stops after this many epochs in a row without an
-        improvement.
     weight_decay : float, default=0.0
-        Muon's weight decay on the blocks' matrices, under the ``"muon"``
-        solver. The other solvers ignore it.
-    min_iter : int, default=0
-        Under ``early_stopping``, :meth:`fit` chooses no fewer epochs than
-        this, and the epochs before it do not count against
-        ``n_iter_no_change``. It must not exceed ``max_iter``.
+        Muon's weight decay on the blocks' matrices. The other solvers ignore
+        it.
     early_stopping : bool, default=False
-        Stop :meth:`fit` by prospective risk on the latest steps, not by the
-        training loss. :meth:`fit` holds out the latest
-        ``validation_fraction`` of steps, trains on the rest, and after each
-        epoch scores each held-out sample as a query against the context
-        that ends where training ends. Each held-out step's mean
-        ``validation_loss`` is weighted by ``weights`` at its offset,
-        renormalized over the held-out offsets. It then refits from new
-        weights on every sample for the epoch count that scored best. With
-        too few steps to train on, it falls back to the training-loss rule.
-    validation_fraction : float, default=0.2
-        The share of steps held out when ``early_stopping`` is set.
-    validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
-        The loss ``early_stopping`` scores on the held-out samples, named as
-        in ``sklearn.metrics``. ``"zero_one_loss"`` counts a sample whose most
-        probable class is not its label. ``"log_loss"`` is the cross-entropy,
-        the training loss. Training minimizes the cross-entropy either way.
+        Stop :meth:`fit` by the held-out loss on the latest steps, as
+        :ref:`the context agent <the-context-learner>` does, not by the
+        training loss. With too few steps to train on, it falls back to the
+        training loss.
+    max_iter, tol, n_iter_no_change, min_iter
+        As for :class:`prolearn.nn.TorchMLPClassifier`, with the same
+        defaults.
+    validation_fraction, validation_loss
+        As for :class:`prolearn.nn.TorchMLPClassifier`, with the same
+        defaults.
     random_state : int or None, default=None
-        Seeds the initial weights and the drawn pairs. With an integer seed,
-        each call to :meth:`fit` starts from the same initial weights.
+        Seeds the initial parameters and the drawn pairs. With an integer
+        seed, each call to :meth:`fit` starts from the same parameters.
     device : str, default="auto"
-        The torch device the network trains and predicts on, such as
-        ``"cpu"``, ``"cuda"`` or ``"mps"``. ``"auto"`` takes CUDA when it is
-        available, then MPS, then the CPU. The initial weights are drawn on
-        the CPU, so a seed gives the same ones on every device. Training
-        still differs between devices, from the order of float32 sums. On
-        MPS, which has no float64, the rotary angles are float32.
+        As for :class:`prolearn.nn.TorchMLPClassifier`. Training differs
+        between devices, from the order of float32 sums. On MPS, which has no
+        float64, the rotary angles are float32.
 
     Attributes
     ----------
@@ -456,9 +417,9 @@ class TorchTransformerClassifier(_ContextClassifier):
         The number of gradient steps since the model was last set up.
     n_iter_ : int
         The number of epochs of the last call to :meth:`fit`: with
-        ``early_stopping``, the epochs of its final refit.
+        ``early_stopping``, the epochs trained on every sample.
     parameters_ : int
-        The network's weights, the numbers prediction reads.
+        The number of parameters prediction reads.
     model_bytes_ : int
         The bytes of the network's ``state_dict`` as stored, without the
         optimizer's state, the context or the scaler.

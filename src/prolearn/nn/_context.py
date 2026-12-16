@@ -356,17 +356,15 @@ class _ContextClassifier(TorchBase):
         span: tuple[int, int] | None = None,
         classes: ArrayLike | None = None,
     ) -> Self:
-        """Train from new weights on samples and their steps.
+        """Train from new parameters on samples and their steps.
 
-        Each epoch draws as many contexts as there are context ends, in
-        minibatches of ``batch_size`` contexts, each with ``n_queries``
-        queries. Each (context end, query) pair is drawn with probability
-        proportional to its weight in the loss: the weight of its offset,
-        with every sample of a step a query, and every step a context end.
-        Training stops as :class:`prolearn.nn.TorchMLPClassifier` stops, by
-        the training loss or, with ``early_stopping``, by prospective risk on
-        the latest steps. The latest ``context_length`` samples become the
-        context for :meth:`predict`.
+        It minimizes the batch loss of
+        :ref:`the context agent <the-context-learner>`. An epoch draws as many
+        contexts as the loss has, in minibatches of ``batch_size`` contexts, each
+        with ``n_queries`` queries. Training stops as
+        :class:`prolearn.nn.TorchMLPClassifier` stops, or by the batch held-out
+        loss with ``early_stopping``. The latest ``context_length`` samples become
+        the context for :meth:`predict`.
 
         Parameters
         ----------
@@ -528,13 +526,11 @@ class _ContextClassifier(TorchBase):
     ) -> Self:
         """Take one gradient step, with the latest samples as queries.
 
-        The samples given are the online learner's buffer. Each of the latest
-        ``n_queries`` samples is a query, with a context of the
-        ``context_length`` samples that end an offset before it, drawn from
-        ``weights`` among the offsets the buffer holds. A query with no full
-        context is left out, and with none left the call takes no step. The
-        latest ``context_length`` samples become the context for
-        :meth:`predict`.
+        The samples given are the online buffer. The step is on the online loss of
+        :ref:`the context agent <the-context-learner>`, over the latest
+        ``n_queries`` samples. A query with no full context is left out, and with
+        none left the call takes no step. The latest ``context_length`` samples
+        become the context for :meth:`predict`.
 
         Parameters
         ----------

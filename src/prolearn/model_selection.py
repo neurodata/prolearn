@@ -73,37 +73,31 @@ def evaluate_over_time(
     on_predictions: Callable[[dict[str, Any]], object] | None = None,
     resume: Sequence[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    r"""Run a learner through a stream, and evaluate it at checkpoints.
+    r"""Run an agent through a stream, and evaluate it at checkpoints.
 
-    A checkpoint at :math:`t = 0` scores the untrained learner, before any
-    data. In online mode, at each step :math:`t \ge 1` the learner keeps the
-    latest ``buffer_size`` samples, or all of the step's new samples if there
-    are more, and takes one ``partial_fit`` call on them. At a step with no
-    samples it makes no update. In batch mode, it
-    keeps every sample, and at each checkpoint :math:`t` it calls ``fit`` on
-    all of them, with ``span=(1, t)``, which trains from new weights. The span
-    holds every step seen, so time features that fit a window reach step
-    :math:`t` even when it has no samples. Between checkpoints its parameters
-    stay as they are. A batch learner with ``update_context(X, y, *, t)``,
-    such as :class:`prolearn.nn.TorchTransformerClassifier`, takes each
-    step's new samples between checkpoints into the context it predicts
-    from, with no change to its parameters. At each checkpoint, before the
-    update, it predicts the step's own samples with the state from step
-    :math:`t - 1`, which gives the instantaneous risk. A batch learner that
-    has not yet fit on any sample has none, since its state is then the one
-    checkpoint 0 scores. After the update, it
-    predicts every future
-    drawn from :math:`t`, which gives the prospective risk
+    :ref:`The agent <the-learner>` gives the loop and its two modes, and
+    :ref:`the evals page <evals>` defines prospective risk, :math:`\hat R_t`.
 
-    .. math::
+    A checkpoint at :math:`t = 0` scores the untrained agent, before any data.
+    At each later checkpoint, before the update, the agent predicts the step's
+    own samples with the state from step :math:`t - 1`, which gives the
+    instantaneous risk. A batch agent that has not yet fit on any sample has
+    none, since its state is then the one checkpoint 0 scores. After the update,
+    it predicts every future drawn from :math:`t`, which gives the prospective
+    risk.
 
-        \hat R_t = \frac{1}{K} \sum_{k=1}^{K} \sum_{\Delta=1}^{H} w_\Delta\,
-        \mathbf 1\{\hat y^{(k)}_{t+\Delta} \ne y^{(k)}_{t+\Delta}\}.
+    Each online update is one ``partial_fit`` call. At a step with no samples it
+    makes none. Each batch update is one ``fit`` call with ``span=(1, t)``, so
+    time features that fit a window reach step :math:`t` even when it has no
+    samples. A batch agent with ``update_context(X, y, *, t)``, such as
+    :class:`prolearn.nn.TorchTransformerClassifier`, takes each step's new
+    samples between checkpoints into the context it predicts from, with no
+    change to its parameters.
 
     Parameters
     ----------
     estimator : object
-        A learner with ``predict(X, *, t)``, and ``partial_fit(X, y, *, t,
+        An agent with ``predict(X, *, t)``, and ``partial_fit(X, y, *, t,
         classes)`` for online mode or ``fit(X, y, *, t, span, classes)`` for
         batch mode, such as
         :class:`prolearn.prospective.ProspectiveClassifier`. It is trained in
@@ -123,10 +117,11 @@ def evaluate_over_time(
         :class:`prolearn.weights.UniformWeights`. Their horizon must match
         the futures'.
     mode : {"online", "batch"}, default="online"
-        How the learner is trained.
+        How the agent is trained.
     buffer_size : int, default=8
-        The number of latest samples each online update receives. Batch
-        mode ignores it.
+        The number of latest samples each online update receives,
+        :math:`N_{\mathrm{m}}`, or all of the step's new samples if there are
+        more. Batch mode ignores it.
     classes : array-like, optional
         Every label. By default, the labels found in the stream and futures.
     meter : ResourceMeter, optional
@@ -159,7 +154,7 @@ def evaluate_over_time(
         as ``on_checkpoint`` got them. The run picks up after the last of
         them, and ``meter`` must already hold the training totals it had
         then, from :meth:`~prolearn.resources.ResourceMeter.load_state_dict`.
-        In batch mode, the learner, made afresh with the same seed, is refit
+        In batch mode, the agent, made afresh with the same seed, is refit
         without metering on every sample to that checkpoint, which gives back
         the state the stopped run had. In online mode, its state depends on
         every update before it, so the caller must already have loaded the
@@ -168,7 +163,7 @@ def evaluate_over_time(
         checkpoint first, from its record, so a tracker that starts the run
         over still draws its whole curve. ``on_checkpoint`` is not called
         for them. When they cover every checkpoint, they are returned as
-        they are, and the learner is not fit.
+        they are, and the agent is not fit.
 
     Returns
     -------
