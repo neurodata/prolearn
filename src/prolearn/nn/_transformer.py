@@ -237,45 +237,24 @@ def _capped_logits(torch: Any, network: Any, x: Any) -> Any:
 def _forward(
     torch: Any,
     network: Any,
-    sequences: tuple[Any, Any, Any, Any],
-    nhead: int,
-    rope_base: float | tuple[str, int],
-) -> Any:
-    """Every token's capped logits, from features, labels, places and a mask."""
-    features, labels, places, allowed = sequences
-    x = _embed(torch, network, features, labels)
-    head_dim = x.shape[-1] // nhead
-    rotate = _rotation(torch, places, head_dim, rope_base, x.dtype)
-    first = x
-    scales = network["scales"]
-    # step: batch_transformer.think
-    # step: online_transformer.think
-    for i, block in enumerate(network["blocks"]):
-        x = scales["residual"][i] * x + scales["input"][i] * first
-        q, k, v = _heads(torch, block, x, rotate, nhead)
-        scores = q @ k.transpose(-2, -1) / math.sqrt(head_dim)
-        scores = scores.masked_fill(~allowed[:, None], float("-inf"))
-        x = _block_out(torch, block, x, torch.softmax(scores, dim=-1) @ v)
-    return _capped_logits(torch, network, x)
-
-
-def _predict_forward(
-    torch: Any,
-    network: Any,
     context: tuple[Any, Any, Any],
     queries: tuple[Any, Any, Any],
     nhead: int,
     rope_base: float | tuple[str, int],
+    present: Any = None,
 ) -> Any:
-    """Each query's capped logits against one context.
+    """Each query's capped logits against its context, in training and prediction.
 
-    ``context`` and ``queries`` each hold features, labels and places, with a
-    batch of one. Each context token attends to the whole context. Each query
-    attends to the context and to itself. This is the mask that
-    :meth:`TorchTransformerClassifier._sequences` builds for :func:`_forward`,
-    with only the kept entries computed. The context never attends to a
-    query. It runs through the blocks once. Each block keeps its keys and
-    values. Queries go in chunks of ``_PREDICT_CHUNK``.
+    ``context`` and ``queries`` each hold features, labels and places, one row
+    per context. Each context token attends to the whole context. Each query
+    attends to its context and to itself, and only these pairs are computed.
+    The context never attends to a query. It runs through the blocks once.
+    Each block keeps its keys and values. Queries go in chunks of
+    ``_PREDICT_CHUNK``.
+
+    ``present`` marks the context slots that hold a sample, or is None when
+    each does. No token attends to an empty slot but the slot itself, which
+    keeps its softmax defined.
     """
     scales = network["scales"]
     blocks = network["blocks"]
@@ -284,7 +263,14 @@ def _predict_forward(
     root = math.sqrt(head_dim)
     rotate = _rotation(torch, context[2], head_dim, rope_base, x.dtype)
     first = x
+    empty = other_empty = None
+    if present is not None:
+        empty = ~present[:, None, None, :]
+        itself = torch.eye(x.shape[1], dtype=torch.bool, device=x.device)
+        other_empty = empty & ~itself
     cache = []
+    # step: batch_transformer.think
+    # step: online_transformer.think
     for i, block in enumerate(blocks):
         x = scales["residual"][i] * x + scales["input"][i] * first
         # Queries read only the context's keys and values. The last block's
@@ -293,7 +279,10 @@ def _predict_forward(
         q, k, v = _heads(torch, block, x, rotate, nhead, queries=not last)
         cache.append((k, v))
         if not last:
-            weights = torch.softmax(q @ k.transpose(-2, -1) / root, dim=-1)
+            scores = q @ k.transpose(-2, -1) / root
+            if other_empty is not None:
+                scores = scores.masked_fill(other_empty, float("-inf"))
+            weights = torch.softmax(scores, dim=-1)
             x = _block_out(torch, block, x, weights @ v)
     out = []
     for start in range(0, queries[0].shape[1], _PREDICT_CHUNK):
@@ -307,7 +296,10 @@ def _predict_forward(
             context_k, context_v = cache[i]
             # Products, not elementwise sums, so the FLOP meter counts them.
             own = (q.unsqueeze(-2) @ k.unsqueeze(-1)).squeeze(-1)
-            scores = torch.cat([q @ context_k.transpose(-2, -1), own], dim=-1)
+            scores = q @ context_k.transpose(-2, -1)
+            if empty is not None:
+                scores = scores.masked_fill(empty, float("-inf"))
+            scores = torch.cat([scores, own], dim=-1)
             weights = torch.softmax(scores / root, dim=-1)
             mixed = weights[..., :-1] @ context_v + (
                 weights[..., -1:].unsqueeze(-1) @ v.unsqueeze(-2)
@@ -605,7 +597,9 @@ class TorchTransformerClassifier(_ContextClassifier):
 
         ``context_ends[b]`` is one past the last row of context ``b``, which
         holds up to ``context_length`` rows before it. ``queries[b]`` are the
-        rows that serve as its queries.
+        rows that serve as its queries. The tensors are the tokens' features,
+        labels and places, the context's before its queries', and which of the
+        context's slots hold a sample.
         """
         torch = self._import_torch()
         n_contexts, n_queries = queries.shape
@@ -641,25 +635,26 @@ class TorchTransformerClassifier(_ContextClassifier):
                 ],
                 axis=1,
             )
-        tokens = width + n_queries
-        allowed = np.zeros((n_contexts, tokens, tokens), dtype=bool)
-        # Every token may attend to a context sample that is present.
-        allowed[:, :, :width] = present[:, None, :]
-        # Each query also attends to itself, and so does an empty slot, which
-        # keeps its softmax defined. Empty slots are never read.
-        diagonal = np.arange(tokens)
-        allowed[:, diagonal, diagonal] = True
         return (
             self._tensor(torch, features.astype(np.float32)),
             self._tensor(torch, token_labels.astype(np.int64)),
             self._tensor(torch, places.astype(self._place_dtype())),
-            self._tensor(torch, allowed),
+            self._tensor(torch, present),
         )
 
     def _query_logits(self, sequences: tuple[Any, Any, Any, Any]) -> Any:
         torch = self._import_torch()
-        logits = _forward(torch, self._network, sequences, self.nhead, self._ladder())
-        return logits[:, self.context_length :]
+        features, labels, places, present = sequences
+        width = self.context_length
+        return _forward(
+            torch,
+            self._network,
+            (features[:, :width], labels[:, :width], places[:, :width]),
+            (features[:, width:], labels[:, width:], places[:, width:]),
+            self.nhead,
+            self._ladder(),
+            present,
+        )
 
     # Predicting.
 
@@ -690,7 +685,7 @@ class TorchTransformerClassifier(_ContextClassifier):
             return np.empty((0, self.classes_.size))
         self._network.eval()
         with torch.no_grad():
-            logits = _predict_forward(
+            logits = _forward(
                 torch,
                 self._network,
                 *self._prediction_tensors(
@@ -717,7 +712,7 @@ class TorchTransformerClassifier(_ContextClassifier):
         torch = self._import_torch()
         start = max(0, end - self.context_length)
         context = (X[start:end], labels[start:end], steps[start:end])
-        return _predict_forward(
+        return _forward(
             torch,
             self._network,
             *self._prediction_tensors(context, X[held], steps[held]),
