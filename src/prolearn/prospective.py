@@ -79,6 +79,8 @@ class ProspectiveClassifier:
             raise ValueError("t must have one step per row of X")
         if self.time_features_ is None:
             return None
+        # step: batch.perceive
+        # step: online.perceive
         return self.time_features_.transform(steps)
 
     def fit(

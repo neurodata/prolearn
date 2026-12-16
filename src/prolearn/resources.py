@@ -18,7 +18,8 @@ value, so a missing measure is never recorded as zero.
 
 Training readings cover the ``"perceive"`` and ``"learn"`` calls and are
 cumulative from the first call. Inference readings cover the ``"decide"``
-calls since the previous snapshot, as means per predicted sample.
+calls since the previous snapshot, as means per predicted sample. A network
+perceives, thinks and decides in one call, so a ``"decide"`` call holds all three.
 """
 
 from __future__ import annotations

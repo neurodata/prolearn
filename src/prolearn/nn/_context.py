@@ -209,8 +209,8 @@ class _ContextClassifier(TorchBase):
     def _remember(
         self, X: NDArray[np.float64], labels: NDArray[np.int64], steps: NDArray[Any]
     ) -> None:
-        # step: batch_transformer.update_beliefs
-        # step: online_transformer.update_beliefs
+        # step: batch_transformer.perceive
+        # step: online_transformer.perceive
         keep = slice(max(0, steps.size - self.context_length), steps.size)
         self.context_X_ = X[keep].copy()
         self.context_y_ = labels[keep].copy()
@@ -637,7 +637,7 @@ class _ContextClassifier(TorchBase):
         ):
             raise ValueError("t must never decrease, nor precede the context")
         index = self._labels(labels)
-        # step: batch_transformer.update_beliefs
+        # step: batch_transformer.perceive
         self._remember(
             np.concatenate([self.context_X_, inputs]),
             np.concatenate([self.context_y_, index]),

@@ -156,6 +156,8 @@ def _embed(torch: Any, network: Any, features: Any, labels: Any) -> Any:
     ``nn.Embedding``, which only holds the weights. Keeping the module keeps
     the draws of the initial weights, and the names in the state dict.
     """
+    # step: batch_transformer.perceive
+    # step: online_transformer.perceive
     label_rows = _label_rows(torch)[1]
     embedded = label_rows(labels, network["labels"].weight)
     return _norm(torch, network["inputs"](features) + embedded)
@@ -226,6 +228,8 @@ def _block_out(torch: Any, block: Any, x: Any, mixed: Any) -> Any:
 
 
 def _capped_logits(torch: Any, network: Any, x: Any) -> Any:
+    # step: batch_transformer.decide
+    # step: online_transformer.decide
     logits = network["head"](_norm(torch, x))
     return _LOGIT_CAP * torch.tanh(logits / _LOGIT_CAP)
 
@@ -244,6 +248,8 @@ def _forward(
     rotate = _rotation(torch, places, head_dim, rope_base, x.dtype)
     first = x
     scales = network["scales"]
+    # step: batch_transformer.think
+    # step: online_transformer.think
     for i, block in enumerate(network["blocks"]):
         x = scales["residual"][i] * x + scales["input"][i] * first
         q, k, v = _heads(torch, block, x, rotate, nhead)

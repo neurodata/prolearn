@@ -1,11 +1,4 @@
-/* A notation table's Symbol column stays on one line, and widens to fit. */
-.notation table td:first-child,
-.notation table th:first-child {
-  white-space: nowrap;
-  width: 1%;
-}
-
-/* A learner table's Class column stays on one line, and widens to fit. */
+/* An agent table's Class column stays on one line, and widens to fit. */
 .learners table td:first-child,
 .learners table th:first-child {
   white-space: nowrap;

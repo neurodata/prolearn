@@ -158,6 +158,7 @@ class SizeFigure:
     alt: str
     kind: str
     columns: int = 1
+    renames: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -179,8 +180,8 @@ SIZE_PANELS = (
             "batch-ydf-tuned-harmonic",
             "batch-transformer-rope",
             "batch-gru-step",
-            "batch-deepar",
             "batch-deepar-small",
+            "batch-deepar",
         ),
     ),
 )
@@ -405,8 +406,8 @@ PAGES: tuple[Page, ...] = (
                         "periodic-single",
                         (
                             "batch-mlp-harmonic",
-                            "batch-deepar",
                             "batch-deepar-small",
+                            "batch-deepar",
                             "batch-chronos2",
                         ),
                         "Switching",
@@ -415,8 +416,8 @@ PAGES: tuple[Page, ...] = (
                         "linear-drift-steep-single",
                         (
                             "batch-mlp-monomial-ahead",
-                            "batch-deepar",
                             "batch-deepar-small",
+                            "batch-deepar",
                             "batch-chronos2",
                         ),
                         "Drift",
@@ -452,16 +453,17 @@ PAGES: tuple[Page, ...] = (
                 SIZE_PANELS,
                 caption=(
                     "Transformer reaches the lowest late risk. "
-                    "Pro-MLP and Pro-Forest train cheapest. Pro-Oblique Forest (tuned) "
+                    "Pro-MLP and Pro-Forest train cheapest. Pro-Oblique Forest "
                     "stays below 0.05 on every seed, at about 12 times Pro-Forest's "
                     "FLOPs. GRU's late risk varies "
                     "widely across seeds. DeepAR stays near chance, and "
                     "DeepAR (large) falls below it at the highest cost. "
-                    "A dot's area grows with the learner's size, "
+                    "A dot's area grows with the agent's size, "
                     "which the legend gives."
                 ),
                 alt="Late prospective risk against total training FLOPs, per seed",
                 kind="flops",
+                renames=(("Pro-Oblique Forest (tuned)", "Pro-Oblique Forest"),),
             ),
         ),
     ),
@@ -512,13 +514,12 @@ def panel_result(
 
 def figure_names(figure: RiskFigure | SizeFigure) -> dict[str, str]:
     """The renames for a figure: Fourier labels when it holds polynomial
-    arms, and a risk figure's own ``renames``."""
+    arms, and the figure's own ``renames``."""
     polynomial = any(
         ARMS[arm][3] == "polynomial" for p in figure.panels for arm in p.arms
     )
     names = dict(FOURIER) if polynomial else {}
-    if isinstance(figure, RiskFigure):
-        names.update(figure.renames)
+    names.update(figure.renames)
     return names
 
 
@@ -798,9 +799,11 @@ def unique_arms(arms: Sequence[_draw.Arm]) -> list[_draw.Arm]:
 def styled(
     arms: Sequence[_draw.Arm],
 ) -> tuple[dict[tuple[Any, ...], tuple[str, str, str]], dict[tuple[Any, ...], str]]:
-    """Each arm's style and label, fixed across a figure's panels."""
+    """Each arm's style and label, fixed across a figure's panels. The color is
+    the family's, unshaded, as in the risk figures."""
     unique = unique_arms(arms)
-    styles = _draw.colors(unique)
+    palette = {arm.algorithm: _draw.FAMILY_COLORS[arm.family] for arm in unique}
+    styles = _draw.colors(unique, palette)
     names = _draw.labels(unique)
     return (
         {arm_key(a): styles[a] for a in unique},
@@ -1238,16 +1241,12 @@ def full_caption(spec: RiskFigure | SizeFigure, note: str) -> str:
     return " ".join(filter(None, [spec.caption, note]))
 
 
-def figure_block(
-    spec: RiskFigure | SizeFigure, number: int, note: str, made: bool
-) -> str:
+def figure_block(spec: RiskFigure | SizeFigure, note: str, made: bool) -> str:
     """The figure and its caption, as the page includes them."""
     if not made:
-        return f"_**Figure {number}.** No shown runs yet. {spec.caption}_\n"
+        return f"_No shown runs yet. {spec.caption}_\n"
     caption = full_caption(spec, note)
-    return (
-        f"![{spec.alt}](figures/{spec.stem}.svg)\n\n_**Figure {number}.** {caption}_\n"
-    )
+    return f"![{spec.alt}](figures/{spec.stem}.svg)\n\n_{caption}_\n"
 
 
 def reproduce(drawn: Mapping[str, Sequence[str]]) -> str:
@@ -1306,7 +1305,7 @@ def draw_page(
     """
     drawn: dict[str, list[str]] = {}
     entries: list[dict[str, Any]] = []
-    for number, spec in enumerate(page.figures, start=1):
+    for spec in page.figures:
         panels = figure_panels(root, spec)
         entry: dict[str, Any] = {"stem": spec.stem, "panels": panels}
         entries.append(entry)
@@ -1327,7 +1326,7 @@ def draw_page(
             os.replace(partial, path)
         write_whole(
             out / f"{spec.stem}.inc",
-            figure_block(spec, number, note, figure is not None),
+            figure_block(spec, note, figure is not None),
         )
     write_whole(out / f"{page.slug}-reproduce.inc", reproduce(drawn))
     return drawn, entries

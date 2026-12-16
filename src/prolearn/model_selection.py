@@ -318,7 +318,6 @@ def evaluate_over_time(
                 # step: batch_transformer.perceive
                 buffer = np.concatenate([buffer, new])
                 if not refit and new.size and hasattr(estimator, "update_context"):
-                    # step: batch_transformer.update_beliefs
                     estimator.update_context(inputs[new], labels[new], t=steps[new])
                 # Appending and copying samples do no arithmetic.
                 meter.add_flops(0, status="measured")

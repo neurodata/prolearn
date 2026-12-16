@@ -1,9 +1,10 @@
-"""Draw one architecture diagram per learner the experiments run, as SVG.
+"""Draw the home page's schematic and one diagram per learner, as SVG.
 
-A plain circle is a source, a gray rounded box a featurizer (one input), a
-green circle a combiner (two or more inputs), a heavy box a collapsed named
-subgraph, and a blue wire a retained state. Gray wires carry values, and
-numbers on wires are widths. Run from the repository's top:
+A plain circle is an input, whose wires need no label. A box holds the right-hand
+side of the equation it computes, a heavy box is a collapsed named subgraph, and
+a blue wire carries a retained state. Each wire out of a box is labeled with the
+equation's left-hand side. A green bracket spans the boxes of one step of the
+algorithm. Run from the repository's top:
 
     uv run python experiments/draw_architectures.py
 
@@ -23,6 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1] / "docs" / "algorithms" / "architectures"
 GREEN = "#1a9850"
 BLUE = "#2c7fb8"
+PICK = "argmax_{y} f(y | ·)"
+LABEL = "y\N{COMBINING CIRCUMFLEX ACCENT}_{s}"
 
 
 # ---------------------------------------------------------------- text
@@ -105,8 +108,8 @@ class Node:
 class Fig:
     """An SVG figure that collects wires behind and shapes in front."""
 
-    def __init__(self, w: float, h: float) -> None:
-        self.w, self.h = w, h
+    def __init__(self, w: float, h: float, top: float = 0, left: float = 0) -> None:
+        self.w, self.h, self.top, self.left = w, h, top, left
         self.back: list[str] = []
         self.front: list[str] = []
 
@@ -206,30 +209,11 @@ class Fig:
         return Node(x, y, "feat", w=w, h=h)
 
     # wires
-    def wire(
-        self,
-        a: Node,
-        b: Node,
-        kind: str = "v",
-        label: str | None = None,
-        lx: float | None = None,
-        ly: float | None = None,
-        anchor: str = "middle",
-    ) -> None:
+    def wire(self, a: Node, b: Node, kind: str = "v") -> None:
         """Draw a wire from node a to node b. kind: v value, b state."""
         x1, y1 = a.edge_point(b.x, b.y)
         x2, y2 = b.edge_point(a.x, a.y, pad=3.0)
         self.path(f"M {x1:.1f} {y1:.1f} L {x2:.1f} {y2:.1f}", kind)
-        if label:
-            mx = lx if lx is not None else (a.x + b.x) / 2
-            my = ly if ly is not None else (a.y + b.y) / 2 - 5
-            col = {"v": "currentColor", "b": BLUE}[kind]
-            op = ' fill-opacity="0.65"' if kind == "v" else ""
-            self.front.append(
-                f'<text x="{mx:.1f}" y="{my:.1f}" font-size="10.5"'
-                f' text-anchor="{anchor}" fill="{col}"{op}>'
-                f"{rich(label, 10.5)}</text>"
-            )
 
     def path(self, d: str, kind: str = "v") -> None:
         """Draw a path of the given kind: v value, b state."""
@@ -279,6 +263,42 @@ class Fig:
             f' fill="{color}" fill-opacity="{op}">{rich(text, fs)}</text>'
         )
 
+    def tag(
+        self, x: float, y: float, text: str, anchor: str = "start", blue: bool = False
+    ) -> None:
+        """Name the value an arrow carries, beside the arrow."""
+        if blue:
+            self.note(x, y, text, fs=14, anchor=anchor, color=BLUE, op=1)
+        else:
+            self.note(x, y, text, fs=14, anchor=anchor, op=0.8)
+
+    def step(self, x: float, y1: float, y2: float, name: str) -> None:
+        """Bracket the boxes from height y1 to y2 as one step of the algorithm."""
+        self.bracket(f"M {x + 7} {y1} L {x} {y1} L {x} {y2} L {x + 7} {y2}")
+        y = (y1 + y2) / 2 + 4.5
+        self.note(x - 7, y, name, fs=13, anchor="end", color=GREEN, op=1)
+
+    def step_over(self, x1: float, x2: float, y: float, name: str) -> None:
+        """Bracket the boxes from x1 to x2, below height y, as one step."""
+        self.bracket(f"M {x1} {y + 7} L {x1} {y} L {x2} {y} L {x2} {y + 7}")
+        self.note((x1 + x2) / 2, y - 7, name, fs=13, color=GREEN, op=1)
+
+    def bracket(self, d: str) -> None:
+        """Draw a step's bracket."""
+        self.front.append(
+            f'<path d="{d}" fill="none" stroke="{GREEN}" stroke-width="1.6"/>'
+        )
+
+    def decide(self, box: Node, x: float, carried: str) -> float:
+        """Draw the arrow that carries f to the box that picks a label, and the
+        label out of it. Return the height of that box's top."""
+        top = box.y - box.h / 2
+        pick = self.feat(x, top - 46, PICK, w=132, h=32, fs=14)
+        self.path(f"M {x} {top - 2:.1f} L {x} {top - 27:.1f}")
+        self.tag(x + 9, top - 10, carried)
+        self.out_arrow(pick, x, top - 88, LABEL, fs=15)
+        return pick.y - 16
+
     def mono(
         self, x: float, y: float, lines: list[str], fs: float = 10.5, lh: float = 13
     ) -> None:
@@ -322,9 +342,11 @@ class Fig:
 
     def title(self, text: str, sub: str | None = None) -> None:
         """Write the figure's title and an optional subtitle."""
+        middle = (self.w - self.left) / 2
         self.front.append(
-            f'<text x="{self.w / 2}" y="26" text-anchor="middle" font-size="16"'
-            f' font-weight="bold" fill="currentColor">{rich(text, 16)}</text>'
+            f'<text x="{middle}" y="{26 - self.top}" text-anchor="middle"'
+            f' font-size="16" font-weight="bold" fill="currentColor">{rich(text, 16)}'
+            "</text>"
         )
         if sub:
             self.front.append(
@@ -332,45 +354,15 @@ class Fig:
                 f' fill="currentColor" fill-opacity="0.65">{rich(sub, 11)}</text>'
             )
 
-    def legend(self, y: float, items: tuple[str, ...]) -> None:
-        """Draw a legend row of the given item kinds."""
-        spec = {
-            "src": "source",
-            "feat": "featurizer (1 input)",
-            "comb": "combiner (≥2 inputs)",
-        }
-        x = 24
-        for it in items:
-            if it == "src":
-                self.front.append(
-                    f'<circle cx="{x + 9}" cy="{y}" r="9" fill="none"'
-                    ' stroke="currentColor" stroke-width="1.4"/>'
-                )
-            elif it == "feat":
-                self.front.append(
-                    f'<rect x="{x}" y="{y - 9}" width="20" height="18" rx="5"'
-                    ' fill="none" stroke="currentColor" stroke-width="1.6"/>'
-                )
-            elif it == "comb":
-                self.front.append(
-                    f'<circle cx="{x + 9}" cy="{y}" r="9" fill="none"'
-                    f' stroke="{GREEN}" stroke-width="1.8"/>'
-                )
-            label = spec[it]
-            self.front.append(
-                f'<text x="{x + 34}" y="{y + 4}" font-size="11.5"'
-                f' fill="currentColor">{label}</text>'
-            )
-            x += 34 + len(label) * 6.4 + 26
-
     def save(self, name: str) -> None:
         """Write the figure to docs/algorithms/architectures/<name>.svg."""
         marker = (
             'markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"'
             ' markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z"'
         )
+        view = f"{-self.left} {-self.top} {self.w + self.left} {self.h + self.top}"
         head = f"""<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" \
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}" \
 font-family="Helvetica, Arial, sans-serif">
   <style>
     svg {{ color: #222; }}
@@ -389,137 +381,178 @@ font-family="Helvetica, Arial, sans-serif">
 # ---------------------------------------------------------------- figures
 
 
+def main_idea() -> None:
+    """Draw the main idea, modified from Figure 1 of De Silva et al. (NeurIPS 2024)."""
+    f = Fig(680, 372)
+    now, axis = 268, 340
+    columns = (364, 454, 544)
+    f.note(138, 88, "Realized past", fs=15, op=1)
+    f.note(454, 24, "Potential futures", fs=15, op=1)
+    # The past, one stream.
+    f.panel(16, 104, 280, 60, dashed=True)
+    for x, label in ((52, "1"), (122, "2"), (now, "t")):
+        f.source(x, 134, "", r=25)
+        f.note(x, 130, f"x_{{{label}}}", fs=14, op=1)
+        f.note(x, 148, f"y_{{{label}}}", fs=14, op=1)
+    f.note(195, 138, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18)
+    # The futures, one stream per row.
+    for y in (62, 134, 206):
+        for k, x in enumerate(columns, start=1):
+            f.comb(x, y, "", r=25)
+            f.note(x, y - 4, f"x_{{t+{k}}}", fs=13, color=GREEN, op=1)
+            f.note(x, y + 14, f"y_{{t+{k}}}", fs=13, color=GREEN, op=1)
+        f.note(606, y + 4, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18)
+    # The agent turns the past into one prediction for each future step.
+    agent = f.heavy(138, 226, "", w=216, h=46)
+    f.note(138, 222, "Agent", fs=16, op=1)
+    f.note(138, 241, "learn, perceive, think, decide", fs=13, color=GREEN, op=1)
+    f.path(f"M 138 166 L 138 {agent.y - 26}")
+    f.tag(147, 187, "D_{t}")
+    f.tag(147, 282, "y\N{COMBINING CIRCUMFLEX ACCENT}_{s}, for s > t")
+    f.panel(324, 264, 300, 52, dashed=True)
+    f.path(f"M 138 {agent.y + 24} L 138 290 L 320 290")
+    for k, x in enumerate(columns, start=1):
+        f.blue_box(
+            x, 290, f"y\N{COMBINING CIRCUMFLEX ACCENT}_{{t+{k}}}", w=54, h=32, fs=16
+        )
+    f.note(606, 294, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18)
+    # Time.
+    f.back.append(
+        f'<path d="M {now} 44 L {now} 108 M {now} 160 L {now} {axis}" fill="none"'
+        ' stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4"'
+        ' stroke-dasharray="5 4"/>'
+    )
+    f.path(f"M 16 {axis} L 664 {axis}")
+    f.note(now, axis + 20, "t", fs=15, op=1)
+    f.note(664, axis + 20, "time", fs=15, anchor="end", op=1)
+    f.save("main_idea")
+
+
 def mlp() -> None:
     """Draw the Pro-MLP and MLP diagram."""
-    f = Fig(990, 350)
-    f.title(
-        "Pro-MLP: f(y | φ(s), x), two hidden layers of 32",
-        "one sample at a time · input x and 50 Fourier features of its step s · "
-        "2,786 weights with one input and two classes",
-    )
-    f.panel(16, 66, 958, 236)
-    y0 = 170
-    x = f.source(56, 125, "x")
-    s = f.source(56, 225, "s")
-    sx = f.feat(150, 125, "standardize")
-    phi = f.feat(150, 225, "φ(s)")
-    f.note(150, 256, "50 Fourier features of the step")
-    cat = f.comb(262, y0, "concat", r=20, fs=10)
-    w1 = f.feat(355, y0, "W_{1}, b_{1}")
-    r1 = f.feat(445, y0, "ReLU")
-    w2 = f.feat(535, y0, "W_{2}, b_{2}")
-    r2 = f.feat(625, y0, "ReLU")
-    w3 = f.feat(715, y0, "W_{3}, b_{3}")
-    sm = f.feat(810, y0, "softmax")
-    f.wire(x, sx)
-    f.wire(s, phi)
-    f.wire(sx, cat, label="1", lx=212, ly=136)
-    f.wire(phi, cat, label="50", lx=214, ly=218)
-    f.wire(cat, w1, label="51", lx=304, ly=y0 - 6)
-    f.wire(w1, r1, label="32", lx=400, ly=y0 - 6)
-    f.wire(r1, w2)
-    f.wire(w2, r2, label="32", lx=580, ly=y0 - 6)
-    f.wire(r2, w3)
-    f.wire(w3, sm, label="2", lx=762, ly=y0 - 6)
-    f.out_arrow(sm, 880, y0, "f(y | φ(s), x)")
-    for xx, t in (
-        (355, "51 → 32 · 1,664"),
-        (535, "32 → 32 · 1,056"),
-        (715, "32 → 2 · 66"),
+    f = Fig(680, 424, top=66)
+    c = 340
+    f.title("Pro-MLP: two hidden layers, on the input and its step")
+    v = f.feat(c, 292, "(std(x_{s}), φ(s))", w=220, h=32, fs=14)
+    for cx, label, name in (
+        (270, "x_{s}", "the query's input"),
+        (410, "s", "the query's step"),
     ):
-        f.note(xx, y0 + 34, t)
-    f.note(56, 98, "input", fs=10)
-    f.note(56, 198, "step", fs=10)
-    f.note(
-        30,
-        284,
-        "MLP, with no prefix, drops this branch: 1 input, 1,186 weights",
-        anchor="start",
-        fs=10.5,
-        op=0.8,
-    )
-    f.legend(328, ("src", "feat", "comb"))
+        source = f.source(cx, 364, label, r=19, fs=15)
+        f.note(cx, 404, name, fs=13, op=0.8)
+        f.path(f"M {cx} {source.y - 21} L {cx} 311")
+    h1 = f.feat(c, 220, "ReLU(W_{1} z^{(0)} + c_{1})", w=176, h=32, fs=14)
+    h2 = f.feat(c, 148, "ReLU(W_{2} z^{(1)} + c_{2})", w=176, h=32, fs=14)
+    out = f.feat(c, 76, "argmax softmax(W_{3} z^{(2)} + c_{3})", w=244, h=32, fs=14)
+    for a, b, name in ((v, h1, "z^{(0)}"), (h1, h2, "z^{(1)}"), (h2, out, "z^{(2)}")):
+        f.wire(a, b)
+        f.tag(c + 9, (a.y + b.y) / 2 + 5, name)
+    f.out_arrow(out, c, 34, LABEL, fs=15)
+    f.step(200, 60, 92, "decide (f)")
+    f.step(200, 132, 308, "perceive (h)")
     f.save("mlp")
 
 
 def transformer() -> None:
     """Draw the Transformer, from samples to prediction, with attention as one box."""
-    f = Fig(680, 420)
-    script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
+    f = Fig(680, 420, top=-10, left=84)
     star = "\N{BLACK STAR}"
     f.title("Transformer: the query's token reads the context's tokens")
     y_in, y_tok, y_att, q = 344, 274, 198, 510
-    f.heavy(340, y_att, "attention block (Figure 2)", w=640, h=44, fs=16)
+    f.heavy(340, y_att, "attention block, drawn below", w=640, h=44, fs=16)
     for cx, r, inputs, x, y in (
         (170, "r", "x_{r}, y_{r}", "x_{r}", "y_{r}"),
-        (q, "s", f"x, {star}", "x", star),
+        (q, "s", f"x_{{s}}, {star}", "x_{s}", star),
     ):
-        inp = f.feat(cx, y_in, inputs, w=84, h=32, fs=14)
-        token = f"a_{{{r}}} = RMSNorm(W_{{in}} std({x}) + E({y}))"
-        tok = f.feat(cx, y_tok, token, w=292, h=32, fs=14)
+        inp = f.source(cx, y_in, inputs, r=24, fs=13)
+        token = f"RMSNorm(W_{{in}} std({x}) + E({y}))"
+        tok = f.feat(cx, y_tok, token, w=256, h=32, fs=14)
         f.wire(inp, tok)
         f.path(f"M {cx} {y_tok - 18} L {cx} {y_att + 25}")
-        f.note(cx + 9, 243, "a_{" + r + "}", fs=14, anchor="start", op=0.8)
-    f.note(170, 384, "each context step r, from t₀ to t", fs=13, op=0.8)
-    f.note(q, 384, "the query, at step s, with no label yet", fs=13, op=0.8)
-    head = f.feat(q, 130, "c = 15 tanh(W_{head} RMSNorm(z) / 15)", w=272, h=32, fs=14)
-    label = "f(· | s, x, " + script_k + "_{t}) = softmax(c)"
-    soft = f.feat(q, 76, label, w=212, h=32, fs=14)
+        f.note(cx + 9, 243, "z_{" + r + "}", fs=14, anchor="start", op=0.8)
+    f.note(170, 388, "each context step r, from t₀ to t", fs=13, op=0.8)
+    f.note(q, 388, "the query, at step s, with no label yet", fs=13, op=0.8)
+    head = f.feat(
+        q,
+        130,
+        "argmax softmax(15 tanh(W_{head} RMSNorm(z\N{PRIME}_{s}) / 15))",
+        w=318,
+        h=32,
+        fs=13,
+    )
     f.path(f"M {q} {y_att - 24} L {q} 149")
-    f.note(q + 9, 167, "z", fs=14, anchor="start", op=0.8)
-    f.wire(head, soft)
+    f.note(q + 9, 167, "z\N{PRIME}_{s}", fs=14, anchor="start", op=0.8)
+    f.out_arrow(head, q, 88, LABEL, fs=15)
+    f.step(322, 114, 146, "decide (f)")
+    f.step(8, 176, 220, "think (g)")
+    f.step(8, 258, 290, "perceive (h)")
     f.save("transformer")
 
 
 def transformer_block() -> None:
     """Draw the Transformer's attention block, for the query's token."""
-    f = Fig(680, 496)
+    f = Fig(680, 496, left=70)
     f.title("The attention block, for the query's token")
     q, k, v = 148, 374, 556
-    bar = "a\N{COMBINING MACRON}"
+    bar = "z\N{COMBINING MACRON}"
     y_a, y_norm, y_qkv, y_p, y_b, y_z = 430, 366, 300, 234, 168, 102
-    a_s = f.source(q, y_a, "a_{s}", r=19, fs=15)
-    a_r = f.source(k, y_a, "a_{r}", r=19, fs=15)
+    a_s = f.source(q, y_a, "z_{s}", r=19, fs=15)
+    a_r = f.source(k, y_a, "z_{r}", r=19, fs=15)
     f.note(q, 470, "the query's token", fs=13, op=0.8)
     f.note(k, 470, "each token, the context's and the query's", fs=13, op=0.8)
-    norm_s = f.feat(q, y_norm, bar + "_{s} = RMSNorm(λ a_{s})", w=174, h=32, fs=14)
-    norm_r = f.feat(k, y_norm, bar + "_{r} = RMSNorm(λ a_{r})", w=174, h=32, fs=14)
+    norm_s = f.feat(q, y_norm, "RMSNorm(λ z_{s})", w=140, h=32, fs=14)
+    norm_r = f.feat(k, y_norm, "RMSNorm(λ z_{r})", w=140, h=32, fs=14)
     f.wire(a_s, norm_s)
     f.wire(a_r, norm_r)
     to_q = f.feat(
-        q, y_qkv, "q = 1.2 RMSNorm(R(W_{Q} " + bar + "_{s}, s))", w=212, h=32, fs=13
+        q, y_qkv, "1.2 RMSNorm(R(W_{Q} " + bar + "_{s}, s))", w=212, h=32, fs=13
     )
     to_k = f.feat(
-        k, y_qkv, "k_{r} = 1.2 RMSNorm(R(W_{K} " + bar + "_{r}, r))", w=218, h=32, fs=13
+        k, y_qkv, "1.2 RMSNorm(R(W_{K} " + bar + "_{r}, r))", w=218, h=32, fs=13
     )
-    f.feat(v, y_qkv, "v_{r} = W_{V} " + bar + "_{r}", w=110, h=32, fs=14)
+    f.feat(v, y_qkv, "W_{V} " + bar + "_{r}", w=76, h=32, fs=14)
     f.wire(norm_s, to_q)
     f.wire(norm_r, to_k)
-    f.path(f"M {k + 89} {y_norm} L {v} {y_norm} L {v} {y_qkv + 19}")
+    f.tag(q + 9, 338, bar + "_{s}")
+    f.tag(k + 9, 338, bar + "_{r}")
+    f.tag(v + 9, 338, bar + "_{r}")
+    f.path(f"M {k + 72} {y_norm} L {v} {y_norm} L {v} {y_qkv + 19}")
     f.feat(
         261,
         y_p,
-        "p_{r} = exp(q · k_{r} / √M) / Σ_{r\N{PRIME}} exp(q · k_{r\N{PRIME}} / √M)",
-        w=356,
+        "exp(q · k_{r} / √D_{z}) / Σ_{r\N{PRIME}} exp(q · k_{r\N{PRIME}} / √D_{z})",
+        w=330,
         h=32,
         fs=14,
     )
     f.path(f"M {q} {y_qkv - 18} L {q} {y_p + 19}")
     f.path(f"M {k} {y_qkv - 18} L {k} {y_p + 19}")
-    b = f.heavy(k, y_b, "b = λ a_{s} + W_{O} Σ_{r} p_{r} v_{r}", w=232, h=36, fs=15)
+    f.tag(q + 9, 272, "q")
+    f.tag(k + 9, 272, "k_{r}")
+    f.tag(v + 9, 272, "v_{r}")
+    f.tag(k + 9, 207, "p_{r}")
+    f.tag(k + 9, 140, "o")
+    b = f.heavy(k, y_b, "λ z_{s} + W_{O} Σ_{r} p_{r} v_{r}", w=200, h=36, fs=15)
     f.path(f"M {k} {y_p - 18} L {k} {y_b + 21}")
-    f.path(f"M {v} {y_qkv - 18} L {v} {y_b} L {k + 121} {y_b}")
-    f.path(f"M {q - 22} {y_a} L 22 {y_a} L 22 {y_b} L {k - 121} {y_b}")
-    z = f.feat(k, y_z, "z = b + W_{2} ReLU(W_{1} RMSNorm(b))^{2}", w=272, h=32, fs=14)
+    f.path(f"M {v} {y_qkv - 18} L {v} {y_b} L {k + 105} {y_b}")
+    f.path(f"M {q - 22} {y_a} L 22 {y_a} L 22 {y_b} L {k - 105} {y_b}")
+    z = f.feat(
+        k,
+        y_z,
+        "o + W_{2} ReLU(W_{1} RMSNorm(o))^{2}",
+        w=250,
+        h=32,
+        fs=14,
+    )
     f.wire(b, z)
-    f.out_arrow(z, k, 64, "to the head", fs=14)
+    f.out_arrow(z, k, 64, "z\N{PRIME}_{s}, to the head", fs=14)
+    f.step(6, 86, 382, "think (g)")
     f.save("transformer_block")
 
 
 def gru() -> None:
     """Draw the GRU diagram, with each step's GRU as one box."""
-    f = Fig(680, 396)
-    script_k = "\N{MATHEMATICAL SCRIPT CAPITAL K}"
+    f = Fig(680, 396, top=-20, left=84)
     f.title("GRU: reads the context, then ticks on to the query's step")
     y_gru, y_in = 228, 306
     cells: list[Node] = []
@@ -538,43 +571,50 @@ def gru() -> None:
         cells.append(cell)
     for a, b in pairwise(cells):
         f.wire(a, b, kind="b")
-    for x, label in ((173, "⋯"), (340, "z_{t}"), (507, "⋯")):
-        f.note(x, y_gru - 10, label, fs=14, color=BLUE, op=1)
+    minus = "\N{MINUS SIGN}"
+    for mid, label in (
+        (173, "⋯ z_{t" + minus + "1}"),
+        (340, "z_{t}"),
+        (507, "⋯ z_{s" + minus + "1}"),
+    ):
+        f.tag(mid, y_gru - 10, label, anchor="middle", blue=True)
     f.note(173, 374, "read the context, oldest first", fs=13, op=0.8)
     f.note(507, 374, "tick on, with empty inputs", fs=13, op=0.8)
-    q, top = 555, "z\N{COMBINING MACRON}_{s}"
-    x = f.feat(340, 142, "std(x)", w=64, h=32, fs=14)
-    f.note(340, 116, "the query's input", fs=13, op=0.8)
-    hidden = f.feat(
-        q, 142, "h_{1} = ReLU(W_{1} (" + top + ", std(x)) + b_{1})", w=236, h=32, fs=14
+    q, top = 488, "z\N{COMBINING MACRON}_{s}"
+    x = f.source(262, 142, "x_{s}", r=19, fs=15)
+    f.note(262, 112, "the query's input", fs=13, op=0.8)
+    inner = "ReLU(W_{1} (" + top + ", std(x_{s})) + c_{1})"
+    out = f.feat(
+        q, 142, "argmax softmax(W_{2} " + inner + " + c_{2})", w=352, h=32, fs=14
     )
-    label = "f(· | s, x, " + script_k + "_{t}) = softmax(W_{2} h_{1} + b_{2})"
-    out = f.feat(q, 76, label, w=236, h=32, fs=13)
-    f.wire(x, hidden)
+    f.wire(x, out)
     f.path("M 591 204 L 591 161")
     read = top + ", the top layer of z_{s}"
     f.note(582, 188, read, fs=13, anchor="end", color=BLUE, op=1)
-    f.wire(hidden, out)
+    f.out_arrow(out, q, 100, LABEL, fs=15)
+    f.step(206, 126, 158, "decide (f)")
+    f.step(8, 206, 250, "think (g)")
+    f.step(8, 290, 322, "perceive (h)")
     f.save("gru")
 
 
 def gru_layer() -> None:
     """Draw what one layer of the GRU computes at one step."""
-    f = Fig(680, 372)
+    f = Fig(680, 372, left=56)
     old, cand, dot = "z", "z\N{COMBINING TILDE}", "\N{CIRCLED DOT OPERATOR}"
     new, reset = "z\N{PRIME}", "\N{GREEK SMALL LETTER ALPHA}"
     sigma = "\N{GREEK SMALL LETTER SIGMA}"
     f.title("Inside the GRU: one layer, at one step")
     y_in, y_gate, y_cand, y_new = 316, 236, 168, 100
-    f.feat(340, y_in, "v, z", w=72, h=32, fs=14)
-    f.note(340, 350, "the layer's input and its old state", fs=13, op=0.8)
+    f.source(340, y_in, "v, z", r=22, fs=14)
+    f.note(340, 356, "the layer's input and its old state", fs=13, op=0.8)
     for cx, gate in ((142, reset), (540, "β")):
-        label = f"{gate} = {sigma}(W_{{{gate}}} (v, z) + b_{{{gate}}})"
-        f.feat(cx, y_gate, label, w=196, h=32, fs=14)
+        label = f"{sigma}(W_{{{gate}}} (v, z) + c_{{{gate}}})"
+        f.feat(cx, y_gate, label, w=160, h=32, fs=14)
     f.feat(
         186,
         y_cand,
-        f"{cand} = tanh(W_{{v}} v + b_{{v}} + {reset} {dot} (W_{{z}} z + b_{{z}}))",
+        f"tanh(W_{{v}} v + c_{{v}} + {reset} {dot} (W_{{z}} z + c_{{z}}))",
         w=284,
         h=32,
         fs=14,
@@ -583,44 +623,51 @@ def gru_layer() -> None:
     mix = f.heavy(
         340,
         y_new,
-        f"{new} = β {dot} {old} + (1 {minus} β) {dot} {cand}",
-        w=236,
+        f"β {dot} {old} + (1 {minus} β) {dot} {cand}",
+        w=200,
         h=36,
         fs=15,
     )
-    f.path(f"M 302 {y_in} L 142 {y_in} L 142 {y_gate + 19}")
-    f.path(f"M 378 {y_in} L 540 {y_in} L 540 {y_gate + 19}")
-    f.path(f"M 316 {y_in - 18} L 316 {y_cand + 19}")
-    f.path(f"M 352 {y_in - 18} L 352 {y_new + 21}")
+    f.path(f"M 317 {y_in - 7} L 142 {y_gate + 19}")
+    f.path(f"M 364 {y_in - 7} L 540 {y_gate + 19}")
+    f.path(f"M 324 {y_in - 18} L 324 {y_cand + 19}")
+    f.path(f"M 352 {y_in - 21} L 352 {y_new + 21}")
     f.path(f"M 142 {y_gate - 18} L 142 {y_cand + 19}")
     f.path(f"M 270 {y_cand - 18} L 270 {y_new + 21}")
-    f.path(f"M 540 {y_gate - 18} L 540 {y_new} L 461 {y_new}")
-    f.note(151, 284, "reset gate", fs=13, anchor="start", op=0.8)
-    f.note(531, 284, "update gate", fs=13, anchor="end", op=0.8)
-    f.note(361, 208, "z", fs=14, anchor="start", op=0.8)
-    f.out_arrow(mix, 340, 62, "the layer's new state", fs=14)
+    f.path(f"M 540 {y_gate - 18} L 540 {y_new} L 445 {y_new}")
+    f.note(128, 274, "reset gate", fs=13, anchor="end", op=0.8)
+    f.note(554, 274, "update gate", fs=13, anchor="start", op=0.8)
+    f.tag(151, 207, reset)
+    f.tag(279, 139, cand)
+    f.tag(549, 168, "β")
+    f.out_arrow(mix, 340, 62, new + ", the layer's new state", fs=14)
+    f.step(26, 82, 252, "think (g)")
     f.save("gru_layer")
 
 
 def deepar() -> None:
     """Draw the DeepAR diagram, with each step's LSTM as one box."""
-    f = Fig(680, 424)
+    f = Fig(680, 424, top=84, left=70)
     minus = "\N{MINUS SIGN}"
     f.title("DeepAR: forecasts a step, then reads its own mean as the label")
     y_out, y_lstm, y_in = 172, 250, 330
     lstms: list[Node] = []
     heads: list[Node] = []
-    for cx, r, last in (
-        (90, "t", "y_{t" + minus + "1}"),
-        (257, "t+1", "y_{t}"),
-        (424, "t+2", "μ_{t+1}"),
-        (591, "s", "μ_{s" + minus + "1}"),
+    for cx, r, before, label in (
+        (90, "t", "t" + minus + "1", "y"),
+        (257, "t+1", "t", "y"),
+        (424, "t+2", "t+1", "μ"),
+        (591, "s", "s" + minus + "1", "μ"),
     ):
+        last = f"{label}_{{{before}}}"
         inp = f.feat(cx, y_in, last + ", x_{" + r + "}", w=100, h=32, fs=14)
         cell = f.heavy(cx, y_lstm, "LSTM", w=104, h=44, fs=17)
-        head = f.feat(cx, y_out, "W, b", w=64, h=32, fs=14)
+        top = "z\N{COMBINING MACRON}_{" + r + "}"
+        head = f.feat(cx, y_out, f"W {top} + c", w=96, h=32, fs=14)
         f.wire(inp, cell)
         f.wire(cell, head)
+        f.tag(cx + 9, 297, f"y\N{COMBINING TILDE}_{{{before}}}, x_{{{r}}}")
+        f.tag(cx + 9, 213, top)
         f.note(cx, 370, "step " + r, fs=13, op=0.8)
         if r != "s":
             f.out_arrow(head, cx, 136, "μ_{" + r + "}", fs=14)
@@ -628,38 +675,59 @@ def deepar() -> None:
         heads.append(head)
     for a, b in pairwise(lstms):
         f.wire(a, b, kind="b")
-    f.note(173, y_lstm - 10, "z_{t}", fs=14, color=BLUE, op=1)
-    f.note(507, y_lstm - 10, "⋯", fs=14, color=BLUE, op=1)
-    f.path(f"M 291 {y_out} L 340 {y_out} L 340 {y_in} L 371 {y_in}")
-    clip = f.feat(591, 112, "clip to [0, 1]", w=116, h=32, fs=14)
-    f.wire(heads[-1], clip)
+    for mid, state in (
+        (173, "z_{t}"),
+        (340, "z_{t+1}"),
+        (507, "⋯ z_{s" + minus + "1}"),
+    ):
+        f.tag(mid, y_lstm - 10, state, anchor="middle", blue=True)
+    f.path(f"M 307 {y_out} L 322 {y_out} L 322 {y_in} L 371 {y_in}")
+    f.tag(331, 322, "μ_{t+1}")
+    clip = f.feat(
+        591,
+        104,
+        "min(1, max(0, μ_{s}))",
+        w=160,
+        h=32,
+        fs=14,
+    )
+    f.path(f"M 591 {heads[-1].y - 18} L 591 123")
     f.note(600, 146, "μ_{s}", fs=14, anchor="start", op=0.8)
-    f.out_arrow(clip, 591, 74, "f(1 | s, x_{1:s}, y_{1:t})", fs=15)
+    picked = f.decide(clip, 591, "f(1 | z\N{COMBINING MACRON}_{s})")
     f.note(90, 400, "the last known step", fs=13, op=0.8)
     f.note(424, 400, "the forecast", fs=13, op=0.8)
+    f.step(22, picked, 188, "decide (f)")
+    f.step(22, 228, 272, "think (g)")
+    f.step(22, 314, 346, "perceive (h)")
     f.save("deepar")
 
 
 def chronos2() -> None:
     """Draw what prolearn does with Chronos-2."""
-    f = Fig(680, 220)
+    f = Fig(736, 220)
     f.title("Chronos-2 forecasts the labels, and prolearn reads its median")
-    ys = f.feat(80, 84, "y_{1:t}", w=88, h=32, fs=14)
-    xs = f.feat(80, 160, "x_{1:t+H}", w=88, h=32, fs=14)
-    f.note(80, 118, "the labels so far", fs=13, op=0.8)
-    f.note(80, 194, "known in the future", fs=13, op=0.8)
-    model = f.heavy(250, 122, "Chronos-2", w=124, h=44, fs=17)
-    read = f.feat(418, 122, "median, clip to [0, 1]", w=164, h=32, fs=14)
-    f.wire(ys, model)
-    f.wire(xs, model)
-    f.wire(model, read)
-    f.out_arrow(read, 530, 122, "f(1 | s, x_{1:t+H}, y_{1:t})", fs=14)
+    f.source(64, 86, "y_{1:t}", r=24, fs=14)
+    f.source(64, 160, "x", r=26, fs=13)
+    f.note(20, 126, "the labels so far", fs=13, anchor="start", op=0.8)
+    f.note(20, 203, "known through step t + T_{h}", fs=13, anchor="start", op=0.8)
+    f.heavy(230, 122, "Chronos-2", w=116, h=108, fs=17)
+    f.path("M 90 86 L 169 86")
+    f.path("M 92 160 L 169 160")
+    read = f.feat(410, 122, "min(1, max(0, q_{0.5}))", w=158, h=32, fs=14)
+    pick = f.feat(614, 122, PICK, w=118, h=32, fs=14)
+    f.wire(read, pick)
+    f.path("M 290 122 L 331 122")
+    f.tag(311, 112, "q_{0.5}", anchor="middle")
+    f.out_arrow(pick, 696, 122, LABEL, fs=15)
+    f.tag(522, 112, "f(1 | q_{0.5})", anchor="middle")
+    f.step_over(172, 288, 58, "perceive (h), think (g)")
+    f.step_over(331, 673, 94, "decide (f)")
     f.save("chronos2")
 
 
 def chronos2_model() -> None:
     """Draw Chronos-2's published architecture."""
-    f = Fig(680, 440)
+    f = Fig(680, 492, left=70)
     times = "\N{MULTIPLICATION SIGN}"
     f.title("Inside Chronos-2: both series pass the same blocks")
     y_blocks = 150
@@ -673,21 +741,30 @@ def chronos2_model() -> None:
     )
     for cx, series, name in (
         (180, "y_{1:t}", "the label series"),
-        (500, "x_{1:t+H}", "the input series"),
+        (500, "x", "the input series, through step t + T_{h}"),
     ):
         boxes = [
-            f.feat(cx, 376, series, w=88, h=32, fs=14),
-            f.feat(cx, 326, "standardize, arcsinh", w=164, h=32, fs=14),
-            f.feat(cx, 276, "concat time and mask, patches of 16", w=250, h=32, fs=14),
-            f.feat(cx, 226, "residual MLP", w=112, h=32, fs=14),
+            f.source(cx, 428, series, r=26, fs=13),
+            f.feat(cx, 366, "standardize, arcsinh", w=164, h=32, fs=14),
+            f.feat(cx, 304, "concat time and mask, patches of 16", w=250, h=32, fs=14),
+            f.feat(cx, 242, "residual MLP", w=112, h=32, fs=14),
         ]
-        for a, b in pairwise(boxes):
+        for (a, b), carried in zip(
+            pairwise(boxes), ("", "scaled values", "patches"), strict=True
+        ):
             f.wire(a, b)
-        f.path(f"M {cx} 208 L {cx} {y_blocks + 25}")
-        f.note(cx, 414, name, fs=13, op=0.8)
+            if carried:
+                f.tag(cx + 9, (a.y + b.y) / 2 + 5, carried)
+        f.tag(cx + 9, 204, "z, width 768")
+        f.path(f"M {cx} 224 L {cx} {y_blocks + 25}")
+        f.note(cx, 472, name, fs=13, op=0.8)
     head = f.feat(180, 92, "quantile head", w=116, h=32, fs=14)
     f.path(f"M 180 {y_blocks - 24} L 180 111")
+    f.tag(189, 123, "z, for the label series")
     f.out_arrow(head, 180, 64, "21 quantiles for each future step", fs=14)
+    f.step(108, 76, 108, "decide (f)")
+    f.step(18, 128, 172, "think (g)")
+    f.step(18, 226, 382, "perceive (h)")
     f.save("chronos2_model")
 
 
@@ -695,8 +772,8 @@ def lm_prompt() -> None:
     """Draw what prolearn asks a language model, and reads back."""
     f = Fig(680, 244)
     f.title("A language model reads the history as text and labels each query row")
-    f.panel(24, 78, 170, 134)
-    f.note(109, 66, "the prompt, after the task", fs=13, op=0.8)
+    f.panel(24, 82, 170, 130)
+    f.note(109, 230, "the prompt, after the task", fs=13, op=0.8)
     f.mono(
         44,
         99,
@@ -706,74 +783,98 @@ def lm_prompt() -> None:
     )
     model = f.heavy(318, 145, "Qwen or Gemma", w=156, h=44, fs=17)
     f.path("M 196 145 L 236 145")
+    f.note(217, 136, "prompt", fs=12, op=0.8)
+    f.note(419, 136, "reply", fs=12, op=0.8)
     f.panel(442, 108, 84, 74)
-    f.note(484, 96, "the reply, i,y", fs=13, op=0.8)
+    f.note(484, 200, "the reply, i,y", fs=13, op=0.8)
     f.mono(464, 130, ["1,0", "2,1", "…"], fs=13, lh=19)
     f.path(f"M {model.x + 80} 145 L 439 145")
     f.path("M 528 145 L 562 145")
+    f.note(545, 136, "y", fs=12, op=0.8)
     f.note(570, 150, "ŷ for each row", fs=14, anchor="start", op=1)
+    f.step_over(24, 194, 74, "perceive (h)")
+    f.step_over(240, 396, 112, "think (g)")
+    f.step_over(442, 526, 100, "decide (f)")
     f.save("lm_prompt")
 
 
 def lm_stack(
-    f: Fig, layers: tuple[tuple[str, str], ...], repeats: int, out: str
+    f: Fig,
+    layers: tuple[tuple[str, str, str], ...],
+    repeats: int,
+    width: str,
+    out: str,
+    side: float,
 ) -> list[Node]:
-    """Draw a language model's layers, bottom to top, with what each keeps."""
-    c = 310
-    tokens = f.feat(c, 372, "tokens", w=76, h=32, fs=14)
+    """Draw a language model's layers, bottom to top, with what each keeps. The
+    steps' brackets stand at ``side``."""
+    c = 266
+    tokens = f.source(c, 384, "tokens", r=28, fs=14)
     prev = f.feat(c, 316, "look up a vector per token", w=200, h=32, fs=14)
     f.wire(tokens, prev)
+    f.tag(c + 9, 291, f"z, width {width}")
+    f.tag(c + 9, 221, "z")
+    f.tag(c + 9, 149, "z")
     drawn = [tokens]
-    for y, (layer, memory) in zip((246, 186), layers, strict=True):
+    for y, (layer, carried, memory) in zip((246, 186), layers, strict=True):
         box = f.heavy(c, y, layer, w=206, h=36, fs=14.5)
-        kept = f.blue_box(562, y, memory, w=212, h=32, fs=13.5)
+        kept = f.blue_box(573, y, memory, w=190, h=32, fs=13.5)
         f.wire(prev, box)
         f.wire(box, kept, kind="b")
+        f.tag(431, y - 8, carried, anchor="middle", blue=True)
         drawn.append(box)
         prev = box
     f.panel(c - 118, 156, 236, 120, dashed=True)
     f.note(
-        c + 126, 166, f"\N{MULTIPLICATION SIGN} {repeats}", fs=16, anchor="start", op=1
+        c + 126, 158, f"\N{MULTIPLICATION SIGN} {repeats}", fs=16, anchor="start", op=1
     )
     head = f.feat(c, 116, out, h=32, fs=14)
     f.wire(prev, head)
-    f.out_arrow(head, c, 78, "the next token", fs=14)
+    f.out_arrow(head, c, 78, "probabilities of the next token", fs=14)
+    f.step(side, 100, 132, "decide (f)")
+    f.step(side, 156, 276, "think (g)")
+    f.step(side, 300, 332, "perceive (h)")
     return drawn
 
 
 def qwen() -> None:
     """Draw Qwen's published architecture."""
-    f = Fig(680, 406)
+    f = Fig(680, 424)
     f.title("Inside Qwen3.5-0.8B: 24 layers of two kinds")
     lm_stack(
         f,
         (
-            ("3 linear-attention layers", "a state of fixed size"),
-            ("gated attention layer", "keys, values of all tokens"),
+            ("3 linear-attention layers", "state", "a state of fixed size"),
+            ("gated attention layer", "keys, values", "keys, values of all tokens"),
         ),
         6,
+        "1,024",
         "output weights, softmax",
+        134,
     )
     f.save("qwen")
 
 
 def gemma() -> None:
     """Draw Gemma's published architecture."""
-    f = Fig(680, 406)
+    f = Fig(680, 424, left=86)
     f.title("Inside Gemma 4 E2B: 35 layers of two kinds")
     tokens, *layers = lm_stack(
         f,
         (
-            ("4 sliding-window layers", "keys, values of the last 512"),
-            ("full-attention layer", "keys, values of all tokens"),
+            ("4 sliding-window layers", "keys, values", "keys, values of the last 512"),
+            ("full-attention layer", "keys, values", "keys, values of all tokens"),
         ),
         7,
+        "1,536",
         "output weights, 30 tanh(· / 30), softmax",
+        0,
     )
-    per_layer = f.feat(88, 316, "a vector per layer", w=144, h=32, fs=14)
-    f.path(f"M {tokens.x - 40} {tokens.y} L {per_layer.x} {tokens.y} L 88 335")
-    f.path(f"M 88 298 L 88 {layers[1].y} L {layers[1].x - 106} {layers[1].y}")
-    f.path(f"M 88 {layers[0].y} L {layers[0].x - 106} {layers[0].y}")
+    per_layer = f.feat(80, 316, "a vector per layer", w=132, h=32, fs=14)
+    f.wire(tokens, per_layer)
+    f.path(f"M 80 298 L 80 {layers[1].y} L {layers[1].x - 106} {layers[1].y}")
+    f.path(f"M 80 {layers[0].y} L {layers[0].x - 106} {layers[0].y}")
+    f.tag(89, 291, "vectors, width 256")
     f.save("gemma")
 
 
@@ -781,6 +882,7 @@ if __name__ == "__main__":
     import sys
 
     names = sys.argv[1:] or [
+        "main_idea",
         "mlp",
         "transformer",
         "transformer_block",
