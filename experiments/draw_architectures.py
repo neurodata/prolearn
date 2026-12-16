@@ -11,7 +11,8 @@ algorithm. Run from the repository's top:
 It writes docs/algorithms/architectures/*.svg, which the docs commit, and a
 test checks that they match this script. Every size in a label comes from
 the code or a published config, as each figure's caption says. The ink is dark
-on no background, and docs/_static/theme.css inverts it in dark mode.
+on no background, and docs/_static/theme.css inverts it in dark mode. The text
+is set in the result figures' fonts, embedded in each file.
 """
 
 from __future__ import annotations
@@ -20,6 +21,11 @@ import math
 import re
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
+
+from fontTools.ttLib import TTFont
+
+from prolearn import _draw
 
 HERE = Path(__file__).resolve().parents[1] / "docs" / "algorithms" / "architectures"
 GREEN = "#1a9850"
@@ -29,6 +35,46 @@ LABEL = "y\N{COMBINING CIRCUMFLEX ACCENT}_{s}"
 
 
 # ---------------------------------------------------------------- text
+
+# The body font's own glyph for each symbol it lacks, and a curly apostrophe.
+STAND_INS = str.maketrans(
+    {
+        "'": "\N{RIGHT SINGLE QUOTATION MARK}",
+        "\N{PRIME}": "\N{MODIFIER LETTER PRIME}",
+        "\N{BLACK STAR}": "\N{STAR OPERATOR}",
+        "\N{MIDLINE HORIZONTAL ELLIPSIS}": "\N{MIDDLE DOT}" * 3,
+    }
+)
+DOT_OPERATOR = "\N{CIRCLED DOT OPERATOR}"
+
+
+def circled_dot() -> str:
+    """The body font has no circled dot, so set a middle dot back over a circle."""
+    font: Any = TTFont(_draw.BODY_FONT)
+    glyphs, em = font.getBestCmap(), font["head"].unitsPerEm
+    circle, dot = (
+        font["hmtx"][glyphs[ord(c)]][0] / em
+        for c in ("\N{WHITE CIRCLE}", "\N{MIDDLE DOT}")
+    )
+    back, on = (circle + dot) / 2, (circle - dot) / 2
+    return (
+        f'\N{WHITE CIRCLE}<tspan dx="-{back:.3f}em">\N{MIDDLE DOT}</tspan>'
+        f'<tspan dx="{on:.3f}em">\N{ZERO WIDTH SPACE}</tspan>'
+    )
+
+
+CIRCLED_DOT = circled_dot()
+
+
+def set_fonts(text: str) -> str:
+    """Set a text element in the body font, or in the title font if it is bold.
+    Monospace text keeps its own."""
+    if "monospace" in text:
+        return text
+    bold = 'font-weight="bold"' in text
+    family = _draw.TITLE_FAMILY if bold else _draw.BODY_FAMILY
+    text = text.translate(STAND_INS).replace(DOT_OPERATOR, CIRCLED_DOT)
+    return text.replace("<text ", f"<text style=\"font-family: '{family}'\" ", 1)
 
 
 def rich(s: str, fs: float) -> str:
@@ -362,8 +408,7 @@ class Fig:
         )
         view = f"{-self.left} {-self.top} {self.w + self.left} {self.h + self.top}"
         head = f"""<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}" \
-font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="{view}">
   <style>
     svg {{ color: #222; }}
   </style>
@@ -373,8 +418,12 @@ font-family="Helvetica, Arial, sans-serif">
     <marker id="ab" {marker} fill="{BLUE}"/></marker>
   </defs>
 """
-        body = "\n  ".join(self.back + self.front)
-        (HERE / f"{name}.svg").write_text(head + "  " + body + "\n</svg>\n")
+        drawn = [
+            set_fonts(part) if part.startswith("<text ") else part
+            for part in self.back + self.front
+        ]
+        svg = head + "  " + "\n  ".join(drawn) + "\n</svg>\n"
+        (HERE / f"{name}.svg").write_text(_draw.embed_fonts(svg))
         print("wrote", name + ".svg")
 
 
@@ -498,13 +547,13 @@ def transformer() -> None:
     f.feat(
         500,
         130,
-        "argmax softmax(15 tanh(W_{head} RMSNorm(z\N{PRIME}_{s}) / 15))",
+        "argmax softmax(15 tanh(W_{head} RMSNorm(z\N{PRIME}\N{PRIME}_{s}) / 15))",
         w=318,
         h=32,
         fs=13,
     )
     f.path(f"M {q} {y_att - 24} L {q} 149")
-    f.note(q + 9, 167, "z\N{PRIME}_{s}", fs=14, anchor="start", op=0.8)
+    f.note(q + 9, 167, "z\N{PRIME}\N{PRIME}_{s}", fs=14, anchor="start", op=0.8)
     f.path(f"M {q} 112 L {q} 88")
     f.note(q, 80, LABEL, fs=15, op=1)
     f.step(322, 114, 146, "decide (f)")

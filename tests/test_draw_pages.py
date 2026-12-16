@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -354,8 +355,13 @@ def test_architecture_figures_match_their_script(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The committed schematics are what experiments/draw_architectures.py
-    draws, so a change to the script redraws them."""
+    draws, so a change to the script redraws them. Each file embeds the glyphs
+    its text uses, and no font lacks one."""
     import importlib.util
+
+    from fontTools.ttLib import TTFont
+
+    from prolearn import _draw
 
     path = ROOT / "experiments" / "draw_architectures.py"
     spec = importlib.util.spec_from_file_location("draw_architectures", path)
@@ -367,11 +373,23 @@ def test_architecture_figures_match_their_script(
     committed = ROOT / "docs" / "algorithms" / "architectures"
     names = sorted(p.stem for p in committed.glob("*.svg"))
     assert names
+
+    def without_fonts(path: Path) -> str:
+        # zlib builds compress the embedded fonts to different bytes.
+        return re.sub(r"base64,[^)]*", "", path.read_text())
+
+    glyphs = {
+        family: {chr(code) for code in TTFont(path).getBestCmap() or ()}
+        for family, path in _draw.FONT_FILES.items()
+    }
     for name in names:
         getattr(module, name)()
-        assert (tmp_path / f"{name}.svg").read_text() == (
-            committed / f"{name}.svg"
-        ).read_text(), name
+        drawn, kept = tmp_path / f"{name}.svg", committed / f"{name}.svg"
+        assert without_fonts(drawn) == without_fonts(kept), name
+        used = _draw.drawn_characters(kept.read_text())
+        assert _draw.BODY_FAMILY in used, name
+        for family, characters in used.items():
+            assert characters <= glyphs[family], (name, characters - glyphs[family])
 
 
 def test_the_legend_fits_the_figure_with_its_sizes(pages: ModuleType) -> None:
