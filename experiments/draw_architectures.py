@@ -458,16 +458,17 @@ def transformer() -> None:
     f = Fig(680, 496, top=-10, left=84)
     star = "\N{BLACK STAR}"
     f.title("Transformer: one token per sample, all made at once")
-    y_in, y_tok, y_att, q = 364, 284, 198, 535
+    y_in, y_tok, y_att, q = 364, 284, 198, 500
+    minus = "\N{MINUS SIGN}"
     f.heavy(330, y_att, "attention block, run once, drawn below", w=620, h=44, fs=16)
     for cx, r, y, token in (
-        (110, "t₀", "y_{t₀}", "token 1"),
-        (330, "t", "y_{t}", "token N_{c}"),
-        (q, "s", star, "token N_{c} + 1"),
+        (104, "t₀", "y_{t₀}", "token 1"),
+        (296, "t", "y_{t}", "token N_{c}"),
+        (q, "s", star, f"token N_{{c}} + s {minus} t"),
     ):
         x = f"x_{{{r}}}"
         inp = f.source(cx, y_in, f"{x}, {y}", r=24, fs=13)
-        tok = f.feat(cx, y_tok, "", w=164, h=50)
+        tok = f.feat(cx, y_tok, "", w=156, h=50)
         f.note(cx, y_tok - 5, f"RMSNorm(W_{{in}} std({x})", fs=14, op=1)
         f.note(cx, y_tok + 15, f"+ W_{{y}} e({y}))", fs=14, op=1)
         f.wire(inp, tok)
@@ -475,11 +476,12 @@ def transformer() -> None:
         f.note(cx + 9, 243, "z_{" + r + "}", fs=14, anchor="start", op=0.8)
         f.note(cx, 408, "step " + r, fs=13, op=0.8)
         f.note(cx, 428, token, fs=13, color=BLUE, op=1)
-    for y in (y_tok, y_in):
-        f.note(220, y + 6, "⋯", fs=20, op=0.8)
+    for x in (200, 398, 598):
+        for y in (y_tok, y_in):
+            f.note(x, y + 6, "⋯", fs=20, op=0.8)
     for x1, x2, what in (
-        (28, 412, "N_{c} context samples"),
-        (453, 617, "the query, no label yet"),
+        (26, 374, "N_{c} context samples"),
+        (392, 608, "T_{h} queries, no labels yet"),
     ):
         f.front.append(
             f'<path d="M {x1} 438 L {x1} 445 L {x2} 445 L {x2} 438" fill="none"'
@@ -489,7 +491,7 @@ def transformer() -> None:
     f.note(
         322,
         486,
-        "all N_{c} + 1 made at once, each on its own, with the same weights",
+        "all N_{c} + T_{h} made at once, each on its own, with the same weights",
         13,
         op=0.8,
     )

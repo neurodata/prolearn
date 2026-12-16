@@ -3,22 +3,22 @@
 The Transformer is a network for {doc}`the context agent <context-learner>`. It works in two parts:
 
 1. **Make the tokens (perceive).** Each sample in the context becomes one token, made from its input and label. The query is the future sample to label, with its step $s$ and its input $x_{s}$ but no label yet. It becomes a token in the same way, with $\star$ in place of the label. No token depends on another, so all are made at once.
-2. **Attend, once (think).** The query's token is compared with every token, its own included. Each comparison gives a weight, and the block averages the tokens' values with those weights.
+2. **Attend, once (think).** The query's token is compared with each of the context's tokens and with itself. Each comparison gives a weight, and the block averages the tokens' values with those weights.
 
-With $N_{\mathrm{c}}$ samples in the context (here 64), every query takes $N_{\mathrm{c}} + 1$ tokens, $N_{\mathrm{c}} + 1$ comparisons and one run of the attention block, however far ahead it is. {doc}`The GRU <gru>`, by contrast, runs once more for each step ahead. Early in a stream the context is shorter, so there are fewer tokens. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
+One pass serves every query. Once the stream has passed $N_{\mathrm{c}}$ steps, predicting the next $T_{\mathrm{h}}$ steps takes $N_{\mathrm{c}} + T_{\mathrm{h}}$ tokens, where $N_{\mathrm{c}}$ is the context length (here 64) and $T_{\mathrm{h}}$ is the horizon. Each query makes $N_{\mathrm{c}} + 1$ comparisons, however far ahead it is. The queries never read each other, so each prediction stays independent of the others. {doc}`The GRU <gru>`, by contrast, runs once more for each step ahead. Early in a stream the context is shorter, so there are fewer tokens. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
 
 (arch-transformer)=
 (rope-transformer)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-N_{\mathrm{c}}+1:t}$, and the query, to a token $z_{r}$, with the same learned weights for each. The tokens are the internal representation. Think ($g$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-N_{\mathrm{c}}+1:t}$, and the query, to a token $z_{r}$, with the same learned weights for each. The tokens are the internal representation. Think ($g$) is the attention block, which updates the query's token from the context's tokens and from itself. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
 
 ```{image} architectures/transformer.svg
 :alt: The Transformer, which turns each sample and the query into a token and passes them to one attention block
 :class: schematic
 ```
 
-*The network, with its tokens counted in blue, for one sample per step. The context holds $N_{\mathrm{c}}$ samples (here 64). Each box in the bottom row turns one sample's input and label into its token, $z_{r}$. The query has $\star$ in place of a label. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
+*The network, with its tokens counted in blue, for one sample per step. The context holds $N_{\mathrm{c}}$ samples (here 64), and the horizon is $T_{\mathrm{h}}$ steps. The one query drawn, at step $s$, stands for all $T_{\mathrm{h}}$. Each box in the bottom row turns one sample's input and label into its token, $z_{r}$. The query has $\star$ in place of a label. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
 
 For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step seen, the network computes these equations, for one sample per step and one block with one attention head:
 
