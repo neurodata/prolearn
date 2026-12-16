@@ -122,7 +122,7 @@ where:
 - $I \in \mathbb Z_{>0}$ is the most iterations, and $I_{0} \in \lbrace 0, \ldots, I\rbrace$ the fewest the search may choose
 - $\mathrm{iterate} : \Theta \times \left(\mathbb Z_{>0} \times \mathcal X \times \mathcal Y\right)^{\ast}$ $\to \Theta$ is one iteration of training on samples, starting at given parameters
 - $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the held-out loss, the 0-1 loss by default, or the cross-entropy
-- $p(\cdot \mid s, x; \theta)$ is the distribution that perceive and decide give at step $s$, $f(\cdot \mid h(\phi_{t}(s), x; \theta); \theta)$
+- $p(\cdot \mid s, x; \theta)$ is the distribution that perceive and decide give at step $s$, $f(\cdot \mid h(\phi_{t}(s), x; \theta); \theta)$. For {ref}`the context agent <the-context-learner>` it also reads a context, as that page's losses show
 - $I_{\mathrm p} \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$ is the patience. $I_{\mathrm p} = \infty$ searches all $I$ iterations
 - $\delta \in [0, \infty)$ is the tolerance
 
