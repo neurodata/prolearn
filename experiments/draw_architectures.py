@@ -547,13 +547,13 @@ def transformer() -> None:
     f.feat(
         500,
         130,
-        "argmax softmax(15 tanh(W_{head} RMSNorm(z\N{PRIME}_{s}) / 15))",
+        "argmax softmax(15 tanh(W_{head} RMSNorm(z\N{PRIME}\N{PRIME}_{s}) / 15))",
         w=318,
         h=32,
         fs=13,
     )
     f.path(f"M {q} {y_att - 24} L {q} 149")
-    f.note(q + 9, 167, "z\N{PRIME}_{s}", fs=14, anchor="start", op=0.8)
+    f.note(q + 9, 167, "z\N{PRIME}\N{PRIME}_{s}", fs=14, anchor="start", op=0.8)
     f.path(f"M {q} 112 L {q} 88")
     f.note(q, 80, LABEL, fs=15, op=1)
     f.step(322, 114, 146, "decide (f)")
