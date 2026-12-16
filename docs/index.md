@@ -13,8 +13,6 @@
 
 **Output:** predictions $\hat y_{s} \in \mathcal Y$ for each future step $s > t$
 
-**Setting:** $m \in \mathbb Z_{>0}$, the number of latest samples the agent keeps, up to all of them
-
 initialize $\theta_{0}$ and $b_{0}$
 
 **for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\lbrace \left(r, x_{r}, y_{r}\right) \rbrace_{r = \max(1, t - m + 1)}^{t}$, **do** `# the latest m samples`
@@ -25,6 +23,8 @@ initialize $\theta_{0}$ and $b_{0}$
 > 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta_{t})$ for each $s > t$ `# f gives each label's probability at step s`
 
 **end for**
+
+where $m \in \mathbb Z_{>0}$ is the # of latest samples the agent keeps, up to all of them.
 
 ## Prospective learning
 

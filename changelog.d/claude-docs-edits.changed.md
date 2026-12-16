@@ -7,3 +7,4 @@ The settings pages open with a figure and state each symbol's space in the equat
 The size and cost figure draws the Transformer in its model's green.
 Each box in a schematic holds only the right-hand side of its equation, and a green bracket spans the boxes of each step.
 The Pro-MLP, GRU and Transformer pages define each size in one sentence under the equations, in place of a list of symbols.
+Each algorithm states its input and output together. Its functions and settings follow the steps, with a table of the batch and online modes.

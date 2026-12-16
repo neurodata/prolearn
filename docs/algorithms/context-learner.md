@@ -9,22 +9,6 @@ Labels each later sample from its latest parameters and a context, the latest $C
 
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
 
-**Functions**, where $\mathcal T = \mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ holds the samples with their steps, and $\mathcal T^{\ast}$ their finite sequences:
-
-- $h : \mathcal T^{\ast} \times \mathbb Z_{>0} \times \mathcal X$ $\times \Theta \to \mathcal B$: perceives a context and a query, as beliefs in a set $\mathcal B$. Each network's page gives its own
-- $u : \mathcal B \times \mathcal T^{\ast} \times \Theta \to \mathcal B$: thinks, by updating the beliefs once, from the beliefs and the context
-- $K_{s} \in \mathbb Z_{\ge 0}$: the number of times $u$ runs for the query at step $s$, which $u$ sets. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's, so a later query gets more
-- $f : \mathcal B \times \Theta \to \mathcal P(\mathcal Y)$: decides, as a predictive distribution, written $f(\cdot \mid b; \theta)$. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
-
-**Settings:**
-
-- $C \in \mathbb Z_{>0}$: the context length, in samples
-- $H \in \mathbb Z_{>0}$ and $w_{\Delta} \in [0, 1]$ for $\Delta = 1, \ldots, H$: the horizon and the offset weights
-- a mode: batch or online
-- $B \in \mathbb Z_{>0}$: the number of queries in an online update
-- $m \in \mathbb Z_{>0}$: the buffer size. Batch: $m = t$. Online: $m = C + H + B$
-- $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$: the update steps. Batch: the checkpoints $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$, at which it is evaluated. Online: every step with a sample
-
 **Output:**
 
 - $\theta_{t} \in \Theta$ for each $t = 1, \ldots, T$: parameters
@@ -49,12 +33,30 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-m+1:t})$ `# on the losses below, which perceive and think at past steps`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
 > 2. **perceive ($h$):** $b_{s} \gets h(\mathcal D_{t-C+1:t}, s, x_{s}; \theta_{t})$ for each $s > t$ `# the context: the latest C samples`
-> 3. **think ($u$):** $b_{s} \gets u(b_{s}, \mathcal D_{t-C+1:t}; \theta_{t})$, $K_{s}$ times `# the agent does not think`
+> 3. **think ($u$):** $b_{s} \gets u(b_{s}, \mathcal D_{t-C+1:t}; \theta_{t})$, $K_{s}$ times `# Pro-MLP and the forests skip this step`
 > 4. **decide ($f$):** $\hat y_{s} = \arg\max_{y}$ $f(y \mid b_{s}; \theta_{t})$ for each $s > t$
 
 **end for**
 
-With $m = t$, a batch agent fits on every sample so far, $\mathcal D_{1:t}$. Its context still moves at every step, so its predictions change between checkpoints as samples arrive.
+where:
+
+- $C \in \mathbb Z_{>0}$ is the context length, in samples
+- $h : \mathcal T^{\ast} \times \mathbb Z_{>0} \times \mathcal X$ $\times \Theta \to \mathcal B$ maps a context and a query to beliefs in a set $\mathcal B$. Each network's page gives its own. $\mathcal T = \mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ holds the samples with their steps, and $\mathcal T^{\ast}$ their finite sequences
+- $u : \mathcal B \times \mathcal T^{\ast} \times \Theta \to \mathcal B$ updates the beliefs once, from the beliefs and the context
+- $K_{s} \in \mathbb Z_{\ge 0}$ is the # of times $u$ runs for the query at step $s$, which $u$ sets. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's, so a later query gets more
+- $f : \mathcal B \times \Theta \to \mathcal P(\mathcal Y)$ gives a predictive distribution, written $f(\cdot \mid b; \theta)$. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
+
+The agent runs in one of two modes:
+
+| | Batch | Online |
+| --- | --- | --- |
+| Samples kept, $m \in \mathbb Z_{>0}$ | all so far, $m = t$ | the latest $m = C + H + B$ |
+| Update steps, $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$ | the checkpoints, where it is evaluated | every step with a sample |
+| Each update starts from | $\theta_{0}$ | $\theta_{t-1}$ |
+
+Here $H \in \mathbb Z_{>0}$ is the horizon, and $B \in \mathbb Z_{>0}$ is the # of queries in an online update. The losses below weight a query $\Delta$ steps past its context by $w_{\Delta} \in [0, 1]$, for $\Delta = 1, \ldots, H$.
+
+A batch agent's context still moves at every step, so its predictions change between checkpoints as samples arrive.
 
 **The batch loss.** Each call to $\mathrm{iterate}$ is one epoch of gradient steps on the loss below, over steps 1 to $t^{\prime}$. In the early stop step of {ref}`update <update>`, $t^{\prime} = t - r$, with the last $r \in \mathbb Z_{>0}$ steps held out. In its iterate step, $t^{\prime} = t$. The loss pairs each context $\mathcal D_{s-C+1:s}$ with each later sample up to $H$ steps ahead, as a query at that offset, weighted as the evaluation weights it. The pairs have the shape of the decide ($f$) step: a context that ends at some step, and a query some offset later. Here $p(\cdot \mid s, x, \mathcal D; \theta)$ is the distribution that perceive, think and decide give for a query $\left(s, x\right)$ and a context $\mathcal D$. The training loss is $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$, such as cross-entropy.
 

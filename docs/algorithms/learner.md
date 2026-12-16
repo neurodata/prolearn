@@ -36,18 +36,6 @@ Each box in the schematic holds the right-hand side of one equation, and the arr
 
 - $\left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, \ldots, T$: a stream of $T \in \mathbb Z_{>0}$ steps, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
 
-**Functions:**
-
-- $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$: a predictive distribution, written $f(\cdot \mid \phi(t), x; \theta)$, where $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF)
-- $\phi : \mathbb Z_{>0} \to \Phi$: time features, with values in $\Phi \subset \mathbb R^{d}$, such as the Fourier and monomial features of {doc}`the algorithms page <index>`
-
-**Settings:**
-
-- $H \in \mathbb Z_{>0}$: the horizon
-- a mode: batch or online
-- $m \in \mathbb Z_{>0}$: the buffer size. Batch: $m = t$
-- $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$: the update steps. Batch: the checkpoints $\mathcal C \subseteq \lbrace 0, \ldots, T\rbrace$, at which it is evaluated. Online: every step with a sample
-
 **Output:**
 
 - $\theta_{t} \in \Theta$ for each $t = 1, \ldots, T$: parameters
@@ -66,7 +54,7 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 
 > 1. **learn ($g$):** call {ref}`update <update>` `# SL: same update, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
->         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# scales steps 1 to t + H onto -1 to 1`
+>         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# H: the horizon. Scales steps 1 to t + H onto -1 to 1`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$, with $\mathcal S =$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# perceives each past step`
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
@@ -76,7 +64,20 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 
 **end for**
 
-With $m = t$, a batch agent fits on every sample so far, $\mathcal D_{1:t}$. Between perceive and decide, nothing updates $b_{s}$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
+where:
+
+- $\phi : \mathbb Z_{>0} \to \Phi$ gives the time features, with values in $\Phi \subset \mathbb R^{d}$, such as the Fourier and monomial features of {doc}`the algorithms page <index>`
+- $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ gives a predictive distribution, written $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF). $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
+
+The agent runs in one of two modes:
+
+| | Batch | Online |
+| --- | --- | --- |
+| Samples kept, $m \in \mathbb Z_{>0}$ | all so far, $m = t$ | the latest $m$ |
+| Update steps, $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$ | the checkpoints, where it is evaluated | every step with a sample |
+| Each update starts from | $\theta_{0}$ | $\theta_{t-1}$ |
+
+Between perceive and decide, nothing updates $b_{s}$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
 
 (update)=
 ## Subroutine: $\mathrm{update}$
@@ -87,19 +88,6 @@ The learn ($g$) step of both agents calls it.
 
 - $\theta^{(0)} \in \Theta$: starting parameters
 - $\mathcal S$, in $\left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$: samples, in step order
-
-**Functions:**
-
-- $\mathrm{iterate} : \Theta \times \left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$ $\to \Theta$: one iteration of training on samples, starting at given parameters. It is an epoch for an MLP and a tree for the boosted trees
-- $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$: the held-out loss, the 0-1 loss by default, or the cross-entropy
-
-**Settings:**
-
-- $v \in (0, 1)$: the held-out share
-- $I \in \mathbb Z_{>0}$: the most iterations
-- $I_{\mathrm p} \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$: patience. $I_{\mathrm p} = \infty$ searches all $I$ iterations
-- $I_{0} \in \lbrace 0, \ldots, I\rbrace$: the fewest iterations the search may choose
-- $\delta \in [0, \infty)$: tolerance
 
 **Output:**
 
@@ -127,5 +115,14 @@ The learn ($g$) step of both agents calls it.
 >     - $i^{\ast} \gets \arg\min_{I_{0} \le i \le \bar I} L_{i}$, the smallest on ties
 > 3. **iterate:** $\theta \gets \theta^{(0)}$ `# SL: keeps the best iteration, trained without the held-out samples`
 >     - **for** $i = 1, \ldots, i^{\ast}$ **do** $\theta \gets \mathrm{iterate}(\theta, \mathcal S)$ **end for**
+
+where:
+
+- $v \in (0, 1)$ is the held-out share
+- $I \in \mathbb Z_{>0}$ is the most iterations, and $I_{0} \in \lbrace 0, \ldots, I\rbrace$ the fewest the search may choose
+- $\mathrm{iterate} : \Theta \times \left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$ $\to \Theta$ is one iteration of training on samples, starting at given parameters
+- $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the held-out loss, the 0-1 loss by default, or the cross-entropy
+- $I_{\mathrm p} \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$ is the patience. $I_{\mathrm p} = \infty$ searches all $I$ iterations
+- $\delta \in [0, \infty)$ is the tolerance
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the agent. Its models are {class}`prolearn.nn.TorchMLPClassifier`, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, {class}`prolearn.baselines.YDFObliqueClassifier` and {class}`prolearn.baselines.ARFClassifier`.
