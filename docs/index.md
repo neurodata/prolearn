@@ -36,8 +36,10 @@ Under conditions on the process, prospective empirical risk minimization on past
 
 ## Install
 
+The agents are newer than the release on PyPI, so install from GitHub. The `torch` extra adds the networks:
+
 ```bash
-pip install prolearn
+pip install "prolearn[torch] @ git+https://github.com/neurodata/prolearn"
 ```
 
 ## Selected papers and talks
