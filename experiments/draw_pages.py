@@ -180,8 +180,8 @@ SIZE_PANELS = (
             "batch-ydf-tuned-harmonic",
             "batch-transformer-rope",
             "batch-gru-step",
-            "batch-deepar",
             "batch-deepar-small",
+            "batch-deepar",
         ),
     ),
 )
@@ -406,8 +406,8 @@ PAGES: tuple[Page, ...] = (
                         "periodic-single",
                         (
                             "batch-mlp-harmonic",
-                            "batch-deepar",
                             "batch-deepar-small",
+                            "batch-deepar",
                             "batch-chronos2",
                         ),
                         "Switching",
@@ -416,8 +416,8 @@ PAGES: tuple[Page, ...] = (
                         "linear-drift-steep-single",
                         (
                             "batch-mlp-monomial-ahead",
-                            "batch-deepar",
                             "batch-deepar-small",
+                            "batch-deepar",
                             "batch-chronos2",
                         ),
                         "Drift",
@@ -799,9 +799,11 @@ def unique_arms(arms: Sequence[_draw.Arm]) -> list[_draw.Arm]:
 def styled(
     arms: Sequence[_draw.Arm],
 ) -> tuple[dict[tuple[Any, ...], tuple[str, str, str]], dict[tuple[Any, ...], str]]:
-    """Each arm's style and label, fixed across a figure's panels."""
+    """Each arm's style and label, fixed across a figure's panels. The color is
+    the family's, unshaded, as in the risk figures."""
     unique = unique_arms(arms)
-    styles = _draw.colors(unique)
+    palette = {arm.algorithm: _draw.FAMILY_COLORS[arm.family] for arm in unique}
+    styles = _draw.colors(unique, palette)
     names = _draw.labels(unique)
     return (
         {arm_key(a): styles[a] for a in unique},

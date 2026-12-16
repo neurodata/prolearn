@@ -3,3 +3,5 @@ The algorithm pages and schematics mark which parts of each network perceive, th
 The schematics and their equations share the algorithm's notation: $b$ for beliefs, $a$ for activations and $c$ for biases. Each arrow out of a box names its value.
 The docs call a learner an agent. Page addresses do not change.
 Figure captions carry no numbers.
+The settings pages open with a figure and state each symbol's space in the equations, in place of notation tables. Block parity's figure is a pairs plot.
+The size and cost figure draws the Transformer in its model's green.
