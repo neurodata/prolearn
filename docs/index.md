@@ -42,7 +42,7 @@ initialize $\theta$ and $b_{0}$, and $\mathcal D_{0} \gets \emptyset$
 
 **end for**
 
-In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, b_{t}; \theta)$. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K_{t} = 0$. When these learners learn, they compute the beliefs again from $\mathcal D_{t}$ at each past step, in place of reading $b_{t-1}$. Those pages give each step in full.
+In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, b_{t}; \theta)$. {doc}`Context learners <algorithms/context-learner>` think: the GRU once per step, and the Transformer once per attention block. They keep separate beliefs $b_{s}$, and a count $K_{s}$, for each future step $s$. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, Pro-Forest and Pro-OForest, do not think, so $K_{t} = 0$. When these learners learn, they compute the beliefs again from $\mathcal D_{t}$ at each past step, in place of reading $b_{t-1}$. Those pages give each step in full.
 
 ## Install
 

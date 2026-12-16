@@ -70,13 +70,13 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$, with $\mathcal S =$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# perceives each past step`
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
-> 2. **perceive ($h$):** $\phi_{t}(s)$ for each $s > t$ `# SL: no time features`
-> 3. **decide ($f$):** call $f$, such as {ref}`Pro-MLP <arch-mlp>` `# SL: decide from x alone`
->     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid \phi_{t}(s),x_{s};\theta_{t})$ **end for**
+> 2. **perceive ($h$):** $b_{s} \gets \left(\phi_{t}(s), x_{s}\right)$ for each $s > t$ `# SL: x alone. The MLPs also standardize x`
+> 3. **decide ($f$):** call $f$, such as {ref}`Pro-MLP <arch-mlp>`
+>     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid b_{s}; \theta_{t})$ **end for**
 
 **end for**
 
-With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Between perceive and decide, nothing updates the time features, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
+With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Between perceive and decide, nothing updates $b_{s}$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
 
 (update)=
 ## Subroutine: $\mathrm{update}$
