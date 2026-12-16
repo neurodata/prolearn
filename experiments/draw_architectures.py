@@ -465,7 +465,7 @@ def transformer() -> None:
         (q, "s", f"x_{{s}}, {star}", "x_{s}", star),
     ):
         inp = f.source(cx, y_in, inputs, r=24, fs=13)
-        token = f"RMSNorm(W_{{in}} std({x}) + E({y}))"
+        token = f"RMSNorm(W_{{in}} std({x}) + W_{{y}} e({y}))"
         tok = f.feat(cx, y_tok, token, w=256, h=32, fs=14)
         f.wire(inp, tok)
         f.path(f"M {cx} {y_tok - 18} L {cx} {y_att + 25}")

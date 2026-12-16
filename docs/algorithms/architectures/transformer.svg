@@ -20,12 +20,12 @@
   <circle cx="170" cy="344" r="24" fill="none" stroke="currentColor" stroke-width="1.4"/>
   <text x="170" y="348.7" font-size="13" text-anchor="middle" fill="currentColor">x<tspan font-size="9.4" dy="4.2">r</tspan><tspan dy="-4.2">, y</tspan><tspan font-size="9.4" dy="4.2">r</tspan></text>
   <rect x="42.0" y="258.0" width="256.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="170" y="279.0" font-size="14" text-anchor="middle" fill="currentColor">RMSNorm(W<tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5"> std(x</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">) + E(y</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">))</tspan></text>
+  <text x="170" y="279.0" font-size="14" text-anchor="middle" fill="currentColor">RMSNorm(W<tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5"> std(x</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">) + W</tspan><tspan font-size="10.1" dy="4.5">y</tspan><tspan dy="-4.5"> e(y</tspan><tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">))</tspan></text>
   <text x="179" y="243" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <circle cx="510" cy="344" r="24" fill="none" stroke="currentColor" stroke-width="1.4"/>
   <text x="510" y="348.7" font-size="13" text-anchor="middle" fill="currentColor">x<tspan font-size="9.4" dy="4.2">s</tspan><tspan dy="-4.2">, ★</tspan></text>
   <rect x="382.0" y="258.0" width="256.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="510" y="279.0" font-size="14" text-anchor="middle" fill="currentColor">RMSNorm(W<tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5"> std(x</tspan><tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">) + E(★))</tspan></text>
+  <text x="510" y="279.0" font-size="14" text-anchor="middle" fill="currentColor">RMSNorm(W<tspan font-size="10.1" dy="4.5">in</tspan><tspan dy="-4.5"> std(x</tspan><tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">) + W</tspan><tspan font-size="10.1" dy="4.5">y</tspan><tspan dy="-4.5"> e(★))</tspan></text>
   <text x="519" y="243" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="4.5">s</tspan></text>
   <text x="170" y="388" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">each context step r, from t₀ to t</text>
   <text x="510" y="388" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query, at step s, with no label yet</text>

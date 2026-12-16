@@ -19,14 +19,14 @@ For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step see
 
 $$
 \begin{array}{rcll}
-z_{r} & = & \mathrm{RMSNorm}(W_{\mathrm{in}} \, \mathrm{std}(x_{r}) + E(y_{r})) & \in \mathbb R^{D_{z}} \\
+z_{r} & = & \mathrm{RMSNorm}(W_{\mathrm{in}} \, \mathrm{std}(x_{r}) + W_{y} \, e(y_{r})) & \in \mathbb R^{D_{z}} \\
 f(\cdot \mid z_{s}^{\prime}; \theta) & = & \mathrm{softmax}(15 \tanh(W_{\mathrm{head}} \, \mathrm{RMSNorm}(z_{s}^{\prime}) / 15)) & \in [0, 1]^{D_{y}}
 \end{array}
 $$
 
 where $D_{z}$ is the size of a token (here 16), and $D_{y}$ is the # of labels (here 2).
 
-Here $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples. $E$ looks up one learned vector for each label, and one for $\star$, which stands for the query's unknown label, $y_{s} = \star$. $\mathrm{RMSNorm}$ divides a vector by the root of its mean square. The attention block turns the tokens into $z_{s}^{\prime}$.
+Here $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples. $e$ is the one-hot code of a label, with $\star$ as one more label. It stands for the query's unknown label, $y_{s} = \star$. So $W_{y}$ holds one learned vector for each label, and one for $\star$. $\mathrm{RMSNorm}$ divides a vector by the root of its mean square. The attention block turns the tokens into $z_{s}^{\prime}$.
 
 Each box in the schematic holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes its most probable label, $\hat y_{s}$.
 
@@ -51,6 +51,6 @@ z_{s}^{\prime} & = & o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2
 \end{array}
 $$
 
-Here $r$ and $r^{\prime}$ each run over every token's step. The parameters $\theta$ are the weights $W$, the vectors of $E$, and two learned scalars whose sum is $\lambda$. $R$ is the rotary rotation of a vector by a step $r$. It turns each of the vector's 8 pairs of coordinates by the angle $\omega_{j} r$, with one frequency $\omega_{j} = \pi / j$ per pair, for $j = 1, 4, \ldots, 22$.
+Here $r$ and $r^{\prime}$ each run over every token's step. The parameters $\theta$ are the weights $W$ and two learned scalars whose sum is $\lambda$. $R$ is the rotary rotation of a vector by a step $r$. It turns each of the vector's 8 pairs of coordinates by the angle $\omega_{j} r$, with one frequency $\omega_{j} = \pi / j$ per pair, for $j = 1, 4, \ldots, 22$.
 
 The weights $p_{r}$ are the usual scaled dot-product attention, with $q$ made from the query's token. The square after the ReLU is elementwise. Rotating $q$ by $s$ and $k_{r}$ by $r$ makes their product depend on the steps only through the offset $s - r$. The frequencies $\omega_{j}$ give periods of 2 to 44 steps. With one block, only the query's token needs an output, and nothing encodes the context's tokens before the query reads them.
