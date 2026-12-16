@@ -6,7 +6,7 @@ The GRU is a recurrent network for {doc}`the context agent <context-learner>`. I
 - **think ($g$)** runs the GRU once per step, oldest first, and each run updates the state $z_{r}$. It runs $N_{\mathrm{c}}$ times to read the context, then once for each step ahead. So a query at step $s$ gets $K_{s} = N_{\mathrm{c}} + s - t$ runs
 - **decide ($f$)** is the head, which turns the state at step $s$ and the query's input into a distribution over labels
 
-Here $t$ is the latest step seen, and $N_{\mathrm{c}}$ is the context length, 64 in the experiments. Early in a stream the context is shorter. The state at each step also serves the query there, so one pass of $N_{\mathrm{c}} + T_{\mathrm{h}}$ runs predicts the whole horizon, $T_{\mathrm{h}}$ steps. When a new sample arrives, the GRU starts again from a zero state. It reads no time features, so any clock it keeps comes from its own state.
+Here $t$ is the latest step seen, and $N_{\mathrm{c}}$ is the context length (here 64). Early in a stream the context is shorter. The state at each step also serves the query there, so one pass of $N_{\mathrm{c}} + T_{\mathrm{h}}$ runs predicts the whole horizon, $T_{\mathrm{h}}$ steps. When a new sample arrives, the GRU starts again from a zero state. It reads no time features, so any clock it keeps comes from its own state.
 
 An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each offset, in place of the runs past the context. Figures label it GRU (offset table).
 

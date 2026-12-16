@@ -3,10 +3,10 @@
 The Transformer is a network for {doc}`the context agent <context-learner>`. It fills in three steps of {ref}`that agent's pseudocode <the-context-learner>`:
 
 - **perceive ($h$)** turns each context sample's input and label into a token $z_{r}$. The query, the future sample to label, has a step $s$ and an input $x_{s}$ but no label yet. It becomes a token in the same way, with $\star$ in place of the label. No token depends on another, so all are made at once
-- **think ($g$)** runs the attention block once, so $K_{s} = 1$. It compares the query's token with each of the context's tokens and with itself. Each comparison gives a weight, and the block averages the tokens' values with those weights
+- **think ($g$)** runs the attention block once, so $K_{s} = 1$. It compares the query's token with each of the context's tokens and with itself, through the product $q^{\top} k_{r}$ of two vectors made from the tokens. Each product gives a weight $p_{r}$, and the block averages the tokens' values with those weights. The {ref}`equations <attention-block>` are below
 - **decide ($f$)** is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels
 
-Predicting the whole horizon, $T_{\mathrm{h}}$ steps, takes $N_{\mathrm{c}} + T_{\mathrm{h}}$ tokens, where $N_{\mathrm{c}}$ is the context length, 64 in the experiments. Early in a stream the context is shorter. The queries never read each other, so each prediction stays independent of the others. Unlike {doc}`the GRU <gru>`, the Transformer thinks no longer for a query further ahead. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
+Predicting the whole horizon, $T_{\mathrm{h}}$ steps, takes $N_{\mathrm{c}} + T_{\mathrm{h}}$ tokens, where $N_{\mathrm{c}}$ is the context length (here 64). Early in a stream the context is shorter. The queries never read each other, so each prediction stays independent of the others. Unlike {doc}`the GRU <gru>`, the Transformer thinks no longer for a query further ahead. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
 
 (arch-transformer)=
 (rope-transformer)=
@@ -41,7 +41,8 @@ Each box in the schematic holds the right-hand side of its equation, and the arr
 
 *The attention block, which is the think ($g$) step. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
 
-The attention block's schematic has one box for each right-hand side:
+(attention-block)=
+The attention block's schematic has one box for each right-hand side. The line for $p_{r}$ is the comparison of the query's token with token $r$:
 
 $$
 \begin{array}{rcll}
@@ -55,6 +56,6 @@ z_{s}^{\prime} & = & o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2
 \end{array}
 $$
 
-Here $r$ and $r^{\prime}$ each run over every token's step. The parameters $\theta$ are the weights $W$ and two learned scalars whose sum is $\lambda$. $R$ is the rotary rotation of a vector by a step $r$. It turns each of the vector's 8 pairs of coordinates by the angle $\omega_{j} r$, with one frequency $\omega_{j} = \pi / j$ per pair, for $j = 1, 4, \ldots, 22$.
+Here $r$ and $r^{\prime}$ each run over the context's steps and the query's own step, $s$, and never over another query's. The parameters $\theta$ are the weights $W$ and two learned scalars whose sum is $\lambda$. $R$ is the rotary rotation of a vector by a step $r$. It turns each of the vector's 8 pairs of coordinates by the angle $\omega_{j} r$, with one frequency $\omega_{j} = \pi / j$ per pair, for $j = 1, 4, \ldots, 22$.
 
 The weights $p_{r}$ are the usual scaled dot-product attention, with $q$ made from the query's token. $\mathrm{RMSNorm}$ gives $q$ and each $k_{r}$ a fixed length, so their product depends only on the angle between them. The two factors of 1.2 scale that product by 1.44, which lets the weights $p_{r}$ be more peaked. In the head, $15 \tanh(\cdot / 15)$ keeps each label's score between -15 and 15. Both constants are fixed, not learned, and come from [nanochat](https://github.com/karpathy/nanochat). The square after the ReLU is elementwise. Rotating $q$ by $s$ and $k_{r}$ by $r$ makes their product depend on the steps only through the offset $s - r$. The frequencies $\omega_{j}$ give periods of 2 to 44 steps. With one block, only the query's token needs an output, and nothing encodes the context's tokens before the query reads them.
