@@ -1,0 +1,1 @@
+The docs' home page opens with a schematic of the main idea, after Figure 1 of De Silva et al. (2024), and a four-step version of the algorithm. The size-and-cost figure labels its oblique forest Pro-Oblique Forest.

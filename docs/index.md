@@ -6,11 +6,42 @@ Reinforcement learning models a learner that acts in a changing world. It formal
 
 It makes three changes. The learner takes time as an input, so a hypothesis maps a time and an input to a prediction. The loss scores the predictor on future steps, not on the current example. When the learner acts on the world, a counterfactual loss scores the actions it did not take.
 
+```{image} algorithms/architectures/main_idea.svg
+:alt: A learner reads the past and returns one predictor for each future step
+:class: schematic
+```
+
+*__Figure 1.__ The past, $z_{1}, \ldots, z_{t}$, happened once, and many futures may follow it. Each $z_{s} = \left(x_{s}, y_{s}\right)$ is an input and its label at step $s$. From the past, the learner makes a predictor $f_{s}$ for each future step $s > t$, so its answer to the same input may change with time. After Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*
+
 Under conditions on the process, prospective empirical risk minimization on past data selects a predictor whose future risk approaches the prospective Bayes risk ([De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html)). A learner that also acts on the world reaches the Bayes-optimal risk under its own conditions ([Bai et al., 2026](https://proceedings.mlr.press/v331/bai26a.html)).
 
 `prolearn` implements prospective learners in Python. It is in early development. For the ideas, theory and results, see the [slides from the November 2026 Columbia talk](https://neurodata.io/static/docs/talks/prospective-learning-columbia/index.html).
 
 The code for the NeurIPS 2024 paper "Prospective Learning: Learning for a Dynamic Future" is in [neurodata/prolearn0](https://github.com/neurodata/prolearn0).
+
+## The core algorithm
+
+**Input:**
+
+- $z_{t} = \left(x_{t}, y_{t}\right) \in \mathcal X \times \mathcal Y$ for $t = 1, 2, \ldots$: a stream of inputs and labels
+- $u$: updates the beliefs $\mathcal K$, what the learner holds about the recent past
+- $g$: updates the parameters $\theta$, to lower the loss on later samples
+- $f(y \mid s, x, \mathcal K; \theta)$: the probability of label $y$ for input $x$ at step $s$
+
+**Output:** predictions $\hat y_{s} \in \mathcal Y$ for each future step $s > t$
+
+initialize $\theta_{0}$, $\mathcal K_{0} \gets \emptyset$ and $\mathcal D_{0} \gets \emptyset$
+
+**for** $t = 1, 2, \ldots$ **do**
+
+> 1. **perceive ($h$):** $\mathcal D_{t} \gets \mathcal D_{t-1} \cup \lbrace (t, z_{t}) \rbrace$ `# stores the step too`
+> 2. **update beliefs ($u$):** $\mathcal K_{t} \gets u(\mathcal K_{t-1}, (t, z_{t}))$
+> 3. **learn ($g$):** $\theta_{t} \gets g(\theta_{t-1}, \mathcal D_{t})$
+> 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, \mathcal K_{t}; \theta_{t})$ for each $s > t$ `# the step s is an input`
+
+**end for**
+
+In Figure 1, the predictor $f_{s}$ is $f(\cdot \mid s, \cdot, \mathcal K_{t}; \theta_{t})$. {doc}`Prospective learners <algorithms/learner>`, such as Pro-MLP, hold no beliefs and skip step 2. {doc}`Context learners <algorithms/context-learner>`, such as the Transformer and the GRU, hold their latest samples as $\mathcal K_{t}$. Those pages give each step in full.
 
 ## Install
 

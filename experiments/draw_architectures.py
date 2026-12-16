@@ -1,4 +1,4 @@
-"""Draw one architecture diagram per learner the experiments run, as SVG.
+"""Draw the home page's schematic and one diagram per learner, as SVG.
 
 A plain circle is a source, a gray rounded box a featurizer (one input), a
 green circle a combiner (two or more inputs), a heavy box a collapsed named
@@ -387,6 +387,43 @@ font-family="Helvetica, Arial, sans-serif">
 
 
 # ---------------------------------------------------------------- figures
+
+
+def main_idea() -> None:
+    """Draw the main idea, after Figure 1 of De Silva et al. (NeurIPS 2024)."""
+    f = Fig(680, 372)
+    now, axis = 268, 340
+    columns = (364, 454, 544)
+    f.note(138, 88, "Realized past", fs=15, op=1)
+    f.note(454, 24, "Potential futures", fs=15, op=1)
+    # The past, one stream.
+    f.panel(16, 104, 280, 60, dashed=True)
+    for x, label in ((52, "z_{1}"), (122, "z_{2}"), (now, "z_{t}")):
+        f.source(x, 134, label, r=23, fs=16)
+    f.note(195, 138, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18)
+    # The futures, one stream per row.
+    for y in (62, 134, 206):
+        for k, x in enumerate(columns, start=1):
+            f.comb(x, y, f"z_{{t+{k}}}", r=23, fs=14)
+        f.note(606, y + 4, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18)
+    # The learner turns the past into one predictor for each future step.
+    learner = f.heavy(138, 226, "Learner", w=104, h=38, fs=16)
+    f.path(f"M 138 166 L 138 {learner.y - 22}")
+    f.panel(324, 264, 300, 52, dashed=True)
+    f.path(f"M 138 {learner.y + 20} L 138 290 L 320 290")
+    for k, x in enumerate(columns, start=1):
+        f.blue_box(x, 290, f"f_{{t+{k}}}", w=54, h=32, fs=16)
+    f.note(606, 294, "\N{MIDLINE HORIZONTAL ELLIPSIS}", fs=18)
+    # Time.
+    f.back.append(
+        f'<path d="M {now} 44 L {now} 108 M {now} 160 L {now} {axis}" fill="none"'
+        ' stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4"'
+        ' stroke-dasharray="5 4"/>'
+    )
+    f.path(f"M 16 {axis} L 664 {axis}")
+    f.note(now, axis + 20, "t", fs=15, op=1)
+    f.note(664, axis + 20, "time", fs=15, anchor="end", op=1)
+    f.save("main_idea")
 
 
 def mlp() -> None:
@@ -781,6 +818,7 @@ if __name__ == "__main__":
     import sys
 
     names = sys.argv[1:] or [
+        "main_idea",
         "mlp",
         "transformer",
         "transformer_block",

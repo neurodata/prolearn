@@ -158,6 +158,7 @@ class SizeFigure:
     alt: str
     kind: str
     columns: int = 1
+    renames: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -452,7 +453,7 @@ PAGES: tuple[Page, ...] = (
                 SIZE_PANELS,
                 caption=(
                     "Transformer reaches the lowest late risk. "
-                    "Pro-MLP and Pro-Forest train cheapest. Pro-Oblique Forest (tuned) "
+                    "Pro-MLP and Pro-Forest train cheapest. Pro-Oblique Forest "
                     "stays below 0.05 on every seed, at about 12 times Pro-Forest's "
                     "FLOPs. GRU's late risk varies "
                     "widely across seeds. DeepAR stays near chance, and "
@@ -462,6 +463,7 @@ PAGES: tuple[Page, ...] = (
                 ),
                 alt="Late prospective risk against total training FLOPs, per seed",
                 kind="flops",
+                renames=(("Pro-Oblique Forest (tuned)", "Pro-Oblique Forest"),),
             ),
         ),
     ),
@@ -512,13 +514,12 @@ def panel_result(
 
 def figure_names(figure: RiskFigure | SizeFigure) -> dict[str, str]:
     """The renames for a figure: Fourier labels when it holds polynomial
-    arms, and a risk figure's own ``renames``."""
+    arms, and the figure's own ``renames``."""
     polynomial = any(
         ARMS[arm][3] == "polynomial" for p in figure.panels for arm in p.arms
     )
     names = dict(FOURIER) if polynomial else {}
-    if isinstance(figure, RiskFigure):
-        names.update(figure.renames)
+    names.update(figure.renames)
     return names
 
 

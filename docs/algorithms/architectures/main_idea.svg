@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 372" font-family="Helvetica, Arial, sans-serif">
+  <style>
+    svg { color: #222; }
+  </style>
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="currentColor" opacity="0.5"/></marker>
+    <marker id="ag" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1a9850"/></marker>
+    <marker id="ab" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2c7fb8"/></marker>
+  </defs>
+  <rect x="324" y="264" width="300" height="52" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <rect x="16" y="104" width="280" height="60" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <path d="M 138 166 L 138 204" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 138 246 L 138 290 L 320 290" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 268 44 L 268 108 M 268 160 L 268 340" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <path d="M 16 340 L 664 340" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="138" y="88" font-size="15" text-anchor="middle" fill="currentColor" fill-opacity="1">Realized past</text>
+  <text x="454" y="24" font-size="15" text-anchor="middle" fill="currentColor" fill-opacity="1">Potential futures</text>
+  <circle cx="52" cy="134" r="23" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="52" y="139.8" font-size="16" text-anchor="middle" fill="currentColor">z<tspan font-size="11.5" dy="5.1">1</tspan></text>
+  <circle cx="122" cy="134" r="23" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="122" y="139.8" font-size="16" text-anchor="middle" fill="currentColor">z<tspan font-size="11.5" dy="5.1">2</tspan></text>
+  <circle cx="268" cy="134" r="23" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  <text x="268" y="139.8" font-size="16" text-anchor="middle" fill="currentColor">z<tspan font-size="11.5" dy="5.1">t</tspan></text>
+  <text x="195" y="138" font-size="18" text-anchor="middle" fill="currentColor" fill-opacity="0.65">⋯</text>
+  <circle cx="364" cy="62" r="23" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="364" y="67.0" font-size="14" text-anchor="middle" fill="#1a9850">z<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
+  <circle cx="454" cy="62" r="23" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="454" y="67.0" font-size="14" text-anchor="middle" fill="#1a9850">z<tspan font-size="10.1" dy="4.5">t+2</tspan></text>
+  <circle cx="544" cy="62" r="23" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="544" y="67.0" font-size="14" text-anchor="middle" fill="#1a9850">z<tspan font-size="10.1" dy="4.5">t+3</tspan></text>
+  <text x="606" y="66" font-size="18" text-anchor="middle" fill="currentColor" fill-opacity="0.65">⋯</text>
+  <circle cx="364" cy="134" r="23" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="364" y="139.0" font-size="14" text-anchor="middle" fill="#1a9850">z<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
+  <circle cx="454" cy="134" r="23" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="454" y="139.0" font-size="14" text-anchor="middle" fill="#1a9850">z<tspan font-size="10.1" dy="4.5">t+2</tspan></text>
+  <circle cx="544" cy="134" r="23" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="544" y="139.0" font-size="14" text-anchor="middle" fill="#1a9850">z<tspan font-size="10.1" dy="4.5">t+3</tspan></text>
+  <text x="606" y="138" font-size="18" text-anchor="middle" fill="currentColor" fill-opacity="0.65">⋯</text>
+  <circle cx="364" cy="206" r="23" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="364" y="211.0" font-size="14" text-anchor="middle" fill="#1a9850">z<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
+  <circle cx="454" cy="206" r="23" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="454" y="211.0" font-size="14" text-anchor="middle" fill="#1a9850">z<tspan font-size="10.1" dy="4.5">t+2</tspan></text>
+  <circle cx="544" cy="206" r="23" fill="none" stroke="#1a9850" stroke-width="1.8"/>
+  <text x="544" y="211.0" font-size="14" text-anchor="middle" fill="#1a9850">z<tspan font-size="10.1" dy="4.5">t+3</tspan></text>
+  <text x="606" y="210" font-size="18" text-anchor="middle" fill="currentColor" fill-opacity="0.65">⋯</text>
+  <rect x="86.0" y="207.0" width="104.0" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <text x="138" y="231.8" font-size="16" text-anchor="middle" fill="currentColor">Learner</text>
+  <rect x="337.0" y="274.0" width="54.0" height="32" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="364" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">f<tspan font-size="11.5" dy="5.1">t+1</tspan></text>
+  <rect x="427.0" y="274.0" width="54.0" height="32" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="454" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">f<tspan font-size="11.5" dy="5.1">t+2</tspan></text>
+  <rect x="517.0" y="274.0" width="54.0" height="32" rx="7" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="544" y="295.8" font-size="16" text-anchor="middle" fill="#2c7fb8">f<tspan font-size="11.5" dy="5.1">t+3</tspan></text>
+  <text x="606" y="294" font-size="18" text-anchor="middle" fill="currentColor" fill-opacity="0.65">⋯</text>
+  <text x="268" y="360" font-size="15" text-anchor="middle" fill="currentColor" fill-opacity="1">t</text>
+  <text x="664" y="360" font-size="15" text-anchor="end" fill="currentColor" fill-opacity="1">time</text>
+</svg>
