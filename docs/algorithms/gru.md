@@ -17,7 +17,7 @@ The network below runs three steps of {ref}`the context agent <the-context-learn
 
 *The GRU reads the context oldest first, then ticks forward on empty inputs to the query's step, so any clock it keeps lives in its state, $b_{r}$ (blue). Each GRU box is the same two-layer `torch.nn.GRU`, with 16 units a layer. The head, $W_{1}$ to $c_{2}$, has 8 hidden units. The network has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it, with `rollout=True`.*
 
-The network computes these equations, for one sample per step. The last column gives the space of each left-hand side:
+For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step seen, the network computes these equations, for one sample per step:
 
 <!-- step: stepwise_gru.perceive -->
 <!-- step: stepwise_gru.recur -->
@@ -27,27 +27,19 @@ The network computes these equations, for one sample per step. The last column g
 $$
 \begin{array}{rcll}
 v_{r} & = & \mathbb 1[r \le t] \, (\mathrm{std}(x_{r}), e(y_{r})) & \in \mathbb R^{P + L} \\
+& & \rlap{\text{where } P \text{ is the \# of inputs per sample (here 1)}} & \\
+& & \rlap{\text{and } L \text{ is the \# of labels (here 2)}} & \\
 b_{r} & = & \mathrm{GRU}(b_{r-1}, v_{r}) & \in \mathbb R^{M} \\
+& & \rlap{\text{where } M \text{ is the \# of GRU units (here 32)}} & \\
 a & = & \mathrm{ReLU}(W_{1} (\bar b_{s}, \mathrm{std}(x_{s})) + c_{1}) & \in \mathbb R^{N} \\
+& & \rlap{\text{where } N \text{ is the \# of head units (here 8)}} & \\
 f(\cdot \mid \bar b_{s}, x_{s}; \theta) & = & \mathrm{softmax}(W_{2} a + c_{2}) & \in [0, 1]^{L}
 \end{array}
 $$
 
-In the network's schematic, the box under each GRU makes $v_{r}$, the GRU makes its state $b_{r}$, and the two boxes above make $a$ and $f$. Each box holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes its most probable label, $\hat y_{s}$. Only the top layer of the last state, $\bar b_{s}$, goes up to the head. Here $r$ runs over $t_{0}, \ldots, s$, from $b_{t_{0}-1} = 0$. Every left-hand side is a vector, and $f$ holds one probability per label. The symbols are:
+Here $r$ runs from the context's first step, $t_{0}$, to the query's step $s$, and the state starts at $b_{t_{0}-1} = 0$. Past the context, $\mathbb 1[r \le t]$ is 0, so every input is zero. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples, and $e$ is the one-hot code of a label. $\bar b_{s}$ is the top layer's half of the state, 16 of its 32 units. The parameters $\theta$ are the weights $W$ and biases $c$, and the GRU's own, given below.
 
-- $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x_{r}$ has $P$ entries. Here $P = 1$
-- $L \in \mathbb Z_{>0}$: the number of labels. Here $L = 2$
-- $M \in \mathbb Z_{>0}$: the size of the GRU's state, over both layers. Here $M = 32$, which is 16 per layer
-- $N \in \mathbb Z_{>0}$: the number of hidden units in the head. Here $N = 8$
-- $s \in \mathbb Z_{>0}$ and $x_{s} \in \mathcal X \subseteq \mathbb R^{P}$: the query, which is the step and input of the future sample to label, with $s > t$, the latest step seen
-- $\mathcal D_{t-C+1:t}$: a context, the latest $C \in \mathbb Z_{>0}$ samples through step $t$, each $\left(r, x_{r}, y_{r}\right)$ in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$, the oldest at step $t_{0}$. The labels $\mathcal Y$ are a finite set of $L$ labels
-- $\mathrm{GRU} : \mathbb R^{M} \times \mathbb R^{P + L} \to \mathbb R^{M}$: one step of a two-layer GRU, from its state and the step's input to its next state, as given below
-- $\bar b_{s} \in \mathbb R^{M / 2}$: the top layer's half of the state $b_{s}$
-- $W_{1} \in \mathbb R^{N \times (M / 2 + P)}$, $W_{2} \in \mathbb R^{L \times N}$, $c_{1} \in \mathbb R^{N}$ and $c_{2} \in \mathbb R^{L}$: the head's weights and biases
-- $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
-- $e : \mathcal Y \to \lbrace 0, 1\rbrace^{L}$: the one-hot code of a label
-- $\mathbb 1[r \le t]$: 1 for a step $r$ up to $t$, and 0 after it, so every input past the context is zero
-- $\theta \in \Theta$: the parameters, which are the GRU's weights and $W_{1}, c_{1}, W_{2}, c_{2}$
+Each box in the schematic holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes its most probable label, $\hat y_{s}$.
 
 **Inside the GRU.** Each layer keeps a state $b \in \mathbb R^{M / 2}$. At each step it reads an input $v$ and replaces $b$ with $b^{\prime}$, a mix of the old state and a new candidate $\tilde b$. The reset gate $\alpha$ sets how much of the old state the candidate reads. The update gate $\beta$ sets how much of the old state stays:
 

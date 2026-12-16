@@ -12,28 +12,24 @@ The network runs two steps of {ref}`the agent <the-learner>`, each bracketed in 
 
 *Pro-MLP is a two-layer ReLU network on $x_{s}$ and the 50 Fourier features $\phi(s)$ of its step $s$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
 
-The network labels input $x_{s} \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. Pro-MLP has:
-
-- $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x_{s}$ has $P$ entries. Here $P = 1$
-- $\vert \mathcal Y \vert$: the number of labels. Here $\vert \mathcal Y \vert = 2$
-- $d \in \mathbb Z_{>0}$: the number of time features. Here $d = 50$
-- $M \in \mathbb Z_{>0}$: the number of hidden units per layer. Here $M = 32$
-- $\phi : \mathbb Z_{>0} \to \mathbb R^{d}$: the Fourier features
-- $\mathrm{std} : \mathbb R^{P} \to \mathbb R^{P}$: standardizes each input by its mean and standard deviation over the training samples
-- $W_{1} \in \mathbb R^{M \times (P + d)}$, $W_{2} \in \mathbb R^{M \times M}$ and $W_{3} \in \mathbb R^{\vert \mathcal Y \vert \times M}$: the weights
-- $c_{1}, c_{2} \in \mathbb R^{M}$ and $c_{3} \in \mathbb R^{\vert \mathcal Y \vert}$: the biases
-- $\theta = \left(W_{1}, c_{1}, W_{2}, c_{2}, W_{3}, c_{3}\right)$: the parameters
+For a query with input $x_{s}$ at step $s$, the network computes:
 
 $$
 \begin{array}{rcll}
 b & = & (\mathrm{std}(x_{s}), \phi(s)) & \in \mathbb R^{P + d} \\
+& & \rlap{\text{where } P \text{ is the \# of inputs per sample (here 1)}} & \\
+& & \rlap{\text{and } d \text{ is the \# of time features (here 50)}} & \\
 a_{1} & = & \mathrm{ReLU}(W_{1} b + c_{1}) & \in \mathbb R^{M} \\
+& & \rlap{\text{where } M \text{ is the \# of units per layer (here 32)}} & \\
 a_{2} & = & \mathrm{ReLU}(W_{2} a_{1} + c_{2}) & \in \mathbb R^{M} \\
-f(\cdot \mid \phi(s), x_{s}; \theta) & = & \mathrm{softmax}(W_{3} a_{2} + c_{3}) & \in [0, 1]^{\vert \mathcal Y \vert}
+f(\cdot \mid b; \theta) & = & \mathrm{softmax}(W_{3} a_{2} + c_{3}) & \in [0, 1]^{L} \\
+& & \rlap{\text{where } L \text{ is the \# of labels (here 2)}} &
 \end{array}
 $$
 
-Each box in the schematic holds the right-hand side of one equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes the label with the highest probability, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s), x_{s}; \theta)$.
+Here $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples, and $\phi$ gives the Fourier features. The parameters $\theta$ are the weights $W$ and biases $c$.
+
+Each box in the schematic holds the right-hand side of one equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes the label with the highest probability, $\hat y_{s}$.
 
 (the-learner)=
 ## The agent

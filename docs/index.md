@@ -17,7 +17,7 @@
 
 initialize $\theta_{0}$ and $b_{0}$
 
-**for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\lbrace \left(r, x_{r}, y_{r}\right) \rbrace_{r = \max(1, t - m + 1)}^{t}$, **do** `# the latest m samples, the new one included, each with its step`
+**for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\lbrace \left(r, x_{r}, y_{r}\right) \rbrace_{r = \max(1, t - m + 1)}^{t}$, **do** `# the latest m samples`
 
 > 1. **learn ($g$):** $\theta_{t} \gets g(\theta_{t-1}, b_{t-1}, \mathcal D_{t})$ `# lowers the loss on later samples`
 > 2. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta_{t})$ `# maps the data to beliefs, an internal representation`
