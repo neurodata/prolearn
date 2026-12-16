@@ -53,7 +53,7 @@ $$
 
 initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here $\mathcal D_{s:t}$ holds the samples of steps $s$ through $t$, from step 1 when $s < 1$
 
-**for** $t = 1, 2, \ldots, T$ **do**
+**for** $t = 1, 2, \ldots, T$, with $\mathcal D_{t-m+1:t} =$ $\left(\mathcal D_{t-m+1:t-1}, \left(t, x_{t}, y_{t}\right)\right)$, **do** `# the new sample joins the latest m. SL: without t`
 
 <!-- step: batch.perceive -->
 <!-- step: batch.learn -->
@@ -62,23 +62,19 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 <!-- step: online.learn -->
 <!-- step: online.decide -->
 
-> 1. **perceive ($h$):** `# SL: store (x_t, y_t), without t, and no time features`
->     - $\mathcal D_{t-m+1:t} \gets$ $\left(\mathcal D_{t-m+1:t-1}, \mathcal D_{t:t}\right)$, with $\mathcal D_{t:t} = \left(t, x_{t}, y_{t}\right)$ `# drops step t - m`
+> 1. **learn ($g$):** call {ref}`update <update>` `# SL: same update, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
 >         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# scales steps 1 to t + H onto -1 to 1`
->         - $\mathcal S \gets$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# replace each step by its time features`
->     - **else** $\phi_{t} \gets \phi_{t-1}$
-> 2. **learn ($g$):** call {ref}`update <update>` `# SL: same update, with x alone`
->     - **if** $t \in \mathcal U$ **then**
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$
->     - **else** $\theta_{t} \gets \theta_{t-1}$
+>         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$, with $\mathcal S =$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# perceives each past step`
+>     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
+> 2. **perceive ($h$):** $\phi_{t}(s)$ for each $s > t$ `# SL: no time features`
 > 3. **decide ($f$):** call $f$, such as {ref}`Pro-MLP <arch-mlp>` `# SL: decide from x alone`
 >     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid \phi_{t}(s),x_{s};\theta_{t})$ **end for**
 
 **end for**
 
-With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Between perceive and learn, nothing updates the representation $\mathcal S$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
+With $m = t$, a batch learner fits on every sample so far, $\mathcal D_{1:t}$. Between perceive and decide, nothing updates the time features, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
 
 (update)=
 ## Subroutine: $\mathrm{update}$
