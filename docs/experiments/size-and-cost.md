@@ -9,7 +9,7 @@ On the switching task with one sample per step, Pro-MLP trains on about 300 time
 
 **Size.** Size does not explain the gap. Pro-MLP, the Transformer, the GRU and the small DeepAR each have about 2,700 parameters, and their training FLOPs span four decades.
 
-**Limit.** The ratios hold for these training recipes, and fewer epochs would change them. Pro-Forest is about as cheap as Pro-MLP, but Pro-Oblique Forest costs about a decade more. The figure counts training only, not prediction.
+**Limit.** The ratios hold for these training recipes. Pro-MLP stops early, while the Transformer and the GRU train for a fixed 100 epochs at each checkpoint, and no run here tests them with fewer. They take about twice Pro-MLP's gradient steps, so most of the gap is the cost of each step. Pro-Forest is about as cheap as Pro-MLP, but Pro-Oblique Forest costs about a decade more. The figure counts training only, not prediction.
 
 **Use it.** {doc}`../auto_examples/plot_size_and_cost` meters the training FLOPs of Pro-MLP on a short switching stream and reads its parameter count.
 
