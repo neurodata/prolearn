@@ -8,7 +8,7 @@ An earlier GRU reached the query by a learned embedding of the query's offset fr
 (step-gru)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) encodes each sample of the context $\mathcal D_{t-C+1:t}$ as $v_{r}$. Think ($g$) is the GRU. Its state $z_{r}$ is the internal representation, which it updates once per step: first over the context, then on to the query's step with no new data. So it thinks $K_{s} = s - t_{0} + 1$ times, where $t_{0}$ is the context's first step. Decide ($f$) is the head, which turns the last state and the query's input into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) encodes each sample of the context $\mathcal D_{t-N_{\mathrm{c}}+1:t}$ as $v_{r}$. Think ($g$) is the GRU. Its state $z_{r}$ is the internal representation, which it updates once per step: first over the context, then on to the query's step with no new data. So it thinks $K_{s} = s - t_{0} + 1$ times, where $t_{0}$ is the context's first step. Decide ($f$) is the head, which turns the last state and the query's input into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
 
 ```{image} architectures/gru.svg
 :alt: The GRU, unrolled over the context and then over empty inputs to the query step

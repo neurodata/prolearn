@@ -20,4 +20,4 @@ The two sides overlap. The boundary never returns, and the labels flip every $P$
 
 - **`periodic-drift`** takes $\epsilon = 0.4$, $P = 10$ and $\mu = 2$, with 20 samples per step for $T = 500$ steps. Its Bayes risk is 2.275%.
 
-Prospective risk weighs a horizon of $H = 50$ steps. Its arms are Pro-MLP with Fourier features, with monomials, and with both. The arms with monomials skip the checkpoint at step 0. {doc}`The example </auto_examples/plot_make_periodic_drift>` draws the figure, with $\epsilon = 0.1$.
+Prospective risk weighs a horizon of $T_{\mathrm{h}} = 50$ steps. Its arms are Pro-MLP with Fourier features, with monomials, and with both. The arms with monomials skip the checkpoint at step 0. {doc}`The example </auto_examples/plot_make_periodic_drift>` draws the figure, with $\epsilon = 0.1$.

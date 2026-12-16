@@ -15,7 +15,7 @@
 
 initialize $\theta_{0}$ and $z_{0}$
 
-**for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\lbrace \left(r, x_{r}, y_{r}\right) \rbrace_{r = \max(1, t - m + 1)}^{t}$, **do** `# the latest m samples`
+**for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\lbrace \left(r, x_{r}, y_{r}\right) \rbrace_{r = \max(1, t - N_{\mathrm{m}} + 1)}^{t}$, **do** `# the latest N_m samples`
 
 > 1. **learn ($u$):** $\theta_{t} \gets u(\theta_{t-1}, z_{t-1}, \mathcal D_{t})$ `# lowers the loss on later samples`
 > 2. **perceive ($h$):** $z_{t} \gets h(\mathcal D_{t}; \theta_{t})$ `# maps the data to an internal representation`
@@ -24,7 +24,7 @@ initialize $\theta_{0}$ and $z_{0}$
 
 **end for**
 
-where $m \in \mathbb Z_{>0}$ is the # of latest samples the agent keeps, up to all of them.
+where $N_{\mathrm{m}} \in \mathbb Z_{>0}$ is the # of latest samples the agent keeps, up to all of them.
 
 ## Prospective learning
 

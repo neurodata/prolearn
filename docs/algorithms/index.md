@@ -50,7 +50,7 @@ An arm's name is its agent class, with prefixes and suffixes for its time featur
 
 - **None**: it reads $x$ alone.
 - **Fourier**, prefix *Pro-*: it also reads 50 harmonic time features, $\left(\sin \omega_{j} s, \cos \omega_{j} s\right)$ of its step $s$, with $\omega_{j} = \pi / j$ for $j = 1, \ldots, 25$. Where other time features run too, the suffix (Fourier) marks these.
-- **Monomial**, prefix *Pro-* and suffix (monomial): the monomials $\tilde s, \ldots, \tilde s^{4}$ of its step, scaled to $\tilde s$ so that a window of steps maps to the range from -1 to 1, from {class}`prolearn.preprocessing.PolynomialTimeFeatures`, with no constant. The window runs from the first step to $H$ steps past the latest step seen, so it uses $H$ but not $T$. No window exists at $t = 0$, so these arms skip that checkpoint.
+- **Monomial**, prefix *Pro-* and suffix (monomial): the monomials $\tilde s, \ldots, \tilde s^{4}$ of its step, scaled to $\tilde s$ so that a window of steps maps to the range from -1 to 1, from {class}`prolearn.preprocessing.PolynomialTimeFeatures`, with no constant. The window runs from the first step to $T_{\mathrm{h}}$ steps past the latest step seen, so it uses $T_{\mathrm{h}}$ but not $T$. No window exists at $t = 0$, so these arms skip that checkpoint.
 - **Rotary**: a Transformer with rotary attention on each sample's step, so a query sees its offset to every context sample. It reads no time features. The Transformer uses harmonic frequencies. The arms with the prefix *RoPE-* use the usual geometric ones.
 
 **Size.**
@@ -63,7 +63,7 @@ An arm's name is its agent class, with prefixes and suffixes for its time featur
 - Early stopping holds out a random 20% of the steps, finds the epoch or tree count with the least held-out loss, then trains that long on every sample. A Pro- arm holds out its latest 20% of steps instead.
 - The MLP trains by SGD with momentum at a constant rate of 0.3. On switching with Poisson samples and on hierarchical Markov it has one hidden layer of 52 units, and trains by AdaGrad at a rate of 0.3 with weight decay 0.03.
 - The Forest boosts up to 100 new trees at each checkpoint. The Oblique Forest boosts up to 45, of 31 leaves each, at a rate of 0.05, and tries 1000 sparse directions per node.
-- The Transformer and GRU train on contexts of 64 samples, each paired with later samples up to $H$ steps ahead. Early stopping holds out their latest 20% of steps.
+- The Transformer and GRU train on contexts of 64 samples, each paired with later samples up to $T_{\mathrm{h}}$ steps ahead. Early stopping holds out their latest 20% of steps.
 - Monomial features update their window at each checkpoint.
 
 **Online.** Prefix *O*. At each step with samples the agent updates from its last parameters on a buffer of its latest samples.

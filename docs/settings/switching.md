@@ -21,4 +21,4 @@ Both settings take $P = 10$ and $T = 500$:
 - **`periodic-single`** holds one sample per step.
 - **`periodic-poisson`** holds a Poisson number of samples per step, with mean 1, so some steps hold none.
 
-Prospective risk weighs a horizon of $H = 200$ steps. {doc}`The example </auto_examples/plot_make_periodic>` draws the figure.
+Prospective risk weighs a horizon of $T_{\mathrm{h}} = 200$ steps. {doc}`The example </auto_examples/plot_make_periodic>` draws the figure.

@@ -16,11 +16,11 @@ Perceive ($h$) reads each step's label and input. Think ($g$) is the LSTM. Its s
 
 At step $t \in \mathbb Z_{>0}$, the network forecasts every step $s > t$ of a future at once, feeding back its own mean. With:
 
-- $N \in \mathbb Z_{>0}$: the number of units per LSTM layer. Here $N = 24$
+- $M_{\mathrm{top}} \in \mathbb Z_{>0}$: the # of units in the top LSTM layer. Here $M_{\mathrm{top}} = 24$
 - $M \in \mathbb Z_{>0}$: the size of the LSTM's state, its units' outputs and memory cells over all layers. Here $M = 48$
 - $\mathrm{LSTM} : \mathbb R^{M} \times \mathbb R^{2} \to \mathbb R^{M}$: the LSTM, which takes its state and a step's input to its next state
-- $\bar z_{r} \in \mathbb R^{N}$: the output of its top layer at step $r$, a part of its state $z_{r}$
-- $W \in \mathbb R^{3 \times N}$ and $c \in \mathbb R^{3}$: the output layer, for the mean $\mu_{r}$ of a Student-t, and its scale and degrees of freedom before a softplus, $\tilde \sigma_{r}$ and $\tilde \nu_{r}$, all in $\mathbb R$
+- $\bar z_{r} \in \mathbb R^{M_{\mathrm{top}}}$: the output of its top layer at step $r$, a part of its state $z_{r}$
+- $W \in \mathbb R^{3 \times M_{\mathrm{top}}}$ and $c \in \mathbb R^{3}$: the output layer, for the mean $\mu_{r}$ of a Student-t, and its scale and degrees of freedom before a softplus, $\tilde \sigma_{r}$ and $\tilde \nu_{r}$, all in $\mathbb R$
 - $\tilde y_{r} \in \mathbb R$: the label the LSTM reads for step $r$
 - $\theta$: the parameters, which are the LSTM's weights, $W$ and $c$
 

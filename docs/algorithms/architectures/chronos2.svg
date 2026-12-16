@@ -17,9 +17,9 @@
   <circle cx="64" cy="86" r="24" fill="none" stroke="currentColor" stroke-width="1.4"/>
   <text x="64" y="91.0" font-size="14" text-anchor="middle" fill="currentColor">y<tspan font-size="10.1" dy="4.5">1:t</tspan></text>
   <circle cx="64" cy="160" r="26" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <text x="64" y="164.7" font-size="13" text-anchor="middle" fill="currentColor">x<tspan font-size="9.4" dy="4.2">1:t+H</tspan></text>
+  <text x="64" y="164.7" font-size="13" text-anchor="middle" fill="currentColor">x</text>
   <text x="20" y="126" font-size="13" text-anchor="start" fill="currentColor" fill-opacity="0.8">the labels so far</text>
-  <text x="20" y="203" font-size="13" text-anchor="start" fill="currentColor" fill-opacity="0.8">known in the future</text>
+  <text x="20" y="203" font-size="13" text-anchor="start" fill="currentColor" fill-opacity="0.8">known through step t + T<tspan font-size="9.4" dy="4.2">h</tspan></text>
   <rect x="172.0" y="68.0" width="116.0" height="108" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="230" y="128.1" font-size="17" text-anchor="middle" fill="currentColor">Chronos-2</text>
   <rect x="331.0" y="106.0" width="158.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>

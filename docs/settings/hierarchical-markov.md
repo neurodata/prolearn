@@ -22,4 +22,4 @@ The quadrant and the step's place in its block fix the label, so the Bayes risk 
 
 - **`hierarchical-markov`** takes $P = 20$ and $T = 500$, with one sample per step.
 
-Each run is scored every 50 steps from step 0. Prospective risk weighs a horizon of $H = 200$ steps. Its arms are Pro-MLP and MLP. {doc}`The example </auto_examples/plot_make_hierarchical_markov>` draws the figure, with three samples per step.
+Each run is scored every 50 steps from step 0. Prospective risk weighs a horizon of $T_{\mathrm{h}} = 200$ steps. Its arms are Pro-MLP and MLP. {doc}`The example </auto_examples/plot_make_hierarchical_markov>` draws the figure, with three samples per step.

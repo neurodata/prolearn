@@ -707,9 +707,9 @@ def chronos2() -> None:
     f = Fig(736, 220)
     f.title("Chronos-2 forecasts the labels, and prolearn reads its median")
     f.source(64, 86, "y_{1:t}", r=24, fs=14)
-    f.source(64, 160, "x_{1:t+H}", r=26, fs=13)
+    f.source(64, 160, "x", r=26, fs=13)
     f.note(20, 126, "the labels so far", fs=13, anchor="start", op=0.8)
-    f.note(20, 203, "known in the future", fs=13, anchor="start", op=0.8)
+    f.note(20, 203, "known through step t + T_{h}", fs=13, anchor="start", op=0.8)
     f.heavy(230, 122, "Chronos-2", w=116, h=108, fs=17)
     f.path("M 90 86 L 169 86")
     f.path("M 92 160 L 169 160")
@@ -741,7 +741,7 @@ def chronos2_model() -> None:
     )
     for cx, series, name in (
         (180, "y_{1:t}", "the label series"),
-        (500, "x_{1:t+H}", "the input series"),
+        (500, "x", "the input series, through step t + T_{h}"),
     ):
         boxes = [
             f.source(cx, 428, series, r=26, fs=13),

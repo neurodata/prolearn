@@ -40,7 +40,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 **Input:**
 
 - $\mathcal D_{1:t}$, a sequence in $\mathbb Z_{>0} \times \mathcal X \times \mathcal Y$: the history, $\left(s, x_{s}, y_{s}\right)$ for $s = 1, \ldots, t$, with inputs in $\mathcal X \subseteq \mathbb R^{P}$ and labels in a finite set $\mathcal Y$
-- $\left(t+\Delta, x_{t+\Delta}^{(k)}\right)$ in $\mathbb Z_{>0} \times \mathcal X$, for $k = 1, \ldots, K$ and $\Delta = 1, \ldots, H$: the query rows of $K$ futures, each $H$ steps long
+- $\left(t+\Delta, x_{t+\Delta}^{(k)}\right)$ in $\mathbb Z_{>0} \times \mathcal X$, for $k = 1, \ldots, K$ and $\Delta = 1, \ldots, T_{\mathrm{h}}$: the query rows of $K$ futures, each $T_{\mathrm{h}}$ steps long
 
 **Output:**
 
@@ -54,7 +54,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 
 1. **perceive:** keep $\mathcal D_{1:t}$ `# SL: would then learn. Here nothing is trained`
 2. **for** $k = 1, \ldots, K$ **do**
-    1. **chunk:** split the $H$ query rows of future $k$, in step order, into consecutive chunks of at most $Q$ rows
+    1. **chunk:** split the $T_{\mathrm{h}}$ query rows of future $k$, in step order, into consecutive chunks of at most $Q$ rows
     2. **for** each chunk **do**
         1. **prompt:** write as text the task, the rows of $\mathcal D_{1:t}$, and the chunk's query rows, numbered from 1
         2. **for** $r = 0, 1, \ldots, R$ **do**
@@ -67,14 +67,14 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 
 where:
 
-- $Q \in \lbrace 1, \ldots, H\rbrace$ is the most query rows per call, $H$ unless set
+- $Q \in \lbrace 1, \ldots, T_{\mathrm{h}}\rbrace$ is the most query rows per call, $T_{\mathrm{h}}$ unless set
 - $R \in \mathbb Z_{\ge 0}$ is the # of retries
 - the model is a language model, for example GPT-6.2 Astra, Qwen3.5-0.8B or Gemma 4 E2B
 
-**Other cases.** At $t = 0$ the history is empty, and the prompt holds only the query rows. Instantaneous risk asks once, with the history $\mathcal D_{1:t-1}$ and the rows of step $t$ as the queries. When a step holds several samples, the history holds a row for each, and a future's query rows are all of its samples over the $H$ steps.
+**Other cases.** At $t = 0$ the history is empty, and the prompt holds only the query rows. Instantaneous risk asks once, with the history $\mathcal D_{1:t-1}$ and the rows of step $t$ as the queries. When a step holds several samples, the history holds a row for each, and a future's query rows are all of its samples over the $T_{\mathrm{h}}$ steps.
 
 **Text.** The history's rows are `t,x,y`, one sample per line in step order, and the query rows are `i,t,x`, with `i` in $\lbrace 1, \ldots, Q\rbrace$ the row's number in its chunk. Numbers are written to 4 significant figures, and steps as integers. The prompt gives no hint that the rule changes over time. It asks for one line `i,y` per query row, and asks the model to answer without running commands. Each label is matched to its row by `i`, so a model that loses count leaves only the rows it skips unlabeled. A row labeled twice with different labels stays unlabeled. A reply is bad if it has no usable `i,y` line, or if the model ran a command or used another tool.
 
-**Qwen.** The worker in `baselines/qwen/` starts a vLLM server on the job's GPU and posts each call to its chat endpoint, at most 4 at a time. The model is `Qwen/Qwen3.5-0.8B` in bf16, under Apache-2.0. Thinking is off, with the model card's sampling for that mode. Each call asks for at most $Q = 20$ query rows. Asked for all $H = 200$ rows of a future at once, a pilot left most rows unlabeled. With thinking on and capped at 2048 tokens, a pilot run wrote no labels: past the cap the model kept reasoning. The retry rule, the prompt and the failure rule are Astra's. Each checkpoint records the tokens, calls, bad replies, unlabeled rows and GPU-seconds. Its FLOPs are an estimate, 2 FLOPs per parameter per token.
+**Qwen.** The worker in `baselines/qwen/` starts a vLLM server on the job's GPU and posts each call to its chat endpoint, at most 4 at a time. The model is `Qwen/Qwen3.5-0.8B` in bf16, under Apache-2.0. Thinking is off, with the model card's sampling for that mode. Each call asks for at most $Q = 20$ query rows. Asked for all $T_{\mathrm{h}} = 200$ rows of a future at once, a pilot left most rows unlabeled. With thinking on and capped at 2048 tokens, a pilot run wrote no labels: past the cap the model kept reasoning. The retry rule, the prompt and the failure rule are Astra's. Each checkpoint records the tokens, calls, bad replies, unlabeled rows and GPU-seconds. Its FLOPs are an estimate, 2 FLOPs per parameter per token.
 
 **Gemma.** The worker in `baselines/gemma/` is Qwen's with the model swapped: `google/gemma-4-E2B-it` in bf16, under Apache-2.0, with Gemma 4's reasoning parser. Thinking is off, with the model card's sampling, and each call asks for at most $Q = 20$ query rows. It records what Qwen records. Its FLOPs estimate counts the language model's 2.3B parameters and leaves out its per-layer embedding tables, which are only looked up.

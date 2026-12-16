@@ -6,7 +6,7 @@ The Transformer is a network for {doc}`the context agent <context-learner>`. It 
 (rope-transformer)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-C+1:t}$, and the query, to a token $z_{r}$, with learned weights. The tokens are the internal representation. Think ($g$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-N_{\mathrm{c}}+1:t}$, and the query, to a token $z_{r}$, with learned weights. The tokens are the internal representation. Think ($g$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
 
 ```{image} architectures/transformer.svg
 :alt: The Transformer, which turns each sample and the query into a token and passes them to one attention block

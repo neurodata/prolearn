@@ -43,7 +43,7 @@ Each box in the schematic holds the right-hand side of one equation, and the arr
 
 initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here $\mathcal D_{s:t}$ holds the samples of steps $s$ through $t$, from step 1 when $s < 1$
 
-**for** $t = 1, 2, \ldots, T$, with $\mathcal D_{t-m+1:t} =$ $\left(\mathcal D_{t-m+1:t-1}, \left(t, x_{t}, y_{t}\right)\right)$, **do** `# the new sample joins the latest m. SL: without t`
+**for** $t = 1, 2, \ldots, T$, with $\mathcal D_{t-N_{\mathrm{m}}+1:t} =$ $\left(\mathcal D_{t-N_{\mathrm{m}}+1:t-1}, \left(t, x_{t}, y_{t}\right)\right)$, **do** `# the new sample joins the latest N_m. SL: without t`
 
 <!-- step: batch.perceive -->
 <!-- step: batch.learn -->
@@ -54,9 +54,9 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 
 > 1. **learn ($u$):** call {ref}`update <update>` `# SL: same update, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
->         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# H: the horizon. Scales steps 1 to t + H onto -1 to 1`
+>         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + T_{\mathrm{h}} - 1) - 1$ `# T_h: the horizon. Scales steps 1 to t + T_h onto -1 to 1`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
->         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$, with $\mathcal S =$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# perceives each past step`
+>         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$, with $\mathcal S =$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - N_{\mathrm{m}} + 1)}^{t}$ `# perceives each past step`
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
 > 2. **perceive ($h$):** $z_{s} \gets h(\phi_{t}(s), x_{s}; \theta_{t})$ for each $s > t$ `# SL: x alone`
 > 3. **decide ($f$):** call $f$, such as {ref}`Pro-MLP <arch-mlp>`
@@ -74,7 +74,7 @@ The agent runs in one of two modes:
 
 | | Batch | Online |
 | --- | --- | --- |
-| Samples kept, $m \in \mathbb Z_{>0}$ | all so far, $m = t$ | the latest $m$ |
+| Samples kept, $N_{\mathrm{m}} \in \mathbb Z_{>0}$ | all so far, $N_{\mathrm{m}} = t$ | the latest $N_{\mathrm{m}}$ |
 | Update steps, $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$ | the checkpoints, where it is evaluated | every step with a sample |
 | Each update starts from | $\theta_{0}$ | $\theta_{t-1}$ |
 
@@ -88,7 +88,7 @@ The learn ($u$) step of both agents calls it.
 **Input:**
 
 - $\theta^{(0)} \in \Theta$: starting parameters
-- $\mathcal S$, in $\left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$: samples, in step order
+- $\mathcal S$, in $\left(\Phi \times \mathcal X \times \mathcal Y\right)^{N}$: $N \in \mathbb Z_{>0}$ samples, in step order
 
 **Output:**
 
@@ -103,12 +103,12 @@ The learn ($u$) step of both agents calls it.
 <!-- step: online.choose_steps -->
 <!-- step: online.iterate -->
 
-> 1. **hold out:** $r \gets \lceil v n \rceil$, with $n = \vert \mathcal S \vert$ `# SL: draws the r samples uniformly without replacement`
->     - $\mathcal D^{\mathrm{i}} \gets \mathcal S_{1:n-r}$ and $\mathcal D^{\mathrm{o}} \gets \mathcal S_{n-r+1:n}$
+> 1. **hold out:** $N_{\mathrm{out}} \gets \lceil v N \rceil$ `# SL: draws the N_out samples uniformly without replacement`
+>     - $\mathcal S_{\mathrm{in}} \gets \mathcal S_{1:N-N_{\mathrm{out}}}$ and $\mathcal S_{\mathrm{out}} \gets \mathcal S_{N-N_{\mathrm{out}}+1:N}$
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
->         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{iterate}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch. Boosted trees: one more tree`
->         - $L_{i} \gets \frac{1}{r} \sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\ell^{\mathrm o}(p(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
+>         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{iterate}(\theta^{(i-1)}, \mathcal S_{\mathrm{in}})$ `# an MLP: one epoch. Boosted trees: one more tree`
+>         - $L_{i} \gets \frac{1}{N_{\mathrm{out}}} \sum_{(\phi, x, y) \in \mathcal S_{\mathrm{out}}}$ $\ell^{\mathrm o}(p(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
 >         - **if** $i < I_{0}$ **then** $m_{i} \gets \infty$, and go on to the next $i$ `# too early to choose or to count against patience`
 >         - $m_{i} \gets \min_{I_{0} \le i' \le i} L_{i'}$
 >         - **if** $i \ge I_{0} + I_{\mathrm p}$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - I_{\mathrm p} + 1, \ldots, i$ **then break**
