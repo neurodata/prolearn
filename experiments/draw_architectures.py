@@ -462,8 +462,8 @@ def transformer() -> None:
     f.heavy(330, y_att, "attention block, run once, drawn below", w=620, h=44, fs=16)
     for cx, r, y, token in (
         (110, "t₀", "y_{t₀}", "token 1"),
-        (330, "t", "y_{t}", "token 64"),
-        (q, "s", star, "token 65"),
+        (330, "t", "y_{t}", "token N_{c}"),
+        (q, "s", star, "token N_{c} + 1"),
     ):
         x = f"x_{{{r}}}"
         inp = f.source(cx, y_in, f"{x}, {y}", r=24, fs=13)
@@ -478,7 +478,7 @@ def transformer() -> None:
     for y in (y_tok, y_in):
         f.note(220, y + 6, "⋯", fs=20, op=0.8)
     for x1, x2, what in (
-        (28, 412, "64 context samples"),
+        (28, 412, "N_{c} context samples"),
         (453, 617, "the query, no label yet"),
     ):
         f.front.append(
@@ -489,7 +489,7 @@ def transformer() -> None:
     f.note(
         322,
         486,
-        "all 65 made at once, each on its own, with the same weights",
+        "all N_{c} + 1 made at once, each on its own, with the same weights",
         13,
         op=0.8,
     )
@@ -581,29 +581,36 @@ def gru() -> None:
     minus = "\N{MINUS SIGN}"
     for cx, r, seen, run in (
         (90, "t₀", True, "run 1"),
-        (257, "t", True, "run 64"),
-        (424, "t+1", False, "run 65"),
-        (591, "s", False, f"run 64 + (s {minus} t)"),
+        (257, "t", True, "run N_{c}"),
+        (424, "s", False, f"run N_{{c}} + s {minus} t"),
+        (591, "t + T_{h}", False, "run N_{c} + T_{h}"),
     ):
         label = f"std(x_{{{r}}}), e(y_{{{r}}})" if seen else "0"
         inp = f.feat(cx, y_in, label, w=132 if seen else 44, h=32, fs=14)
         cell = f.heavy(cx, y_gru, "GRU", w=104, h=44, fs=17)
         f.wire(inp, cell)
-        f.note(cx + 9, 274, "v_{" + r + "}", fs=14, anchor="start", op=0.8)
+        if r != "t + T_{h}":
+            f.note(cx + 9, 274, "v_{" + r + "}", fs=14, anchor="start", op=0.8)
         f.note(cx, 346, "step " + r, fs=13, op=0.8)
         f.note(cx, 366, run, fs=13, color=BLUE, op=1)
         cells.append(cell)
     for a, b in pairwise(cells):
         f.wire(a, b, kind="b")
+    # The last input's index has a subscript of its own, which rich cannot nest.
+    f.front.append(
+        '<text x="600" y="274" font-size="14" fill="currentColor" fill-opacity="0.8">'
+        'v<tspan font-size="10.1" dy="4.5">t+T</tspan>'
+        '<tspan font-size="7.5" dy="2.5">h</tspan></text>'
+    )
     for mid, label in (
-        (173, "⋯ z_{t" + minus + "1}"),
-        (340, "z_{t}"),
-        (507, "⋯ z_{s" + minus + "1}"),
+        (173, "z_{t₀} ⋯"),
+        (340, "z_{t} ⋯"),
+        (507, "z_{s} ⋯"),
     ):
         f.tag(mid, y_gru - 10, label, anchor="middle", blue=True)
     for x1, x2, runs, why in (
-        (24, 323, "64 runs", "one per context sample, oldest first"),
-        (358, 657, f"s {minus} t runs", "one per step ahead, on empty inputs"),
+        (24, 323, "N_{c} runs", "one per context sample, oldest first"),
+        (358, 657, "T_{h} runs", "one per step ahead, on empty inputs"),
     ):
         f.front.append(
             f'<path d="M {x1} 378 L {x1} 385 L {x2} 385 L {x2} 378" fill="none"'
@@ -619,9 +626,9 @@ def gru() -> None:
         q, 142, "argmax softmax(W_{2} " + inner + " + c_{2})", w=352, h=32, fs=14
     )
     f.wire(x, out)
-    f.path("M 591 204 L 591 161")
+    f.path("M 424 204 L 424 161")
     read = top + ", the top layer of z_{s}"
-    f.note(582, 188, read, fs=13, anchor="end", color=BLUE, op=1)
+    f.note(433, 188, read, fs=13, anchor="start", color=BLUE, op=1)
     f.out_arrow(out, q, 100, LABEL, fs=15)
     f.step(206, 126, 158, "decide (f)")
     f.step(8, 206, 250, "think (g)")

@@ -36,7 +36,7 @@
   <text x="330" y="299" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">+ W<tspan font-size="10.1" dy="4.5">y</tspan><tspan dy="-4.5"> e(y</tspan><tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5">))</tspan></text>
   <text x="339" y="243" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="4.5">t</tspan></text>
   <text x="330" y="408" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t</text>
-  <text x="330" y="428" font-size="13" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">token 64</text>
+  <text x="330" y="428" font-size="13" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">token N<tspan font-size="9.4" dy="4.2">c</tspan></text>
   <circle cx="535" cy="364" r="24" fill="none" stroke="currentColor" stroke-width="1.4"/>
   <text x="535" y="368.7" font-size="13" text-anchor="middle" fill="currentColor">x<tspan font-size="9.4" dy="4.2">s</tspan><tspan dy="-4.2">, ★</tspan></text>
   <rect x="453.0" y="259.0" width="164.0" height="50" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -45,14 +45,14 @@
   <text x="535" y="299" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="1">+ W<tspan font-size="10.1" dy="4.5">y</tspan><tspan dy="-4.5"> e(★))</tspan></text>
   <text x="544" y="243" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="4.5">s</tspan></text>
   <text x="535" y="408" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step s</text>
-  <text x="535" y="428" font-size="13" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">token 65</text>
+  <text x="535" y="428" font-size="13" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">token N<tspan font-size="9.4" dy="4.2">c</tspan><tspan dy="-4.2"> + 1</tspan></text>
   <text x="220" y="290" font-size="20" text-anchor="middle" fill="currentColor" fill-opacity="0.8">⋯</text>
   <text x="220" y="370" font-size="20" text-anchor="middle" fill="currentColor" fill-opacity="0.8">⋯</text>
   <path d="M 28 438 L 28 445 L 412 445 L 412 438" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
-  <text x="220.0" y="464" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">64 context samples</text>
+  <text x="220.0" y="464" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">N<tspan font-size="10.1" dy="4.5">c</tspan><tspan dy="-4.5"> context samples</tspan></text>
   <path d="M 453 438 L 453 445 L 617 445 L 617 438" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
   <text x="535.0" y="464" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">the query, no label yet</text>
-  <text x="322" y="486" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">all 65 made at once, each on its own, with the same weights</text>
+  <text x="322" y="486" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">all N<tspan font-size="9.4" dy="4.2">c</tspan><tspan dy="-4.2"> + 1 made at once, each on its own, with the same weights</tspan></text>
   <rect x="341.0" y="114.0" width="318.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="500" y="134.7" font-size="13" text-anchor="middle" fill="currentColor">argmax softmax(15 tanh(W<tspan font-size="9.4" dy="4.2">head</tspan><tspan dy="-4.2"> RMSNorm(z′</tspan><tspan font-size="9.4" dy="4.2">s</tspan><tspan dy="-4.2">) / 15))</tspan></text>
   <text x="544" y="167" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z′<tspan font-size="10.1" dy="4.5">s</tspan></text>

@@ -5,7 +5,7 @@ The Transformer is a network for {doc}`the context agent <context-learner>`. It 
 1. **Make the tokens (perceive).** Each sample in the context becomes one token, made from its input and label. The query is the future sample to label, with its step $s$ and its input $x_{s}$ but no label yet. It becomes a token in the same way, with $\star$ in place of the label. No token depends on another, so all are made at once.
 2. **Attend, once (think).** The query's token is compared with every token, its own included. Each comparison gives a weight, and the block averages the tokens' values with those weights.
 
-With 64 samples in the context, every query takes 65 tokens, 65 comparisons and one run of the attention block, whether it is 1 step ahead or 100. {doc}`The GRU <gru>`, by contrast, runs once more for each step ahead. Early in a stream the context is shorter, so there are fewer tokens. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
+With $N_{\mathrm{c}}$ samples in the context (here 64), every query takes $N_{\mathrm{c}} + 1$ tokens, $N_{\mathrm{c}} + 1$ comparisons and one run of the attention block, however far ahead it is. {doc}`The GRU <gru>`, by contrast, runs once more for each step ahead. Early in a stream the context is shorter, so there are fewer tokens. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
 
 (arch-transformer)=
 (rope-transformer)=
@@ -18,7 +18,7 @@ The network below runs three steps of {ref}`the context agent <the-context-learn
 :class: schematic
 ```
 
-*The network, with its tokens counted in blue for a context of 64 samples, one per step. Each box in the bottom row turns one sample's input and label into its token, $z_{r}$. The query has $\star$ in place of a label. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
+*The network, with its tokens counted in blue, for one sample per step. The context holds $N_{\mathrm{c}}$ samples (here 64). Each box in the bottom row turns one sample's input and label into its token, $z_{r}$. The query has $\star$ in place of a label. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
 
 For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step seen, the network computes these equations, for one sample per step and one block with one attention head:
 
