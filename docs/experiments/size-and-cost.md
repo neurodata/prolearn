@@ -1,13 +1,15 @@
-# Low risk does not need the most compute
+# Reading time takes hundreds of times less compute than reading context
 
-On the switching task with one sample per step, a Transformer reaches the Bayes risk on every seed. DeepAR (large) sits more than three decades to its right on the log axis of training FLOPs, and stays well above the Bayes risk. Pro-MLP sits more than two decades to the Transformer's left, and still falls far below chance. [Switching](../settings/switching.md) defines the task.
+On the switching task with one sample per step, Pro-MLP trains on about 300 times fewer FLOPs than a Transformer of the same size, and about 500 times fewer than a GRU. Pro-MLP reads the time as features, while the other two read a context of past samples. The saving has a price: the Transformer reaches the Bayes risk on every seed, and Pro-MLP ends above it, though far below chance. [Switching](../settings/switching.md) defines the task.
 
 ```{include} figures/r6-flops.inc
 ```
 
-**Size.** Nor does low risk need a large model: the Transformer has 2,658 parameters, and DeepAR (large) has about 200,000. Size does not set the cost either. Pro-MLP and the small DeepAR both have about 2,800 parameters, and their training FLOPs sit about four decades apart.
+**More compute is not enough.** DeepAR (large) trains on the most FLOPs, more than three decades to the Transformer's right, and stays well above the Bayes risk.
 
-**Limit.** The agents differ in more than compute, so the figure does not show that compute has no effect. Within DeepAR, the large version sits about two decades to the right of the small one, and its late risk is lower. The figure counts training only, not prediction.
+**Size.** Size does not explain the gap. Pro-MLP, the Transformer, the GRU and the small DeepAR each have about 2,700 parameters, and their training FLOPs span four decades.
+
+**Limit.** The ratios hold for these training recipes, and fewer epochs would change them. Pro-Forest is about as cheap as Pro-MLP, but Pro-Oblique Forest costs about a decade more. The figure counts training only, not prediction.
 
 **Use it.** {doc}`../auto_examples/plot_size_and_cost` meters the training FLOPs of Pro-MLP on a short switching stream and reads its parameter count.
 
