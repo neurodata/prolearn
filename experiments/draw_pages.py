@@ -380,8 +380,9 @@ PAGES: tuple[Page, ...] = (
                 caption=(
                     "The Transformer and the GRU, each about Pro-MLP's size, "
                     "fall below chance before Pro-MLP and approach the "
-                    "Bayes risk. The Transformer falls below chance first. "
-                    "On some seeds the "
+                    "Bayes risk. By step 150 the Transformer is far below "
+                    "chance on every seed, and the GRU is still at chance on "
+                    "some. On some seeds the "
                     "GRU's risk jumps back toward chance late in the run. "
                     "Pro-MLP is the baseline."
                 ),
@@ -1222,7 +1223,9 @@ def draw_size(
     if left_out:
         note += f" {left_out} seeds have no reading for this figure and are left out."
     if at_zero:
-        note += f" {at_zero} seeds with a late risk of 0 sit at the bottom of the axis."
+        subject = "1 seed" if at_zero == 1 else f"{at_zero} seeds"
+        verb = "sits" if at_zero == 1 else "sit"
+        note += f" {subject} with a late risk of 0 {verb} at the bottom of the axis."
     return figure, note, drawn
 
 
