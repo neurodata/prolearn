@@ -17,7 +17,7 @@
   <path d="M 510 58.0 L 510 32.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <text x="340.0" y="-22" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">Transformer: the query's token reads the context's tokens</text>
   <rect x="20.0" y="176.0" width="640.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="340" y="203.8" font-size="16" text-anchor="middle" fill="currentColor">attention block (Figure 2)</text>
+  <text x="340" y="203.8" font-size="16" text-anchor="middle" fill="currentColor">attention block, drawn below</text>
   <rect x="128.0" y="328.0" width="84.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="170" y="349.0" font-size="14" text-anchor="middle" fill="currentColor">x<tspan font-size="10.1" dy="4.5">r</tspan><tspan dy="-4.5">, y</tspan><tspan font-size="10.1" dy="4.5">r</tspan></text>
   <rect x="24.0" y="258.0" width="292.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>

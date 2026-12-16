@@ -1239,16 +1239,12 @@ def full_caption(spec: RiskFigure | SizeFigure, note: str) -> str:
     return " ".join(filter(None, [spec.caption, note]))
 
 
-def figure_block(
-    spec: RiskFigure | SizeFigure, number: int, note: str, made: bool
-) -> str:
+def figure_block(spec: RiskFigure | SizeFigure, note: str, made: bool) -> str:
     """The figure and its caption, as the page includes them."""
     if not made:
-        return f"_**Figure {number}.** No shown runs yet. {spec.caption}_\n"
+        return f"_No shown runs yet. {spec.caption}_\n"
     caption = full_caption(spec, note)
-    return (
-        f"![{spec.alt}](figures/{spec.stem}.svg)\n\n_**Figure {number}.** {caption}_\n"
-    )
+    return f"![{spec.alt}](figures/{spec.stem}.svg)\n\n_{caption}_\n"
 
 
 def reproduce(drawn: Mapping[str, Sequence[str]]) -> str:
@@ -1307,7 +1303,7 @@ def draw_page(
     """
     drawn: dict[str, list[str]] = {}
     entries: list[dict[str, Any]] = []
-    for number, spec in enumerate(page.figures, start=1):
+    for spec in page.figures:
         panels = figure_panels(root, spec)
         entry: dict[str, Any] = {"stem": spec.stem, "panels": panels}
         entries.append(entry)
@@ -1328,7 +1324,7 @@ def draw_page(
             os.replace(partial, path)
         write_whole(
             out / f"{spec.stem}.inc",
-            figure_block(spec, number, note, figure is not None),
+            figure_block(spec, note, figure is not None),
         )
     write_whole(out / f"{page.slug}-reproduce.inc", reproduce(drawn))
     return drawn, entries

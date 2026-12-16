@@ -363,7 +363,7 @@ font-family="Helvetica, Arial, sans-serif">
 
 
 def main_idea() -> None:
-    """Draw the main idea, after Figure 1 of De Silva et al. (NeurIPS 2024)."""
+    """Draw the main idea, modified from Figure 1 of De Silva et al. (NeurIPS 2024)."""
     f = Fig(680, 372)
     now, axis = 268, 340
     columns = (364, 454, 544)
@@ -444,7 +444,7 @@ def transformer() -> None:
     star = "\N{BLACK STAR}"
     f.title("Transformer: the query's token reads the context's tokens")
     y_in, y_tok, y_att, q = 344, 274, 198, 510
-    f.heavy(340, y_att, "attention block (Figure 2)", w=640, h=44, fs=16)
+    f.heavy(340, y_att, "attention block, drawn below", w=640, h=44, fs=16)
     for cx, r, inputs, x, y in (
         (170, "r", "x_{r}, y_{r}", "x_{r}", "y_{r}"),
         (q, "s", f"x_{{s}}, {star}", "x_{s}", star),

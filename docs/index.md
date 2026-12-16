@@ -5,7 +5,7 @@
 :class: schematic
 ```
 
-*__Figure 1.__ The past happened once, and many futures may follow it. Each circle is one sample, an input $x_{s}$ and its label $y_{s}$ at step $s$. The latest samples, with their steps, are $\mathcal D_{t}$. The agent learns, perceives, thinks and decides. It predicts each future label as $\hat y_{s}$, for $s > t$, from the past, the step $s$ and the input $x_{s}$. So its answer to the same input may change with time. After Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*
+*The past happened once, and many futures may follow it. Each circle is one sample, an input $x_{s}$ and its label $y_{s}$ at step $s$. The latest samples, with their steps, are $\mathcal D_{t}$. The agent learns, perceives, thinks and decides. It predicts each future label as $\hat y_{s}$, for $s > t$, from the past, the step $s$ and the input $x_{s}$. So its answer to the same input may change with time. Modified from Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*
 
 ## The core algorithm
 
@@ -35,7 +35,7 @@ initialize $\theta_{0}$ and $b_{0}$
 
 ## Prospective learning
 
-Prospective learning is supervised learning for a world that changes. Supervised learning typically assumes that past and future data come from one fixed distribution. In practice the process drifts, cycles or switches. A predictor fit to the past does not account for that change.
+Prospective learning is supervised learning for a world that changes. Supervised learning typically assumes that past and future data come from one fixed distribution. In practice the process drifts, cycles or switches.
 
 Reinforcement learning models an agent that acts in a changing world. It formalizes that world as a Markov decision process, fully or partially observed. Prospective learning stays within supervised learning and generalizes its theory and code.
 

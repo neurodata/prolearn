@@ -13,7 +13,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 :class: schematic
 ```
 
-*__Figure 1.__ Each prompt holds the task, every history row, and at most 20 query rows of one future. The model replies with one line `i,y` per query row, as in the pseudocode below. The rows shown are a sketch of the format.*
+*Each prompt holds the task, every history row, and at most 20 query rows of one future. The model replies with one line `i,y` per query row, as in the pseudocode below. The rows shown are a sketch of the format.*
 
 (arch-qwen)=
 ### Qwen
@@ -23,7 +23,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 :class: schematic
 ```
 
-*__Figure 2.__ Qwen3.5-0.8B repeats three linear-attention layers and one gated attention layer six times. The linear-attention layers, which the model card calls Gated DeltaNet, keep a state of fixed size (blue). The attention layers keep keys and values that grow with the context. Its vectors have width 1,024, for 248,320 tokens, and the output weights are the same table. Sizes come from its [config](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/config.json). The experiments turn its thinking off, and sample with temperature 0.7, top-p 0.8, top-k 20 and presence penalty 1.5. {class}`prolearn.baselines.QwenClassifier` wraps it.*
+*Qwen3.5-0.8B repeats three linear-attention layers and one gated attention layer six times. The linear-attention layers, which the model card calls Gated DeltaNet, keep a state of fixed size (blue). The attention layers keep keys and values that grow with the context. Its vectors have width 1,024, for 248,320 tokens, and the output weights are the same table. Sizes come from its [config](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/config.json). The experiments turn its thinking off, and sample with temperature 0.7, top-p 0.8, top-k 20 and presence penalty 1.5. {class}`prolearn.baselines.QwenClassifier` wraps it.*
 
 (arch-gemma)=
 ### Gemma
@@ -33,7 +33,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 :class: schematic
 ```
 
-*__Figure 3.__ Gemma 4 E2B repeats four sliding-window layers and one full-attention layer seven times. The sliding-window layers keep keys and values for the last 512 tokens (blue). Each layer also reads its own vector for each token, of width 256. The token vectors have width 1,536, for 262,144 tokens, and the output weights are the same table. A scaled tanh caps the scores at 30 in size. Sizes come from its [config](https://huggingface.co/google/gemma-4-E2B-it/blob/main/config.json). The config also sets `use_double_wide_mlp` and `num_kv_shared_layers`, which the model card does not explain, so the figure leaves them out. The experiments turn its thinking off, and sample with temperature 1.0, top-p 0.95 and top-k 64. {class}`prolearn.baselines.GemmaClassifier` wraps it.*
+*Gemma 4 E2B repeats four sliding-window layers and one full-attention layer seven times. The sliding-window layers keep keys and values for the last 512 tokens (blue). Each layer also reads its own vector for each token, of width 256. The token vectors have width 1,536, for 262,144 tokens, and the output weights are the same table. A scaled tanh caps the scores at 30 in size. Sizes come from its [config](https://huggingface.co/google/gemma-4-E2B-it/blob/main/config.json). The config also sets `use_double_wide_mlp` and `num_kv_shared_layers`, which the model card does not explain, so the figure leaves them out. The experiments turn its thinking off, and sample with temperature 1.0, top-p 0.95 and top-k 64. {class}`prolearn.baselines.GemmaClassifier` wraps it.*
 
 ## Labeling futures in context
 

@@ -13,9 +13,9 @@ The network below runs three steps of {ref}`the context agent <the-context-learn
 :class: schematic
 ```
 
-*__Figure 1.__ The network. The first row of boxes turns each sample's input and label into its token, $b_{r}$, with the same weights for each. The query has $\star$ in place of a label. The left column stands for each of the context's 64 samples. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
+*The network. The first row of boxes turns each sample's input and label into its token, $b_{r}$, with the same weights for each. The query has $\star$ in place of a label. The left column stands for each of the context's 64 samples. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
 
-Each left-hand side is the output of one box in Figure 1, and the last column gives its space:
+Each left-hand side is the output of one box in the network's schematic, and the last column gives its space:
 
 $$
 \begin{array}{rcll}
@@ -32,9 +32,9 @@ Here $b_{r}$ is the token of step $r$, where $r$ runs over the context's steps $
 :class: schematic
 ```
 
-*__Figure 2.__ The attention block, which is the think ($u$) step. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
+*The attention block, which is the think ($u$) step. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
 
-Each left-hand side is the output of one box in Figure 2:
+Each left-hand side is the output of one box in the attention block's schematic:
 
 $$
 \begin{array}{rcll}

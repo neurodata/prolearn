@@ -10,7 +10,7 @@ The network runs two steps of {ref}`the agent <the-learner>`. Perceive ($h$) enc
 :class: schematic
 ```
 
-*__Figure 1.__ Pro-MLP is a two-layer ReLU network on $x_{s}$ and the 50 Fourier features $\phi(s)$ of its step $s$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
+*Pro-MLP is a two-layer ReLU network on $x_{s}$ and the 50 Fourier features $\phi(s)$ of its step $s$. MLP drops $\phi(s)$ and keeps 1,186 of the 2,786 weights. {class}`prolearn.nn.TorchMLPClassifier` builds it.*
 
 The network labels input $x_{s} \in \mathcal X \subseteq \mathbb R^{P}$ at step $s \in \mathbb Z_{>0}$, from the finite set of labels $\mathcal Y$. Pro-MLP has:
 
@@ -33,7 +33,7 @@ f(\cdot \mid \phi(s), x_{s}; \theta) & = & \mathrm{softmax}(W_{3} a_{2} + c_{3})
 \end{array}
 $$
 
-Each arrow in Figure 1 carries the left-hand side of the equation in the box it leaves. Decide then takes the label with the highest probability, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s), x_{s}; \theta)$.
+Each arrow in the schematic carries the left-hand side of the equation in the box it leaves. Decide then takes the label with the highest probability, $\hat y_{s} = \arg\max_{y} f(y \mid \phi(s), x_{s}; \theta)$.
 
 (the-learner)=
 ## The agent

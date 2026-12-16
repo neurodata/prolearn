@@ -15,7 +15,7 @@ The network below runs three steps of {ref}`the context agent <the-context-learn
 :class: schematic
 ```
 
-*__Figure 1.__ The GRU reads the context oldest first, then ticks forward on empty inputs to the query's step, so any clock it keeps lives in its state, $b_{r}$ (blue). Each GRU box is the same two-layer `torch.nn.GRU`, with 16 units a layer. The head, $W_{1}$ to $c_{2}$, has 8 hidden units. The network has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it, with `rollout=True`.*
+*The GRU reads the context oldest first, then ticks forward on empty inputs to the query's step, so any clock it keeps lives in its state, $b_{r}$ (blue). Each GRU box is the same two-layer `torch.nn.GRU`, with 16 units a layer. The head, $W_{1}$ to $c_{2}$, has 8 hidden units. The network has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it, with `rollout=True`.*
 
 The network computes these equations, for one sample per step. The last column gives the space of each left-hand side:
 
@@ -33,7 +33,7 @@ f(\cdot \mid \bar b_{s}, x_{s}; \theta) & = & \mathrm{softmax}(W_{2} a + c_{2}) 
 \end{array}
 $$
 
-In Figure 1, each arrow carries the value that labels it. The box under each GRU makes $v_{r}$, the GRU makes its state $b_{r}$, and the two boxes above make $a$ and $f$. The last arrow carries $f$, whose most probable label is $\hat y_{s}$. Only the top layer of the last state, $\bar b_{s}$, goes up to the head. Here $r$ runs over $t_{0}, \ldots, s$, from $b_{t_{0}-1} = 0$. Every left-hand side is a vector, and $f$ holds one probability per label. The symbols are:
+In the network's schematic, each arrow carries the value that labels it. The box under each GRU makes $v_{r}$, the GRU makes its state $b_{r}$, and the two boxes above make $a$ and $f$. The last arrow carries $f$, whose most probable label is $\hat y_{s}$. Only the top layer of the last state, $\bar b_{s}$, goes up to the head. Here $r$ runs over $t_{0}, \ldots, s$, from $b_{t_{0}-1} = 0$. Every left-hand side is a vector, and $f$ holds one probability per label. The symbols are:
 
 - $P \in \mathbb Z_{>0}$: the number of inputs per sample, so $x_{r}$ has $P$ entries. Here $P = 1$
 - $L \in \mathbb Z_{>0}$: the number of labels. Here $L = 2$
@@ -67,6 +67,6 @@ Here $\sigma$ is the logistic function and $\odot$ multiplies entry by entry. Th
 :class: schematic
 ```
 
-*__Figure 2.__ One layer of a GRU box in Figure 1, at one step. The input $v$ and the old state $b$ make both gates and the candidate, and the update gate mixes $b$ with the candidate.*
+*One layer of one GRU box above, at one step. The input $v$ and the old state $b$ make both gates and the candidate, and the update gate mixes $b$ with the candidate.*
 
 **Empty steps.** A sample's input always holds a 1, from its label's code: with two labels, $e(y)$ is (1, 0) or (0, 1). An empty step's input is all zeros, so the GRU can tell the two apart. A query at offset $\Delta$ reads $b_{t+\Delta}$, which does not depend on its input. So one roll forward per context, to its farthest query, serves all its queries, in training and in prediction. The roll forward feeds empty inputs, though the future's inputs are known at prediction, so each query's prediction stays independent of the others.
