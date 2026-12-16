@@ -28,7 +28,7 @@ Chronos-2 takes the same three steps as {doc}`the other agents <index>`:
 
 *The published model (Ansari et al. 2025, [arXiv 2510.15821](https://arxiv.org/abs/2510.15821)), for patch $r$ of each series. Both series use the same weights. Its sizes come from its [config](https://huggingface.co/amazon/chronos-2/blob/main/config.json), at revision 29ec376, and it has about 120 million weights.*
 
-Series $i = 1$ is the labels and $i = 2$ is the input. $N_{\mathrm{p}}$ is the number of patches per series, past and future.
+Series $i = 1$ is the labels and $i = 2$ is the input (with more inputs, each is one more series). $N_{\mathrm{p}}$ is the number of patches per series, past and future.
 
 **Perceive ($h$).** The three lower boxes turn 16 steps of a series into one vector:
 
@@ -42,7 +42,7 @@ Series $i = 1$ is the labels and $i = 2$ is the input. $N_{\mathrm{p}}$ is the n
 
 The arcsinh is close to a straight line near 0 and to a logarithm far from it, so it shrinks outliers. *Known* is 1 for a value the model may read and 0 for one it may not. The future labels are unknown, so their patches hold only the time. Those empty patches become the forecast.
 
-**Think ($g$).** Each block has three parts, and each adds its result to the patch's vector. The two attentions differ only in which patches they read:
+**Think ($g$).** Each block has three parts, and each adds its result to the patch's vector. The two attentions differ in which patches they read, and only time attention is told how far apart they are:
 
 ```{image} architectures/chronos2_attention.svg
 :alt: Time attention reads every patch of the same series, and group attention reads the same patch of every series
@@ -59,7 +59,7 @@ The arcsinh is close to a straight line near 0 and to a logarithm far from it, s
 >
 >     **end for**
 > 2. **group attention: for** each series $i$ and patch $r$ **do**
->     - **for** $i' = 1, 2$ **do** $\tilde \alpha_{i'} \gets \exp(q_{i,r}^{\top} k_{i',r})$ **end for** `# patch r of every series`
+>     - **for** each series $i'$ **do** $\tilde \alpha_{i'} \gets \exp(q_{i,r}^{\top} k_{i',r})$ **end for** `# patch r of every series`
 >     - $z_{i,r}^{\prime\prime} \gets z_{i,r}^{\prime} + W_{O} \sum_{i'} \tilde \alpha_{i'} v_{i',r} \, / \, \sum_{i'} \tilde \alpha_{i'}$
 >
 >     **end for**
@@ -67,9 +67,9 @@ The arcsinh is close to a straight line near 0 and to a logarithm far from it, s
 >
 > **end repeat**
 
-As in {ref}`the Transformer <attention-block>`, each patch makes a query $q$, a key $k$ and a value $v$ from the RMSNorm of its vector. Each part of each block has its own weights. Time attention carries information along a series. Its queries and keys are rotated by $r$, so it can tell how far apart two patches are. Group attention is how the labels learn from the input: it is the only place the two series meet.
+As in {ref}`the Transformer <attention-block>`, each patch makes a query $q$, a key $k$ and a value $v$ from the RMSNorm of its vector. Each part of each block has its own weights. Time attention carries information along a series. Its queries and keys are rotated by $r$, so it can tell how far apart two patches are. Group attention has no rotation, since series have no order. Group attention is how the labels learn from the input: it is the only place the two series meet.
 
-**Cost.** Time attention makes $N_{\mathrm{p}}^{2}$ comparisons per series in each block, so it is quadratic in the length of the series. Patches of 16 steps make that 256 times fewer than one token per step would. Group attention makes 2 comparisons per patch.
+**Cost.** Time attention makes $N_{\mathrm{p}}^{2}$ comparisons per series in each block, so it is quadratic in the length of the series. Patches of 16 steps make that 256 times fewer than one token per step would. Group attention makes one comparison per series for each patch, here 2.
 
 **Decide ($f$).** The quantile head reads only the labels' future patches. From each, it makes 21 quantiles for each of 16 steps, and undoes the scaling:
 
@@ -79,7 +79,7 @@ $$
 
 Here $\tau$ runs over 21 levels from 0.01 to 0.99, and the weights $V$ are the head's own.
 
-The steps show one attention head of 12. They leave out constant terms, a last RMSNorm before the head, and one extra learned vector, called REG, between the past and future patches. They follow the model's [code](https://github.com/amazon-science/chronos-forecasting/tree/main/src/chronos/chronos2).
+The steps show one attention head. Each of the 12 heads has its own $q$, $k$, $v$ and $W_{O}$, and their results are summed, which equals joining them and applying one larger matrix. They leave out constant terms, a last RMSNorm before the head, and one extra learned vector, called REG, between the past and future patches. They follow the model's [code](https://github.com/amazon-science/chronos-forecasting/tree/main/src/chronos/chronos2).
 
 ## What prolearn reads
 
