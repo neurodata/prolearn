@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-84 20 764 376" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-84 20 764 426" font-family="Helvetica, Arial, sans-serif">
   <style>
     svg { color: #222; }
   </style>
@@ -16,44 +16,52 @@
   <path d="M 311.0 228.0 L 369.0 228.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
   <path d="M 478.0 228.0 L 536.0 228.0" fill="none" stroke="#2c7fb8" stroke-width="1.7" marker-end="url(#ab)"/>
   <path d="M 283.0 142.0 L 309.0 142.0" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <path d="M 591 204 L 591 161" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
+  <path d="M 424 204 L 424 161" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
   <path d="M 488.0 124.0 L 488 100" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.4" marker-end="url(#a)"/>
-  <text x="298.0" y="46" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">GRU: reads the context, then ticks on to the query's step</text>
+  <text x="298.0" y="46" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">GRU: one run per context sample, then one per step ahead</text>
   <rect x="24.0" y="290.0" width="132.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="90" y="311.0" font-size="14" text-anchor="middle" fill="currentColor">std(x<tspan font-size="10.1" dy="4.5">t₀</tspan><tspan dy="-4.5">), e(y</tspan><tspan font-size="10.1" dy="4.5">t₀</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="38.0" y="206.0" width="104.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="90" y="234.1" font-size="17" text-anchor="middle" fill="currentColor">GRU</text>
   <text x="99" y="274" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">t₀</tspan></text>
   <text x="90" y="346" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t₀</text>
+  <text x="90" y="366" font-size="13" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">run 1</text>
   <rect x="191.0" y="290.0" width="132.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="257" y="311.0" font-size="14" text-anchor="middle" fill="currentColor">std(x<tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5">), e(y</tspan><tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="205.0" y="206.0" width="104.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="257" y="234.1" font-size="17" text-anchor="middle" fill="currentColor">GRU</text>
   <text x="266" y="274" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">t</tspan></text>
   <text x="257" y="346" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t</text>
+  <text x="257" y="366" font-size="13" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">run N<tspan font-size="9.4" dy="4.2">c</tspan></text>
   <rect x="402.0" y="290.0" width="44.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="424" y="311.0" font-size="14" text-anchor="middle" fill="currentColor">0</text>
   <rect x="372.0" y="206.0" width="104.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="424" y="234.1" font-size="17" text-anchor="middle" fill="currentColor">GRU</text>
-  <text x="433" y="274" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">t+1</tspan></text>
-  <text x="424" y="346" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t+1</text>
+  <text x="433" y="274" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">s</tspan></text>
+  <text x="424" y="346" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step s</text>
+  <text x="424" y="366" font-size="13" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">run N<tspan font-size="9.4" dy="4.2">c</tspan><tspan dy="-4.2"> + s − t</tspan></text>
   <rect x="569.0" y="290.0" width="44.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="591" y="311.0" font-size="14" text-anchor="middle" fill="currentColor">0</text>
   <rect x="539.0" y="206.0" width="104.0" height="44" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
   <text x="591" y="234.1" font-size="17" text-anchor="middle" fill="currentColor">GRU</text>
-  <text x="600" y="274" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">s</tspan></text>
-  <text x="591" y="346" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step s</text>
-  <text x="173" y="218" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">⋯ z<tspan font-size="10.1" dy="4.5">t−1</tspan></text>
-  <text x="340" y="218" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">z<tspan font-size="10.1" dy="4.5">t</tspan></text>
-  <text x="507" y="218" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">⋯ z<tspan font-size="10.1" dy="4.5">s−1</tspan></text>
-  <text x="173" y="374" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">read the context, oldest first</text>
-  <text x="507" y="374" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">tick on, with empty inputs</text>
+  <text x="591" y="346" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">step t + T<tspan font-size="9.4" dy="4.2">h</tspan></text>
+  <text x="591" y="366" font-size="13" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">run N<tspan font-size="9.4" dy="4.2">c</tspan><tspan dy="-4.2"> + T</tspan><tspan font-size="9.4" dy="4.2">h</tspan></text>
+  <text x="600" y="274" font-size="14" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">t+T</tspan><tspan font-size="7.5" dy="2.5">h</tspan></text>
+  <text x="173" y="218" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">z<tspan font-size="10.1" dy="4.5">t₀</tspan><tspan dy="-4.5"> ⋯</tspan></text>
+  <text x="340" y="218" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">z<tspan font-size="10.1" dy="4.5">t</tspan><tspan dy="-4.5"> ⋯</tspan></text>
+  <text x="507" y="218" font-size="14" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">z<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5"> ⋯</tspan></text>
+  <path d="M 24 378 L 24 385 L 323 385 L 323 378" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="173.5" y="404" font-size="15" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">N<tspan font-size="10.8" dy="4.8">c</tspan><tspan dy="-4.8"> runs</tspan></text>
+  <text x="173.5" y="423" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">one per context sample, oldest first</text>
+  <path d="M 358 378 L 358 385 L 657 385 L 657 378" fill="none" stroke="#2c7fb8" stroke-width="1.6"/>
+  <text x="507.5" y="404" font-size="15" text-anchor="middle" fill="#2c7fb8" fill-opacity="1">T<tspan font-size="10.8" dy="4.8">h</tspan><tspan dy="-4.8"> runs</tspan></text>
+  <text x="507.5" y="423" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">one per step ahead, on empty inputs</text>
   <circle cx="262" cy="142" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
   <text x="262" y="147.4" font-size="15" text-anchor="middle" fill="currentColor">x<tspan font-size="10.8" dy="4.8">s</tspan></text>
   <text x="262" y="112" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query's input</text>
   <rect x="312.0" y="126.0" width="352.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="488" y="147.0" font-size="14" text-anchor="middle" fill="currentColor">argmax softmax(W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> (z̄</tspan><tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">, std(x</tspan><tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">)) + c</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5">) + c</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5">)</tspan></text>
-  <text x="582" y="188" font-size="13" text-anchor="end" fill="#2c7fb8" fill-opacity="1">z̄<tspan font-size="9.4" dy="4.2">s</tspan><tspan dy="-4.2">, the top layer of z</tspan><tspan font-size="9.4" dy="4.2">s</tspan></text>
+  <text x="433" y="188" font-size="13" text-anchor="start" fill="#2c7fb8" fill-opacity="1">z̄<tspan font-size="9.4" dy="4.2">s</tspan><tspan dy="-4.2">, the top layer of z</tspan><tspan font-size="9.4" dy="4.2">s</tspan></text>
   <text x="488" y="92" font-size="15" text-anchor="middle" fill="currentColor">ŷ<tspan font-size="10.8" dy="4.8">s</tspan></text>
   <path d="M 213 126 L 206 126 L 206 158 L 213 158" fill="none" stroke="#1a9850" stroke-width="1.6"/>
   <text x="199" y="146.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>

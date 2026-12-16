@@ -33,7 +33,7 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-N_{\mathrm{m}}+1:t})$ `# on the losses below, which perceive and think at past steps`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
 > 2. **perceive ($h$):** $z_{s} \gets h(\mathcal D_{t-N_{\mathrm{c}}+1:t}, s, x_{s}; \theta_{t})$ for each $s > t$ `# the context: the latest N_c samples`
-> 3. **think ($g$):** $z_{s} \gets g(z_{s}, \mathcal D_{t-N_{\mathrm{c}}+1:t}; \theta_{t})$, $K_{s}$ times `# Pro-MLP and the forests skip this step`
+> 3. **think ($g$):** call $g$, such as {ref}`the Transformer's <attention-block>` or {ref}`the GRU's <gru-think>`. $z_{s} \gets g(z_{s}, \mathcal D_{t-N_{\mathrm{c}}+1:t}; \theta_{t})$, $K_{s}$ times `# Pro-MLP and the forests skip this step`
 > 4. **decide ($f$):** $\hat y_{s} = \arg\max_{y}$ $f(y \mid z_{s}; \theta_{t})$ for each $s > t$
 
 **end for**
@@ -43,7 +43,7 @@ where:
 - $N_{\mathrm{c}} \in \mathbb Z_{>0}$ is the context length, in samples
 - $h : \mathcal T^{\ast} \times \mathbb Z_{>0} \times \mathcal X$ $\times \Theta \to \mathcal Z$ maps a context and a query to an internal representation in a set $\mathcal Z$. Each network's page gives its own. $\mathcal T = \mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ holds the samples with their steps, and $\mathcal T^{\ast}$ their finite sequences
 - $g : \mathcal Z \times \mathcal T^{\ast} \times \Theta \to \mathcal Z$ updates that representation once, from itself and the context
-- $K_{s} \in \mathbb Z_{\ge 0}$ is the # of times $g$ runs for the query at step $s$, which $g$ sets. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's, so a later query gets more
+- $K_{s} \in \mathbb Z_{\ge 0}$ is the # of times $g$ runs for the query at step $s$, which $g$ sets. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's. A query $s - t$ steps ahead gets $s - t$ more than the context takes
 - $f : \mathcal Z \times \Theta \to \mathcal P(\mathcal Y)$ gives a predictive distribution, written $f(\cdot \mid z; \theta)$. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
 
 The agent runs in one of two modes:

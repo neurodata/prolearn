@@ -15,6 +15,67 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 
 *Each prompt holds the task, every history row, and at most 20 query rows of one future. The model replies with one line `i,y` per query row, as in the pseudocode below. The rows shown are a sketch of the format.*
 
+(lm-layer)=
+### Inside a layer
+
+Qwen and Gemma are both stacks of layers, and each layer has two parts. Attention carries information from earlier tokens to token $r$. Then a feedforward network works on token $r$ alone. Each part adds its result to the token's vector $z_{r}$:
+
+$$
+\begin{array}{rcl}
+z_{r}^{\prime} & = & z_{r} + o_{r} \\
+z_{r}^{\prime\prime} & = & z_{r}^{\prime} + W_{3} \left(a(W_{1} u_{r}) \odot W_{2} u_{r}\right), \quad u_{r} = \mathrm{RMSNorm}(z_{r}^{\prime})
+\end{array}
+$$
+
+where $o_{r}$ is the attention's output, $a$ is a smooth version of the ReLU, and $\odot$ multiplies elementwise.
+
+```{image} architectures/lm_layer.svg
+:alt: One layer of a language model, with attention that reads earlier tokens and a feedforward network on one token
+:class: schematic
+```
+
+*One layer, for token $r$. Gemma's layers also have norms after each part, and a third part that reads the layer's own vector for the token.*
+
+The layers are named for their kind of attention. In each kind, token $r$ makes three vectors from $\mathrm{RMSNorm}(z_{r})$: a query $q_{r}$, a key $k_{r}$ and a value $v_{r}$. The query says what token $r$ looks for, the key what it offers to later tokens, and the value what they receive. The steps below are for one head, and leave out the weights that join the heads.
+
+**Full attention (Gemma)** reads every token so far. It is {ref}`the Transformer's attention <attention-block>`, run for every token:
+
+> **for** $r = 1, \ldots, N$ **do** `# every token of a text of N tokens`
+>
+> 1. **for** $r' = 1, \ldots, r$ **do** `# every token so far`
+>     - **compare:** $\tilde \alpha_{r'} \gets \exp(c \, q_{r}^{\top} k_{r'})$ `# c is a fixed scale`
+>
+>     **end for**
+> 2. **normalize:** $\alpha_{r'} \gets \tilde \alpha_{r'} \, / \, \sum_{r''} \tilde \alpha_{r''}$ for each $r'$
+> 3. **average:** $o_{r} \gets \sum_{r'} \alpha_{r'} v_{r'}$
+>
+> **end for**
+
+Both loops run over the same text, so it takes about $N^{2} / 2$ comparisons, the quadratic cost of attention. The layer keeps every key and value.
+
+**Sliding-window attention (Gemma)** takes the same steps, but its inner loop runs over the latest 512 tokens only. Its cost per token stops growing at 512 comparisons, but it cannot see further back. The full-attention layers carry what is older.
+
+**Gated attention (Qwen)** is full attention with a fourth step, which lets token $r$ turn down what it read:
+
+> 4. **gate:** $o_{r} \gets \sigma(W_{\mathrm{g}} \, \mathrm{RMSNorm}(z_{r})) \odot o_{r}$ `# each number times a gate between 0 and 1`
+
+**Linear attention (Qwen)**, which the model card calls Gated DeltaNet, has no inner loop: it compares token $r$ with no other token. It keeps one matrix $M \in \mathbb R^{128 \times 128}$, which stores values under keys. Each token updates it, as each step updates {doc}`a GRU's <gru>` state:
+
+> 1. **fade:** $\tilde M \gets \gamma_{r} M$ `# token r sets gamma_r, between 0 and 1`
+> 2. **write:** $M \gets \tilde M + \beta_{r} \, k_{r} (v_{r} - \tilde M^{\top} k_{r})^{\top}$ `# token r sets beta_r, between 0 and 1`
+> 3. **read:** $o_{r} \gets M^{\top} q_{r}$
+
+The write step looks up what the matrix returns for the key $k_{r}$, and moves it toward $v_{r}$ by the share $\beta_{r}$. The cost per token is fixed, so over the text it is linear, which gives the layer its name. The matrix has a fixed size, so it cannot hold every token exactly. The steps leave out a gate on the output, and a short convolution that mixes each query, key and value with those of the 3 tokens before.
+
+**The other boxes** in the figures below are:
+
+- *look up a vector per token*: a table with one learned vector for each token in the vocabulary
+- *output weights, softmax*: the same table again. The product of the last $z$ with each token's vector scores that token, and the softmax turns the scores into probabilities of the next token
+- *a vector per layer*, in Gemma: a second, smaller vector of each token for each layer, so every layer can look up the token again
+- $30 \tanh(\cdot / 30)$, in Gemma: keeps each score between -30 and 30, as the 15 does in {doc}`the Transformer <transformer>`
+
+These follow the [Qwen](https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen3_5/modeling_qwen3_5.py) and [Gemma](https://github.com/huggingface/transformers/blob/main/src/transformers/models/gemma4/modeling_gemma4.py) code in `transformers`. The experiments run the models in vLLM, whose code is not traced here.
+
 (arch-qwen)=
 ### Qwen
 
@@ -23,7 +84,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 :class: schematic
 ```
 
-*Qwen3.5-0.8B repeats three linear-attention layers and one gated attention layer six times. The linear-attention layers, which the model card calls Gated DeltaNet, keep a state of fixed size (blue). The attention layers keep keys and values that grow with the context. Its vectors have width 1,024, for 248,320 tokens, and the output weights are the same table. Sizes come from its [config](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/config.json). The experiments turn its thinking off, and sample with temperature 0.7, top-p 0.8, top-k 20 and presence penalty 1.5. {class}`prolearn.baselines.QwenClassifier` wraps it.*
+*Qwen3.5-0.8B repeats three linear-attention layers and one gated attention layer six times. {ref}`Inside a layer <lm-layer>` defines both kinds. Blue boxes show what each keeps. Its vectors have width 1,024, for 248,320 tokens, and the output weights are the same table. Sizes come from its [config](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/config.json). The experiments turn its thinking off, and sample with temperature 0.7, top-p 0.8, top-k 20 and presence penalty 1.5. {class}`prolearn.baselines.QwenClassifier` wraps it.*
 
 (arch-gemma)=
 ### Gemma
@@ -33,7 +94,7 @@ prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `mai
 :class: schematic
 ```
 
-*Gemma 4 E2B repeats four sliding-window layers and one full-attention layer seven times. The sliding-window layers keep keys and values for the last 512 tokens (blue). Each layer also reads its own vector for each token, of width 256. The token vectors have width 1,536, for 262,144 tokens, and the output weights are the same table. A scaled tanh caps the scores at 30 in size. Sizes come from its [config](https://huggingface.co/google/gemma-4-E2B-it/blob/main/config.json). The config also sets `use_double_wide_mlp` and `num_kv_shared_layers`, which the model card does not explain, so the figure leaves them out. The experiments turn its thinking off, and sample with temperature 1.0, top-p 0.95 and top-k 64. {class}`prolearn.baselines.GemmaClassifier` wraps it.*
+*Gemma 4 E2B repeats four sliding-window layers and one full-attention layer seven times. {ref}`Inside a layer <lm-layer>` defines both kinds. Blue boxes show the keys and values each reads. The first 15 layers make their own. The last 20 reuse those of layer 14, for a sliding window, or layer 15, for full attention, and their feedforward networks are twice as wide. Each layer also reads its own vector for each token, of width 256. The token vectors have width 1,536, for 262,144 tokens, and the output weights are the same table. A scaled tanh caps the scores at 30 in size. Sizes come from its [config](https://huggingface.co/google/gemma-4-E2B-it/blob/main/config.json). The experiments turn its thinking off, and sample with temperature 1.0, top-p 0.95 and top-k 64. {class}`prolearn.baselines.GemmaClassifier` wraps it.*
 
 ## Labeling futures in context
 

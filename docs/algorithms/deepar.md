@@ -5,7 +5,7 @@ DeepAR is an autoregressive recurrent forecaster (Salinas et al. 2020), from `ne
 (arch-deepar)=
 ## Architecture
 
-Perceive ($h$) reads each step's label and input. Think ($g$) is the LSTM. Its state $z_{r}$ is the internal representation, which it updates once per step. Past the last known label it loops on its own forecasts, which pass through the output layer and back. Decide ($f$) reads the forecast at the query's step.
+Perceive ($h$) reads each step's label and input. Think ($g$) is the LSTM, a recurrent network like {doc}`the GRU <gru>`, {ref}`drawn in full below <lstm-layer>`. Its state $z_{r}$ is the internal representation, which it updates once per step. Past the last known label it loops on its own forecasts, which pass through the output layer and back. Decide ($f$) reads the forecast at the query's step.
 
 ```{image} architectures/deepar.svg
 :alt: DeepAR, an LSTM that reads the last label and the current x, then its own mean in the forecast
@@ -33,3 +33,26 @@ z_{r} & = & \mathrm{LSTM}(z_{r-1}, (\tilde y_{r-1}, x_{r})) & \in \mathbb R^{D_{
 f(1 \mid \bar z_{s}; \theta) & = & \min(1, \max(0, \mu_{s})) & \in [0, 1] &
 \end{array}
 $$
+
+(lstm-layer)=
+**Inside the LSTM.** Each layer carries two vectors from step to step: its output $\bar z$ and a memory $m$. Together they are the layer's part of the state $z_{r}$. At each step it reads an input $v$, which is $(\tilde y_{r-1}, x_{r})$ in the first layer and the layer below's output in the others. The forget gate $\alpha$ sets how much of the old memory stays. The write gate $\beta$ sets how much of the new candidate $\tilde m$ is added. The output gate $\gamma$ sets how much of the memory shows in the output. With $D$ units in the layer:
+
+$$
+\begin{array}{rcll}
+\alpha & = & \sigma(W_{\alpha} (v, \bar z) + c_{\alpha}) & \in (0, 1)^{D} \\
+\beta & = & \sigma(W_{\beta} (v, \bar z) + c_{\beta}) & \in (0, 1)^{D} \\
+\gamma & = & \sigma(W_{\gamma} (v, \bar z) + c_{\gamma}) & \in (0, 1)^{D} \\
+\tilde m & = & \tanh(W_{m} (v, \bar z) + c_{m}) & \in (-1, 1)^{D} \\
+m^{\prime} & = & \alpha \odot m + \beta \odot \tilde m & \in \mathbb R^{D} \\
+\bar z^{\prime} & = & \gamma \odot \tanh(m^{\prime}) & \in (-1, 1)^{D}
+\end{array}
+$$
+
+where $\sigma$ is the logistic function and $\odot$ multiplies elementwise.
+
+```{image} architectures/lstm_layer.svg
+:alt: One layer of the LSTM at one step, with a forget gate, a write gate, an output gate and a memory
+:class: schematic
+```
+
+*One layer of one LSTM box above, at one step. The GRU has one vector and two gates, where the LSTM has two vectors and three gates.*
