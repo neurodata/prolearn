@@ -552,15 +552,16 @@ def transformer_block() -> None:
 
 def gru() -> None:
     """Draw the GRU diagram, with each step's GRU as one box."""
-    f = Fig(680, 396, top=-20, left=84)
-    f.title("GRU: reads the context, then ticks on to the query's step")
+    f = Fig(680, 446, top=-20, left=84)
+    f.title("GRU: one run per context sample, then one per step ahead")
     y_gru, y_in = 228, 306
     cells: list[Node] = []
-    for cx, r, seen in (
-        (90, "t₀", True),
-        (257, "t", True),
-        (424, "t+1", False),
-        (591, "s", False),
+    minus = "\N{MINUS SIGN}"
+    for cx, r, seen, run in (
+        (90, "t₀", True, "run 1"),
+        (257, "t", True, "run 64"),
+        (424, "t+1", False, "run 65"),
+        (591, "s", False, f"run 64 + (s {minus} t)"),
     ):
         label = f"std(x_{{{r}}}), e(y_{{{r}}})" if seen else "0"
         inp = f.feat(cx, y_in, label, w=132 if seen else 44, h=32, fs=14)
@@ -568,18 +569,26 @@ def gru() -> None:
         f.wire(inp, cell)
         f.note(cx + 9, 274, "v_{" + r + "}", fs=14, anchor="start", op=0.8)
         f.note(cx, 346, "step " + r, fs=13, op=0.8)
+        f.note(cx, 366, run, fs=13, color=BLUE, op=1)
         cells.append(cell)
     for a, b in pairwise(cells):
         f.wire(a, b, kind="b")
-    minus = "\N{MINUS SIGN}"
     for mid, label in (
         (173, "⋯ z_{t" + minus + "1}"),
         (340, "z_{t}"),
         (507, "⋯ z_{s" + minus + "1}"),
     ):
         f.tag(mid, y_gru - 10, label, anchor="middle", blue=True)
-    f.note(173, 374, "read the context, oldest first", fs=13, op=0.8)
-    f.note(507, 374, "s \N{MINUS SIGN} t ticks, with empty inputs", fs=13, op=0.8)
+    for x1, x2, runs, why in (
+        (24, 323, "64 runs", "one per context sample, oldest first"),
+        (358, 657, f"s {minus} t runs", "one per step ahead, on empty inputs"),
+    ):
+        f.front.append(
+            f'<path d="M {x1} 378 L {x1} 385 L {x2} 385 L {x2} 378" fill="none"'
+            f' stroke="{BLUE}" stroke-width="1.6"/>'
+        )
+        f.note((x1 + x2) / 2, 404, runs, fs=15, color=BLUE, op=1)
+        f.note((x1 + x2) / 2, 423, why, fs=13, op=0.8)
     q, top = 488, "z\N{COMBINING MACRON}_{s}"
     x = f.source(262, 142, "x_{s}", r=19, fs=15)
     f.note(262, 112, "the query's input", fs=13, op=0.8)

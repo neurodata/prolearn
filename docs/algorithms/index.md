@@ -2,7 +2,9 @@
 
 The Agents section names the agents the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, with the space of each: $\mathbb Z$ holds the integers, $\mathbb R$ the real numbers, $\mathcal P(\mathcal A)$ the distributions on a set $\mathcal A$, and $\mathcal A^{\ast}$ its finite sequences. A schematic of each network is on its algorithm's page.
 
-The pages share four steps, in a loop over time. A new sample, with its step, starts each pass through the loop. **Learn** ($u$) updates the parameters $\theta_{t}$, which the other steps use. **Perceive** ($h$) maps the samples the agent keeps to an internal representation. **Think** ($g$) updates that representation, and may read the data again, in as many loops as the agent takes. **Decide** ($f$) turns the representation into a prediction. The feedforward agents do not think.
+The pages share four steps, in a loop over time. A new sample, with its step, starts each pass through the loop. **Learn** ($u$) updates the parameters $\theta_{t}$, which the other steps use. **Perceive** ($h$) maps the samples the agent keeps to an internal representation. **Think** ($g$) updates that representation, and may read the data again, in as many loops as the agent takes. **Decide** ($f$) turns the representation into a prediction.
+
+What separates perceive from think is what each computation reads. Perceive handles one sample at a time, or one patch or token. Think carries the representation across samples or steps: a Transformer's attention reads every token in the context, and a GRU passes its state from step to step. Each hidden layer of an MLP sees only one input and its step. So those layers are all part of perceive, however many there are, and an MLP does not think. Neither do the forests.
 
 ## Agents
 

@@ -3,7 +3,7 @@
 (arch-mlp)=
 ## Architecture: Pro-MLP and MLP
 
-The network runs two steps of {ref}`the agent <the-learner>`, each bracketed in green. Perceive ($h$) maps a query, its input and its step, through two hidden layers to the internal representation, $z^{(2)}$. Decide ($f$) turns it into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($u$) sets the parameters $\theta$.
+The network runs two steps of {ref}`the agent <the-learner>`, each bracketed in green. Perceive ($h$) maps a query, its input and its step, through two hidden layers to the internal representation, $z^{(2)}$. Decide ($f$) turns it into a distribution over labels. Both hidden layers see only one query, and think is what carries a representation across samples or steps. So Pro-MLP and MLP do not think. Learn ($u$) sets the parameters $\theta$.
 
 ```{image} architectures/mlp.svg
 :alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
@@ -77,7 +77,7 @@ The agent runs in one of two modes:
 | Update steps, $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$ | the checkpoints, where it is evaluated | every step with a sample |
 | Each update starts from | $\theta_{0}$ | $\theta_{t-1}$ |
 
-Between perceive and decide, nothing updates $z_{s}$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
+Pro-MLP, Pro-Forest and Pro-OForest label each query from its own input and step alone. No step carries $z_{s}$ across samples, so they do not {doc}`think <index>`.
 
 (update)=
 ## Subroutine: $\mathrm{update}$
