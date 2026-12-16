@@ -40,20 +40,28 @@ The layers are named for their kind of attention. In each kind, token $r$ makes 
 
 **Full attention (Gemma)** reads every token so far. It is {ref}`the Transformer's attention <attention-block>`, run for every token:
 
-> 1. **compare:** $p_{r'} \gets \exp(c \, q_{r}^{\top} k_{r'}) \, / \, \sum_{r''} \exp(c \, q_{r}^{\top} k_{r''})$ for each $r' = 1, \ldots, r$ `# r comparisons, with c a fixed scale`
-> 2. **average:** $o_{r} \gets \sum_{r'} p_{r'} v_{r'}$
+> **for** $r = 1, \ldots, N$ **do** `# every token of a text of N tokens`
+>
+> 1. **for** $r' = 1, \ldots, r$ **do** `# every token so far`
+>     - **compare:** $\tilde \alpha_{r'} \gets \exp(c \, q_{r}^{\top} k_{r'})$ `# c is a fixed scale`
+>
+>     **end for**
+> 2. **normalize:** $\alpha_{r'} \gets \tilde \alpha_{r'} \, / \, \sum_{r''} \tilde \alpha_{r''}$ for each $r'$
+> 3. **average:** $o_{r} \gets \sum_{r'} \alpha_{r'} v_{r'}$
+>
+> **end for**
 
-Over a text of $N$ tokens that is about $N^{2} / 2$ comparisons, the quadratic cost of attention. The layer keeps every key and value.
+Both loops run over the same text, so it takes about $N^{2} / 2$ comparisons, the quadratic cost of attention. The layer keeps every key and value.
 
-**Sliding-window attention (Gemma)** takes the same two steps over the latest 512 tokens only. Its cost per token stops growing at 512 comparisons, but it cannot see further back. The full-attention layers carry what is older.
+**Sliding-window attention (Gemma)** takes the same steps, but its inner loop runs over the latest 512 tokens only. Its cost per token stops growing at 512 comparisons, but it cannot see further back. The full-attention layers carry what is older.
 
-**Gated attention (Qwen)** is full attention with a third step, which lets token $r$ turn down what it read:
+**Gated attention (Qwen)** is full attention with a fourth step, which lets token $r$ turn down what it read:
 
-> 3. **gate:** $o_{r} \gets \sigma(W_{\mathrm{g}} \, \mathrm{RMSNorm}(z_{r})) \odot o_{r}$ `# each number times a gate between 0 and 1`
+> 4. **gate:** $o_{r} \gets \sigma(W_{\mathrm{g}} \, \mathrm{RMSNorm}(z_{r})) \odot o_{r}$ `# each number times a gate between 0 and 1`
 
-**Linear attention (Qwen)**, which the model card calls Gated DeltaNet, compares token $r$ with no other token. It keeps one matrix $M \in \mathbb R^{128 \times 128}$, which stores values under keys. Each token updates it, as each step updates {doc}`a GRU's <gru>` state:
+**Linear attention (Qwen)**, which the model card calls Gated DeltaNet, has no inner loop: it compares token $r$ with no other token. It keeps one matrix $M \in \mathbb R^{128 \times 128}$, which stores values under keys. Each token updates it, as each step updates {doc}`a GRU's <gru>` state:
 
-> 1. **fade:** $\tilde M \gets \alpha_{r} M$ `# token r sets alpha_r, between 0 and 1`
+> 1. **fade:** $\tilde M \gets \gamma_{r} M$ `# token r sets gamma_r, between 0 and 1`
 > 2. **write:** $M \gets \tilde M + \beta_{r} \, k_{r} (v_{r} - \tilde M^{\top} k_{r})^{\top}$ `# token r sets beta_r, between 0 and 1`
 > 3. **read:** $o_{r} \gets M^{\top} q_{r}$
 

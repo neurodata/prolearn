@@ -45,10 +45,10 @@
   <text x="157" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">q</text>
   <text x="383" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">k<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="565" y="272" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">v<tspan font-size="10.1" dy="4.5">r</tspan></text>
-  <text x="383" y="207" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">p<tspan font-size="10.1" dy="4.5">r</tspan></text>
+  <text x="383" y="207" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">α<tspan font-size="10.1" dy="4.5">r</tspan></text>
   <text x="383" y="140" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">o</text>
   <rect x="274.0" y="150.0" width="200.0" height="36" rx="9" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <text x="374" y="173.4" font-size="15" text-anchor="middle" fill="currentColor">λ z<tspan font-size="10.8" dy="4.8">s</tspan><tspan dy="-4.8"> + W</tspan><tspan font-size="10.8" dy="4.8">O</tspan><tspan dy="-4.8"> Σ</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> p</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> v</tspan><tspan font-size="10.8" dy="4.8">r</tspan></text>
+  <text x="374" y="173.4" font-size="15" text-anchor="middle" fill="currentColor">λ z<tspan font-size="10.8" dy="4.8">s</tspan><tspan dy="-4.8"> + W</tspan><tspan font-size="10.8" dy="4.8">O</tspan><tspan dy="-4.8"> Σ</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> α</tspan><tspan font-size="10.8" dy="4.8">r</tspan><tspan dy="-4.8"> v</tspan><tspan font-size="10.8" dy="4.8">r</tspan></text>
   <rect x="249.0" y="86.0" width="250.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="374" y="107.0" font-size="14" text-anchor="middle" fill="currentColor">o + W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> ReLU(W</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> RMSNorm(o))</tspan><tspan font-size="10.1" dy="-5.9">2</tspan></text>
   <text x="374" y="56" font-size="14" text-anchor="middle" fill="currentColor">z′<tspan font-size="10.1" dy="4.5">s</tspan><tspan dy="-4.5">, to the head</tspan></text>

@@ -3,7 +3,7 @@
 The Transformer is a network for {doc}`the context agent <context-learner>`. It fills in three steps of {ref}`that agent's pseudocode <the-context-learner>`:
 
 - **perceive ($h$)** turns each context sample's input and label into a token $z_{r}$. The query, the future sample to label, has a step $s$ and an input $x_{s}$ but no label yet. It becomes a token in the same way, with $\star$ in place of the label. No token depends on another, so all are made at once
-- **think ($g$)** runs the attention block once, so $K_{s} = 1$. It compares the query's token with each of the context's tokens and with itself, through the product $q^{\top} k_{r}$ of two vectors made from the tokens. Each product gives a weight $p_{r}$, and the block averages the tokens' values with those weights. {ref}`Its pseudocode <attention-block>` is below
+- **think ($g$)** runs the attention block once, so $K_{s} = 1$. It compares the query's token with each of the context's tokens and with itself, through the product $q^{\top} k_{r}$ of two vectors made from the tokens. Each product gives a weight $\alpha_{r}$, and the block averages the tokens' values with those weights. {ref}`Its pseudocode <attention-block>` is below
 - **decide ($f$)** is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels
 
 Predicting the whole horizon, $T_{\mathrm{h}}$ steps, takes $N_{\mathrm{c}} + T_{\mathrm{h}}$ tokens, where $N_{\mathrm{c}}$ is the context length (here 64). Early in a stream the context is shorter. The queries never read each other, so each prediction stays independent of the others. Unlike {doc}`the GRU <gru>`, the Transformer thinks no longer for a query further ahead. Steps enter only through attention, which rotates each token's vectors by its step. So the Transformer sees the offsets between steps, and reads no time features.
@@ -44,7 +44,7 @@ The think ($g$) step of {ref}`the context agent <the-context-learner>` calls it.
 :class: schematic
 ```
 
-*The attention block, for one query, with one box for each right-hand side below. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
+*The attention block, for one query. Its boxes hold the right-hand sides below, with compare and normalize in one box. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $\alpha_{r}$, then applies a feedforward layer, and adds each result to what went in.*
 
 **Input:**
 
@@ -62,16 +62,22 @@ The think ($g$) step of {ref}`the context agent <the-context-learner>` calls it.
 >
 >     **end for**
 > 2. **for** $s = t + 1, \ldots, t + T_{\mathrm{h}}$ **do** `# each query on its own, all at once`
->     - $\bar z_{s}$, $k_{s}$ and $v_{s}$ as in step 1
+>     - $\bar z_{s} \gets \mathrm{RMSNorm}(\lambda z_{s})$
 >     - $q \gets 1.2 \, \mathrm{RMSNorm}(R(W_{Q} \bar z_{s}, s))$
->     - **compare:** $p_{r} \gets \exp(q^{\top} k_{r} / \sqrt{D_{z}}) \, / \, \sum_{r'} \exp(q^{\top} k_{r'} / \sqrt{D_{z}})$ for each $r \in \lbrace t_{0}, \ldots, t, s \rbrace$ `# N_c + 1 comparisons`
->     - **average:** $o \gets \lambda z_{s} + W_{O} \sum_{r} p_{r} v_{r}$
+>     - $k_{s} \gets 1.2 \, \mathrm{RMSNorm}(R(W_{K} \bar z_{s}, s))$ `# the query is also compared with itself`
+>     - $v_{s} \gets W_{V} \bar z_{s}$
+>     - **for** $r = t_{0}, \ldots, t$ and $r = s$ **do** `# N_c + 1 comparisons`
+>         - **compare:** $\tilde \alpha_{r} \gets \exp(q^{\top} k_{r} / \sqrt{D_{z}})$
+>
+>         **end for**
+>     - **normalize:** $\alpha_{r} \gets \tilde \alpha_{r} \, / \, \sum_{r'} \tilde \alpha_{r'}$ for each $r$
+>     - **average:** $o \gets \lambda z_{s} + W_{O} \sum_{r} \alpha_{r} v_{r}$
 >     - **feedforward:** $z_{s}^{\prime} \gets o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2}$ `# 48 hidden units`
 >
 >     **end for**
 
-**Cost.** Predicting the horizon takes $T_{\mathrm{h}} (N_{\mathrm{c}} + 1)$ comparisons, which is linear in the context length. The quadratic cost of a Transformer comes from stacking blocks. Then each block but the last also updates the context's tokens, and compares each of them with the whole context: $N_{\mathrm{c}}^{2}$ more comparisons per block. This network has one block, so its predictions have no such term. In training, the code computes the product for every pair of tokens and masks the pairs it does not use, so that cost is quadratic.
+**Cost.** The two nested loops in step 2 make $T_{\mathrm{h}} (N_{\mathrm{c}} + 1)$ comparisons, the product of two lengths. That is linear in each, since one loop runs over queries and the other over the context. It becomes quadratic when both loops run over the same tokens. With more than one block, they do: each block but the last also updates the context's tokens, and compares each of them with the whole context, for $N_{\mathrm{c}}^{2}$ more comparisons. This network has one block, so its predictions have no such term. In training, the code computes the product for every pair of tokens and masks the pairs it does not use, so that cost is quadratic.
 
 Here $r^{\prime}$ runs over the same steps as $r$: the context's and the query's own, never another query's. The parameters $\theta$ are the weights $W$ and two learned scalars whose sum is $\lambda$. $R$ is the rotary rotation of a vector by a step $r$. It turns each of the vector's 8 pairs of coordinates by the angle $\omega_{j} r$, with one frequency $\omega_{j} = \pi / j$ per pair, for $j = 1, 4, \ldots, 22$.
 
-The weights $p_{r}$ are the usual scaled dot-product attention, with $q$ made from the query's token. $\mathrm{RMSNorm}$ gives $q$ and each $k_{r}$ a fixed length, so their product depends only on the angle between them. The two factors of 1.2 scale that product by 1.44, which lets the weights $p_{r}$ be more peaked. In the head, $15 \tanh(\cdot / 15)$ keeps each label's score between -15 and 15. Both constants are fixed, not learned, and come from [nanochat](https://github.com/karpathy/nanochat). The square after the ReLU is elementwise. Rotating $q$ by $s$ and $k_{r}$ by $r$ makes their product depend on the steps only through the offset $s - r$. The frequencies $\omega_{j}$ give periods of 2 to 44 steps. With one block, only the query's token needs an output, and nothing encodes the context's tokens before the query reads them.
+The weights $\alpha_{r}$ are the usual scaled dot-product attention, with $q$ made from the query's token. $\mathrm{RMSNorm}$ gives $q$ and each $k_{r}$ a fixed length, so their product depends only on the angle between them. The two factors of 1.2 scale that product by 1.44, which lets the weights $\alpha_{r}$ be more peaked. In the head, $15 \tanh(\cdot / 15)$ keeps each label's score between -15 and 15. Both constants are fixed, not learned, and come from [nanochat](https://github.com/karpathy/nanochat). The square after the ReLU is elementwise. Rotating $q$ by $s$ and $k_{r}$ by $r$ makes their product depend on the steps only through the offset $s - r$. The frequencies $\omega_{j}$ give periods of 2 to 44 steps. With one block, only the query's token needs an output, and nothing encodes the context's tokens before the query reads them.

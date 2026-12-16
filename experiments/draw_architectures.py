@@ -554,9 +554,16 @@ def transformer_block() -> None:
     f.tag(q + 9, 272, "q")
     f.tag(k + 9, 272, "k_{r}")
     f.tag(v + 9, 272, "v_{r}")
-    f.tag(k + 9, 207, "p_{r}")
+    f.tag(k + 9, 207, "\N{GREEK SMALL LETTER ALPHA}_{r}")
     f.tag(k + 9, 140, "o")
-    b = f.heavy(k, y_b, "λ z_{s} + W_{O} Σ_{r} p_{r} v_{r}", w=200, h=36, fs=15)
+    b = f.heavy(
+        k,
+        y_b,
+        "λ z_{s} + W_{O} Σ_{r} \N{GREEK SMALL LETTER ALPHA}_{r} v_{r}",
+        w=200,
+        h=36,
+        fs=15,
+    )
     f.path(f"M {k} {y_p - 18} L {k} {y_b + 21}")
     f.path(f"M {v} {y_qkv - 18} L {v} {y_b} L {k + 105} {y_b}")
     f.path(f"M {q - 22} {y_a} L 22 {y_a} L 22 {y_b} L {k - 105} {y_b}")
