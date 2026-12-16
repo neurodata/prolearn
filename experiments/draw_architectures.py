@@ -579,7 +579,7 @@ def gru() -> None:
     ):
         f.tag(mid, y_gru - 10, label, anchor="middle", blue=True)
     f.note(173, 374, "read the context, oldest first", fs=13, op=0.8)
-    f.note(507, 374, "tick on, with empty inputs", fs=13, op=0.8)
+    f.note(507, 374, "s \N{MINUS SIGN} t ticks, with empty inputs", fs=13, op=0.8)
     q, top = 488, "z\N{COMBINING MACRON}_{s}"
     x = f.source(262, 142, "x_{s}", r=19, fs=15)
     f.note(262, 112, "the query's input", fs=13, op=0.8)

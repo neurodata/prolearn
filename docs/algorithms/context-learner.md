@@ -43,7 +43,7 @@ where:
 - $N_{\mathrm{c}} \in \mathbb Z_{>0}$ is the context length, in samples
 - $h : \mathcal T^{\ast} \times \mathbb Z_{>0} \times \mathcal X$ $\times \Theta \to \mathcal Z$ maps a context and a query to an internal representation in a set $\mathcal Z$. Each network's page gives its own. $\mathcal T = \mathbb Z_{>0} \times \mathcal X \times \mathcal Y$ holds the samples with their steps, and $\mathcal T^{\ast}$ their finite sequences
 - $g : \mathcal Z \times \mathcal T^{\ast} \times \Theta \to \mathcal Z$ updates that representation once, from itself and the context
-- $K_{s} \in \mathbb Z_{\ge 0}$ is the # of times $g$ runs for the query at step $s$, which $g$ sets. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's, so a later query gets more
+- $K_{s} \in \mathbb Z_{\ge 0}$ is the # of times $g$ runs for the query at step $s$, which $g$ sets. A Transformer has one per attention block. A GRU has one per step, from the context's first to the query's. A query $s - t$ steps ahead gets $s - t$ more than the context takes
 - $f : \mathcal Z \times \Theta \to \mathcal P(\mathcal Y)$ gives a predictive distribution, written $f(\cdot \mid z; \theta)$. $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
 
 The agent runs in one of two modes:

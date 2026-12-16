@@ -24,7 +24,7 @@ An arm's name is its agent class, with prefixes and suffixes for its time featur
 | Class | Agent |
 | --- | --- |
 | Transformer | A Transformer, {class}`prolearn.nn.TorchTransformerClassifier`, built on PyTorch. Each token holds one sample's $x$ and label, and a query token hides its label. Its attention rotates by each token's offset from the query, so it reads no time features |
-| GRU | A gated recurrent network, {class}`prolearn.nn.TorchGRUClassifier`, built on PyTorch. It reads its context oldest first, one sample per step, then ticks on empty inputs from the context's last step to the query's step. A head joins its final state and the query's $x$. It reads no time features |
+| GRU | A gated recurrent network, {class}`prolearn.nn.TorchGRUClassifier`, built on PyTorch. It reads its context oldest first, one sample per step, then ticks on empty inputs from the context's last step to the query's step. It ticks once per step, so a query 5 steps ahead takes 5 ticks. A head joins its final state and the query's $x$. It reads no time features |
 ```
 
 **Forecasters.** Each reads the labels as a series with $x$ as a covariate, one value per step, so it runs only with one sample per step.
