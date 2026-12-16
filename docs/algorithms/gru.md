@@ -42,6 +42,25 @@ Here $r$ runs from the context's first step, $t_{0}$, to the query's step $s$, a
 
 Each box in the schematic holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes its most probable label, $\hat y_{s}$.
 
+(gru-think)=
+## Subroutine: think
+
+The think ($g$) step of {ref}`the context agent <the-context-learner>` calls it.
+
+**Input:**
+
+- $v_{r} \in \mathbb R^{D_{x} + D_{y}}$ for $r = t_{0}, \ldots, t$: the context's samples, encoded by perceive
+
+**Output:**
+
+- $z_{s} \in \mathbb R^{D_{z}}$ for each $s = t + 1, \ldots, t + T_{\mathrm{h}}$: the state at each query's step
+
+> 1. $z_{t_{0} - 1} \gets 0$ `# each new context starts from a zero state`
+> 2. **for** $r = t_{0}, \ldots, t$ **do** $z_{r} \gets \mathrm{GRU}(z_{r-1}, v_{r})$ **end for** `# read the context: N_c runs`
+> 3. **for** $r = t + 1, \ldots, t + T_{\mathrm{h}}$ **do** $z_{r} \gets \mathrm{GRU}(z_{r-1}, 0)$ **end for** `# look ahead, on empty inputs: T_h runs`
+
+**Cost.** Each run costs the same, so predicting the horizon takes $N_{\mathrm{c}} + T_{\mathrm{h}}$ runs, one after another.
+
 **Inside the GRU.** Each layer keeps a state $z \in \mathbb R^{D_{z} / L}$. At each step it reads an input $v$ and replaces $z$ with $z^{\prime}$, a mix of the old state and a new candidate $\tilde z$. The reset gate $\alpha$ sets how much of the old state the candidate reads. The update gate $\beta$ sets how much of the old state stays:
 
 $$

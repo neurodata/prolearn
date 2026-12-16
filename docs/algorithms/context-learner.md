@@ -33,7 +33,7 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal D_{t-N_{\mathrm{m}}+1:t})$ `# on the losses below, which perceive and think at past steps`
 >     - **else** $\theta_{t} \gets \theta_{t-1}$
 > 2. **perceive ($h$):** $z_{s} \gets h(\mathcal D_{t-N_{\mathrm{c}}+1:t}, s, x_{s}; \theta_{t})$ for each $s > t$ `# the context: the latest N_c samples`
-> 3. **think ($g$):** $z_{s} \gets g(z_{s}, \mathcal D_{t-N_{\mathrm{c}}+1:t}; \theta_{t})$, $K_{s}$ times `# a Transformer compares the query's token with each context token here. A GRU steps its state. Pro-MLP and the forests skip this step`
+> 3. **think ($g$):** call $g$, such as {ref}`the Transformer's <attention-block>` or {ref}`the GRU's <gru-think>`. $z_{s} \gets g(z_{s}, \mathcal D_{t-N_{\mathrm{c}}+1:t}; \theta_{t})$, $K_{s}$ times `# Pro-MLP and the forests skip this step`
 > 4. **decide ($f$):** $\hat y_{s} = \arg\max_{y}$ $f(y \mid z_{s}; \theta_{t})$ for each $s > t$
 
 **end for**
