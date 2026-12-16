@@ -4,7 +4,7 @@ Gives a language model the history as text, and asks it for the labels of one fu
 
 ## Architectures
 
-The prompt is what a language model perceives. It thinks in its layers, once per layer for each token it reads or writes. Its beliefs $b$ are the tokens' vectors, and the keys, values and states its layers keep. The experiments turn off the setting that Qwen and Gemma call thinking, so neither writes reasoning text before it answers. That text would be more loops of the think step, with no new data.
+The prompt is what a language model perceives. It thinks in its layers, once per layer for each token it reads or writes. Its internal representation, $z$, is the tokens' vectors, and the keys, values and states its layers keep. The experiments turn off the setting that Qwen and Gemma call thinking, so neither writes reasoning text before it answers. That text would be more loops of the think step, with no new data.
 
 prolearn pins no revision for Qwen or Gemma, so a run serves whatever their `main` held. The figures follow the configs on `main` in December 2026. GPT-6.2 Astra is not drawn, since OpenAI does not publish its architecture.
 

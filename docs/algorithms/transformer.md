@@ -6,28 +6,27 @@ The Transformer is a network for {doc}`the context agent <context-learner>`. It 
 (rope-transformer)=
 ## Architecture
 
-The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-C+1:t}$, and the query, to a token $b_{r}$, with learned weights. The tokens are the beliefs. Think ($u$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $b_{s}^{\prime}$, into a distribution over labels. Learn ($g$) sets the parameters $\theta$.
+The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) maps each sample of the context $\mathcal D_{t-C+1:t}$, and the query, to a token $z_{r}$, with learned weights. The tokens are the internal representation. Think ($g$) is the attention block, which updates the query's token from all the tokens. There is one block, so it thinks once, $K_{s} = 1$. Decide ($f$) is the head, which turns the result, $z_{s}^{\prime}$, into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
 
 ```{image} architectures/transformer.svg
 :alt: The Transformer, which turns each sample and the query into a token and passes them to one attention block
 :class: schematic
 ```
 
-*The network. The first row of boxes turns each sample's input and label into its token, $b_{r}$, with the same weights for each. The query has $\star$ in place of a label. The left column stands for each of the context's 64 samples. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
+*The network. The first row of boxes turns each sample's input and label into its token, $z_{r}$, with the same weights for each. The query has $\star$ in place of a label. The left column stands for each of the context's 64 samples. The network has 2,658 weights. {class}`prolearn.nn.TorchTransformerClassifier` builds it, with `rope_base="harmonic"` and `rope_stride=3`.*
 
 For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step seen, the network computes these equations, for one sample per step and one block with one attention head:
 
 $$
 \begin{array}{rcll}
-b_{r} & = & \mathrm{RMSNorm}(W_{\mathrm{in}} \, \mathrm{std}(x_{r}) + E(y_{r})) & \in \mathbb R^{M} \\
-a & = & 15 \tanh(W_{\mathrm{head}} \, \mathrm{RMSNorm}(b_{s}^{\prime}) / 15) & \in \mathbb R^{L} \\
-f(\cdot \mid b_{s}^{\prime}; \theta) & = & \mathrm{softmax}(a) & \in [0, 1]^{L}
+z_{r} & = & \mathrm{RMSNorm}(W_{\mathrm{in}} \, \mathrm{std}(x_{r}) + E(y_{r})) & \in \mathbb R^{M} \\
+f(\cdot \mid z_{s}^{\prime}; \theta) & = & \mathrm{softmax}(15 \tanh(W_{\mathrm{head}} \, \mathrm{RMSNorm}(z_{s}^{\prime}) / 15)) & \in [0, 1]^{L}
 \end{array}
 $$
 
 where $M$ is the size of a token (here 16), and $L$ is the # of labels (here 2).
 
-Here $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples. $E$ looks up one learned vector for each label, and one for $\star$, which stands for the query's unknown label, $y_{s} = \star$. $\mathrm{RMSNorm}$ divides a vector by the root of its mean square. The attention block turns the tokens into $b_{s}^{\prime}$.
+Here $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples. $E$ looks up one learned vector for each label, and one for $\star$, which stands for the query's unknown label, $y_{s} = \star$. $\mathrm{RMSNorm}$ divides a vector by the root of its mean square. The attention block turns the tokens into $z_{s}^{\prime}$.
 
 Each box in the schematic holds the right-hand side of its equation, and the arrow out of it carries the left-hand side. The last box computes $f$ and takes its most probable label, $\hat y_{s}$.
 
@@ -36,19 +35,19 @@ Each box in the schematic holds the right-hand side of its equation, and the arr
 :class: schematic
 ```
 
-*The attention block, which is the think ($u$) step. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
+*The attention block, which is the think ($g$) step. The query's token makes $q$. Each token, the query's included, makes a key $k_{r}$ and a value $v_{r}$. The block averages the values with weights $p_{r}$, then applies a feedforward layer, and adds each result to what went in.*
 
 The attention block's schematic has one box for each right-hand side:
 
 $$
 \begin{array}{rcll}
-\bar b_{r} & = & \mathrm{RMSNorm}(\lambda b_{r}) & \in \mathbb R^{M} \\
-q & = & 1.2 \, \mathrm{RMSNorm}(R(W_{Q} \bar b_{s}, s)) & \in \mathbb R^{M} \\
-k_{r} & = & 1.2 \, \mathrm{RMSNorm}(R(W_{K} \bar b_{r}, r)) & \in \mathbb R^{M} \\
-v_{r} & = & W_{V} \bar b_{r} & \in \mathbb R^{M} \\
+\bar z_{r} & = & \mathrm{RMSNorm}(\lambda z_{r}) & \in \mathbb R^{M} \\
+q & = & 1.2 \, \mathrm{RMSNorm}(R(W_{Q} \bar z_{s}, s)) & \in \mathbb R^{M} \\
+k_{r} & = & 1.2 \, \mathrm{RMSNorm}(R(W_{K} \bar z_{r}, r)) & \in \mathbb R^{M} \\
+v_{r} & = & W_{V} \bar z_{r} & \in \mathbb R^{M} \\
 p_{r} & = & \exp(q^{\top} k_{r} / \sqrt{M}) \, / \, \sum_{r'} \exp(q^{\top} k_{r'} / \sqrt{M}) & \in (0, 1) \\
-o & = & \lambda b_{s} + W_{O} \sum_{r} p_{r} v_{r} & \in \mathbb R^{M} \\
-b_{s}^{\prime} & = & o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2} & \in \mathbb R^{M}, \text{ with 48 hidden units}
+o & = & \lambda z_{s} + W_{O} \sum_{r} p_{r} v_{r} & \in \mathbb R^{M} \\
+z_{s}^{\prime} & = & o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2} & \in \mathbb R^{M}, \text{ with 48 hidden units}
 \end{array}
 $$
 

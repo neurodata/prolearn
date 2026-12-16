@@ -31,7 +31,7 @@
   <text x="180" y="247.0" font-size="14" text-anchor="middle" fill="currentColor">residual MLP</text>
   <text x="189" y="340.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">scaled values</text>
   <text x="189" y="278.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">patches</text>
-  <text x="189" y="204" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b, width 768</text>
+  <text x="189" y="204" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z, width 768</text>
   <text x="180" y="472" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the label series</text>
   <circle cx="500" cy="428" r="26" fill="none" stroke="currentColor" stroke-width="1.4"/>
   <text x="500" y="432.7" font-size="13" text-anchor="middle" fill="currentColor">x<tspan font-size="9.4" dy="4.2">1:t+H</tspan></text>
@@ -43,16 +43,16 @@
   <text x="500" y="247.0" font-size="14" text-anchor="middle" fill="currentColor">residual MLP</text>
   <text x="509" y="340.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">scaled values</text>
   <text x="509" y="278.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">patches</text>
-  <text x="509" y="204" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b, width 768</text>
+  <text x="509" y="204" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z, width 768</text>
   <text x="500" y="472" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the input series</text>
   <rect x="122.0" y="76.0" width="116.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
   <text x="180" y="97.0" font-size="14" text-anchor="middle" fill="currentColor">quantile head</text>
-  <text x="189" y="123" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b, for the label series</text>
+  <text x="189" y="123" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z, for the label series</text>
   <text x="180" y="56" font-size="14" text-anchor="middle" fill="currentColor">21 quantiles for each future step</text>
   <path d="M 115 76 L 108 76 L 108 108 L 115 108" fill="none" stroke="#1a9850" stroke-width="1.6"/>
   <text x="101" y="96.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
   <path d="M 25 128 L 18 128 L 18 172 L 25 172" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="11" y="154.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <text x="11" y="154.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">think (g)</text>
   <path d="M 25 226 L 18 226 L 18 382 L 25 382" fill="none" stroke="#1a9850" stroke-width="1.6"/>
   <text x="11" y="308.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

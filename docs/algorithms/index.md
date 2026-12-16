@@ -2,7 +2,7 @@
 
 The Agents section names the agents the experiments run. Each pseudocode page gives one algorithm, with a link to the code that implements it. It defines its own symbols, with the space of each: $\mathbb Z$ holds the integers, $\mathbb R$ the real numbers, $\mathcal P(\mathcal A)$ the distributions on a set $\mathcal A$, and $\mathcal A^{\ast}$ its finite sequences. A schematic of each network is on its algorithm's page.
 
-The pages share four steps, in a loop over time. A new sample, with its step, starts each pass through the loop. **Learn** ($g$) updates the parameters $\theta_{t}$, which the other steps use. **Perceive** ($h$) maps the samples the agent keeps to an internal representation. **Think** ($u$) updates that representation, and may read the data again, in as many loops as the agent takes. **Decide** ($f$) turns the representation into a prediction. The feedforward agents do not think.
+The pages share four steps, in a loop over time. A new sample, with its step, starts each pass through the loop. **Learn** ($u$) updates the parameters $\theta_{t}$, which the other steps use. **Perceive** ($h$) maps the samples the agent keeps to an internal representation. **Think** ($g$) updates that representation, and may read the data again, in as many loops as the agent takes. **Decide** ($f$) turns the representation into a prediction. The feedforward agents do not think.
 
 ## Agents
 

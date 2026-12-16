@@ -23,18 +23,18 @@
   <circle cx="410" cy="364" r="19" fill="none" stroke="currentColor" stroke-width="1.4"/>
   <text x="410" y="369.4" font-size="15" text-anchor="middle" fill="currentColor">s</text>
   <text x="410" y="404" font-size="13" text-anchor="middle" fill="currentColor" fill-opacity="0.8">the query's step</text>
-  <rect x="260.0" y="204.0" width="160.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="340" y="225.0" font-size="14" text-anchor="middle" fill="currentColor">ReLU(W<tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> b + c</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5">)</tspan></text>
-  <rect x="256.0" y="132.0" width="168.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="340" y="153.0" font-size="14" text-anchor="middle" fill="currentColor">ReLU(W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> a</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> + c</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5">)</tspan></text>
+  <rect x="252.0" y="204.0" width="176.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="340" y="225.0" font-size="14" text-anchor="middle" fill="currentColor">ReLU(W<tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5"> z</tspan><tspan font-size="10.1" dy="-5.9">(0)</tspan><tspan dy="5.9"> + c</tspan><tspan font-size="10.1" dy="4.5">1</tspan><tspan dy="-4.5">)</tspan></text>
+  <rect x="252.0" y="132.0" width="176.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="340" y="153.0" font-size="14" text-anchor="middle" fill="currentColor">ReLU(W<tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> z</tspan><tspan font-size="10.1" dy="-5.9">(1)</tspan><tspan dy="5.9"> + c</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5">)</tspan></text>
   <rect x="218.0" y="60.0" width="244.0" height="32" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/>
-  <text x="340" y="81.0" font-size="14" text-anchor="middle" fill="currentColor">argmax softmax(W<tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5"> a</tspan><tspan font-size="10.1" dy="4.5">2</tspan><tspan dy="-4.5"> + c</tspan><tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5">)</tspan></text>
-  <text x="349" y="261.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">b</text>
-  <text x="349" y="189.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">1</tspan></text>
-  <text x="349" y="117.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">a<tspan font-size="10.1" dy="4.5">2</tspan></text>
+  <text x="340" y="81.0" font-size="14" text-anchor="middle" fill="currentColor">argmax softmax(W<tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5"> z</tspan><tspan font-size="10.1" dy="-5.9">(2)</tspan><tspan dy="5.9"> + c</tspan><tspan font-size="10.1" dy="4.5">3</tspan><tspan dy="-4.5">)</tspan></text>
+  <text x="349" y="261.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="-5.9">(0)</tspan></text>
+  <text x="349" y="189.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="-5.9">(1)</tspan></text>
+  <text x="349" y="117.0" font-size="14" text-anchor="start" fill="currentColor" fill-opacity="0.8">z<tspan font-size="10.1" dy="-5.9">(2)</tspan></text>
   <text x="340" y="26" font-size="15" text-anchor="middle" fill="currentColor">ŷ<tspan font-size="10.8" dy="4.8">s</tspan></text>
-  <path d="M 207 60 L 200 60 L 200 236 L 207 236" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="193" y="152.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
-  <path d="M 207 276 L 200 276 L 200 308 L 207 308" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="193" y="296.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
+  <path d="M 207 60 L 200 60 L 200 92 L 207 92" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="193" y="80.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">decide (f)</text>
+  <path d="M 207 132 L 200 132 L 200 308 L 207 308" fill="none" stroke="#1a9850" stroke-width="1.6"/>
+  <text x="193" y="224.5" font-size="13" text-anchor="end" fill="#1a9850" fill-opacity="1">perceive (h)</text>
 </svg>

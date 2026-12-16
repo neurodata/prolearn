@@ -441,21 +441,21 @@ def mlp() -> None:
         source = f.source(cx, 364, label, r=19, fs=15)
         f.note(cx, 404, name, fs=13, op=0.8)
         f.path(f"M {cx} {source.y - 21} L {cx} 311")
-    h1 = f.feat(c, 220, "ReLU(W_{1} b + c_{1})", w=160, h=32, fs=14)
-    h2 = f.feat(c, 148, "ReLU(W_{2} a_{1} + c_{2})", w=168, h=32, fs=14)
-    out = f.feat(c, 76, "argmax softmax(W_{3} a_{2} + c_{3})", w=244, h=32, fs=14)
-    for a, b, name in ((v, h1, "b"), (h1, h2, "a_{1}"), (h2, out, "a_{2}")):
+    h1 = f.feat(c, 220, "ReLU(W_{1} z^{(0)} + c_{1})", w=176, h=32, fs=14)
+    h2 = f.feat(c, 148, "ReLU(W_{2} z^{(1)} + c_{2})", w=176, h=32, fs=14)
+    out = f.feat(c, 76, "argmax softmax(W_{3} z^{(2)} + c_{3})", w=244, h=32, fs=14)
+    for a, b, name in ((v, h1, "z^{(0)}"), (h1, h2, "z^{(1)}"), (h2, out, "z^{(2)}")):
         f.wire(a, b)
         f.tag(c + 9, (a.y + b.y) / 2 + 5, name)
     f.out_arrow(out, c, 34, LABEL, fs=15)
-    f.step(200, 60, 236, "decide (f)")
-    f.step(200, 276, 308, "perceive (h)")
+    f.step(200, 60, 92, "decide (f)")
+    f.step(200, 132, 308, "perceive (h)")
     f.save("mlp")
 
 
 def transformer() -> None:
     """Draw the Transformer, from samples to prediction, with attention as one box."""
-    f = Fig(680, 420, top=66, left=84)
+    f = Fig(680, 420, top=-10, left=84)
     star = "\N{BLACK STAR}"
     f.title("Transformer: the query's token reads the context's tokens")
     y_in, y_tok, y_att, q = 344, 274, 198, 510
@@ -469,20 +469,22 @@ def transformer() -> None:
         tok = f.feat(cx, y_tok, token, w=256, h=32, fs=14)
         f.wire(inp, tok)
         f.path(f"M {cx} {y_tok - 18} L {cx} {y_att + 25}")
-        f.note(cx + 9, 243, "b_{" + r + "}", fs=14, anchor="start", op=0.8)
+        f.note(cx + 9, 243, "z_{" + r + "}", fs=14, anchor="start", op=0.8)
     f.note(170, 388, "each context step r, from t₀ to t", fs=13, op=0.8)
     f.note(q, 388, "the query, at step s, with no label yet", fs=13, op=0.8)
     head = f.feat(
-        q, 130, "15 tanh(W_{head} RMSNorm(b\N{PRIME}_{s}) / 15)", w=256, h=32, fs=14
+        q,
+        130,
+        "argmax softmax(15 tanh(W_{head} RMSNorm(z\N{PRIME}_{s}) / 15))",
+        w=318,
+        h=32,
+        fs=13,
     )
-    soft = f.feat(q, 76, "argmax softmax(a)", w=150, h=32, fs=14)
     f.path(f"M {q} {y_att - 24} L {q} 149")
-    f.note(q + 9, 167, "b\N{PRIME}_{s}", fs=14, anchor="start", op=0.8)
-    f.wire(head, soft)
-    f.tag(q + 9, 108, "a")
-    f.out_arrow(soft, q, 34, LABEL, fs=15)
-    f.step(366, 60, 146, "decide (f)")
-    f.step(8, 176, 220, "think (u)")
+    f.note(q + 9, 167, "z\N{PRIME}_{s}", fs=14, anchor="start", op=0.8)
+    f.out_arrow(head, q, 88, LABEL, fs=15)
+    f.step(322, 114, 146, "decide (f)")
+    f.step(8, 176, 220, "think (g)")
     f.step(8, 258, 290, "perceive (h)")
     f.save("transformer")
 
@@ -492,14 +494,14 @@ def transformer_block() -> None:
     f = Fig(680, 496, left=70)
     f.title("The attention block, for the query's token")
     q, k, v = 148, 374, 556
-    bar = "b\N{COMBINING MACRON}"
+    bar = "z\N{COMBINING MACRON}"
     y_a, y_norm, y_qkv, y_p, y_b, y_z = 430, 366, 300, 234, 168, 102
-    a_s = f.source(q, y_a, "b_{s}", r=19, fs=15)
-    a_r = f.source(k, y_a, "b_{r}", r=19, fs=15)
+    a_s = f.source(q, y_a, "z_{s}", r=19, fs=15)
+    a_r = f.source(k, y_a, "z_{r}", r=19, fs=15)
     f.note(q, 470, "the query's token", fs=13, op=0.8)
     f.note(k, 470, "each token, the context's and the query's", fs=13, op=0.8)
-    norm_s = f.feat(q, y_norm, "RMSNorm(λ b_{s})", w=140, h=32, fs=14)
-    norm_r = f.feat(k, y_norm, "RMSNorm(λ b_{r})", w=140, h=32, fs=14)
+    norm_s = f.feat(q, y_norm, "RMSNorm(λ z_{s})", w=140, h=32, fs=14)
+    norm_r = f.feat(k, y_norm, "RMSNorm(λ z_{r})", w=140, h=32, fs=14)
     f.wire(a_s, norm_s)
     f.wire(a_r, norm_r)
     to_q = f.feat(
@@ -530,7 +532,7 @@ def transformer_block() -> None:
     f.tag(v + 9, 272, "v_{r}")
     f.tag(k + 9, 207, "p_{r}")
     f.tag(k + 9, 140, "o")
-    b = f.heavy(k, y_b, "λ b_{s} + W_{O} Σ_{r} p_{r} v_{r}", w=200, h=36, fs=15)
+    b = f.heavy(k, y_b, "λ z_{s} + W_{O} Σ_{r} p_{r} v_{r}", w=200, h=36, fs=15)
     f.path(f"M {k} {y_p - 18} L {k} {y_b + 21}")
     f.path(f"M {v} {y_qkv - 18} L {v} {y_b} L {k + 105} {y_b}")
     f.path(f"M {q - 22} {y_a} L 22 {y_a} L 22 {y_b} L {k - 105} {y_b}")
@@ -543,14 +545,14 @@ def transformer_block() -> None:
         fs=14,
     )
     f.wire(b, z)
-    f.out_arrow(z, k, 64, "b\N{PRIME}_{s}, to the head", fs=14)
-    f.step(6, 86, 382, "think (u)")
+    f.out_arrow(z, k, 64, "z\N{PRIME}_{s}, to the head", fs=14)
+    f.step(6, 86, 382, "think (g)")
     f.save("transformer_block")
 
 
 def gru() -> None:
     """Draw the GRU diagram, with each step's GRU as one box."""
-    f = Fig(680, 396, top=66, left=84)
+    f = Fig(680, 396, top=-20, left=84)
     f.title("GRU: reads the context, then ticks on to the query's step")
     y_gru, y_in = 228, 306
     cells: list[Node] = []
@@ -571,29 +573,27 @@ def gru() -> None:
         f.wire(a, b, kind="b")
     minus = "\N{MINUS SIGN}"
     for mid, label in (
-        (173, "⋯ b_{t" + minus + "1}"),
-        (340, "b_{t}"),
-        (507, "⋯ b_{s" + minus + "1}"),
+        (173, "⋯ z_{t" + minus + "1}"),
+        (340, "z_{t}"),
+        (507, "⋯ z_{s" + minus + "1}"),
     ):
         f.tag(mid, y_gru - 10, label, anchor="middle", blue=True)
     f.note(173, 374, "read the context, oldest first", fs=13, op=0.8)
     f.note(507, 374, "tick on, with empty inputs", fs=13, op=0.8)
-    q, top = 555, "b\N{COMBINING MACRON}_{s}"
-    x = f.source(340, 142, "x_{s}", r=19, fs=15)
-    f.note(340, 112, "the query's input", fs=13, op=0.8)
-    hidden = f.feat(
-        q, 142, "ReLU(W_{1} (" + top + ", std(x_{s})) + c_{1})", w=220, h=32, fs=14
+    q, top = 488, "z\N{COMBINING MACRON}_{s}"
+    x = f.source(262, 142, "x_{s}", r=19, fs=15)
+    f.note(262, 112, "the query's input", fs=13, op=0.8)
+    inner = "ReLU(W_{1} (" + top + ", std(x_{s})) + c_{1})"
+    out = f.feat(
+        q, 142, "argmax softmax(W_{2} " + inner + " + c_{2})", w=352, h=32, fs=14
     )
-    out = f.feat(q, 76, "argmax softmax(W_{2} a + c_{2})", w=230, h=32, fs=14)
-    f.wire(x, hidden)
+    f.wire(x, out)
     f.path("M 591 204 L 591 161")
-    read = top + ", the top layer of b_{s}"
+    read = top + ", the top layer of z_{s}"
     f.note(582, 188, read, fs=13, anchor="end", color=BLUE, op=1)
-    f.wire(hidden, out)
-    f.tag(q + 9, 114, "a")
-    f.out_arrow(out, q, 34, LABEL, fs=15)
-    f.step(280, 60, 158, "decide (f)")
-    f.step(8, 206, 250, "think (u)")
+    f.out_arrow(out, q, 100, LABEL, fs=15)
+    f.step(206, 126, 158, "decide (f)")
+    f.step(8, 206, 250, "think (g)")
     f.step(8, 290, 322, "perceive (h)")
     f.save("gru")
 
@@ -601,20 +601,20 @@ def gru() -> None:
 def gru_layer() -> None:
     """Draw what one layer of the GRU computes at one step."""
     f = Fig(680, 372, left=56)
-    old, cand, dot = "b", "b\N{COMBINING TILDE}", "\N{CIRCLED DOT OPERATOR}"
-    new, reset = "b\N{PRIME}", "\N{GREEK SMALL LETTER ALPHA}"
+    old, cand, dot = "z", "z\N{COMBINING TILDE}", "\N{CIRCLED DOT OPERATOR}"
+    new, reset = "z\N{PRIME}", "\N{GREEK SMALL LETTER ALPHA}"
     sigma = "\N{GREEK SMALL LETTER SIGMA}"
     f.title("Inside the GRU: one layer, at one step")
     y_in, y_gate, y_cand, y_new = 316, 236, 168, 100
-    f.source(340, y_in, "v, b", r=22, fs=14)
+    f.source(340, y_in, "v, z", r=22, fs=14)
     f.note(340, 356, "the layer's input and its old state", fs=13, op=0.8)
     for cx, gate in ((142, reset), (540, "β")):
-        label = f"{sigma}(W_{{{gate}}} (v, b) + c_{{{gate}}})"
+        label = f"{sigma}(W_{{{gate}}} (v, z) + c_{{{gate}}})"
         f.feat(cx, y_gate, label, w=160, h=32, fs=14)
     f.feat(
         186,
         y_cand,
-        f"tanh(W_{{v}} v + c_{{v}} + {reset} {dot} (W_{{b}} b + c_{{b}}))",
+        f"tanh(W_{{v}} v + c_{{v}} + {reset} {dot} (W_{{z}} z + c_{{z}}))",
         w=284,
         h=32,
         fs=14,
@@ -641,7 +641,7 @@ def gru_layer() -> None:
     f.tag(279, 139, cand)
     f.tag(549, 168, "β")
     f.out_arrow(mix, 340, 62, new + ", the layer's new state", fs=14)
-    f.step(26, 82, 252, "think (u)")
+    f.step(26, 82, 252, "think (g)")
     f.save("gru_layer")
 
 
@@ -662,7 +662,7 @@ def deepar() -> None:
         last = f"{label}_{{{before}}}"
         inp = f.feat(cx, y_in, last + ", x_{" + r + "}", w=100, h=32, fs=14)
         cell = f.heavy(cx, y_lstm, "LSTM", w=104, h=44, fs=17)
-        top = "b\N{COMBINING MACRON}_{" + r + "}"
+        top = "z\N{COMBINING MACRON}_{" + r + "}"
         head = f.feat(cx, y_out, f"W {top} + c", w=96, h=32, fs=14)
         f.wire(inp, cell)
         f.wire(cell, head)
@@ -676,9 +676,9 @@ def deepar() -> None:
     for a, b in pairwise(lstms):
         f.wire(a, b, kind="b")
     for mid, state in (
-        (173, "b_{t}"),
-        (340, "b_{t+1}"),
-        (507, "⋯ b_{s" + minus + "1}"),
+        (173, "z_{t}"),
+        (340, "z_{t+1}"),
+        (507, "⋯ z_{s" + minus + "1}"),
     ):
         f.tag(mid, y_lstm - 10, state, anchor="middle", blue=True)
     f.path(f"M 307 {y_out} L 322 {y_out} L 322 {y_in} L 371 {y_in}")
@@ -693,11 +693,11 @@ def deepar() -> None:
     )
     f.path(f"M 591 {heads[-1].y - 18} L 591 123")
     f.note(600, 146, "μ_{s}", fs=14, anchor="start", op=0.8)
-    picked = f.decide(clip, 591, "f(1 | b\N{COMBINING MACRON}_{s})")
+    picked = f.decide(clip, 591, "f(1 | z\N{COMBINING MACRON}_{s})")
     f.note(90, 400, "the last known step", fs=13, op=0.8)
     f.note(424, 400, "the forecast", fs=13, op=0.8)
     f.step(22, picked, 188, "decide (f)")
-    f.step(22, 228, 272, "think (u)")
+    f.step(22, 228, 272, "think (g)")
     f.step(22, 314, 346, "perceive (h)")
     f.save("deepar")
 
@@ -720,7 +720,7 @@ def chronos2() -> None:
     f.tag(311, 112, "q_{0.5}", anchor="middle")
     f.out_arrow(pick, 696, 122, LABEL, fs=15)
     f.tag(522, 112, "f(1 | q_{0.5})", anchor="middle")
-    f.step_over(172, 288, 58, "perceive (h), think (u)")
+    f.step_over(172, 288, 58, "perceive (h), think (g)")
     f.step_over(331, 673, 94, "decide (f)")
     f.save("chronos2")
 
@@ -755,15 +755,15 @@ def chronos2_model() -> None:
             f.wire(a, b)
             if carried:
                 f.tag(cx + 9, (a.y + b.y) / 2 + 5, carried)
-        f.tag(cx + 9, 204, "b, width 768")
+        f.tag(cx + 9, 204, "z, width 768")
         f.path(f"M {cx} 224 L {cx} {y_blocks + 25}")
         f.note(cx, 472, name, fs=13, op=0.8)
     head = f.feat(180, 92, "quantile head", w=116, h=32, fs=14)
     f.path(f"M 180 {y_blocks - 24} L 180 111")
-    f.tag(189, 123, "b, for the label series")
+    f.tag(189, 123, "z, for the label series")
     f.out_arrow(head, 180, 64, "21 quantiles for each future step", fs=14)
     f.step(108, 76, 108, "decide (f)")
-    f.step(18, 128, 172, "think (u)")
+    f.step(18, 128, 172, "think (g)")
     f.step(18, 226, 382, "perceive (h)")
     f.save("chronos2_model")
 
@@ -793,7 +793,7 @@ def lm_prompt() -> None:
     f.note(545, 136, "y", fs=12, op=0.8)
     f.note(570, 150, "ŷ for each row", fs=14, anchor="start", op=1)
     f.step_over(24, 194, 74, "perceive (h)")
-    f.step_over(240, 396, 112, "think (u)")
+    f.step_over(240, 396, 112, "think (g)")
     f.step_over(442, 526, 100, "decide (f)")
     f.save("lm_prompt")
 
@@ -812,9 +812,9 @@ def lm_stack(
     tokens = f.source(c, 384, "tokens", r=28, fs=14)
     prev = f.feat(c, 316, "look up a vector per token", w=200, h=32, fs=14)
     f.wire(tokens, prev)
-    f.tag(c + 9, 291, f"b, width {width}")
-    f.tag(c + 9, 221, "b")
-    f.tag(c + 9, 149, "b")
+    f.tag(c + 9, 291, f"z, width {width}")
+    f.tag(c + 9, 221, "z")
+    f.tag(c + 9, 149, "z")
     drawn = [tokens]
     for y, (layer, carried, memory) in zip((246, 186), layers, strict=True):
         box = f.heavy(c, y, layer, w=206, h=36, fs=14.5)
@@ -832,7 +832,7 @@ def lm_stack(
     f.wire(prev, head)
     f.out_arrow(head, c, 78, "probabilities of the next token", fs=14)
     f.step(side, 100, 132, "decide (f)")
-    f.step(side, 156, 276, "think (u)")
+    f.step(side, 156, 276, "think (g)")
     f.step(side, 300, 332, "perceive (h)")
     return drawn
 

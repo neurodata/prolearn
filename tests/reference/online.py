@@ -105,7 +105,7 @@ def reference_evaluate(
         if mode == "batch":
             # perceive (h): keep every sample
             buffer = buffer + new
-            # learn (g): fit from scratch at a checkpoint, else keep theta
+            # learn (u): fit from scratch at a checkpoint, else keep theta
             if t >= 1 and t in checkpoints and buffer:
                 learner.fit(
                     None,
@@ -118,7 +118,7 @@ def reference_evaluate(
         else:
             # perceive (h): keep the latest max(m, N_t) samples
             buffer = (buffer + new)[-max(buffer_size, len(new)) :]
-            # learn (g): one partial_fit on the buffer, none at a step with no
+            # learn (u): one partial_fit on the buffer, none at a step with no
             # samples
             if new:
                 learner.partial_fit(

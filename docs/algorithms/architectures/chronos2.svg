@@ -30,7 +30,7 @@
   <text x="704" y="126" font-size="15" text-anchor="start" fill="currentColor">ŷ<tspan font-size="10.8" dy="4.8">s</tspan></text>
   <text x="522" y="112" font-size="14" text-anchor="middle" fill="currentColor" fill-opacity="0.8">f(1 | q<tspan font-size="10.1" dy="4.5">0.5</tspan><tspan dy="-4.5">)</tspan></text>
   <path d="M 172 65 L 172 58 L 288 58 L 288 65" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="230.0" y="51" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">perceive (h), think (u)</text>
+  <text x="230.0" y="51" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">perceive (h), think (g)</text>
   <path d="M 331 101 L 331 94 L 673 94 L 673 101" fill="none" stroke="#1a9850" stroke-width="1.6"/>
   <text x="502.0" y="87" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">decide (f)</text>
 </svg>

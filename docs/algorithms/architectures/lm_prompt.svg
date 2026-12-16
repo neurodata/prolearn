@@ -35,7 +35,7 @@
   <path d="M 24 81 L 24 74 L 194 74 L 194 81" fill="none" stroke="#1a9850" stroke-width="1.6"/>
   <text x="109.0" y="67" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">perceive (h)</text>
   <path d="M 240 119 L 240 112 L 396 112 L 396 119" fill="none" stroke="#1a9850" stroke-width="1.6"/>
-  <text x="318.0" y="105" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">think (u)</text>
+  <text x="318.0" y="105" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">think (g)</text>
   <path d="M 442 107 L 442 100 L 526 100 L 526 107" fill="none" stroke="#1a9850" stroke-width="1.6"/>
   <text x="484.0" y="93" font-size="13" text-anchor="middle" fill="#1a9850" fill-opacity="1">decide (f)</text>
 </svg>

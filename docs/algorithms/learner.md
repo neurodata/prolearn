@@ -3,7 +3,7 @@
 (arch-mlp)=
 ## Architecture: Pro-MLP and MLP
 
-The network runs two steps of {ref}`the agent <the-learner>`, each bracketed in green. Perceive ($h$) encodes a query, its input and its step, as the beliefs $b$. Decide ($f$) is the rest, which turns $b$ into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($g$) sets the parameters $\theta$.
+The network runs two steps of {ref}`the agent <the-learner>`, each bracketed in green. Perceive ($h$) maps a query, its input and its step, through two hidden layers to the internal representation, $z^{(2)}$. Decide ($f$) turns it into a distribution over labels. No step loops over a representation, so Pro-MLP and MLP do not think. Learn ($u$) sets the parameters $\theta$.
 
 ```{image} architectures/mlp.svg
 :alt: Pro-MLP, a two-layer ReLU network on x and 50 harmonic features of the step
@@ -16,10 +16,10 @@ For a query with input $x_{s}$ at step $s$, the network computes:
 
 $$
 \begin{array}{rcll}
-b & = & (\mathrm{std}(x_{s}), \phi(s)) & \in \mathbb R^{P + d} \\
-a_{1} & = & \mathrm{ReLU}(W_{1} b + c_{1}) & \in \mathbb R^{M} \\
-a_{2} & = & \mathrm{ReLU}(W_{2} a_{1} + c_{2}) & \in \mathbb R^{M} \\
-f(\cdot \mid b; \theta) & = & \mathrm{softmax}(W_{3} a_{2} + c_{3}) & \in [0, 1]^{L}
+z^{(0)} & = & (\mathrm{std}(x_{s}), \phi(s)) & \in \mathbb R^{P + d} \\
+z^{(1)} & = & \mathrm{ReLU}(W_{1} z^{(0)} + c_{1}) & \in \mathbb R^{M} \\
+z^{(2)} & = & \mathrm{ReLU}(W_{2} z^{(1)} + c_{2}) & \in \mathbb R^{M} \\
+f(\cdot \mid z^{(2)}; \theta) & = & \mathrm{softmax}(W_{3} z^{(2)} + c_{3}) & \in [0, 1]^{L}
 \end{array}
 $$
 
@@ -52,22 +52,23 @@ initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here
 <!-- step: online.learn -->
 <!-- step: online.decide -->
 
-> 1. **learn ($g$):** call {ref}`update <update>` `# SL: same update, with x alone`
+> 1. **learn ($u$):** call {ref}`update <update>` `# SL: same update, with x alone`
 >     - **if** $t \in \mathcal U$ **then**
 >         - Fourier: $\phi_{t} \gets \phi$. Monomial: $\phi_{t}(s) \gets \left(\tilde s, \ldots, \tilde s^{d}\right)$, with $\tilde s = 2 (s - 1) / (t + H - 1) - 1$ `# H: the horizon. Scales steps 1 to t + H onto -1 to 1`
 >         - **if** batch **then** $\theta \gets \theta_{0}$, **else** $\theta \gets \theta_{t-1}$
 >         - $\theta_{t} \gets$ $\mathrm{update}(\theta, \mathcal S)$, with $\mathcal S =$ $\left(\phi_{t}(s), x_{s}, y_{s}\right)_{s = \max(1, t - m + 1)}^{t}$ `# perceives each past step`
 >     - **else** $\phi_{t} \gets \phi_{t-1}$ and $\theta_{t} \gets \theta_{t-1}$
-> 2. **perceive ($h$):** $b_{s} \gets \left(\phi_{t}(s), x_{s}\right)$ for each $s > t$ `# SL: x alone. The MLPs also standardize x`
+> 2. **perceive ($h$):** $z_{s} \gets h(\phi_{t}(s), x_{s}; \theta_{t})$ for each $s > t$ `# SL: x alone`
 > 3. **decide ($f$):** call $f$, such as {ref}`Pro-MLP <arch-mlp>`
->     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid b_{s}; \theta_{t})$ **end for**
+>     - **for** $s = t + 1, t + 2, \ldots$ **do**  $\hat y_{s} = \arg\max_{y}$ $f(y \mid z_{s}; \theta_{t})$ **end for**
 
 **end for**
 
 where:
 
 - $\phi : \mathbb Z_{>0} \to \Phi$ gives the time features, with values in $\Phi \subset \mathbb R^{d}$, such as the Fourier and monomial features of {doc}`the algorithms page <index>`
-- $f : \Phi \times \mathcal X \times \Theta \to \mathcal P(\mathcal Y)$ gives a predictive distribution, written $f(\cdot \mid \phi(t), x; \theta)$, for example from an MLP, gradient-boosted trees or an adaptive random forest (ARF). $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
+- $h : \Phi \times \mathcal X \times \Theta \to \mathcal Z$ maps the time features and the input to an internal representation in a set $\mathcal Z$. For an MLP it is the hidden layers. For the trees it returns its inputs
+- $f : \mathcal Z \times \Theta \to \mathcal P(\mathcal Y)$ gives a predictive distribution, written $f(\cdot \mid z; \theta)$, for example from an MLP's last layer, gradient-boosted trees or an adaptive random forest (ARF). $\mathcal P(\mathcal Y)$ is the set of distributions on $\mathcal Y$
 
 The agent runs in one of two modes:
 
@@ -77,12 +78,12 @@ The agent runs in one of two modes:
 | Update steps, $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$ | the checkpoints, where it is evaluated | every step with a sample |
 | Each update starts from | $\theta_{0}$ | $\theta_{t-1}$ |
 
-Between perceive and decide, nothing updates $b_{s}$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
+Between perceive and decide, nothing updates $z_{s}$, so Pro-MLP, Pro-Forest and Pro-OForest do not think.
 
 (update)=
 ## Subroutine: $\mathrm{update}$
 
-The learn ($g$) step of both agents calls it.
+The learn ($u$) step of both agents calls it.
 
 **Input:**
 
@@ -107,7 +108,7 @@ The learn ($g$) step of both agents calls it.
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
 >         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{iterate}(\theta^{(i-1)}, \mathcal D^{\mathrm{i}})$ `# an MLP: one epoch. Boosted trees: one more tree`
->         - $L_{i} \gets \frac{1}{r} \sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\ell^{\mathrm o}(f(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
+>         - $L_{i} \gets \frac{1}{r} \sum_{(\phi, x, y) \in \mathcal D^{\mathrm{o}}}$ $\ell^{\mathrm o}(p(\cdot \mid \phi, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: L_0 is infinite`
 >         - **if** $i < I_{0}$ **then** $m_{i} \gets \infty$, and go on to the next $i$ `# too early to choose or to count against patience`
 >         - $m_{i} \gets \min_{I_{0} \le i' \le i} L_{i'}$
 >         - **if** $i \ge I_{0} + I_{\mathrm p}$ and $L_{i'} > m_{i'-1} - \delta$ for each $i' = i - I_{\mathrm p} + 1, \ldots, i$ **then break**
@@ -122,6 +123,7 @@ where:
 - $I \in \mathbb Z_{>0}$ is the most iterations, and $I_{0} \in \lbrace 0, \ldots, I\rbrace$ the fewest the search may choose
 - $\mathrm{iterate} : \Theta \times \left(\Phi \times \mathcal X \times \mathcal Y\right)^{\ast}$ $\to \Theta$ is one iteration of training on samples, starting at given parameters
 - $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the held-out loss, the 0-1 loss by default, or the cross-entropy
+- $p(\cdot \mid \phi, x; \theta)$ is the distribution that perceive and decide give, $f(\cdot \mid h(\phi, x; \theta); \theta)$
 - $I_{\mathrm p} \in \mathbb Z_{>0} \cup \lbrace \infty \rbrace$ is the patience. $I_{\mathrm p} = \infty$ searches all $I$ iterations
 - $\delta \in [0, \infty)$ is the tolerance
 

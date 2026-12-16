@@ -13,14 +13,14 @@
 
 **Output:** predictions $\hat y_{s} \in \mathcal Y$ for each future step $s > t$
 
-initialize $\theta_{0}$ and $b_{0}$
+initialize $\theta_{0}$ and $z_{0}$
 
 **for** $t = 1, 2, \ldots$, with $\mathcal D_{t} =$ $\lbrace \left(r, x_{r}, y_{r}\right) \rbrace_{r = \max(1, t - m + 1)}^{t}$, **do** `# the latest m samples`
 
-> 1. **learn ($g$):** $\theta_{t} \gets g(\theta_{t-1}, b_{t-1}, \mathcal D_{t})$ `# lowers the loss on later samples`
-> 2. **perceive ($h$):** $b_{t} \gets h(\mathcal D_{t}; \theta_{t})$ `# maps the data to beliefs, an internal representation`
-> 3. **think ($u$):** $b_{t} \gets u(b_{t}, \mathcal D_{t}; \theta_{t})$, $K_{t} \in \mathbb Z_{\ge 0}$ times `# updates the beliefs. u sets K_t`
-> 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, b_{t}; \theta_{t})$ for each $s > t$ `# f gives each label's probability at step s`
+> 1. **learn ($u$):** $\theta_{t} \gets u(\theta_{t-1}, z_{t-1}, \mathcal D_{t})$ `# lowers the loss on later samples`
+> 2. **perceive ($h$):** $z_{t} \gets h(\mathcal D_{t}; \theta_{t})$ `# maps the data to an internal representation`
+> 3. **think ($g$):** $z_{t} \gets g(z_{t}, \mathcal D_{t}; \theta_{t})$, $K_{t} \in \mathbb Z_{\ge 0}$ times `# updates that representation. g sets K_t`
+> 4. **decide ($f$):** $\hat y_{s} \gets \arg\max_{y}$ $f(y \mid s, x_{s}, z_{t}; \theta_{t})$ for each $s > t$ `# f gives each label's probability at step s`
 
 **end for**
 

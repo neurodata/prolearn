@@ -5,7 +5,7 @@ Chronos-2 is a forecaster pretrained on time series, from Amazon's `chronos-fore
 (arch-chronos2)=
 ## Architecture
 
-Chronos-2 itself perceives ($h$) both series, as patches, and thinks ($u$) in its 12 blocks, so $K = 12$. The patches' vectors are the beliefs $b$. Decide ($f$) is its quantile head, whose median prolearn clips.
+Chronos-2 itself perceives ($h$) both series, as patches, and thinks ($g$) in its 12 blocks, so $K = 12$. The patches' vectors are the internal representation, $z$. Decide ($f$) is its quantile head, whose median prolearn clips.
 
 ```{image} architectures/chronos2.svg
 :alt: Chronos-2 reads the labels and the inputs, and prolearn clips its median
