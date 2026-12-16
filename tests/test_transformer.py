@@ -630,24 +630,26 @@ def test_predict_keeps_only_the_masked_attention(
     )
 
 
-def _fitted_arm(arm: str, mode: str) -> TorchTransformerClassifier:
+def _fitted_arm(arm: str, mode: str, num_layers: int = 3) -> TorchTransformerClassifier:
     """One of the six arms, trained on a stream so its weights are live.
 
     Its classes are 10 and 20, so a label left unencoded would not pass as
     its class index. Each arm trains once per process, and each call gets
     a copy, so a test may change it.
     """
-    return copy.deepcopy(_train_arm(arm, mode))
+    return copy.deepcopy(_train_arm(arm, mode, num_layers))
 
 
 @functools.cache
-def _train_arm(arm: str, mode: str) -> TorchTransformerClassifier:
+def _train_arm(arm: str, mode: str, num_layers: int) -> TorchTransformerClassifier:
     """Train one of the six arms for :func:`_fitted_arm`."""
     settings: dict[str, Any] = dict(ARMS[arm])
     if settings.pop("time_features", None):
         settings["time_features"] = SinusoidalTimeFeatures(n_features=4).fit()
     batch = mode == "batch"
-    fitted = model(num_layers=3, context_length=16, early_stopping=batch, **settings)
+    fitted = model(
+        num_layers=num_layers, context_length=16, early_stopping=batch, **settings
+    )
     X, y, t = sign_stream(40)
     y = 10 + 10 * y
     if batch:
@@ -706,13 +708,14 @@ def test_held_out_scoring_keeps_only_the_masked_attention(
     np.testing.assert_allclose(fast, masked, rtol=1e-5, atol=1e-5)
 
 
+@pytest.mark.parametrize("num_layers", [1, 2, 3])
 @pytest.mark.parametrize("arm", list(ARMS))
-def test_learn_keeps_only_the_masked_attention(arm: str) -> None:
+def test_learn_keeps_only_the_masked_attention(arm: str, num_layers: int) -> None:
     """Descend: a gradient step's loss and gradients match the masked path's.
 
     The contexts hold 0, 5 and 16 samples, so empty slots are checked too.
     """
-    fitted = _fitted_arm(arm, "batch")
+    fitted = _fitted_arm(arm, "batch", num_layers)
     X, y, t = sign_stream(40, seed=4)
     ends = np.array([0, 5, 30])
     queries = ends[:, None] + np.arange(4)
@@ -722,9 +725,11 @@ def test_learn_keeps_only_the_masked_attention(arm: str) -> None:
     found = []
     for logits in (fitted._query_logits(sequences), _masked_logits(fitted, sequences)):
         loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 2), targets)
-        found.append((logits.detach(), torch.autograd.grad(loss, parameters)))
+        gradients = torch.autograd.grad(loss, parameters)
+        found.append((logits.detach(), loss.detach(), gradients))
     torch.testing.assert_close(found[0][0], found[1][0], rtol=1e-5, atol=1e-5)
-    for fast, masked in zip(found[0][1], found[1][1], strict=True):
+    torch.testing.assert_close(found[0][1], found[1][1], rtol=1e-5, atol=1e-6)
+    for fast, masked in zip(found[0][2], found[1][2], strict=True):
         torch.testing.assert_close(fast, masked, rtol=1e-4, atol=1e-5)
 
 
