@@ -5,15 +5,9 @@ The GRU is a recurrent network for {doc}`the context agent <context-learner>`. I
 1. **Read the context.** The GRU runs once per context sample, oldest first, on the sample's input and label.
 2. **Tick to the query.** The GRU runs once per step from the context's last step $t$ to the query's step $s$, on empty inputs. That is $s - t$ runs, which we call ticks.
 
-A head then joins the final state and the query's input. With 64 samples in the context:
+A head then joins the final state and the query's input.
 
-| The query is | Runs to read the context | Ticks | Runs in all |
-| --- | --- | --- | --- |
-| the next step, $s = t + 1$ | 64 | 1 | 65 |
-| 5 steps ahead, $s = t + 5$ | 64 | 5 | 69 |
-| 100 steps ahead, $s = t + 100$ | 64 | 100 | 164 |
-
-Early in a stream the context is shorter, so reading it takes fewer runs. When a new sample arrives, the GRU starts again from a zero state and reads its latest 64 samples. It reads no time features, so any clock it keeps comes from its own state.
+With 64 samples in the context, a query 1 step ahead takes 64 + 1 = 65 runs, and a query 100 steps ahead takes 164. Early in a stream the context is shorter, so reading it takes fewer runs. When a new sample arrives, the GRU starts again from a zero state and reads its latest 64 samples. It reads no time features, so any clock it keeps comes from its own state.
 
 An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each offset, in place of the ticks. Figures label it GRU (offset table).
 
