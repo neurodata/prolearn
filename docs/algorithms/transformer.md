@@ -57,11 +57,13 @@ The think ($g$) step of {ref}`the context agent <the-context-learner>` calls it.
 
 > 1. **for** $r = t_{0}, \ldots, t$ **do** `# the context, once for all queries`
 >     - $\bar z_{r} \gets \mathrm{RMSNorm}(\lambda z_{r})$
->     - $k_{r} \gets 1.2 \, \mathrm{RMSNorm}(R(W_{K} \bar z_{r}, r))$ and $v_{r} \gets W_{V} \bar z_{r}$
+>     - $k_{r} \gets 1.2 \, \mathrm{RMSNorm}(R(W_{K} \bar z_{r}, r))$
+>     - $v_{r} \gets W_{V} \bar z_{r}$
 >
 >     **end for**
 > 2. **for** $s = t + 1, \ldots, t + T_{\mathrm{h}}$ **do** `# each query on its own, all at once`
->     - $\bar z_{s}$, $k_{s}$ and $v_{s}$ as in step 1, and $q \gets 1.2 \, \mathrm{RMSNorm}(R(W_{Q} \bar z_{s}, s))$
+>     - $\bar z_{s}$, $k_{s}$ and $v_{s}$ as in step 1
+>     - $q \gets 1.2 \, \mathrm{RMSNorm}(R(W_{Q} \bar z_{s}, s))$
 >     - **compare:** $p_{r} \gets \exp(q^{\top} k_{r} / \sqrt{D_{z}}) \, / \, \sum_{r'} \exp(q^{\top} k_{r'} / \sqrt{D_{z}})$ for each $r \in \lbrace t_{0}, \ldots, t, s \rbrace$ `# N_c + 1 comparisons`
 >     - **average:** $o \gets \lambda z_{s} + W_{O} \sum_{r} p_{r} v_{r}$
 >     - **feedforward:** $z_{s}^{\prime} \gets o + W_{2} \, \mathrm{ReLU}(W_{1} \, \mathrm{RMSNorm}(o))^{2}$ `# 48 hidden units`
