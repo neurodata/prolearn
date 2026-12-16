@@ -452,8 +452,8 @@ PAGES: tuple[Page, ...] = (
                 "r6-flops",
                 SIZE_PANELS,
                 caption=(
-                    "Transformer reaches the lowest late risk. "
-                    "Pro-MLP and Pro-Forest train cheapest. Pro-Oblique Forest "
+                    "Pro-MLP and Pro-Forest train on the fewest FLOPs. "
+                    "Transformer reaches the lowest late risk. Pro-Oblique Forest "
                     "stays below 0.05 on every seed, at about 12 times Pro-Forest's "
                     "FLOPs. GRU's late risk varies "
                     "widely across seeds. DeepAR stays near chance, and "

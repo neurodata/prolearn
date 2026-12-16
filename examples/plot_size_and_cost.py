@@ -1,5 +1,5 @@
 """
-Size and cost
+Training cost
 =============
 
 Meter what Pro-MLP spends to learn a short switching stream from
@@ -8,8 +8,8 @@ Meter what Pro-MLP spends to learn a short switching stream from
 call, and :func:`prolearn.model_selection.evaluate_over_time` records them at
 each checkpoint beside prospective risk. With ``torch_flops=True`` it counts
 the torch operations themselves. Each record also gives the network's weight
-count, as ``parameters``. The `Size and cost` page of the experiments compares these
-readings across learners.
+count, as ``parameters``. The experiments' page on compute compares these readings
+across learners.
 """
 
 import matplotlib.pyplot as plt
