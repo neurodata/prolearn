@@ -20,12 +20,12 @@ For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step see
 $$
 \begin{array}{rcll}
 b_{r} & = & \mathrm{RMSNorm}(W_{\mathrm{in}} \, \mathrm{std}(x_{r}) + E(y_{r})) & \in \mathbb R^{M} \\
-& & \rlap{\text{where } M \text{ is the size of a token (here 16)}} & \\
 a & = & 15 \tanh(W_{\mathrm{head}} \, \mathrm{RMSNorm}(b_{s}^{\prime}) / 15) & \in \mathbb R^{L} \\
-& & \rlap{\text{where } L \text{ is the \# of labels (here 2)}} & \\
 f(\cdot \mid b_{s}^{\prime}; \theta) & = & \mathrm{softmax}(a) & \in [0, 1]^{L}
 \end{array}
 $$
+
+where $M$ is the size of a token (here 16), and $L$ is the # of labels (here 2).
 
 Here $r$ runs over the context's steps $t_{0}, \ldots, t$ and the query's step $s$. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples. $E$ looks up one learned vector for each label, and one for $\star$, which stands for the query's unknown label, $y_{s} = \star$. $\mathrm{RMSNorm}$ divides a vector by the root of its mean square. The attention block turns the tokens into $b_{s}^{\prime}$.
 

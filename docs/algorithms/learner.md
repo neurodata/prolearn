@@ -17,15 +17,13 @@ For a query with input $x_{s}$ at step $s$, the network computes:
 $$
 \begin{array}{rcll}
 b & = & (\mathrm{std}(x_{s}), \phi(s)) & \in \mathbb R^{P + d} \\
-& & \rlap{\text{where } P \text{ is the \# of inputs per sample (here 1)}} & \\
-& & \rlap{\text{and } d \text{ is the \# of time features (here 50)}} & \\
 a_{1} & = & \mathrm{ReLU}(W_{1} b + c_{1}) & \in \mathbb R^{M} \\
-& & \rlap{\text{where } M \text{ is the \# of units per layer (here 32)}} & \\
 a_{2} & = & \mathrm{ReLU}(W_{2} a_{1} + c_{2}) & \in \mathbb R^{M} \\
-f(\cdot \mid b; \theta) & = & \mathrm{softmax}(W_{3} a_{2} + c_{3}) & \in [0, 1]^{L} \\
-& & \rlap{\text{where } L \text{ is the \# of labels (here 2)}} &
+f(\cdot \mid b; \theta) & = & \mathrm{softmax}(W_{3} a_{2} + c_{3}) & \in [0, 1]^{L}
 \end{array}
 $$
+
+where $P$ is the # of inputs per sample (here 1), $d$ is the # of time features (here 50), $M$ is the # of hidden units per layer (here 32), and $L$ is the # of labels (here 2).
 
 Here $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples, and $\phi$ gives the Fourier features. The parameters $\theta$ are the weights $W$ and biases $c$.
 

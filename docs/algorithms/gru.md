@@ -27,15 +27,13 @@ For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step see
 $$
 \begin{array}{rcll}
 v_{r} & = & \mathbb 1[r \le t] \, (\mathrm{std}(x_{r}), e(y_{r})) & \in \mathbb R^{P + L} \\
-& & \rlap{\text{where } P \text{ is the \# of inputs per sample (here 1)}} & \\
-& & \rlap{\text{and } L \text{ is the \# of labels (here 2)}} & \\
 b_{r} & = & \mathrm{GRU}(b_{r-1}, v_{r}) & \in \mathbb R^{M} \\
-& & \rlap{\text{where } M \text{ is the \# of GRU units (here 32)}} & \\
 a & = & \mathrm{ReLU}(W_{1} (\bar b_{s}, \mathrm{std}(x_{s})) + c_{1}) & \in \mathbb R^{N} \\
-& & \rlap{\text{where } N \text{ is the \# of head units (here 8)}} & \\
 f(\cdot \mid \bar b_{s}, x_{s}; \theta) & = & \mathrm{softmax}(W_{2} a + c_{2}) & \in [0, 1]^{L}
 \end{array}
 $$
+
+where $P$ is the # of inputs per sample (here 1), $L$ is the # of labels (here 2), $M$ is the # of GRU units over both layers (here 32), and $N$ is the # of hidden units in the head (here 8).
 
 Here $r$ runs from the context's first step, $t_{0}$, to the query's step $s$, and the state starts at $b_{t_{0}-1} = 0$. Past the context, $\mathbb 1[r \le t]$ is 0, so every input is zero. $\mathrm{std}$ standardizes each input by its mean and standard deviation over the training samples, and $e$ is the one-hot code of a label. $\bar b_{s}$ is the top layer's half of the state, 16 of its 32 units. The parameters $\theta$ are the weights $W$ and biases $c$, and the GRU's own, given below.
 
