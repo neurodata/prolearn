@@ -1,26 +1,25 @@
 # GRU
 
-The GRU is a recurrent network for {doc}`the context agent <context-learner>`. It thinks by running the same network many times, in two parts:
+The GRU is a recurrent network for {doc}`the context agent <context-learner>`. It fills in three steps of {ref}`that agent's pseudocode <the-context-learner>`:
 
-1. **Read the context.** The GRU runs once per context sample, oldest first, on the sample's input and label.
-2. **Tick through the horizon.** The GRU runs once per step from the context's last step $t$ to the farthest query's, on empty inputs. We call each of these runs a tick.
+- **perceive ($h$)** encodes each context sample's input and label as a vector $v_{r}$. Each step after the context has no sample yet, so its vector is all zeros
+- **think ($g$)** runs the GRU once per step, oldest first, and each run updates the state $z_{r}$. It runs $N_{\mathrm{c}}$ times to read the context, then once for each step ahead. So a query at step $s$ gets $K_{s} = N_{\mathrm{c}} + s - t$ runs
+- **decide ($f$)** is the head, which turns the state at step $s$ and the query's input into a distribution over labels
 
-One pass serves every query. A head joins the state at a query's own step $s$, after $s - t$ ticks, and the query's input. Once the stream has passed $N_{\mathrm{c}}$ steps, predicting the next $T_{\mathrm{h}}$ steps takes $N_{\mathrm{c}} + T_{\mathrm{h}}$ runs, where $N_{\mathrm{c}}$ is the context length (here 64) and $T_{\mathrm{h}}$ is the horizon. Before then the context is shorter, so it takes fewer. When a new sample arrives, the GRU starts again from a zero state and reads its latest $N_{\mathrm{c}}$ samples. It reads no time features, so any clock it keeps comes from its own state.
+Here $t$ is the latest step seen, and $N_{\mathrm{c}}$ is the context length, 64 in the experiments. Early in a stream the context is shorter. The state at each step also serves the query there, so one pass of $N_{\mathrm{c}} + T_{\mathrm{h}}$ runs predicts the whole horizon, $T_{\mathrm{h}}$ steps. When a new sample arrives, the GRU starts again from a zero state. It reads no time features, so any clock it keeps comes from its own state.
 
-An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each offset, in place of the ticks. Figures label it GRU (offset table).
+An earlier GRU reached the query by a learned embedding of the query's offset from the context's latest sample, one vector for each offset, in place of the runs past the context. Figures label it GRU (offset table).
 
 (arch-gru)=
 (step-gru)=
 ## Architecture
-
-The network below runs three steps of {ref}`the context agent <the-context-learner>`, each bracketed in green. Perceive ($h$) encodes each sample of the context $\mathcal D_{t-N_{\mathrm{c}}+1:t}$ as $v_{r}$. Think ($g$) is the GRU. Its state $z_{r}$ is the internal representation, which each run updates. So for a query at step $s$ it thinks $K_{s} = s - t_{0} + 1$ times, where $t_{0}$ is the context's first step: $t - t_{0} + 1$ times over the context, then $s - t$ ticks. Decide ($f$) is the head, which turns the state at step $s$ and the query's input into a distribution over labels. Learn ($u$) sets the parameters $\theta$.
 
 ```{image} architectures/gru.svg
 :alt: The GRU, run once per context sample and then once per step ahead, on empty inputs, through the horizon
 :class: schematic
 ```
 
-*The GRU over time, with its runs counted in blue, for one sample per step. The context holds $N_{\mathrm{c}}$ samples (here 64), and the horizon is $T_{\mathrm{h}}$ steps. A query at step $s$ reads the state there, and the pass runs on for later queries. Each run passes its state, $z_{r}$, to the next. Each GRU box is the same two-layer `torch.nn.GRU`, with 16 units a layer. The head, $W_{1}$ to $c_{2}$, has 8 hidden units. The network has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it, with `rollout=True`.*
+*The GRU over time, for one sample per step. Green brackets mark the pseudocode's steps, and blue counts the runs. A query at step $s$ reads the state there, and the pass runs on for later queries. Each run passes its state, $z_{r}$, to the next. Each GRU box is the same two-layer `torch.nn.GRU`, with 16 units a layer. The head, $W_{1}$ to $c_{2}$, has 8 hidden units. The network has 2,802 weights. {class}`prolearn.nn.TorchGRUClassifier` builds it, with `rollout=True`.*
 
 For a query with input $x_{s}$ at step $s > t$, where $t$ is the latest step seen, the network computes these equations, for one sample per step:
 
