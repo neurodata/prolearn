@@ -44,8 +44,9 @@ class TorchGRUClassifier(_ContextClassifier):
         The width of the head's hidden layer.
     rollout : bool, default=False
         Reach each query by ticking the GRU forward on empty inputs to its
-        step, in place of the offset embedding. It takes no
-        ``time_features``, and ``offset_width`` goes unused.
+        step, in place of the offset embedding. It ticks once per step, so a
+        query 5 steps past the context's latest sample takes 5 ticks. It
+        takes no ``time_features``, and ``offset_width`` goes unused.
     context_length : int, default=64
         The number of samples a context holds, :math:`N_{\mathrm{c}}`.
     weights : object, optional
