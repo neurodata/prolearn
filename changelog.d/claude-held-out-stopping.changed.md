@@ -1,0 +1,1 @@
+The experiments' Transformer, `batch-transformer-rope`, now stops early on the error over the latest 20% of steps, as Pro-MLP and the forests do. It trains for 5 to 100 epochs, with a patience of 10. The GRU, `batch-gru-step`, still trains for a fixed 100 epochs. The Transformer's published runs also trained for a fixed 100 epochs.
