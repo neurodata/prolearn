@@ -66,4 +66,7 @@ html_sidebars: dict[str, list[str]] = {"auto_examples/**": []}
 html_theme_options = {
     "github_url": "https://github.com/neurodata/prolearn",
     "navigation_with_keys": False,
+    # Dark only, like neurodata.io and jovo.me: no light/dark switcher.
+    "navbar_end": ["navbar-icon-links"],
 }
+html_context = {"default_mode": "dark"}

@@ -3,8 +3,9 @@
  * Fonts: New Computer Modern 8.1.1 by Antonis Tsolomitis, from CTAN
  * (https://ctan.org/pkg/newcomputermodern), converted to woff2, under the GUST
  * Font License (fonts/LICENSE-NewCM.txt).
- * Light scheme: dark ink on an off-white page. Dark scheme: light ink on near black.
- * Links are colored, with no underline until hovered.
+ * Dark only, matching neurodata.io and jovo.me: light ink on near black, gold
+ * (#f6c343) for links and the current page. The light scheme stays for anyone
+ * whose browser saved it before the switcher was removed.
  */
 
 @font-face {
@@ -74,12 +75,13 @@ html[data-theme="dark"] {
   --pst-color-heading: #f4f7fb;
   --pst-color-text-muted: #a6b2c4;
   --pst-color-border: #283244;
-  --pst-color-primary: #8ab4f0;
-  --pst-color-secondary: #8ab4f0;
-  --pst-color-accent: #8ab4f0;
-  --pst-color-link: #8ab4f0;
-  --pst-color-link-hover: #8ab4f0;
+  --pst-color-primary: #f6c343;
+  --pst-color-secondary: #f6c343;
+  --pst-color-accent: #f6c343;
+  --pst-color-link: #f6c343;
+  --pst-color-link-hover: #f6c343;
   --pst-color-inline-code: #f4f7fb;
+  --pst-color-link-higher-contrast: #f6c343;
 }
 
 /* Links: a thin, faint underline in running text, solid on hover. Navigation,
