@@ -59,7 +59,14 @@ html_static_path = ["_static"]
 # published. A build that drew no figures has none to serve.
 _pages = Path(__file__).parent / "experiments" / "figures" / "pages.json"
 html_extra_path = [str(_pages)] if _pages.exists() else []
-html_css_files = ["theme.css", "notation.css"]
+# Fonts and colours are shared with neurodata.io and jovo.me: the first file is
+# neurodata/neurodata.io's source/css/theme.css, served from jsDelivr.
+html_css_files = [
+    "https://cdn.jsdelivr.net/gh/neurodata/neurodata.io@deploy/source/css/theme.css",
+    "theme.css",
+    "notation.css",
+]
+html_favicon = "_static/favicon.ico"
 # The examples sit under no section of the top bar, so they have no section
 # sidebar to show.
 html_sidebars: dict[str, list[str]] = {"auto_examples/**": []}
@@ -68,5 +75,6 @@ html_theme_options = {
     "navigation_with_keys": False,
     # Dark only, like neurodata.io and jovo.me: no light/dark switcher.
     "navbar_end": ["navbar-icon-links"],
+    "footer_center": ["nd-family"],
 }
 html_context = {"default_mode": "dark"}
