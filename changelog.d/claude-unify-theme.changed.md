@@ -1,0 +1,1 @@
+The docs share their fonts and colours with neurodata.io and jovo.me through one theme file, show a "prolearn" wordmark, a matching favicon and link preview, and a footer line linking neurodata, jovo, prolearn and Flourish.

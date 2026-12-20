@@ -1,48 +1,16 @@
 /* Fonts and colors for the docs site, over pydata-sphinx-theme.
  *
- * Fonts: New Computer Modern 8.1.1 by Antonis Tsolomitis, from CTAN
- * (https://ctan.org/pkg/newcomputermodern), converted to woff2, under the GUST
- * Font License (fonts/LICENSE-NewCM.txt).
+ * Fonts and colour tokens (--nd-*) come from the theme shared with neurodata.io
+ * and jovo.me (neurodata/neurodata.io source/css/theme.css), loaded first.
  * Dark only, matching neurodata.io and jovo.me: light ink on near black, gold
  * (#f6c343) for links and the current page. The light scheme stays for anyone
  * whose browser saved it before the switcher was removed.
  */
 
-@font-face {
-  font-family: "NewCM Body";
-  font-weight: 400;
-  font-style: normal;
-  src: url("fonts/NewCM10-Book.woff2") format("woff2");
-}
-@font-face {
-  font-family: "NewCM Body";
-  font-weight: 400;
-  font-style: italic;
-  src: url("fonts/NewCM10-BookItalic.woff2") format("woff2");
-}
-@font-face {
-  font-family: "NewCM Body";
-  font-weight: 700;
-  font-style: normal;
-  src: url("fonts/NewCM10-Bold.woff2") format("woff2");
-}
-@font-face {
-  font-family: "NewCM Body";
-  font-weight: 700;
-  font-style: italic;
-  src: url("fonts/NewCM10-BoldItalic.woff2") format("woff2");
-}
-@font-face {
-  font-family: "NewCM Title";
-  font-weight: 700;
-  font-style: normal;
-  src: url("fonts/NewCMSans10-Bold.woff2") format("woff2");
-}
-
 :root {
-  --pst-font-family-base: "NewCM Body", Georgia, serif;
-  --pst-font-family-heading: "NewCM Title", "Helvetica Neue", Arial, sans-serif;
-  --pst-font-family-monospace: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --pst-font-family-base: var(--nd-font-body);
+  --pst-font-family-heading: var(--nd-font-title);
+  --pst-font-family-monospace: var(--nd-font-mono);
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -67,21 +35,21 @@ html[data-theme="light"] {
 }
 
 html[data-theme="dark"] {
-  --pst-color-background: #05070b;
-  --pst-color-on-background: #0a0f16;
-  --pst-color-surface: #0a0f16;
-  --pst-color-on-surface: #f4f7fb;
-  --pst-color-text-base: #f4f7fb;
-  --pst-color-heading: #f4f7fb;
-  --pst-color-text-muted: #a6b2c4;
-  --pst-color-border: #283244;
-  --pst-color-primary: #f6c343;
-  --pst-color-secondary: #f6c343;
-  --pst-color-accent: #f6c343;
-  --pst-color-link: #f6c343;
-  --pst-color-link-hover: #f6c343;
-  --pst-color-inline-code: #f4f7fb;
-  --pst-color-link-higher-contrast: #f6c343;
+  --pst-color-background: var(--nd-bg);
+  --pst-color-on-background: var(--nd-bg-2);
+  --pst-color-surface: var(--nd-bg-2);
+  --pst-color-on-surface: var(--nd-ink);
+  --pst-color-text-base: var(--nd-ink);
+  --pst-color-heading: var(--nd-ink);
+  --pst-color-text-muted: var(--nd-muted);
+  --pst-color-border: var(--nd-rule);
+  --pst-color-primary: var(--nd-link);
+  --pst-color-secondary: var(--nd-link);
+  --pst-color-accent: var(--nd-link);
+  --pst-color-link: var(--nd-link);
+  --pst-color-link-hover: var(--nd-link);
+  --pst-color-inline-code: var(--nd-ink);
+  --pst-color-link-higher-contrast: var(--nd-link);
 }
 
 /* Links: a thin, faint underline in running text, solid on hover. Navigation,
@@ -133,7 +101,7 @@ dl.field-list > dd dl > dt {
 /* Gold marks only the current page in dark mode: the top bar, the sidebar and
    the section in "On this page". Table header rules take the muted ink. */
 html[data-theme="dark"] {
-  --current-page: #f6c343;
+  --current-page: var(--nd-link);
 }
 html[data-theme="dark"] .bd-header ul.navbar-nav > li.nav-item.current > .nav-link,
 html[data-theme="dark"] nav.bd-links .current > a,
@@ -164,3 +132,9 @@ html[data-theme="dark"] .bd-content img.schematic:not(.only-dark) {
   background-color: transparent;
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* The wordmark and the family line in the footer come from the shared theme.
+   The footer's centre slot spans the row so the line sits centred. */
+.navbar-brand.nd-wordmark { display: inline-block; gap: 0; font-size: 1.35rem; }
+.bd-footer .footer-items__center { flex-grow: 1; }
+.bd-footer .nd-family { border-top: 0; padding: 0; background: none; }
