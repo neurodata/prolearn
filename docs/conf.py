@@ -66,9 +66,10 @@ html_static_path = ["_static"]
 _pages = Path(__file__).parent / "experiments" / "figures" / "pages.json"
 html_extra_path = [str(_pages)] if _pages.exists() else []
 # Fonts and colours are shared with neurodata.io and jovo.me: the first file is
-# neurodata/neurodata.io's source/css/theme.css, served from jsDelivr.
+# neurodata/neurodata.io's source/css/theme.css, served from jsDelivr and pinned to
+# the commit that last changed it (also pinned in _templates/layout.html).
 html_css_files = [
-    "https://cdn.jsdelivr.net/gh/neurodata/neurodata.io@deploy/source/css/theme.css",
+    "https://cdn.jsdelivr.net/gh/neurodata/neurodata.io@b48b5bd640da1e64f7c27638ff1d6b7204569722/source/css/theme.css",
     "theme.css",
     "notation.css",
 ]
