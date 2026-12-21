@@ -1,7 +1,13 @@
 """Sphinx configuration for the prolearn documentation."""
 
+import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+
+from sphinx.application import Sphinx
 
 import prolearn
 
@@ -24,7 +30,7 @@ extensions = [
 ]
 
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
-exclude_patterns = ["_build", "auto_examples/*.ipynb", "auto_examples/*.py"]
+exclude_patterns = ["_build", "mathjax", "auto_examples/*.ipynb", "auto_examples/*.py"]
 
 myst_enable_extensions = ["dollarmath", "amsmath"]
 # MathJax 4 breaks long inline formulas across lines. Keep each on one line.
@@ -78,3 +84,39 @@ html_theme_options = {
     "footer_center": ["nd-family"],
 }
 html_context = {"default_mode": "dark"}
+
+
+# Math is typeset at build time by MathJax in Node (mathjax/prerender.mjs), so
+# readers' browsers download no MathJax and the page does not shift as equations
+# appear. Without Node the step is skipped and the browser typesets the math, as
+# before. A page whose math fails to typeset keeps the script, with a warning.
+def _prerender_math(app: Sphinx, exception: Exception | None) -> None:
+    if exception or app.builder.format != "html":
+        return
+    from sphinx.util import logging
+
+    log = logging.getLogger(__name__)
+    here = Path(__file__).parent / "mathjax"
+    node, npm = shutil.which("node"), shutil.which("npm")
+    if not node or not npm:
+        log.warning("Node not found: the browser will typeset the math")
+        return
+    if not (here / "node_modules").exists():
+        subprocess.run(
+            [npm, "ci", "--no-audit", "--no-fund", "--silent"], cwd=here, check=True
+        )
+    env = {**os.environ, "MATHJAX_CONFIG": json.dumps(app.config.mathjax4_config or {})}
+    done = subprocess.run(
+        [node, str(here / "prerender.mjs"), str(app.outdir)],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    log.info(done.stdout.strip())
+    if done.returncode:
+        log.warning("math prerender: %s", done.stderr.strip())
+
+
+def setup(app: Sphinx) -> None:
+    """Register the build-time math step."""
+    app.connect("build-finished", _prerender_math)

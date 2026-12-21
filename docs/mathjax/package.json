@@ -1,0 +1,10 @@
+{
+  "name": "prolearn-docs-mathjax",
+  "private": true,
+  "description": "Typesets the docs' math at build time (see prerender.mjs).",
+  "type": "module",
+  "dependencies": {
+    "@mathjax/src": "4.1.3",
+    "@mathjax/mathjax-newcm-font": "4.1.3"
+  }
+}
