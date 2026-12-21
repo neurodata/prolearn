@@ -1,6 +1,11 @@
 {% extends "!layout.html" %}
 {% block extrahead %}
 {{ super() }}
+{# Fetch the shared fonts early, so text does not reflow when they arrive. #}
+<link rel="preload" href="https://cdn.jsdelivr.net/gh/neurodata/neurodata.io@deploy/source/fonts/newcm/NewCM10-Book.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="https://cdn.jsdelivr.net/gh/neurodata/neurodata.io@deploy/source/fonts/newcm/NewCM10-BookItalic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="https://cdn.jsdelivr.net/gh/neurodata/neurodata.io@deploy/source/fonts/newcm/NewCM10-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="https://cdn.jsdelivr.net/gh/neurodata/neurodata.io@deploy/source/fonts/newcm/NewCMSans10-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="description" content="prolearn: prospective learning in Python, from NeuroData.">
 <meta property="og:site_name" content="prolearn">
 <meta property="og:title" content="{{ title|striptags|e }} | prolearn">

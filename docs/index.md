@@ -2,7 +2,7 @@
 
 ```{image} algorithms/architectures/main_idea.svg
 :alt: An agent reads the past and predicts the label at each future step
-:class: schematic
+:class: schematic main-idea
 ```
 
 *The past happened once, and many futures may follow it. Each circle is one sample, an input $x_{s}$ and its label $y_{s}$ at step $s$. The latest samples, with their steps, are $\mathcal D_{t}$. The agent learns, perceives, thinks and decides. It predicts each future label as $\hat y_{s}$, for $s > t$, from the past, the step $s$ and the input $x_{s}$. So its answer to the same input may change with time. Modified from Figure 1 of [De Silva et al., 2024](https://proceedings.neurips.cc/paper_files/paper/2024/hash/de85d3cff8512f72fd50b862979f1731-Abstract-Conference.html).*

@@ -138,3 +138,11 @@ html[data-theme="dark"] .bd-content img.schematic:not(.only-dark) {
 .navbar-brand.nd-wordmark { display: inline-block; gap: 0; font-size: 1.35rem; }
 .bd-footer .footer-items__center { flex-grow: 1; }
 .bd-footer .nd-family { border-top: 0; padding: 0; background: none; }
+
+/* The home page's diagram is an SVG with a viewBox only: give it its shape up
+   front, so the text below does not move when it loads. */
+.bd-content img.main-idea { width: 100%; height: auto; aspect-ratio: 680 / 372; }
+
+/* Footer links are underlined, like links in the text, so colour is not the
+   only cue. The family line keeps its own style. */
+.bd-footer .footer-item a:not(.nd-family a) { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 0.15em; }
