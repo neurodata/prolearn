@@ -111,6 +111,9 @@ BUFFER_SIZE = 8
 LEARNING_RATE = 0.3
 ONLINE_SOLVER = "adagrad"
 ONLINE_RATE = 0.1
+# The online MLP holds out one or two steps, a few samples each, so its stopping
+# scores them by the cross-entropy. The batch learners keep the 0-1 loss (#281).
+ONLINE_VALIDATION_LOSS = "log_loss"
 SEEDS = range(5)
 FOLDERS_ENV = "PROLEARN_RUNS"
 # Where run folders go when $PROLEARN_RUNS is not set: gitignored.
@@ -1054,6 +1057,7 @@ def run(
             "solver": "sgd" if mode == "batch" else ONLINE_SOLVER,
             "learning_rate_init": LEARNING_RATE if mode == "batch" else ONLINE_RATE,
             "early_stopping": early_stopping(slug),
+            **({} if mode == "batch" else {"validation_loss": ONLINE_VALIDATION_LOSS}),
             **patience,
             **options,
         }

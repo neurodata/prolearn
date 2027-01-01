@@ -1,0 +1,1 @@
+The experiments' online MLPs score their held-out steps by the cross-entropy again. The 0-1 loss, which every learner took as its default in #281, left Pro-OMLP with a higher risk on switching. The batch learners, and the default of `TorchMLPClassifier`, keep the 0-1 loss.
