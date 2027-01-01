@@ -2495,7 +2495,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.18" },
     { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.9" },
     { name = "numpy", specifier = ">=1.26" },
-    { name = "river", marker = "extra == 'baselines'", specifier = ">=0.27,<0.28" },
+    { name = "river", marker = "extra == 'baselines'", specifier = "==0.27.0" },
     { name = "scikit-learn", specifier = ">=1.9" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'torch'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "prolearn", extra = "torch" } },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'torch-cuda'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "prolearn", extra = "torch-cuda" } },
