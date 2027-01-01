@@ -502,8 +502,10 @@ class _ContextClassifier(TorchBase):
         """Train on the earlier steps, and score the held-out steps each epoch.
 
         Returns the epoch count with the least held-out loss, and the number
-        of gradient steps the search took. Returns None, before any training,
-        when no held-out sample lies within the horizon with positive weight.
+        of gradient steps the search took. Returns None, before any training
+        or change to the scaler, when no held-out sample lies within the
+        horizon with positive weight, or when the earlier steps hold no
+        (context end, query) pair of positive weight to train on.
         """
         end = int(np.searchsorted(steps, train_last, side="right"))
         held = np.arange(end, steps.size)
@@ -513,13 +515,15 @@ class _ContextClassifier(TorchBase):
         held, offsets = held[within], offsets[within]
         if held.size == 0 or w[offsets - 1].sum() <= 0:
             return None
+        _, totals = self._context_weights(steps[:end], train_last)
+        if not np.any(totals > 0):
+            return None
         # The search's scaler sees the training steps alone, once each.
         self._reset_scaler(X.shape[1])
         self._update_scaler(X[:end])
         best, stale, chosen = np.inf, 0, 1
         while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
-            if self._epoch(X[:end], labels[:end], steps[:end], train_last) is None:
-                break
+            self._epoch(X[:end], labels[:end], steps[:end], train_last)
             self.n_iter_ += 1
             losses = self._held_out_losses(X, labels, steps, end, held)
             per_step = step_means(offsets, losses)

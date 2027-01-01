@@ -1,0 +1,1 @@
+With `early_stopping=True`, `TorchGRUClassifier` and `TorchTransformerClassifier` train to the plateau of the training loss when the steps left after the hold-out contain no context with a later sample to predict. They trained for one epoch, whatever `min_iter` was.
