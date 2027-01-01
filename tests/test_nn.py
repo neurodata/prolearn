@@ -1045,11 +1045,13 @@ def test_empty_inputs_are_taken() -> None:
 
 
 EARLY_STOPPING: list[dict[str, Any]] = [
-    {},
-    {"early_stopping": True, "validation_loss": "log_loss"},
-    {"early_stopping": True, "validation_loss": "log_loss", "refit": False},
-    {"early_stopping": True, "validation_loss": "zero_one_loss"},
-    {"early_stopping": True, "validation_loss": "zero_one_loss", "refit": False},
+    {"early_stopping": False},
+    *(
+        {"early_stopping": rule, "validation_loss": loss, "refit": refit}
+        for rule in ("prospective", "classical")
+        for loss in ("log_loss", "zero_one_loss")
+        for refit in (True, False)
+    ),
 ]
 
 
