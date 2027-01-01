@@ -8,12 +8,13 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from prolearn._params import ParamsMixin
 from prolearn._validation import label_index
 from prolearn.nn._device import DeviceMixin
 from prolearn.nn._size import network_size
 
 
-class TorchBase(DeviceMixin):
+class TorchBase(DeviceMixin, ParamsMixin):
     """The shared part of a torch learner, with its network in ``_network``."""
 
     _network: Any
