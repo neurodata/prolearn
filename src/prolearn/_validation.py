@@ -21,6 +21,29 @@ VALIDATION_LOSSES = ("zero_one_loss", "log_loss")
 _EPS = 1e-15
 
 
+def check_finite(array: NDArray[np.float64], name: str) -> None:
+    """Refuse NaN or infinity in ``array``, as scikit-learn's estimators do.
+
+    The online learners call it every step, so it reads the array once when
+    the array is finite.
+
+    Parameters
+    ----------
+    array : ndarray
+        The values to check. An empty array passes.
+    name : str
+        The argument's name, for the message.
+
+    Raises
+    ------
+    ValueError
+        If a value is NaN or infinite.
+    """
+    if not np.isfinite(array).all():
+        kind = "NaN" if np.isnan(array).any() else "infinity"
+        raise ValueError(f"{name} contains {kind}")
+
+
 def check_validation_loss(validation_loss: Any) -> str:
     """Return ``validation_loss``, or refuse a name it does not know.
 

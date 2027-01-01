@@ -73,15 +73,19 @@ class ProspectiveClassifier:
         self.estimator = estimator
         self.time_features = time_features
 
-    def _phi(self, t: ArrayLike, n_samples: int) -> NDArray[np.float64] | None:
+    @staticmethod
+    def _phi(
+        features: _TimeFeatures | None, t: ArrayLike, n_samples: int
+    ) -> NDArray[np.float64] | None:
+        """Each sample's time features, or None without ``features``."""
         steps = np.asarray(t)
         if steps.shape != (n_samples,):
             raise ValueError("t must have one step per row of X")
-        if self.time_features_ is None:
+        if features is None:
             return None
         # step: batch.perceive
         # step: online.perceive
-        return self.time_features_.transform(steps)
+        return features.transform(steps)
 
     def fit(
         self,
@@ -117,14 +121,17 @@ class ProspectiveClassifier:
         inputs = np.asarray(X, dtype=np.float64)
         steps = np.asarray(t, dtype=np.float64)
         seen = _span(steps) if span is None else check_span(span, steps)
-        self.time_features_ = copy.deepcopy(self.time_features)
+        features = copy.deepcopy(self.time_features)
+        if features is not None:
+            features.fit(seen if span is not None else np.asarray(t))
+        phi = self._phi(features, t, inputs.shape[0])
+        estimator = copy.deepcopy(self.estimator)
+        estimator.fit(inputs, y, phi=phi, classes=classes, steps=np.asarray(t))
+        # Set only now, so a call the estimator refuses changes nothing here.
+        self.estimator_ = estimator
+        self.time_features_ = features
         self.steps_seen_ = seen
-        if self.time_features_ is not None:
-            self.time_features_.fit(seen if span is not None else np.asarray(t))
-        phi = self._phi(t, inputs.shape[0])
-        self.estimator_ = copy.deepcopy(self.estimator)
-        self.estimator_.fit(inputs, y, phi=phi, classes=classes, steps=np.asarray(t))
-        self.classes_ = self.estimator_.classes_
+        self.classes_ = estimator.classes_
         return self
 
     def partial_fit(
@@ -162,19 +169,25 @@ class ProspectiveClassifier:
         steps = np.asarray(t, dtype=np.float64)
         if steps.shape != (inputs.shape[0],):
             raise ValueError("t must have one step per row of X")
-        if not hasattr(self, "estimator_"):
-            self.estimator_ = copy.deepcopy(self.estimator)
-            self.time_features_ = copy.deepcopy(self.time_features)
-            self.steps_seen_ = np.empty(0)
+        if hasattr(self, "estimator_"):
+            estimator, seen = self.estimator_, self.steps_seen_
+            features = copy.deepcopy(self.time_features_)
+        else:
+            estimator, seen = copy.deepcopy(self.estimator), np.empty(0)
+            features = copy.deepcopy(self.time_features)
         # The buffer holds only the latest samples, so the steps seen so far
         # are kept here. A window fit to them starts at the first step seen,
         # as a batch fit on every sample does.
-        self.steps_seen_ = _span(np.concatenate([self.steps_seen_, steps]))
-        if self.time_features_ is not None:
-            self.time_features_.fit(self.steps_seen_)
-        phi = self._phi(t, inputs.shape[0])
-        self.estimator_.partial_fit(inputs, y, phi=phi, classes=classes)
-        self.classes_ = self.estimator_.classes_
+        seen = _span(np.concatenate([seen, steps]))
+        if features is not None:
+            features.fit(seen)
+        phi = self._phi(features, t, inputs.shape[0])
+        estimator.partial_fit(inputs, y, phi=phi, classes=classes)
+        # Set only now, so a call the estimator refuses changes nothing here.
+        self.estimator_ = estimator
+        self.time_features_ = features
+        self.steps_seen_ = seen
+        self.classes_ = estimator.classes_
         return self
 
     def save(self, path: str | Path) -> None:
@@ -250,7 +263,8 @@ class ProspectiveClassifier:
         if not hasattr(self, "estimator_"):
             raise RuntimeError("call partial_fit before predicting")
         inputs = np.asarray(X, dtype=np.float64)
-        return self.estimator_.predict(inputs, phi=self._phi(t, inputs.shape[0]))
+        phi = self._phi(self.time_features_, t, inputs.shape[0])
+        return self.estimator_.predict(inputs, phi=phi)
 
     def predict_proba(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[np.float64]:
         """Predict the probability of each class at each sample's step.
@@ -270,4 +284,5 @@ class ProspectiveClassifier:
         if not hasattr(self, "estimator_"):
             raise RuntimeError("call partial_fit before predicting")
         inputs = np.asarray(X, dtype=np.float64)
-        return self.estimator_.predict_proba(inputs, phi=self._phi(t, inputs.shape[0]))
+        phi = self._phi(self.time_features_, t, inputs.shape[0])
+        return self.estimator_.predict_proba(inputs, phi=phi)

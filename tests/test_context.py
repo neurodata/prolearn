@@ -128,21 +128,6 @@ def test_model_pickles(network: Any) -> None:
     assert fitted.predict(X[:2], t=[21, 22]).shape == (2,)
 
 
-def test_update_context_changes_predictions(network: Any) -> None:
-    """Decide: a query reads the context that update_context moved.
-
-    The query sits one step after the context's latest sample both times,
-    so only the samples read differ.
-    """
-    _, model = network
-    X, y, t = sign_stream(40)
-    fitted = model(max_iter=2).fit(X[:20], y[:20], t=t[:20])
-    before = fitted.predict_proba(np.ones((1, 1)), t=[21])
-    fitted.update_context(X[20:24], 1 - y[20:24], t=t[20:24])
-    after = fitted.predict_proba(np.ones((1, 1)), t=[25])
-    assert not np.allclose(before, after)
-
-
 @pytest.mark.parametrize("value", NOT_FINITE)
 @pytest.mark.parametrize(
     "call", ["fit", "partial_fit", "update_context", "predict", "predict_proba"]
@@ -179,3 +164,18 @@ def test_empty_inputs_are_taken(network: Any) -> None:
     fitted.partial_fit(X, y, t=t).update_context(X, y, t=t)
     assert fitted.predict_proba(X, t=t).shape == (0, 2)
     assert fitted.predict(X, t=t).shape == (0,)
+
+
+def test_update_context_changes_predictions(network: Any) -> None:
+    """Decide: a query reads the context that update_context moved.
+
+    The query sits one step after the context's latest sample both times,
+    so only the samples read differ.
+    """
+    _, model = network
+    X, y, t = sign_stream(40)
+    fitted = model(max_iter=2).fit(X[:20], y[:20], t=t[:20])
+    before = fitted.predict_proba(np.ones((1, 1)), t=[21])
+    fitted.update_context(X[20:24], 1 - y[20:24], t=t[20:24])
+    after = fitted.predict_proba(np.ones((1, 1)), t=[25])
+    assert not np.allclose(before, after)

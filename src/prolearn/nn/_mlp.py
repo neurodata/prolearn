@@ -9,12 +9,12 @@ from typing import Any, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from sklearn.utils import assert_all_finite
 
 from prolearn._state import load_state, save_state
 from prolearn._validation import (
     check_batch_fit,
     check_early_stopping,
+    check_finite,
     hold_out,
     step_means,
     validation_losses,
@@ -270,8 +270,8 @@ class TorchMLPClassifier(TorchBase):
             if time.ndim != 2 or time.shape[0] != inputs.shape[0]:
                 raise ValueError("phi must be two-dimensional, one row per sample")
         # As scikit-learn's estimators do, before any state changes.
-        assert_all_finite(inputs, input_name="X")
-        assert_all_finite(time, input_name="phi")
+        check_finite(inputs, "X")
+        check_finite(time, "phi")
         return inputs, time
 
     def partial_fit(
