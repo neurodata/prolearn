@@ -1,1 +1,1 @@
-The `results` CI job accepts runs whose code tree differs from one on the target branch in `results/` alone, so results merged while code is in review no longer force a rerun (#389)
+The `results` CI job compares only the files a run reads, listed in `experiments/run-paths`, with the target branch's, so a change to docs, tests or results no longer forces a rerun (#389)

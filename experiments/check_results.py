@@ -8,10 +8,10 @@ and leaves in place, ``results/<setting>/<arm>/``, must have:
   run records that seed,
 - every seed finished, with a record at every planned checkpoint, and no
   ``failed.json``,
-- each run's ``tree`` the tree of a commit in the target branch's history,
-  ``--base``, not of the pull request's own commits. ``results/`` may
-  differ, since no run reads it: a publish that merges while the code is in
-  review changes nothing a run depends on,
+- each run's code the code of a commit in the target branch's history,
+  ``--base``, not of the pull request's own commits. The code is the files and
+  folders that ``run-paths`` lists, which are all that a run reads. So a run's
+  ``tree`` may differ from the commit's in its docs, tests or results,
 - its runs valid against the result schema.
 
 A pull request that removes a whole arm passes: the arm is gone, not
@@ -33,13 +33,16 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from result_folders import CONFIG_NAME, FAILED_NAME, FOLDER, finished, read_runs
 from run_settings import SEEDS
 
 from prolearn.results import _validate
+
+# The files and folders a run reads, one per line.
+PATHS = Path(__file__).with_name("run-paths").read_text().splitlines()
 
 
 def git(root: Path, *args: str) -> str:
@@ -49,26 +52,19 @@ def git(root: Path, *args: str) -> str:
     ).stdout
 
 
-def code(root: Path, tree: str) -> frozenset[str]:
-    """The top-level entries of ``tree``, each with its mode, type and hash, but
-    the folder ``results/``."""
-    # Without -z, git quotes a newline in a name, so each line is one entry.
-    entries = git(root, "ls-tree", tree).split("\n")
-    return frozenset(e for e in entries if e and not _is_results(e))
+def code(root: Path, tree: str, paths: Sequence[str]) -> str:
+    """Each of ``paths`` in ``tree``, with its mode, type and hash."""
+    return git(root, "ls-tree", "--full-tree", tree, "--", *paths)
 
 
-def _is_results(entry: str) -> bool:
-    """Whether a line of ``git ls-tree`` is the folder ``results/``."""
-    fields, name = entry.split("\t", 1)
-    return name == FOLDER and fields.split()[1] == "tree"
-
-
-def on_base(root: Path, tree: object, trees: Iterable[str]) -> bool:
-    """Whether ``tree`` is one of ``trees``, or differs from one in ``results/`` alone.
+def on_base(
+    root: Path, tree: object, trees: Sequence[str], paths: Sequence[str] = PATHS
+) -> bool:
+    """Whether ``tree`` holds the same ``paths`` as one of ``trees``.
 
     A squash merge leaves the tree of the branch it merged on no branch, so a
     tree missing here is fetched from ``origin`` by its hash. One that cannot
-    be fetched is not on the base.
+    be fetched, or that holds none of ``paths``, is not on the base.
     """
     if not isinstance(tree, str) or not re.fullmatch(r"[0-9a-f]{40}", tree):
         return False
@@ -83,10 +79,10 @@ def on_base(root: Path, tree: object, trees: Iterable[str]) -> bool:
         # ls-tree also reads a commit, but a run must name its tree.
         if kind.strip() != "tree":
             return False
-        ran = code(root, tree)
+        ran = code(root, tree, paths)
     except subprocess.CalledProcessError:
         return False
-    return any(code(root, other) == ran for other in trees)
+    return bool(ran) and any(code(root, other, paths) == ran for other in trees)
 
 
 def touched_arms(root: Path, base: str) -> set[tuple[str, str]]:
@@ -101,7 +97,12 @@ def touched_arms(root: Path, base: str) -> set[tuple[str, str]]:
     return arms
 
 
-def problems(root: Path, base: str, seeds: Iterable[int] = SEEDS) -> list[str]:
+def problems(
+    root: Path,
+    base: str,
+    seeds: Iterable[int] = SEEDS,
+    paths: Sequence[str] = PATHS,
+) -> list[str]:
     """What is wrong with each arm the pull request changes and keeps."""
     # Newest first, so a recent run's tree is found soon.
     trees = list(dict.fromkeys(git(root, "log", "--format=%T", base).split()))
@@ -137,9 +138,9 @@ def problems(root: Path, base: str, seeds: Iterable[int] = SEEDS) -> list[str]:
                 found.append(f"{where}: its run records seed {recorded}")
             tree = config.get("tree") if isinstance(config, dict) else None
             if str(tree) not in known:
-                known[str(tree)] = on_base(root, tree, trees)
+                known[str(tree)] = on_base(root, tree, trees, paths)
             if not known[str(tree)]:
-                found.append(f"{where}: tree {tree} is not on {base}")
+                found.append(f"{where}: the code of tree {tree} is not on {base}")
         try:
             result = read_runs(root, setting, arms=[arm])
             if result["runs"]:
