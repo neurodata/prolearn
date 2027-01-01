@@ -212,7 +212,9 @@ def imported(name: str, seen: set[str]) -> set[str]:
             modules = [node.module or ""]
         else:
             continue
-        for module in modules:
+        for module in {module.split(".")[0] for module in modules} - {""}:
+            # A package would need its folder listed, and its modules walked.
+            assert not (ROOT / "experiments" / module).is_dir()
             if (ROOT / "experiments" / f"{module}.py").exists() and module not in seen:
                 imported(module, seen)
     return seen
