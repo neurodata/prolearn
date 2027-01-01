@@ -532,54 +532,61 @@ def buffer(n: int = 8) -> tuple[np.ndarray, np.ndarray]:
     return rng.normal(size=(n, 2)), np.arange(n) % 2
 
 
+def spy_on_held(model: TorchMLPClassifier) -> list[np.ndarray]:
+    """Record the samples each later partial_fit of the model holds out."""
+    seen: list[np.ndarray] = []
+    original = model._choose_steps
+
+    def spy(features: Any, targets: Any, order: Any, held: Any) -> int:
+        seen.append(held.copy())
+        return original(features, targets, order, held)
+
+    model._choose_steps = spy  # type: ignore[method-assign]
+    return seen
+
+
 @settings(deadline=None, max_examples=30)
 @given(
-    n=st.integers(2, 20),
+    counts=st.lists(st.integers(0, 4), min_size=1, max_size=8).filter(any),
     rule=st.sampled_from(["prospective", "classical"]),
     fraction=st.sampled_from([0.1, 0.2, 0.5]),
     seed=st.integers(0, 20),
 )
-def test_online_hold_out(n: int, rule: str, fraction: float, seed: int) -> None:
-    """online.hold_out: ceil(v B) samples, the latest or drawn at random."""
+def test_online_hold_out(
+    counts: list[int], rule: str, fraction: float, seed: int
+) -> None:
+    """online.hold_out: ceil(v N) whole steps of the N with samples, the latest
+    or drawn at random. With no step left to train on, the update is one epoch."""
     model = TorchMLPClassifier(
         early_stopping=rule,
         validation_fraction=fraction,
         max_partial_fit_steps=1,
         random_state=seed,
     )
-    seen: list[np.ndarray] = []
-    original = model._choose_steps
-
-    def spy(features: Any, targets: Any, held: Any) -> int:
-        seen.append(held.numpy().copy())
-        return original(features, targets, held)
-
-    model._choose_steps = spy  # type: ignore[method-assign]
-    X, y = buffer(n)
-    model.partial_fit(X, y, classes=[0, 1])
-    r = math.ceil(fraction * n)
-    if n - r < 1:
+    seen = spy_on_held(model)
+    steps = np.repeat(np.arange(len(counts)) + 5, counts)
+    X, y = buffer(steps.size)
+    model.partial_fit(X, y, classes=[0, 1], steps=steps)
+    distinct = np.unique(steps)
+    r = math.ceil(fraction * distinct.size)
+    if distinct.size == r:
         assert seen == []
+        assert model.partial_fit_steps_ == model.n_updates_ == 1
         return
     (held,) = seen
-    assert held.sum() == r
+    out = np.unique(steps[held])
+    assert out.size == r
+    np.testing.assert_array_equal(held, np.isin(steps, out))
     if rule == "prospective":
-        np.testing.assert_array_equal(held, np.arange(n) >= n - r)
+        np.testing.assert_array_equal(out, distinct[-r:])
 
 
 def online_held(seed: int) -> np.ndarray:
-    """The samples the classical rule holds out of a buffer of 10."""
+    """The samples the classical rule holds out of a buffer of 10 steps."""
     model = TorchMLPClassifier(
         early_stopping="classical", max_partial_fit_steps=1, random_state=seed
     )
-    seen: list[np.ndarray] = []
-    original = model._choose_steps
-
-    def spy(features: Any, targets: Any, held: Any) -> int:
-        seen.append(held.numpy().copy())
-        return original(features, targets, held)
-
-    model._choose_steps = spy  # type: ignore[method-assign]
+    seen = spy_on_held(model)
     X, y = buffer(10)
     model.partial_fit(X, y, classes=[0, 1])
     return seen[0]
@@ -592,14 +599,57 @@ def test_online_classical_hold_out_is_random_and_seeded() -> None:
     assert any(not np.array_equal(online_held(seed), latest) for seed in range(10))
 
 
+def test_choose_steps_weights_each_held_out_step_equally(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """online.choose_steps: the held-out loss is the mean over steps of each
+    step's mean loss. The last two steps hold 3 samples and 1. One epoch fixes
+    the lone sample and breaks one of the three, which ties over samples and
+    wins over steps."""
+    model = TorchMLPClassifier(
+        early_stopping="prospective",
+        validation_fraction=0.5,
+        max_partial_fit_steps=1,
+        random_state=0,
+    )
+    losses = iter([np.array([0.0, 0, 0, 1]), np.array([1.0, 0, 0, 0])])
+
+    def fake(features: Any, targets: Any, held: Any) -> np.ndarray:
+        return next(losses)
+
+    monkeypatch.setattr(model, "_held_losses", fake)
+    X, y = buffer(6)
+    model.partial_fit(X, y, classes=[0, 1], steps=[1, 2, 3, 3, 3, 4])
+    assert model.partial_fit_steps_ == 1
+
+
+@pytest.mark.parametrize(
+    ("steps", "match"),
+    [
+        ([1, 2], "one step per row"),
+        ([2, 1, 3], "never decrease"),
+        # Differences of unsigned integers wrap to positive ones.
+        (np.array([2, 1, 3], dtype=np.uint8), "never decrease"),
+        ([1, 2, np.nan], "steps contains NaN"),
+        ([1, 2, np.inf], "steps contains infinity"),
+    ],
+)
+@pytest.mark.parametrize("method", ["fit", "partial_fit"])
+def test_both_fits_check_their_steps(method: str, steps: Any, match: str) -> None:
+    """Both fits refuse steps of the wrong length, out of order or not finite."""
+    X, y = buffer(3)
+    with pytest.raises(ValueError, match=match):
+        getattr(TorchMLPClassifier(), method)(X, y, classes=[0, 1], steps=steps)
+
+
 def scripted_held_losses(
     monkeypatch: pytest.MonkeyPatch, model: TorchMLPClassifier, losses: list[float]
 ) -> None:
     """Make each held-out evaluation of partial_fit return the next loss."""
     queue = iter(losses)
 
-    def fake(*args: Any) -> np.ndarray:
-        return np.array([next(queue)])
+    def fake(features: Any, targets: Any, held: Any) -> np.ndarray:
+        return np.full(int(held.sum()), next(queue))
 
     monkeypatch.setattr(model, "_held_losses", fake)
 
@@ -694,7 +744,7 @@ def test_partial_fit_steps_count_optimizer_steps(
     assert model.n_updates_ == 3 * 3 + 2 * 4
 
 
-def test_online_too_few_samples_take_one_step() -> None:
+def test_online_too_few_steps_take_one_epoch() -> None:
     """With one sample nothing is left to train on, so partial_fit takes a step."""
     model = TorchMLPClassifier(early_stopping="prospective", random_state=0)
     model.partial_fit(np.ones((1, 2)), [1], classes=[0, 1])

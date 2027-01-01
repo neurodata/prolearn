@@ -1,0 +1,1 @@
+`TorchMLPClassifier`, `HistGradientBoostingClassifier` and `YDFObliqueClassifier` now refuse `steps` that hold NaN or infinity, and decreasing `steps` of an unsigned integer type, which they accepted before.

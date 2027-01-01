@@ -66,6 +66,7 @@ def evaluate_over_time(
     *,
     mode: Literal["online", "batch"] = "online",
     buffer_size: int = 8,
+    buffer_unit: Literal["steps", "samples"] = "steps",
     classes: ArrayLike | None = None,
     meter: ResourceMeter | None = None,
     callback: Callable[[dict[str, Any]], object] | None = None,
@@ -119,9 +120,14 @@ def evaluate_over_time(
     mode : {"online", "batch"}, default="online"
         How the agent is trained.
     buffer_size : int, default=8
-        The number of latest samples each online update receives,
-        :math:`N_{\mathrm{m}}`, or all of the step's new samples if there are
-        more. Batch mode ignores it.
+        How much of the latest data each online update receives,
+        :math:`N_{\mathrm{m}}`, in ``buffer_unit``. Batch mode ignores it.
+    buffer_unit : {"steps", "samples"}, default="steps"
+        What ``buffer_size`` counts. ``"steps"`` keeps every sample of the
+        latest ``buffer_size`` steps, and a step with no samples counts.
+        ``"samples"`` keeps the latest ``buffer_size`` samples, or all of the
+        step's new samples if there are more, as the context agents and the
+        adaptive random forest do. The two agree with one sample per step.
     classes : array-like, optional
         Every label. By default, the labels found in the stream and futures.
     meter : ResourceMeter, optional
@@ -183,6 +189,10 @@ def evaluate_over_time(
         or buffer_size < 1
     ):
         raise ValueError(f"buffer_size must be an integer >= 1, not {buffer_size!r}")
+    if buffer_unit not in ("steps", "samples"):
+        raise ValueError(
+            f"buffer_unit must be 'steps' or 'samples', not {buffer_unit!r}"
+        )
     inputs = np.asarray(X, dtype=np.float64)
     labels = np.asarray(y)
     steps = np.asarray(t, dtype=np.int64)
@@ -207,6 +217,14 @@ def evaluate_over_time(
             raise ValueError(
                 f"resume must hold the first checkpoints in order, not {times}"
             )
+
+    def online_buffer(s: int) -> NDArray[np.int64]:
+        # The rows an online update at step s >= 1 receives.
+        end = int(starts[s])
+        if buffer_unit == "steps":
+            return np.arange(starts[max(s - buffer_size, 0)], end)
+        n_new = end - int(starts[s - 1])
+        return np.arange(max(end - max(buffer_size, n_new), 0), end)
 
     def report(
         s: int,
@@ -280,11 +298,8 @@ def evaluate_over_time(
                 )
         else:
             # An online learner's state was loaded by the caller. Its buffer
-            # holds the latest samples to the checkpoint, as perceive left it.
+            # comes from the stream at each step.
             buffer = np.arange(0, dtype=np.int64)
-            for s in range(1, first):
-                new = np.arange(starts[s - 1], starts[s])
-                buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
     else:
         # Set up the parameters before step 1.
         first = 0
@@ -325,7 +340,7 @@ def evaluate_over_time(
             with meter.measure("perceive"):
                 # step: online.perceive
                 # step: online_transformer.perceive
-                buffer = np.concatenate([buffer, new])[-max(buffer_size, new.size) :]
+                buffer = online_buffer(s)
                 meter.add_flops(0, status="measured")
             if new.size:
                 # step: online.learn

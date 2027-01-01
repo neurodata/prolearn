@@ -281,6 +281,7 @@ def test_runs_in_evaluate_over_time(mode: Literal["batch", "online"]) -> None:
         UniformWeights(5),
         mode=mode,
         buffer_size=8 + 5 + 4,
+        buffer_unit="samples",
     )
     assert [point["t"] for point in series] == [10, 30]
     assert all(0 <= point["prospective_risk"] <= 1 for point in series)
@@ -581,6 +582,7 @@ def test_rollout_runs_in_evaluate_over_time(mode: Literal["batch", "online"]) ->
         UniformWeights(5),
         mode=mode,
         buffer_size=8 + 5 + 4,
+        buffer_unit="samples",
     )
     assert [point["t"] for point in series] == [10, 30]
     assert all(0 <= point["prospective_risk"] <= 1 for point in series)

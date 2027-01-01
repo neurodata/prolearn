@@ -59,6 +59,7 @@ def reference_evaluate(
     weights: list[float],
     buffer_size: int,
     mode: str = "online",
+    buffer_unit: str = "steps",
 ) -> list[dict[str, Any]]:
     """Run the online or batch learner and evaluate it, as the pages state.
 
@@ -76,6 +77,8 @@ def reference_evaluate(
         :math:`m`, for the online learner.
     mode : {"online", "batch"}
         Which learner.
+    buffer_unit : {"steps", "samples"}
+        What ``buffer_size`` counts.
 
     Returns
     -------
@@ -116,8 +119,12 @@ def reference_evaluate(
                 )
                 fitted = True
         else:
-            # perceive (h): keep the latest max(m, N_t) samples
-            buffer = (buffer + new)[-max(buffer_size, len(new)) :]
+            if buffer_unit == "steps":
+                # perceive (h): keep the samples of steps t - m + 1 to t
+                buffer = [(s, y) for s, y in buffer + new if s > t - buffer_size]
+            else:
+                # perceive (h): keep the latest max(m, N_t) samples
+                buffer = (buffer + new)[-max(buffer_size, len(new)) :]
             # learn (u): one partial_fit on the buffer, none at a step with no
             # samples
             if new:

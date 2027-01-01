@@ -68,9 +68,9 @@ An arm's name is its agent class, with prefixes and suffixes for its time featur
 - The Transformer and GRU train on contexts of 64 samples, each paired with later samples up to $T_{\mathrm{h}}$ steps ahead. Early stopping holds out their latest 20% of steps. The GRU on switching with one sample per step has no early stopping, and trains for 100 epochs.
 - Monomial features update their window at each checkpoint.
 
-**Online.** Prefix *O*. At each step with samples the agent updates from its last parameters on a buffer of its latest samples.
+**Online.** Prefix *O*. At each step with samples the agent updates from its last parameters on a buffer of its latest samples, which the MLP counts in steps.
 
-- OMLP's buffer holds its latest 8 samples. It holds out 2 at random, the latest 2 for a Pro- arm, searches up to 10 AdaGrad steps on the other 6, then takes the best step count, possibly none, on all 8. AdaGrad steps at a constant rate of 0.1.
+- OMLP's buffer holds the samples of its latest 8 steps. It holds out a random 20% of the steps that have samples, rounded up, or the latest 20% for a Pro- arm. It searches up to 10 epochs of AdaGrad on the other steps, then takes the best epoch count, possibly none, on the whole buffer. With samples at only one step, it takes one epoch. AdaGrad steps at a constant rate of 0.1.
 - OForest is a different model built for streams: an adaptive random forest of 100 Hoeffding trees (Gomes et al. 2017), {class}`prolearn.baselines.ARFClassifier`, from River. It learns each sample once, as it arrives, and replaces a tree whose errors drift. With monomial features it computes each sample's features once, under the window when it arrives.
 - OTransformer and OGRU take one gradient step per update on their latest 64 samples as queries, each with a context that ends at an offset drawn from the evaluation's weights.
 - Monomial features update their window at every step, and the buffer's features are recomputed.

@@ -218,7 +218,7 @@ SETTINGS: dict[str, dict[str, Any]] = {
 # The small Transformer arms' sizes, in place of the defaults (#180). With 16
 # dimensions, one block and a feedforward of 32, the network has 2,946 weights
 # with harmonic features, about as many as Pro-MLP's 2,786. A context of 8
-# samples matches the online MLP's buffer of 8.
+# samples matches the online MLP's buffer of 8 steps at one sample per step.
 SMALL_TRANSFORMER: dict[str, int] = {
     "d_model": 16,
     "nhead": 2,
@@ -705,6 +705,7 @@ def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
     if mode == "online":
         return {
             "buffer_size": BUFFER_SIZE,
+            "buffer_unit": "steps",
             "early_stopping": model.early_stopping,
             "validation_fraction": model.validation_fraction,
             "validation_loss": model.validation_loss,
@@ -723,7 +724,10 @@ def context_params(
     each update holds, and in batch, how each fit trains and stops."""
     if mode == "online":
         assert model.n_queries is not None
-        return {"buffer_size": model.context_length + horizon + model.n_queries}
+        return {
+            "buffer_size": model.context_length + horizon + model.n_queries,
+            "buffer_unit": "samples",
+        }
     return {
         "batch_size": model.batch_size,
         **stopping_params(model, "prospective" if model.early_stopping else False),
@@ -825,6 +829,7 @@ def arf_params(model: ARFClassifier) -> dict[str, Any]:
     sample: it learns each new sample once, as it arrives."""
     return {
         "buffer_size": 1,
+        "buffer_unit": "samples",
         "n_models": model.n_models,
         "max_features": model.max_features,
         "lambda_value": model.lambda_value,
@@ -1145,6 +1150,7 @@ def run(
                 UniformWeights(horizon),
                 mode=mode,
                 buffer_size=params.get("buffer_size", BUFFER_SIZE),
+                buffer_unit=params.get("buffer_unit", "steps"),
                 meter=meter,
                 callback=callback,
                 on_checkpoint=checkpoint,

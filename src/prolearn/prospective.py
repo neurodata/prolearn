@@ -43,7 +43,7 @@ class ProspectiveClassifier(ParamsMixin):
     ----------
     estimator : object
         A classifier with ``fit(X, y, *, phi, classes, steps)``,
-        ``partial_fit(X, y, *, phi, classes)`` and ``predict(X, *, phi)``,
+        ``partial_fit(X, y, *, phi, classes, steps)`` and ``predict(X, *, phi)``,
         such as :class:`prolearn.nn.TorchMLPClassifier`. :meth:`fit` trains
         a new copy of it, and the first call to :meth:`partial_fit` makes the
         copy that later calls update. The copy is ``estimator_``.
@@ -183,7 +183,7 @@ class ProspectiveClassifier(ParamsMixin):
         if features is not None:
             features.fit(seen)
         phi = self._phi(features, t, inputs.shape[0])
-        estimator.partial_fit(inputs, y, phi=phi, classes=classes)
+        estimator.partial_fit(inputs, y, phi=phi, classes=classes, steps=np.asarray(t))
         # Set only now, so a call the estimator refuses changes nothing here. An
         # estimator that learns rows before it refuses one, as the ARF does
         # with infinity, still keeps them.
