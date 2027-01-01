@@ -332,5 +332,5 @@ def test_time_lets_the_mlp_follow_the_switching_slope() -> None:
         )
         risks.append(series[0]["prospective_risk"])
     with_time, without = risks
-    assert 0.16 < with_time < 0.5
-    assert 0.9 < without < 1.3
+    assert 0.01 < with_time < 0.2
+    assert 0.9 < without < 1.2

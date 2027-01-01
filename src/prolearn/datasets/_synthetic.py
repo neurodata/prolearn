@@ -350,8 +350,8 @@ def make_periodic_regression(
 def make_periodic_regression(
     n_steps: int,
     period: int = 20,
-    slope: float = 0.6,
-    noise: float = 0.4,
+    slope: float = 0.6514,
+    noise: float = 0.1,
     *,
     samples_per_step: SamplesPerStep = 1,
     checkpoints: Sequence[int] | None = None,
@@ -368,7 +368,7 @@ def make_periodic_regression(
     defines it. For any weights over the future, the Bayes risk under the
     squared error is ``noise ** 2``. Always predicting 0, the mean of
     :math:`y_t` given :math:`x_t` when time is ignored, scores
-    ``7 / 3 * slope ** 2 + noise ** 2``. At the defaults that is 1, the
+    ``7 / 3 * slope ** 2 + noise ** 2``. At the defaults that is 1, to 4 places, the
     variance of :math:`y_t`.
 
     Parameters
@@ -377,9 +377,9 @@ def make_periodic_regression(
         The number of steps :math:`T`.
     period : int, default=20
         The number of steps :math:`T_{\mathrm{p}}` between switches.
-    slope : float, default=0.6
+    slope : float, default=0.6514
         The slope :math:`\beta` of task 0. Task 1's is its opposite.
-    noise : float, default=0.4
+    noise : float, default=0.1
         The standard deviation :math:`\sigma` of the Gaussian noise.
     samples_per_step, checkpoints, horizon, n_futures, random_state
         As for :func:`make_periodic`.

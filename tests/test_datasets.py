@@ -1009,13 +1009,13 @@ def test_periodic_regression_slope_flips(
 
 
 def test_periodic_regression_levels() -> None:
-    """At the defaults, predicting 0 scores 1 and the true slope scores 0.16,
+    """At the defaults, predicting 0 scores 1 and the true slope scores 0.01,
     the levels the setting records."""
     n = 200_000
     X, y, t = make_periodic_regression(n, 10, random_state=0)
     sign = np.where((t - 1) // 10 % 2 == 0, 1.0, -1.0)
     assert np.mean(y**2) == pytest.approx(1.0, abs=0.01)
-    assert np.mean((y - 0.6 * sign * X[:, 0]) ** 2) == pytest.approx(0.16, abs=0.003)
+    assert np.mean((y - 0.6514 * sign * X[:, 0]) ** 2) == pytest.approx(0.01, abs=2e-4)
     # The best line that ignores time has no slope.
     assert np.mean(X[:, 0] * y) / np.mean(X**2) == pytest.approx(0, abs=0.01)
 

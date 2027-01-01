@@ -172,12 +172,12 @@ SETTINGS: dict[str, dict[str, Any]] = {
     # NumPy copy of the network, so it trains at a third of that.
     "periodic-regression": {
         "generator": make_periodic_regression,
-        "params": {"period": 10, "slope": 0.6, "noise": 0.4},
+        "params": {"period": 10, "slope": 0.6514, "noise": 0.1},
         "n_steps": 500,
         "samples_per_step": 1,
         "horizon": 200,
         "loss": "squared_error",
-        "bayes": 0.16,
+        "bayes": 0.01,
         "chance": 1.0,
         "learning_rate_init": 0.1,
         "arms": SETTING_ARMS["periodic-regression"],

@@ -1621,7 +1621,7 @@ def test_regression_runs_record_their_loss_and_levels(
     result = read_runs(tmp_path, "periodic-regression")
     _validate(result)
     assert result["setting"]["loss"] == "squared_error"
-    assert result["reference"] == {"bayes": {"value": 0.16}, "chance": {"value": 1.0}}
+    assert result["reference"] == {"bayes": {"value": 0.01}, "chance": {"value": 1.0}}
     runs = {run["algorithm"]: run for run in result["runs"]}
     assert set(runs) == {"Pro-MLP", "MLP"}
     for run in runs.values():
@@ -1645,7 +1645,7 @@ def test_regression_levels_match_the_stream(script: ModuleType) -> None:
     setting = script.SETTINGS["periodic-regression"]
     slope, noise = setting["params"]["slope"], setting["params"]["noise"]
     assert setting["bayes"] == pytest.approx(noise**2)
-    assert setting["chance"] == pytest.approx(7 / 3 * slope**2 + noise**2)
+    assert setting["chance"] == pytest.approx(7 / 3 * slope**2 + noise**2, abs=1e-3)
 
 
 def test_setting_arms_match_the_settings(script: ModuleType) -> None:

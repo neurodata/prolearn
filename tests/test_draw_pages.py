@@ -306,15 +306,15 @@ def test_stream_panel_draws_any_setting_above_its_risk_panels(
 
 def test_the_risk_axis_follows_the_chance_level(pages: ModuleType) -> None:
     """The axis ends at 1.2 times chance: 0.6 for the 0-1 loss, and 1.2 for
-    regression, whose chance level is 1."""
+    regression, whose chance level is 1. A Bayes level near 0 gets no tick."""
     import matplotlib.pyplot as plt
 
-    for chance, bayes, top in ((0.5, 0.0, 0.6), (1.0, 0.16, 1.2)):
+    for chance, bayes, top in ((0.5, 0.1, 0.6), (1.0, 0.01, 1.2)):
         figure, ax = plt.subplots()
         reference = {"chance": {"value": chance}, "bayes": {"value": bayes}}
         pages.risk_axis(ax, pages.reference_lines(ax, reference))
         assert ax.get_ylim() == pytest.approx((0, top))
-        assert list(ax.get_yticks()) == sorted({0.0, bayes, chance})
+        assert list(ax.get_yticks()) == ([0, 0.1, 0.5] if bayes == 0.1 else [0, 1])
         plt.close(figure)
 
 

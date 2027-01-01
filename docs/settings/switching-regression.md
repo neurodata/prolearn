@@ -19,6 +19,6 @@ where $T_{\mathrm{p}} \in \mathbb Z_{>0}$ is the number of steps between switche
 
 **The levels.** The score is the {ref}`prospective squared error <evals-regression>`. An agent that knows the slope at every step leaves only the noise, so the Bayes risk is $\sigma^{2}$. Averaged over both tasks, the slopes cancel, and the best prediction that ignores time is 0. Its risk is the variance of $y_{t}$, $\beta^{2} \, \mathbb E[x_{t}^{2}] + \sigma^{2}$ with $\mathbb E[x_{t}^{2}] = 7/3$. That is the chance level.
 
-**`periodic-regression`** takes $\beta = 0.6$ and $\sigma = 0.4$, so the chance level is 1 and the Bayes risk is 0.16. At variance 1, the target needs no scaling. The rest matches `periodic-single`: $T_{\mathrm{p}} = 10$, $T = 500$, one sample per step, and a horizon of $T_{\mathrm{h}} = 200$ steps.
+**`periodic-regression`** takes $\beta = 0.6514$ and $\sigma = 0.1$, so the chance level is 1 and the Bayes risk is 0.01. At variance 1, the target needs no scaling. The rest matches `periodic-single`: $T_{\mathrm{p}} = 10$, $T = 500$, one sample per step, and a horizon of $T_{\mathrm{h}} = 200$ steps.
 
 {func}`prolearn.datasets.make_periodic_regression` draws the stream, and {doc}`the example </auto_examples/plot_make_periodic_regression>` draws the figure.

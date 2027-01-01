@@ -1071,7 +1071,9 @@ def risk_axis(ax: Any, levels: Sequence[float]) -> None:
     The top is left unlabeled, since it marks no level of its own.
     """
     _draw.bound(ax, "y", 0.0, RISK_MARGIN * levels[0], log=False)
-    ax.set_yticks(sorted({0.0, *levels}))
+    # A level too close to 0 would print over its tick. The legend names it.
+    apart = [level for level in levels if level > 0.05 * levels[0]]
+    ax.set_yticks(sorted({0.0, *apart}))
 
 
 SIZE_LABELS = {
