@@ -183,7 +183,9 @@ class ProspectiveClassifier:
             features.fit(seen)
         phi = self._phi(features, t, inputs.shape[0])
         estimator.partial_fit(inputs, y, phi=phi, classes=classes)
-        # Set only now, so a call the estimator refuses changes nothing here.
+        # Set only now, so a call the estimator refuses changes nothing here. An
+        # estimator that learns rows before it refuses one, as the ARF does
+        # with infinity, still keeps them.
         self.estimator_ = estimator
         self.time_features_ = features
         self.steps_seen_ = seen
