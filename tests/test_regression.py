@@ -16,14 +16,14 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from prolearn.datasets import make_periodic_regression
-from prolearn.model_selection import evaluate_over_time
+from prolearn.model_selection import _sample_losses, evaluate_over_time
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveRegressor
 from prolearn.weights import UniformWeights
 
 torch = pytest.importorskip("torch")
 
-from prolearn.nn import TorchMLPRegressor  # noqa: E402
+from prolearn.nn import TorchMLPClassifier, TorchMLPRegressor  # noqa: E402
 
 
 def line(n: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
@@ -137,6 +137,7 @@ def test_early_stop_keeps_the_epoch_with_the_least_held_out_error(rule: str) -> 
         "random_state": 0,
     }
     scores: list[float] = []
+    calls: list[tuple[Any, ...]] = []
 
     class Recorded(TorchMLPRegressor):
         def _held_losses(
@@ -144,11 +145,16 @@ def test_early_stop_keeps_the_epoch_with_the_least_held_out_error(rule: str) -> 
         ) -> Any:
             losses = super()._held_losses(features, targets, held, mark_nan)
             scores.append(float(losses.mean()))
+            calls.append((features, targets, held))
             return losses
 
-    model = Recorded((4,), max_iter=6, **arguments).fit(X, y)
+    # At this step size the best epoch is not the last.
+    model = Recorded((4,), max_iter=6, learning_rate_init=0.15, **arguments).fit(X, y)
     assert len(scores) == 6
-    assert model.n_iter_ == int(np.argmin(scores)) + 1
+    best = int(np.argmin(scores))
+    assert model.n_iter_ == best + 1 < 6
+    kept = TorchMLPRegressor._held_losses(model, *calls[0]).mean()
+    assert kept == pytest.approx(scores[best])
 
 
 @settings(deadline=None, max_examples=20)
@@ -181,6 +187,37 @@ def test_no_samples_sets_up_the_untrained_network() -> None:
     model = TorchMLPRegressor(random_state=0).fit(np.empty((0, 2)), [])
     assert model.n_updates_ == 0
     assert np.isfinite(model.predict(line(4)[0])).all()
+
+
+@pytest.mark.parametrize("network", [TorchMLPClassifier, TorchMLPRegressor])
+@pytest.mark.parametrize("refit", [False, True])
+def test_early_stopping_with_no_epochs_trains_none(network: Any, refit: bool) -> None:
+    """``max_iter=0`` leaves the untrained network, whatever the early stop."""
+    X = line(20)[0]
+    y = (X[:, 0] > 0).astype(int)
+    arguments: dict[str, Any] = {"max_iter": 0, "random_state": 0}
+    plain = network((4,), **arguments).fit(X, y)
+    model = network((4,), early_stopping=True, refit=refit, **arguments).fit(X, y)
+    assert model.n_iter_ == model.n_updates_ == 0
+    np.testing.assert_array_equal(model.predict(X), plain.predict(X))
+
+
+@pytest.mark.parametrize("network", [TorchMLPClassifier, TorchMLPRegressor])
+def test_predict_refuses_another_number_of_columns(network: Any) -> None:
+    """One column would broadcast against the fitted means of two."""
+    X = line(20)[0]
+    phi = np.zeros((20, 3))
+    model = network((4,), max_iter=1).fit(X, (X[:, 0] > 0).astype(int), phi=phi)
+    with pytest.raises(ValueError, match="X must have 2 columns"):
+        model.predict(X[:, :1], phi=phi)
+    with pytest.raises(ValueError, match="phi must have 3 columns"):
+        model.predict(X, phi=phi[:, :1])
+
+
+def test_the_squared_error_of_unsigned_integers_does_not_wrap() -> None:
+    """0 against 1 has squared error 1, in any integer type."""
+    zero, one = np.zeros(1, np.uint8), np.ones(1, np.uint8)
+    assert _sample_losses(zero, one, "squared_error") == [1.0]
 
 
 @pytest.mark.parametrize("value", NOT_FINITE)

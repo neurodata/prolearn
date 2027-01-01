@@ -36,7 +36,8 @@ def _sample_losses(
         )
     if loss == "zero_one_loss":
         return (predicted != truth).astype(np.float64)
-    return (predicted - truth).astype(np.float64) ** 2
+    # Converted first, since the difference of unsigned integers wraps around.
+    return (predicted.astype(np.float64) - truth.astype(np.float64)) ** 2
 
 
 def _prospective_risk(

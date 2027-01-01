@@ -338,9 +338,13 @@ def test_a_regression_stream_panel_draws_targets(pages: ModuleType) -> None:
     np.testing.assert_allclose(hollow, y[X[:, 0] < 0])
     assert ax.get_ylabel() == "Target"
     lines = [p for p in ax.patches if isinstance(p, StepPatch)]
-    for line, keep in zip(lines, (X[:, 0] < 0, X[:, 0] > 0), strict=True):
+    signs = np.where((t - 1) // 10 % 2, -1, 1)
+    for line, side in zip(lines, (-1, 1), strict=True):
+        keep = X[:, 0] * side > 0
         values, edges, _ = line.get_data()
-        gaps = y[keep] - values[np.searchsorted(edges, t[keep]) - 1]
+        drawn = values[np.searchsorted(edges, t[keep]) - 1]
+        np.testing.assert_allclose(drawn, side * signs[keep] * 1.5 * 0.6514)
+        gaps = y[keep] - drawn
         # Each gap has a standard deviation of about 0.2, so the mean's is 0.015.
         assert abs(gaps.mean()) < 0.06
     assert ax.patches

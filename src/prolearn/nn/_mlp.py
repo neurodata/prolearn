@@ -115,7 +115,17 @@ class _TorchMLP(TorchBase):
         self.n_iter_ = 0
         self._reset_scaler(n_inputs)
 
+    def _check_widths(
+        self, inputs: NDArray[np.float64], time: NDArray[np.float64]
+    ) -> None:
+        """Refuse columns other than those the network was set up with."""
+        if inputs.shape[1] != self.n_features_in_:
+            raise ValueError(f"X must have {self.n_features_in_} columns")
+        if time.shape[1] != self.n_time_features_:
+            raise ValueError(f"phi must have {self.n_time_features_} columns")
+
     def _inputs(self, X: NDArray[np.float64], phi: NDArray[np.float64]) -> Any:
+        self._check_widths(X, phi)
         return self._tensor(np.hstack([self._scaled(X), phi]))
 
     def _check(
@@ -205,7 +215,8 @@ class _TorchMLP(TorchBase):
         # step: batch.hold_out
         held = (
             None
-            if rule is None
+            # With no epoch to take, there is none to choose.
+            if rule is None or self.max_iter == 0
             else hold_out(order, self.validation_fraction, rule, self._rng)
         )
         if held is None:
@@ -285,8 +296,7 @@ class _TorchMLP(TorchBase):
                     copy.deepcopy(self._network.state_dict()),
                     copy.deepcopy(self._optimizer.state_dict()),
                 )
-        # A search that took no epoch, as with max_iter=0, did not diverge.
-        if weights is None and self.n_iter_:
+        if weights is None:
             raise ValueError(_DIVERGED)
         return chosen, self.n_updates_, weights
 
@@ -540,10 +550,7 @@ class TorchMLPClassifier(_TorchMLP):
             if classes is None:
                 raise ValueError("classes must be given on the first call")
             self._initialize(inputs.shape[1], time.shape[1], np.unique(classes))
-        if inputs.shape[1] != self.n_features_in_:
-            raise ValueError(f"X must have {self.n_features_in_} columns")
-        if time.shape[1] != self.n_time_features_:
-            raise ValueError(f"phi must have {self.n_time_features_} columns")
+        self._check_widths(inputs, time)
         index = self._labels(labels)
         rule = self._rule()
         self._update_scaler(inputs)
