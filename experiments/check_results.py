@@ -50,9 +50,17 @@ def git(root: Path, *args: str) -> str:
 
 
 def code(root: Path, tree: str) -> frozenset[str]:
-    """The top-level entries of ``tree``, each with its hash, but ``results/``."""
-    entries = git(root, "ls-tree", "-z", tree).split("\0")
-    return frozenset(e for e in entries if e and e.split("\t", 1)[1] != FOLDER)
+    """The top-level entries of ``tree``, each with its mode, type and hash, but
+    the folder ``results/``."""
+    # Without -z, git quotes a newline in a name, so each line is one entry.
+    entries = git(root, "ls-tree", tree).split("\n")
+    return frozenset(e for e in entries if e and not _is_results(e))
+
+
+def _is_results(entry: str) -> bool:
+    """Whether a line of ``git ls-tree`` is the folder ``results/``."""
+    fields, name = entry.split("\t", 1)
+    return name == FOLDER and fields.split()[1] == "tree"
 
 
 def on_base(root: Path, tree: object, trees: Iterable[str]) -> bool:
@@ -68,10 +76,14 @@ def on_base(root: Path, tree: object, trees: Iterable[str]) -> bool:
         return True
     try:
         try:
-            ran = code(root, tree)
+            kind = git(root, "cat-file", "-t", tree)
         except subprocess.CalledProcessError:
             git(root, "fetch", "-q", "--no-tags", "origin", tree)
-            ran = code(root, tree)
+            kind = git(root, "cat-file", "-t", tree)
+        # ls-tree also reads a commit, but a run must name its tree.
+        if kind.strip() != "tree":
+            return False
+        ran = code(root, tree)
     except subprocess.CalledProcessError:
         return False
     return any(code(root, other) == ran for other in trees)

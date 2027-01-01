@@ -179,8 +179,23 @@ def test_a_squashed_branch_s_tree_is_fetched(repo: Path, tmp_path: Path) -> None
     url = f"file://{repo}"
     git(tmp_path, "clone", "-q", "--single-branch", "-b", "main", url, str(clone))
     trees = [main_tree(repo)]
-    assert not (clone / "results").exists()
+    with pytest.raises(subprocess.CalledProcessError):
+        git(clone, "cat-file", "-e", tree)
     assert on_base(clone, tree, trees)
+    git(clone, "cat-file", "-e", tree)
+
+
+def test_a_commit_s_hash_is_no_tree(repo: Path) -> None:
+    """A run that names main's commit in place of its tree is refused."""
+    assert not on_base(repo, git(repo, "rev-parse", "main"), [main_tree(repo)])
+
+
+def test_a_link_named_results_counts(repo: Path) -> None:
+    """Only a folder is left out, not a link that could lead to code."""
+    (repo / "results").symlink_to("code.py")
+    commit(repo, "a link")
+    tree = git(repo, "rev-parse", "HEAD^{tree}")
+    assert not on_base(repo, tree, [main_tree(repo)])
 
 
 @pytest.mark.parametrize("tree", [None, 3, "", "HEAD", "--upload-pack=x", "f" * 40])
