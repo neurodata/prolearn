@@ -27,6 +27,17 @@ def sign_stream(
     return X, (X[:, 0] > 0).astype(int), np.arange(1, n + 1)
 
 
+NOT_FINITE = [np.nan, np.inf, -np.inf]
+"""The values a torch learner refuses in its inputs."""
+
+
+def spoiled(array: np.ndarray, value: float) -> np.ndarray:
+    """A copy of ``array`` with ``value`` in the last column of its second row."""
+    copied = array.copy()
+    copied[1, -1] = value
+    return copied
+
+
 @contextlib.contextmanager
 def serve_locally(handler: type[http.server.BaseHTTPRequestHandler]) -> Generator[Any]:
     """Serve ``handler`` on a free local port, for as long as the block runs.

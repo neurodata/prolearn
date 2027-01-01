@@ -19,7 +19,12 @@ from numpy.typing import ArrayLike, NDArray
 
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
-from prolearn._validation import check_early_stopping, step_means, validation_losses
+from prolearn._validation import (
+    check_early_stopping,
+    check_finite,
+    step_means,
+    validation_losses,
+)
 from prolearn.nn._base import TorchBase
 from prolearn.nn._device import resolve_device
 
@@ -230,6 +235,8 @@ class _ContextClassifier(TorchBase):
             labels = np.asarray(y)
             if labels.shape != (inputs.shape[0],):
                 raise ValueError("y must have one label per row of X")
+        # As scikit-learn's estimators do, before any state changes.
+        check_finite(inputs, "X")
         return inputs, labels, steps.astype(np.int64)
 
     def _offset_weights(self) -> NDArray[np.float64]:
@@ -434,6 +441,11 @@ class _ContextClassifier(TorchBase):
         -------
         self : object
             This model.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         inputs, labels, steps = self._check(X, y, t)
         assert labels is not None
@@ -600,6 +612,11 @@ class _ContextClassifier(TorchBase):
         -------
         self : object
             This model.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         torch = self._import_torch()
         if self.n_queries is None:
@@ -676,6 +693,11 @@ class _ContextClassifier(TorchBase):
         -------
         self : object
             This model.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         if not hasattr(self, "classes_"):
             raise RuntimeError("call fit or partial_fit before update_context")
@@ -716,6 +738,11 @@ class _ContextClassifier(TorchBase):
         -------
         ndarray of shape (n_samples, n_classes)
             The probabilities, in the order of ``classes_``.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         torch = self._import_torch()
         if not hasattr(self, "classes_"):
@@ -752,6 +779,11 @@ class _ContextClassifier(TorchBase):
         -------
         ndarray of shape (n_samples,)
             The predicted labels.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         # step: batch_transformer.decide
         # step: online_transformer.decide

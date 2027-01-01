@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import test_gru
 import test_transformer
-from _helpers import sign_stream
+from _helpers import NOT_FINITE, sign_stream, spoiled
 
 from prolearn.nn import TorchGRUClassifier, TorchTransformerClassifier
 
@@ -126,6 +126,44 @@ def test_model_pickles(network: Any) -> None:
     X, y, t = sign_stream(20)
     fitted = pickle.loads(pickle.dumps(model(max_iter=1).fit(X, y, t=t)))
     assert fitted.predict(X[:2], t=[21, 22]).shape == (2,)
+
+
+@pytest.mark.parametrize("value", NOT_FINITE)
+@pytest.mark.parametrize(
+    "call", ["fit", "partial_fit", "update_context", "predict", "predict_proba"]
+)
+def test_non_finite_inputs_are_refused(network: Any, call: str, value: float) -> None:
+    """NaN or infinity in X is refused, and the model stays as it was."""
+    _, model = network
+    X, y, t = sign_stream(12)
+    fitted = model(max_iter=1).fit(X, y, t=t)
+    before = pickle.dumps(vars(fitted))
+    labels = () if call.startswith("predict") else (y,)
+    with pytest.raises(ValueError, match=r"X contains (NaN|infinity)"):
+        getattr(fitted, call)(spoiled(X, value), *labels, t=t + 12)
+    assert pickle.dumps(vars(fitted)) == before
+
+
+@pytest.mark.parametrize("call", ["fit", "partial_fit"])
+def test_refused_first_call_sets_nothing_up(network: Any, call: str) -> None:
+    """A first call with NaN leaves the model as it was made."""
+    _, model = network
+    X, y, t = sign_stream(12)
+    fresh = model()
+    before = dict(vars(fresh))
+    with pytest.raises(ValueError, match="X contains NaN"):
+        getattr(fresh, call)(spoiled(X, np.nan), y, t=t, classes=[0, 1])
+    assert vars(fresh) == before
+
+
+def test_empty_inputs_are_taken(network: Any) -> None:
+    """No samples hold no NaN, so every call takes them."""
+    _, model = network
+    X, y, t = np.empty((0, 1)), np.empty(0, dtype=int), np.empty(0, dtype=int)
+    fitted = model().fit(X, y, t=t, classes=[0, 1])
+    fitted.partial_fit(X, y, t=t).update_context(X, y, t=t)
+    assert fitted.predict_proba(X, t=t).shape == (0, 2)
+    assert fitted.predict(X, t=t).shape == (0,)
 
 
 def test_update_context_changes_predictions(network: Any) -> None:
