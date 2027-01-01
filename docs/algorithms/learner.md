@@ -40,9 +40,9 @@ The schematic draws $L = 2$ hidden layers. Each box holds the right-hand side of
 - $\theta_{t} \in \Theta$ for each $t = 1, \ldots, T$: parameters
 - $\hat y_{s} \in \mathcal Y$ for each $t = 1, \ldots, T$ and each $s > t$: predictions from $\phi_{t}$ and $\theta_{t}$
 
-initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here $\mathcal D_{s:t}$ holds the samples of steps $s$ through $t$, from step 1 when $s < 1$
+initialize $\theta_{0} \in \Theta$, and $\mathcal D_{1:0} \gets \emptyset$. Here $\mathcal D_{s:t}$ holds the samples of steps $s$ through $t$, from step 1 when $s < 1$. A step may hold several samples, or none, and $\left(t, x_{t}, y_{t}\right)$ stands for all of step $t$'s samples
 
-**for** $t = 1, 2, \ldots, T$, with $\mathcal D_{t-N_{\mathrm{m}}+1:t} =$ $\left(\mathcal D_{t-N_{\mathrm{m}}+1:t-1}, \left(t, x_{t}, y_{t}\right)\right)$, **do** `# the new sample joins the latest N_m. SL: without t`
+**for** $t = 1, 2, \ldots, T$, with $\mathcal D_{t-N_{\mathrm{m}}+1:t} =$ $\left(\mathcal D_{t-N_{\mathrm{m}}+1:t-1}, \left(t, x_{t}, y_{t}\right)\right)$, **do** `# the new step joins the latest N_m steps. SL: without t`
 
 <!-- step: batch.perceive -->
 <!-- step: batch.learn -->
@@ -73,7 +73,7 @@ The agent runs in one of two modes:
 
 | | Batch | Online |
 | --- | --- | --- |
-| Samples kept, $N_{\mathrm{m}} \in \mathbb Z_{>0}$ | all so far, $N_{\mathrm{m}} = t$ | the latest $N_{\mathrm{m}}$ |
+| Steps whose samples are kept, $N_{\mathrm{m}} \in \mathbb Z_{>0}$ | all so far, $N_{\mathrm{m}} = t$ | the latest $N_{\mathrm{m}}$ |
 | Update steps, $\mathcal U \subseteq \lbrace 1, \ldots, T\rbrace$ | the checkpoints, where it is evaluated | every step with a sample |
 | Each update starts from | $\theta_{0}$ | $\theta_{t-1}$ |
 
@@ -87,7 +87,7 @@ The learn ($u$) step of both agents calls it.
 **Input:**
 
 - $\theta^{(0)} \in \Theta$: starting parameters
-- $\mathcal D_{1:N}$, in $\left(\mathbb Z_{>0} \times \mathcal X \times \mathcal Y\right)^{N}$: $N \in \mathbb Z_{>0}$ samples with their steps, numbered here from 1, in step order
+- $\mathcal D_{1:N}$, in $\left(\mathbb Z_{>0} \times \mathcal X \times \mathcal Y\right)^{\ast}$: the samples of $N \in \mathbb Z_{>0}$ steps, each with its step $s$. Only steps with samples count, numbered here from 1 in order
 
 **Output:**
 
@@ -102,12 +102,13 @@ The learn ($u$) step of both agents calls it.
 <!-- step: online.choose_steps -->
 <!-- step: online.iterate -->
 
-> 1. **hold out:** $N_{\mathrm{out}} \gets \lceil v N \rceil$ `# SL: draws the N_out samples uniformly without replacement`
+> 1. **hold out:** $N_{\mathrm{out}} \gets \lceil v N \rceil$ `# whole steps. SL: draws the N_out steps uniformly without replacement`
 >     - $\mathcal D_{\mathrm{in}} \gets \mathcal D_{1:N-N_{\mathrm{out}}}$ and $\mathcal D_{\mathrm{out}} \gets \mathcal D_{N-N_{\mathrm{out}}+1:N}$
+>     - **if** $N_{\mathrm{out}} = N$ **then return** $\mathrm{iterate}(\theta^{(0)}, \mathcal D_{1:N})$ `# no step is left to train on, as at N = 1. Batch: up to I iterations`
 > 2. **early stop:** `# SL: keep every iteration through the stop`
 >     - **for** $i = 0, 1, \ldots, I$ **do**
 >         - **if** $i \ge 1$ **then** $\theta^{(i)} \gets$ $\mathrm{iterate}(\theta^{(i-1)}, \mathcal D_{\mathrm{in}})$ `# an MLP: one epoch. Boosted trees: one more tree`
->         - $\bar \ell_{i} \gets \frac{1}{N_{\mathrm{out}}} \sum_{(s, x, y) \in \mathcal D_{\mathrm{out}}}$ $\ell^{\mathrm o}(p(\cdot \mid s, x; \theta^{(i)}), y)$ `# the held-out loss. Batch: infinite at i = 0`
+>         - $\bar \ell_{i} \gets \frac{1}{N_{\mathrm{out}}} \sum_{(s, x, y) \in \mathcal D_{\mathrm{out}}}$ $\frac{1}{n_{s}} \ell^{\mathrm o}(p(\cdot \mid s, x; \theta^{(i)}), y)$ `# the held-out loss, each step weighted equally. Batch: infinite at i = 0`
 >         - **if** $i < I_{0}$ **then** $m_{i} \gets \infty$, and go on to the next $i$ `# too early to choose or to count against patience`
 >         - $m_{i} \gets \min_{I_{0} \le i' \le i} \bar \ell_{i'}$
 >         - **if** $i \ge I_{0} + I_{\mathrm p}$ and $\bar \ell_{i'} > m_{i'-1} - \delta$ for each $i' = i - I_{\mathrm p} + 1, \ldots, i$ **then break**
@@ -118,7 +119,8 @@ The learn ($u$) step of both agents calls it.
 
 where:
 
-- $v \in (0, 1)$ is the held-out share
+- $v \in (0, 1)$ is the held-out share of the steps
+- $n_{s} \in \mathbb Z_{>0}$ is the # of samples at step $s$
 - $I \in \mathbb Z_{>0}$ is the most iterations, and $I_{0} \in \lbrace 0, \ldots, I\rbrace$ the fewest the search may choose
 - $\mathrm{iterate} : \Theta \times \left(\mathbb Z_{>0} \times \mathcal X \times \mathcal Y\right)^{\ast}$ $\to \Theta$ is one iteration of training on samples, starting at given parameters
 - $\ell^{\mathrm o} : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ is the held-out loss, the 0-1 loss by default, or the cross-entropy
