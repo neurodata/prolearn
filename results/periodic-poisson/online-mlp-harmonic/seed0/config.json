@@ -1,12 +1,12 @@
 {
   "arm": "online-mlp-harmonic",
   "seed": 0,
-  "tree": "56974734b3c39d3c0453f099265f50d74a11d9cf",
+  "tree": "0d3da072241ec85dcac4228d5a56fa8cddc52acf",
   "run": {
     "algorithm": "Pro-OMLP",
     "family": "online MLP",
-    "time_features": "harmonic",
     "mode": "online",
+    "time_features": "harmonic",
     "seed": 0,
     "checkpoints": [
       0,
@@ -26,8 +26,10 @@
     "horizon": 200,
     "n_futures": 100,
     "buffer_size": 8,
+    "buffer_unit": "steps",
     "early_stopping": "prospective",
     "validation_fraction": 0.2,
+    "validation_loss": "log_loss",
     "max_partial_fit_steps": 10,
     "solver": "adagrad",
     "learning_rate": "constant",
@@ -38,7 +40,7 @@
       32
     ],
     "git": {
-      "sha": "970bf53844e993b7a94b7d6d5dbf997a15a0f750",
+      "sha": "2047011b89dd4c8d967482a20cd45273574ce213",
       "dirty": false
     }
   },
@@ -68,28 +70,27 @@
       "other_load": true
     },
     "hardware": {
-      "chip": "Apple M4",
+      "chip": "Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz",
       "gpu": null,
-      "memory_bytes": 25769803776,
-      "os": "macOS-15.7.3-arm64-arm-64bit-Mach-O"
+      "memory_bytes": 202471903232,
+      "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
     },
     "versions": {
-      "python": "3.14.3",
+      "python": "3.12.16",
       "prolearn": "0.1.0.dev0",
       "numpy": "2.5.5",
       "scikit-learn": "1.9.1",
-      "torch": "2.15.0",
+      "torch": "2.15.0+cpu",
       "jsonschema": "4.26.0",
       "zeus": null
     },
     "git": {
-      "sha": "970bf53844e993b7a94b7d6d5dbf997a15a0f750",
+      "sha": "2047011b89dd4c8d967482a20cd45273574ce213",
       "dirty": false
     }
   },
   "environment": {
     "torch_threads": 4,
-    "uv_lock_sha256": "d8aa2f4f8ed2cb990dbab68d51f4adcf3fa48eb4aa1462cd20cc000aff57749a"
-  },
-  "converted_from": "runs/periodic-poisson/online-mlp-harmonic/seed0"
+    "uv_lock_sha256": "a5d653e9c852ddc3e7a2d2902782c149711b3cebc6c5f86e5205bebb824195b7"
+  }
 }
