@@ -430,7 +430,9 @@ def test_online_forest_learns_each_sample_under_the_window_at_its_arrival(
     handed: list[tuple[Any, Any]] = []
 
     class Forest:
-        def partial_fit(self, X: Any, y: Any, *, phi: Any, classes: Any) -> None:
+        def partial_fit(
+            self, X: Any, y: Any, *, phi: Any, classes: Any, steps: Any
+        ) -> None:
             handed.append((np.asarray(X).copy(), np.asarray(phi).copy()))
             self.classes_ = np.asarray(classes)
 
@@ -1539,6 +1541,22 @@ def test_each_mlp_and_tree_arm_stops_as_before(script: ModuleType) -> None:
             else "prospective"
         )
         assert recipe["early_stopping"] == expected, slug
+
+
+def test_only_the_online_mlp_counts_its_buffer_in_steps(script: ModuleType) -> None:
+    """The online MLP records a buffer of 8 steps, the forest one of 1 sample,
+    and the context agents one in samples."""
+    mlp = script.mlp_params(script.TorchMLPClassifier(), "online")
+    arf = script.arf_params(script.ARFClassifier())
+    context = script.context_params(
+        script.TorchTransformerClassifier(
+            weights=script.UniformWeights(5), context_length=8, n_queries=4
+        ),
+        "online",
+        5,
+    )
+    buffers = [(p["buffer_size"], p["buffer_unit"]) for p in (mlp, arf, context)]
+    assert buffers == [(8, "steps"), (1, "samples"), (17, "samples")]
 
 
 @pytest.mark.slow

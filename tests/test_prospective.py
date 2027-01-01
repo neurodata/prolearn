@@ -17,9 +17,13 @@ class Recorder:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
 
-    def partial_fit(self, X: Any, y: Any, *, phi: Any, classes: Any) -> Recorder:
+    def partial_fit(
+        self, X: Any, y: Any, *, phi: Any, classes: Any, steps: Any
+    ) -> Recorder:
         """Record an update."""
-        self.calls.append({"X": X, "y": y, "phi": phi, "classes": classes})
+        self.calls.append(
+            {"X": X, "y": y, "phi": phi, "classes": classes, "steps": steps}
+        )
         self.classes_ = np.array([0, 1])
         return self
 
@@ -50,6 +54,7 @@ def test_passes_time_features() -> None:
     learner.predict_proba(np.ones((3, 1)), t=t + 20)
     fit, predict, proba = learner.estimator_.calls
     np.testing.assert_array_equal(fit["phi"], features.transform(t))
+    np.testing.assert_array_equal(fit["steps"], t)
     np.testing.assert_array_equal(predict["phi"], features.transform(t + 10))
     np.testing.assert_array_equal(proba["phi"], features.transform(t + 20))
     np.testing.assert_array_equal(learner.classes_, [0, 1])

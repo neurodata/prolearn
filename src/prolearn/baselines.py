@@ -256,6 +256,7 @@ class ARFClassifier:
         *,
         phi: ArrayLike | None = None,
         classes: ArrayLike | None = None,
+        steps: ArrayLike | None = None,
     ) -> ARFClassifier:
         """Learn each sample once, in order.
 
@@ -272,6 +273,8 @@ class ARFClassifier:
             The time features of each sample.
         classes : array-like of shape (n_classes,), optional
             Every label. Required on the first call.
+        steps : array-like of shape (n_samples,), optional
+            Ignored. The forest learns the samples in the order of their rows.
 
         Returns
         -------

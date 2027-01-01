@@ -14,6 +14,7 @@ from prolearn._state import load_state, save_state
 from prolearn._validation import (
     check_batch_fit,
     check_early_stopping,
+    check_steps,
     hold_out,
     step_means,
     validation_losses,
@@ -96,18 +97,18 @@ class TorchMLPClassifier(TorchBase):
         How to choose the number of epochs. With ``False``, :meth:`fit` stops
         by the training loss and :meth:`partial_fit` takes one epoch.
         ``"prospective"`` runs :ref:`the update subroutine <update>`, which
-        holds out the latest samples. ``True`` means the same.
-        ``"classical"`` draws the held-out samples at random.
+        holds out the latest steps. ``True`` means the same.
+        ``"classical"`` draws the held-out steps at random.
 
-        :meth:`fit` holds out whole steps, and averages the loss within each
-        step, then over steps. With too few steps to hold out, it stops by the
-        training loss. :meth:`partial_fit` starts from the current
-        parameters, holds out samples, and searches from 0 to
-        ``max_partial_fit_steps`` epochs, with no patience. With too few
-        samples to hold out, it takes one epoch.
+        Both methods hold out whole steps, and average the loss within each
+        step, then over steps. With too few steps to hold out, :meth:`fit`
+        stops by the training loss. :meth:`partial_fit` starts from the
+        current parameters, and searches from 0 to ``max_partial_fit_steps``
+        epochs, with no patience. With too few steps to hold out, it takes
+        one epoch.
     validation_fraction : float, default=0.2
-        The share of steps, or of samples in :meth:`partial_fit`, held out
-        when ``early_stopping`` is set, :math:`v`.
+        The share of steps held out when ``early_stopping`` is set,
+        :math:`v`.
     validation_loss : {"zero_one_loss", "log_loss"}, default="zero_one_loss"
         The loss ``early_stopping`` scores on the held-out samples,
         :math:`\ell^{\mathrm o}`, named as in ``sklearn.metrics``.
@@ -277,15 +278,15 @@ class TorchMLPClassifier(TorchBase):
         *,
         phi: ArrayLike | None = None,
         classes: ArrayLike | None = None,
+        steps: ArrayLike | None = None,
     ) -> TorchMLPClassifier:
         """Take one epoch over the given samples, or stop early.
 
         With at most ``batch_size`` samples, as in online learning on a small
         buffer, the epoch is one step. With ``early_stopping``, the call
-        instead searches how many epochs to take, as the class describes. The
-        samples are taken to be ordered by step. With no samples, the call
-        only sets up the model, so its first predictions come from the
-        initial weights.
+        instead searches how many epochs to take, as the class describes.
+        With no samples, the call only sets up the model, so its first
+        predictions come from the initial weights.
 
         Parameters
         ----------
@@ -297,6 +298,9 @@ class TorchMLPClassifier(TorchBase):
             The time features of each sample.
         classes : array-like of shape (n_classes,), optional
             Every label. Required on the first call.
+        steps : array-like of shape (n_samples,), optional
+            The step of each sample, nondecreasing. By default, each sample is
+            its own step. Only ``early_stopping`` uses it.
 
         Returns
         -------
@@ -307,6 +311,7 @@ class TorchMLPClassifier(TorchBase):
         labels = np.asarray(y)
         if labels.shape != (inputs.shape[0],):
             raise ValueError("y must have one label per row of X")
+        order = check_steps(inputs.shape[0], steps)
         if not hasattr(self, "classes_"):
             if classes is None:
                 raise ValueError("classes must be given on the first call")
@@ -328,7 +333,7 @@ class TorchMLPClassifier(TorchBase):
         held = (
             None
             if rule is None
-            else hold_out(np.arange(n), self.validation_fraction, rule, self._rng)
+            else hold_out(order, self.validation_fraction, rule, self._rng)
         )
         if held is None:
             before = self.n_updates_
@@ -336,7 +341,7 @@ class TorchMLPClassifier(TorchBase):
             self.partial_fit_steps_ = self.n_updates_ - before
             return self
         # step: online.choose_steps
-        chosen = self._choose_steps(features, targets, self._tensor(held))
+        chosen = self._choose_steps(features, targets, order, held)
         # step: online.iterate
         before = self.n_updates_
         for _ in range(chosen):
@@ -370,7 +375,13 @@ class TorchMLPClassifier(TorchBase):
             log_proba, targets[held].cpu().numpy(), self.validation_loss
         )
 
-    def _choose_steps(self, features: Any, targets: Any, held: Any) -> int:
+    def _choose_steps(
+        self,
+        features: Any,
+        targets: Any,
+        order: NDArray[Any],
+        held: NDArray[np.bool_],
+    ) -> int:
         """Search epochs on the kept samples, then restore the start.
 
         Returns the epoch count, from 0 to ``max_partial_fit_steps``, with the
@@ -384,12 +395,18 @@ class TorchMLPClassifier(TorchBase):
             self.samples_seen_,
             self.n_updates_,
         )
-        kept = ~held
-        best = float(np.mean(self._held_losses(features, targets, held)))
+        kept, out = self._tensor(~held), self._tensor(held)
+
+        def held_loss() -> float:
+            # Each held-out step's mean loss, then their mean: uniform weights.
+            losses = self._held_losses(features, targets, out)
+            return float(step_means(order[held], losses).mean())
+
+        best = held_loss()
         chosen = 0
         for k in range(1, self.max_partial_fit_steps + 1):
             self._epoch(features[kept], targets[kept])
-            loss = float(np.mean(self._held_losses(features, targets, held)))
+            loss = held_loss()
             if loss < best:
                 best, chosen = loss, k
         searched = self.n_updates_ - start[3]

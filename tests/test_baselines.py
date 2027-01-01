@@ -158,7 +158,14 @@ def test_it_pickles_and_runs_in_the_online_loop() -> None:
         ARFClassifier(n_models=3, random_state=0), SinusoidalTimeFeatures(n_features=4)
     )
     series = evaluate_over_time(
-        learner, X, y, t, futures, UniformWeights(5), buffer_size=1
+        learner,
+        X,
+        y,
+        t,
+        futures,
+        UniformWeights(5),
+        buffer_size=1,
+        buffer_unit="samples",
     )
     assert [r["t"] for r in series] == [10, 20]
     assert series[-1]["train_flops"]["status"] == "estimated"

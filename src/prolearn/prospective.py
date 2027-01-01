@@ -42,7 +42,7 @@ class ProspectiveClassifier:
     ----------
     estimator : object
         A classifier with ``fit(X, y, *, phi, classes, steps)``,
-        ``partial_fit(X, y, *, phi, classes)`` and ``predict(X, *, phi)``,
+        ``partial_fit(X, y, *, phi, classes, steps)`` and ``predict(X, *, phi)``,
         such as :class:`prolearn.nn.TorchMLPClassifier`. :meth:`fit` trains
         a new copy of it, and the first call to :meth:`partial_fit` makes the
         copy that later calls update. The copy is ``estimator_``.
@@ -173,7 +173,9 @@ class ProspectiveClassifier:
         if self.time_features_ is not None:
             self.time_features_.fit(self.steps_seen_)
         phi = self._phi(t, inputs.shape[0])
-        self.estimator_.partial_fit(inputs, y, phi=phi, classes=classes)
+        self.estimator_.partial_fit(
+            inputs, y, phi=phi, classes=classes, steps=np.asarray(t)
+        )
         self.classes_ = self.estimator_.classes_
         return self
 

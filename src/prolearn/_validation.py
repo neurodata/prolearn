@@ -122,12 +122,17 @@ def check_batch_fit(
         if labels.size == 0:
             raise ValueError("classes must be given when y is empty")
         classes = labels
+    return labels, np.unique(classes), check_steps(n_samples, steps)
+
+
+def check_steps(n_samples: int, steps: Any) -> NDArray[Any]:
+    """Each sample's step, by default its row, refusing steps that decrease."""
     order = np.arange(n_samples) if steps is None else np.asarray(steps)
     if order.shape != (n_samples,):
         raise ValueError("steps must have one step per row of X")
     if np.any(np.diff(order) < 0):
         raise ValueError("steps must never decrease")
-    return labels, np.unique(classes), order
+    return order
 
 
 def hold_out(
@@ -136,7 +141,7 @@ def hold_out(
     rule: str,
     rng: np.random.Generator | None = None,
 ) -> NDArray[np.bool_] | None:
-    """Which samples a batch fit holds out, as whole steps.
+    """Which samples a fit or an online update holds out, as whole steps.
 
     ``"prospective"`` holds out the latest steps, ``"classical"`` steps drawn
     from ``rng``. Returns None when the share leaves no step to hold out or

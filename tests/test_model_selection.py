@@ -83,6 +83,7 @@ def problems(draw: Any) -> dict[str, Any]:
         "futures": futures,
         "weights": weights,
         "buffer_size": draw(st.integers(1, 5)),
+        "buffer_unit": draw(st.sampled_from(["steps", "samples"])),
     }
 
 
@@ -98,6 +99,7 @@ def test_matches_reference(problem: dict[str, Any], mode: str) -> None:
         problem["weights"],
         problem["buffer_size"],
         mode,
+        problem["buffer_unit"],
     )
     learner = ParityMemory()
     series = evaluate_over_time(
@@ -107,6 +109,7 @@ def test_matches_reference(problem: dict[str, Any], mode: str) -> None:
         ArrayWeights(problem["weights"]),
         mode=mode,  # type: ignore[arg-type]
         buffer_size=problem["buffer_size"],
+        buffer_unit=problem["buffer_unit"],
         classes=[0, 1],
     )
     assert [r["t"] for r in series] == [r["t"] for r in expected]
@@ -117,9 +120,10 @@ def test_matches_reference(problem: dict[str, Any], mode: str) -> None:
 
 @settings(deadline=None, max_examples=100)
 @given(problems())
-def test_perceive_keeps_latest_samples(problem: dict[str, Any]) -> None:
+def test_perceive_keeps_the_latest_steps(problem: dict[str, Any]) -> None:
     """online.perceive and online.learn: each step with samples updates on
-    the latest max(m, N_t) samples, and a step with none makes no update."""
+    every sample of steps t - m + 1 to t, or, counted in samples, on the latest
+    max(m, N_t). A step with none makes no update."""
     learner = ParityMemory()
     m = problem["buffer_size"]
     evaluate_over_time(
@@ -128,6 +132,7 @@ def test_perceive_keeps_latest_samples(problem: dict[str, Any]) -> None:
         futures_from(problem["futures"]),
         ArrayWeights(problem["weights"]),
         buffer_size=m,
+        buffer_unit=problem["buffer_unit"],
         classes=[0, 1],
     )
     steps = [s for s, _ in problem["stream"]]
@@ -136,7 +141,11 @@ def test_perceive_keeps_latest_samples(problem: dict[str, Any]) -> None:
     seen: list[int] = []
     for t in range(1, last + 1):
         new = [s for s in steps if s == t]
-        seen = (seen + new)[-max(m, len(new)) :]
+        seen = seen + new
+        if problem["buffer_unit"] == "steps":
+            seen = [s for s in seen if t - m < s]
+        else:
+            seen = seen[-max(m, len(new)) :]
         if new:
             expected.append(seen)
     assert learner.received == expected
@@ -354,10 +363,11 @@ def test_record_writes_a_valid_result(tmp_path: Path) -> None:
         ({"mode": "frozen"}, "mode"),
         ({"buffer_size": 0}, "buffer_size"),
         ({"buffer_size": True}, "buffer_size"),
+        ({"buffer_unit": "rows"}, "buffer_unit"),
     ],
 )
 def test_invalid_arguments(kwargs: dict[str, Any], match: str) -> None:
-    """Invalid modes and buffer sizes raise."""
+    """Invalid modes, buffer sizes and buffer units raise."""
     X, y, t = stream_from([(1, 0)])
     with pytest.raises(ValueError, match=match):
         evaluate_over_time(
@@ -839,6 +849,7 @@ def test_a_resumed_online_run_matches_an_unstopped_one(
         "mode": "online",
         "classes": [0, 1],
         "buffer_size": problem["buffer_size"],
+        "buffer_unit": problem["buffer_unit"],
     }
     whole = evaluate_over_time(learner(), *data, weights, **kwargs)
     stop = min(stop, len(whole))
