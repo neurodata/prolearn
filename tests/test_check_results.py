@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import shutil
 import subprocess
@@ -10,10 +11,12 @@ from pathlib import Path
 
 import pytest
 from _helpers import ROOT
-from check_results import problems
+from check_results import PATHS, on_base, problems
 
 ARM = Path("results") / "periodic-poisson" / "batch-mlp"
 SEEDS = range(5)
+# What a run of the fixture's repository reads.
+CODE = ("code.py", "src")
 
 
 def git(repo: Path, *args: str) -> str:
@@ -50,6 +53,10 @@ def repo(tmp_path: Path) -> Path:
     git(repo, "config", "user.name", "t")
     git(repo, "config", "user.email", "t@t")
     (repo / "code.py").write_text("x = 1\n")
+    (repo / "src").mkdir()
+    (repo / "src" / "a.py").write_text("x = 1\n")
+    (repo / "docs").mkdir()
+    (repo / "docs" / "a.md").write_text("x")
     commit(repo, "code")
     git(repo, "checkout", "-q", "-b", "pr")
     return repo
@@ -62,7 +69,7 @@ def main_tree(repo: Path) -> str:
 
 def check(repo: Path) -> list[str]:
     """The problems the check finds, against main."""
-    return problems(repo, "main", SEEDS)
+    return problems(repo, "main", SEEDS, CODE)
 
 
 def test_a_complete_arm_of_code_on_main_passes(repo: Path) -> None:
@@ -133,6 +140,92 @@ def test_a_tree_from_the_pull_request_fails(repo: Path) -> None:
     commit(repo, "publish")
     assert all("is not on main" in line for line in check(repo))
     assert len(check(repo)) == len(SEEDS)
+
+
+def tree_with(repo: Path, path: str) -> str:
+    """The tree of a commit that changes ``path`` alone."""
+    (repo / path).parent.mkdir(exist_ok=True)
+    (repo / path).write_text("x = 2\n")
+    commit(repo, f"change {path}")
+    return git(repo, "rev-parse", "HEAD^{tree}")
+
+
+@pytest.mark.parametrize("path", ["docs/a.md", "results/other.json", "new.txt"])
+def test_a_change_no_run_reads_passes(repo: Path, path: str) -> None:
+    """A run's tree may differ from main's in what no run reads."""
+    tree = tree_with(repo, path)
+    assert tree != main_tree(repo)
+    publish(repo, tree)
+    commit(repo, "publish")
+    assert check(repo) == []
+
+
+@pytest.mark.parametrize("path", ["code.py", "src/a.py", "src/new.py"])
+def test_a_change_to_the_code_fails(repo: Path, path: str) -> None:
+    """A run of code that is not on main is refused."""
+    publish(repo, tree_with(repo, path))
+    commit(repo, "publish")
+    assert len(check(repo)) == len(SEEDS)
+
+
+def test_a_squashed_branch_s_tree_is_fetched(repo: Path, tmp_path: Path) -> None:
+    """A tree this clone lacks is fetched from origin by its hash, even after
+    its branch is deleted."""
+    git(repo, "checkout", "-q", "-b", "squashed")
+    tree = tree_with(repo, "docs/a.md")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "branch", "-q", "-D", "squashed")
+    git(repo, "config", "uploadpack.allowAnySHA1InWant", "true")
+    clone = tmp_path / "clone"
+    url = f"file://{repo}"
+    git(tmp_path, "clone", "-q", "--single-branch", "-b", "main", url, str(clone))
+    with pytest.raises(subprocess.CalledProcessError):
+        git(clone, "cat-file", "-e", tree)
+    assert on_base(clone, tree, [main_tree(repo)], CODE)
+    git(clone, "cat-file", "-e", tree)
+
+
+@pytest.mark.parametrize("tree", [None, 3, "", "HEAD", "--upload-pack=x", "f" * 40])
+def test_a_tree_that_is_no_known_hash_fails(repo: Path, tree: object) -> None:
+    """A run that names no tree, or one that nobody has, is refused."""
+    assert not on_base(repo, tree, [main_tree(repo)], CODE)
+
+
+def test_a_commit_s_hash_is_no_tree(repo: Path) -> None:
+    """A run that names main's commit in place of its tree is refused."""
+    assert not on_base(repo, git(repo, "rev-parse", "main"), [main_tree(repo)], CODE)
+
+
+def test_trees_with_no_code_do_not_match(repo: Path) -> None:
+    """Two trees that hold none of the paths are not the same code."""
+    tree = tree_with(repo, "docs/a.md")
+    assert not on_base(repo, tree, [main_tree(repo)], ["absent"])
+
+
+def imported(name: str, seen: set[str]) -> set[str]:
+    """``experiments/<name>.py`` and every script there it imports, in turn."""
+    seen.add(name)
+    for node in ast.walk(ast.parse((ROOT / "experiments" / f"{name}.py").read_text())):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            modules = [node.module or ""]
+        else:
+            continue
+        for module in {module.split(".")[0] for module in modules} - {""}:
+            # A package would need its folder listed, and its modules walked.
+            assert not (ROOT / "experiments" / module).is_dir()
+            if (ROOT / "experiments" / f"{module}.py").exists() and module not in seen:
+                imported(module, seen)
+    return seen
+
+
+def test_run_paths_lists_everything_a_run_reads() -> None:
+    """The package, its workers, its dependencies, and each script that
+    run_settings.py imports are listed, and every path listed exists."""
+    scripts = {f"experiments/{name}.py" for name in imported("run_settings", set())}
+    assert set(PATHS) == scripts | {"src", "baselines", "pyproject.toml", "uv.lock"}
+    assert all((ROOT / path).exists() for path in PATHS)
 
 
 def test_an_invalid_result_fails(repo: Path) -> None:
