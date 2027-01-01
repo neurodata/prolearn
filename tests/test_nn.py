@@ -1044,6 +1044,66 @@ def test_empty_inputs_are_taken() -> None:
     assert model.predict(X, phi=phi).shape == (0,)
 
 
+EARLY_STOPPING: list[dict[str, Any]] = [
+    {},
+    {"early_stopping": True, "validation_loss": "log_loss"},
+    {"early_stopping": True, "validation_loss": "log_loss", "refit": False},
+    {"early_stopping": True, "validation_loss": "zero_one_loss"},
+    {"early_stopping": True, "validation_loss": "zero_one_loss", "refit": False},
+]
+
+
+@pytest.mark.parametrize("stopping", EARLY_STOPPING)
+@pytest.mark.parametrize(
+    ("rate", "x_scale", "phi_scale"),
+    [(1e8, 1, 1), (1e10, 1, 1), (0.1, 1e200, 1), (0.1, 1, 1e200)],
+)
+def test_diverged_training_is_refused(
+    stopping: dict[str, Any], rate: float, x_scale: float, phi_scale: float
+) -> None:
+    """Finite inputs that training diverges on raise, whatever the stopping rule."""
+    X, y, _ = sign_stream(200, 2)
+    model = TorchMLPClassifier(
+        learning_rate_init=rate, max_iter=10, random_state=0, **stopping
+    )
+    with pytest.raises(ValueError, match="training diverged"):
+        model.fit(X * x_scale, y, phi=np.full((200, 1), float(phi_scale)))
+
+
+@pytest.mark.parametrize("validation_loss", ["zero_one_loss", "log_loss"])
+def test_a_search_that_diverges_late_keeps_its_best_epoch(
+    validation_loss: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """batch.keep_best: NaN after a finite epoch leaves that epoch the best.
+
+    The held-out labels are all the first class, which the 0-1 loss takes
+    NaN predictions for, so a diverged epoch would otherwise score 0.
+    """
+    torch = pytest.importorskip("torch")
+    epoch = TorchMLPClassifier._epoch
+
+    def diverge(self: Any, *args: Any) -> float:
+        loss = epoch(self, *args)
+        with torch.no_grad():
+            bias = self._network[-1].bias
+            # The first epoch predicts the second class, and the rest NaN.
+            bias.copy_(torch.tensor([0.0, 1e3]) if self.n_iter_ == 0 else bias * np.nan)
+        return loss
+
+    monkeypatch.setattr(TorchMLPClassifier, "_epoch", diverge)
+    X, _, _ = sign_stream(20)
+    model = TorchMLPClassifier(
+        early_stopping=True,
+        validation_loss=validation_loss,
+        refit=False,
+        max_iter=5,
+        random_state=0,
+    )
+    model.fit(X, np.array([0, 1] * 8 + [0] * 4))
+    assert model.n_iter_ == 1
+    assert np.isfinite(model.predict_proba(X)).all()
+
+
 @pytest.mark.slow
 @pytest.mark.mps
 def test_mlp_on_mps_works_in_float32_and_predicts_as_the_cpu_does(
