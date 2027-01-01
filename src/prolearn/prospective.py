@@ -42,6 +42,8 @@ class _Prospective(ParamsMixin):
     estimator_: Any
     time_features_: _TimeFeatures | None
     steps_seen_: NDArray[np.float64]
+    # The methods that fit the learner, as an error names them.
+    _fitted_by = "fit or partial_fit"
 
     def __init__(
         self, estimator: Any, time_features: _TimeFeatures | None = None
@@ -91,7 +93,7 @@ class _Prospective(ParamsMixin):
     ) -> tuple[NDArray[np.float64], NDArray[np.float64] | None]:
         """The inputs of each query, and its time features."""
         if not hasattr(self, "estimator_"):
-            raise RuntimeError("call fit or partial_fit before predicting")
+            raise RuntimeError(f"call {self._fitted_by} before predicting")
         inputs = np.asarray(X, dtype=np.float64)
         return inputs, self._phi(self.time_features_, t, inputs.shape[0])
 
@@ -341,6 +343,8 @@ class ProspectiveRegressor(_Prospective):
     steps_seen_ : ndarray of shape (0,) or (2,)
         The first and last step trained on, or none before any sample.
     """
+
+    _fitted_by = "fit"
 
     def fit(
         self,

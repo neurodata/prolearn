@@ -368,7 +368,7 @@ def make_periodic_regression(
     defines it. For any weights over the future, the Bayes risk under the
     squared error is ``noise ** 2``. Always predicting 0, the mean of
     :math:`y_t` given :math:`x_t` when time is ignored, scores
-    ``7 / 3 * slope ** 2 + noise ** 2``. At the defaults that is 1, to 4 places, the
+    ``7 / 3 * slope ** 2 + noise ** 2``. At the defaults that is 1, to 3 places, the
     variance of :math:`y_t`.
 
     Parameters

@@ -753,9 +753,9 @@ def draw_tasks(samples: Any, setting: str) -> None:
     seed 0's, input against step. On a switching setting, shade task B's
     steps. The hierarchical Markov input has two coordinates, so its height
     is its angle, one band per quadrant, and task 1's steps are shaded. On a
-    regression setting the height is the target, and a circle is filled where
-    the input is positive, and a line draws the
-    true mean target of each sign of the input."""
+    regression setting the height is the target, a circle is filled where the
+    input is positive, and a line draws the true mean target of each sign of
+    the input."""
     spec = SETTINGS[setting]
     params, n_steps = spec["params"], spec["n_steps"]
     with _draw.style():
@@ -1084,7 +1084,7 @@ def risk_axis(ax: Any, levels: Sequence[float]) -> None:
     """
     _draw.bound(ax, "y", 0.0, RISK_MARGIN * levels[0], log=False)
     # A level too close to 0 would print over its tick. The legend names it.
-    apart = [level for level in levels if level > 0.05 * levels[0]]
+    apart = [level for level in levels if level > 0.02 * levels[0]]
     ax.set_yticks(sorted({0.0, *apart}))
 
 

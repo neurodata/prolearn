@@ -309,12 +309,17 @@ def test_the_risk_axis_follows_the_chance_level(pages: ModuleType) -> None:
     regression, whose chance level is 1. A Bayes level near 0 gets no tick."""
     import matplotlib.pyplot as plt
 
-    for chance, bayes, top in ((0.5, 0.1, 0.6), (1.0, 0.01, 1.2)):
+    cases = (
+        (0.5, 0.1, 0.6, [0, 0.1, 0.5]),
+        (0.5, 0.02275, 0.6, [0, 0.02275, 0.5]),
+        (1.0, 0.01, 1.2, [0, 1]),
+    )
+    for chance, bayes, top, ticks in cases:
         figure, ax = plt.subplots()
         reference = {"chance": {"value": chance}, "bayes": {"value": bayes}}
         pages.risk_axis(ax, pages.reference_lines(ax, reference))
         assert ax.get_ylim() == pytest.approx((0, top))
-        assert list(ax.get_yticks()) == ([0, 0.1, 0.5] if bayes == 0.1 else [0, 1])
+        assert list(ax.get_yticks()) == ticks
         plt.close(figure)
 
 

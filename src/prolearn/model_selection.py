@@ -214,6 +214,8 @@ def evaluate_over_time(
         )
     if loss not in LOSSES:
         raise ValueError(f"loss must be one of {LOSSES}, not {loss!r}")
+    if not batch and not hasattr(estimator, "partial_fit"):
+        raise ValueError("the estimator has no partial_fit: pass mode='batch'")
     if loss == "squared_error" and classes is not None:
         raise ValueError("classes needs loss='zero_one_loss'")
     inputs = np.asarray(X, dtype=np.float64)

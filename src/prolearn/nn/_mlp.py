@@ -65,6 +65,11 @@ class _TorchMLP(TorchBase):
         """The mean training loss of the network's ``outputs``, a tensor."""
         raise NotImplementedError
 
+    def _batch_weight(self, size: int, n_samples: int) -> float:
+        """The factor on the mean loss of a minibatch of ``size`` samples, in
+        an epoch of ``n_samples``. Here each minibatch counts the same."""
+        return 1.0
+
     def _held_losses(
         self, features: Any, targets: Any, held: Any, mark_nan: bool = False
     ) -> Any:
@@ -177,7 +182,7 @@ class _TorchMLP(TorchBase):
                 group["lr"] = self._step_size()
             self._optimizer.zero_grad()
             loss = self._loss(self._network(features[batch]), targets[batch])
-            loss.backward()
+            (self._batch_weight(batch.shape[0], order.size) * loss).backward()
             self._optimizer.step()
             self.n_updates_ += 1
             self.samples_seen_ += int(batch.shape[0])
@@ -889,6 +894,15 @@ class TorchMLPRegressor(_TorchMLP):
         """The mean squared error."""
         # step: regression.learn
         return self._import_torch().nn.functional.mse_loss(outputs[:, 0], targets)
+
+    def _batch_weight(self, size: int, n_samples: int) -> float:
+        """The minibatch's size over a full one's, so each sample counts the same.
+
+        The squared error's gradient has no bound, so a full step on the mean
+        over a short last minibatch could throw the network far off.
+        """
+        # step: regression.learn
+        return size / min(self.batch_size, n_samples)
 
     def _outputs(self, features: Any) -> NDArray[np.float64]:
         """The network's output for each row of ``features``."""

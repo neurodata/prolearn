@@ -152,7 +152,7 @@ A regression agent predicts a real number, $\mathcal Y = \mathbb R$. It is the b
 > - **early stop:** the held-out loss of a sample is $\left(\hat y(s, x; \theta^{(i)}) - y\right)^{2}$ `# replaces the 0-1 loss`
 > - **decide ($f$):** **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} \gets f(z_{s}; \theta_{t})$ **end for** `# no arg max`
 
-where $f : \mathcal Z \times \Theta \to \mathbb R$ returns a number, not a distribution. For an MLP it is a linear last layer, $f(z^{(L)}; \theta) = W_{L+1} z^{(L)} + c_{L+1}$, with one output and no softmax. The squared error is least at the conditional mean, so $f$ estimates $\mathbb E[y_{s} \mid s, x_{s}]$.
+where $f : \mathcal Z \times \Theta \to \mathbb R$ returns a number, not a distribution. For an MLP it is a linear last layer, $f(z^{(L)}; \theta) = W_{L+1} z^{(L)} + c_{L+1}$, with one output and no softmax. Each gradient step takes one minibatch, and its loss is the sum over the minibatch divided by the size of a full one. So a short last minibatch takes a smaller step, and every sample counts the same. The squared error is least at the conditional mean, so $f$ estimates $\mathbb E[y_{s} \mid s, x_{s}]$.
 
 The agent does not scale its targets, so a stream should give them a variance near 1. {ref}`The evals page <evals-regression>` scores it by the prospective squared error.
 

@@ -61,6 +61,58 @@ def test_learn_steps_down_the_squared_error(n: int, seed: int) -> None:
 
 
 @settings(deadline=None, max_examples=20)
+@given(n=st.integers(1, 20), batch=st.integers(1, 20), seed=st.integers(0, 2**32 - 1))
+def test_learn_weights_each_sample_equally(n: int, batch: int, seed: int) -> None:
+    """regression.learn: an epoch's gradients sum to the whole set's, over a
+    full minibatch's size, however short the last minibatch is."""
+    X, y = line(n, seed)
+    # Steps this small leave the gradients where they were, to first order.
+    rate = 1e-7
+    arguments: dict[str, Any] = {
+        "hidden_layer_sizes": (4,),
+        "momentum": 0.0,
+        "nesterov": False,
+        "weight_decay": 0.0,
+        "batch_size": batch,
+        "learning_rate_init": rate,
+        "random_state": 0,
+    }
+    start = TorchMLPRegressor(**arguments, max_iter=0).fit(X, y)
+    after = TorchMLPRegressor(**arguments, max_iter=1).fit(X, y)
+    features = start._inputs(X, np.empty((n, 0)))
+    loss = ((start._network(features)[:, 0] - torch.from_numpy(y)) ** 2).sum()
+    (loss / min(batch, n)).backward()
+    for before, now in zip(
+        start._network.parameters(), after._network.parameters(), strict=True
+    ):
+        moved = (before.detach() - now.detach()) / rate
+        np.testing.assert_allclose(moved.numpy(), before.grad.numpy(), atol=1e-3)
+
+
+@pytest.mark.parametrize("rule", ["prospective", "classical"])
+def test_early_stop_holds_out_whole_steps(
+    rule: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """regression.early_stop: samples that share a step stay together."""
+    X, y = line(30)
+    steps = np.repeat(np.arange(10), 3)
+    masks = []
+    score = TorchMLPRegressor._held_losses
+
+    def record(self: Any, features: Any, targets: Any, held: Any, *rest: Any) -> Any:
+        masks.append(held.numpy())
+        return score(self, features, targets, held, *rest)
+
+    monkeypatch.setattr(TorchMLPRegressor, "_held_losses", record)
+    TorchMLPRegressor((4,), max_iter=2, early_stopping=rule, random_state=0).fit(
+        X, y, steps=steps
+    )
+    by_step = masks[0].reshape(10, 3)
+    assert (by_step == by_step[:, :1]).all()
+    assert by_step[:, 0].sum() == 2
+
+
+@settings(deadline=None, max_examples=20)
 @given(n=st.integers(1, 20), seed=st.integers(0, 2**32 - 1))
 def test_early_stop_scores_held_samples_by_the_squared_error(n: int, seed: int) -> None:
     """regression.early_stop: a held-out sample's loss is its squared error."""
@@ -273,6 +325,11 @@ def test_evaluation_refuses_a_bad_loss_classes_and_shape() -> None:
             UniformWeights(2),
             loss="huber",  # type: ignore[arg-type]
         )
+    learner = ProspectiveRegressor(Constant(0))
+    with pytest.raises(ValueError, match="mode='batch'"):
+        evaluate_over_time(learner, X, y, t, futures, UniformWeights(2))
+    with pytest.raises(RuntimeError, match="call fit before"):
+        learner.predict(X, t=t)
     with pytest.raises(ValueError, match="classes"):
         evaluate_over_time(
             Constant(0), X, y, t, futures, UniformWeights(2), classes=[0, 1], **call
