@@ -1,12 +1,12 @@
 {
   "arm": "online-mlp",
   "seed": 4,
-  "tree": "699ae202ee680109c151ac92d884be3bf75bfdf8",
+  "tree": "0d3da072241ec85dcac4228d5a56fa8cddc52acf",
   "run": {
     "algorithm": "OMLP",
     "family": "online MLP",
-    "time_features": null,
     "mode": "online",
+    "time_features": null,
     "seed": 4,
     "checkpoints": [
       0,
@@ -26,8 +26,10 @@
     "horizon": 200,
     "n_futures": 100,
     "buffer_size": 8,
+    "buffer_unit": "steps",
     "early_stopping": "classical",
     "validation_fraction": 0.2,
+    "validation_loss": "log_loss",
     "max_partial_fit_steps": 10,
     "solver": "adagrad",
     "learning_rate": "constant",
@@ -38,7 +40,7 @@
       32
     ],
     "git": {
-      "sha": "6f18e2a00388659b0651e2165b6a5afc8c921e90",
+      "sha": "2047011b89dd4c8d967482a20cd45273574ce213",
       "dirty": false
     }
   },
@@ -68,28 +70,27 @@
       "other_load": true
     },
     "hardware": {
-      "chip": "Apple M4",
+      "chip": "Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz",
       "gpu": null,
-      "memory_bytes": 25769803776,
-      "os": "macOS-15.7.3-arm64-arm-64bit-Mach-O"
+      "memory_bytes": 202471895040,
+      "os": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34"
     },
     "versions": {
-      "python": "3.14.3",
+      "python": "3.12.16",
       "prolearn": "0.1.0.dev0",
       "numpy": "2.5.5",
       "scikit-learn": "1.9.1",
-      "torch": "2.15.0",
+      "torch": "2.15.0+cpu",
       "jsonschema": "4.26.0",
       "zeus": null
     },
     "git": {
-      "sha": "6f18e2a00388659b0651e2165b6a5afc8c921e90",
+      "sha": "2047011b89dd4c8d967482a20cd45273574ce213",
       "dirty": false
     }
   },
   "environment": {
     "torch_threads": 4,
-    "uv_lock_sha256": "a3b5f7badc79e5f419fd85edcb920646bf8c8e972648dc12f76c968af966c843"
-  },
-  "converted_from": "runs/periodic-poisson/online-mlp/seed4"
+    "uv_lock_sha256": "a5d653e9c852ddc3e7a2d2902782c149711b3cebc6c5f86e5205bebb824195b7"
+  }
 }
