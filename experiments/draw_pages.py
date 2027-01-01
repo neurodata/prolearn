@@ -234,6 +234,29 @@ PAGES: tuple[Page, ...] = (
         ),
     ),
     Page(
+        "regression",
+        (
+            RiskFigure(
+                "r9-regression",
+                (Panel("periodic-regression", ("batch-mlp-harmonic", "batch-mlp")),),
+                caption=(
+                    "Top: one stream's targets, filled where the input is positive "
+                    "and hollow where it is negative, with the steps of task B "
+                    "shaded. MLP stays on the chance line throughout. Pro-MLP falls "
+                    "below chance and toward the Bayes risk."
+                ),
+                alt=(
+                    "One stream of the switching regression setting, and "
+                    "prospective squared error over time for the MLP with and "
+                    "without time features"
+                ),
+                columns=1,
+                tasks=True,
+                dashed=("batch-mlp",),
+            ),
+        ),
+    ),
+    Page(
         "infinitely-many-tasks",
         (
             RiskFigure(
@@ -581,7 +604,9 @@ def weight_count(run: Mapping[str, Any], setting: str = "") -> int | None:
     kind = run["family"].split(maxsplit=1)[1]
     n_inputs = SETTING_INPUTS.get(setting, N_INPUTS)
     if kind == "MLP":
-        sizes = [n_inputs + time_width(run), *run["hidden_layer_sizes"], N_CLASSES]
+        regression = SETTINGS.get(setting, {}).get("loss") == "squared_error"
+        n_outputs = 1 if regression else N_CLASSES
+        sizes = [n_inputs + time_width(run), *run["hidden_layer_sizes"], n_outputs]
         return sum((a + 1) * b for a, b in itertools.pairwise(sizes))
     if kind == "Transformer":
         d, layers, ff = run["d_model"], run["num_layers"], run["dim_feedforward"]

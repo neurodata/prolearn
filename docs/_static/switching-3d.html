@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switching regression in 3D</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 15px/1.4 system-ui, sans-serif; color: #e8e8e4; }
+  canvas { display: block; width: 100%; height: 400px; touch-action: pan-y; cursor: grab; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px; }
+  button { font: inherit; color: inherit; background: none; border: 1px solid #77777a;
+    border-radius: 4px; min-height: 36px; padding: 0 12px; cursor: pointer; }
+  button[aria-pressed="true"] { background: #e8e8e4; color: #17181b; }
+  :focus-visible { outline: 2px solid #e8c15a; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas tabindex="0" role="img" aria-label="Each sample by its time step, input and target. The true mean is a flat sheet per task, and the two tasks' sheets tilt opposite ways."></canvas>
+<nav><button>3D</button><button>Target against input</button><button>Target against time</button></nav>
+<!-- [t, x, y] of each sample, rounded to 2 decimals, from
+make_periodic_regression(40, 10, 0.6514, samples_per_step=4, random_state=0).
+tests/test_switching_3d.py checks it. -->
+<script type="application/json" id="samples">
+[
+  [1, 1.38, 0.79], [1, -1.43, -0.83], [1, -1.49, -0.95], [1, -1.98, -1.37],
+  [2, 1.78, 1.13], [2, 1.31, 0.76], [2, 1.27, 0.89], [2, 1.86, 1.25],
+  [3, 1.88, 1.17], [3, 1.51, 0.87], [3, 1.34, 0.91], [3, -1.99, -1.2],
+  [4, 1.32, 0.85], [4, -1.18, -0.73], [4, 1.88, 1.19], [4, -1.81, -1.17],
+  [5, 1.67, 1.06], [5, 1.96, 1.31], [5, -1.93, -1.41], [5, -1.75, -1.07],
+  [6, -1.86, -1.24], [6, -1.25, -0.78], [6, 1.14, 0.71], [6, 1.67, 1.12],
+  [7, 1.71, 1.01], [7, -1.17, -0.64], [7, 1.4, 0.74], [7, 1.91, 1.14],
+  [8, 1.56, 1.04], [8, 1.58, 1.17], [8, 1.19, 0.81], [8, -1.53, -1.02],
+  [9, -1.52, -1.13], [9, 1.09, 0.69], [9, 1.98, 1.29], [9, -1.57, -0.85],
+  [10, -1.01, -0.59], [10, 1.77, 1.0], [10, 1.98, 1.49], [10, -1.59, -1.08],
+  [11, 1.32, -0.95], [11, -1.19, 0.92], [11, 1.67, -1.09], [11, -1.2, 0.74],
+  [12, -1.58, 1.05], [12, 1.6, -0.96], [12, -1.96, 1.38], [12, 1.07, -0.84],
+  [13, -1.5, 1.18], [13, 1.74, -1.04], [13, 1.18, -0.8], [13, -1.39, 0.82],
+  [14, 1.06, -0.79], [14, -1.73, 1.14], [14, -1.09, 0.64], [14, -1.4, 0.83],
+  [15, -1.87, 1.3], [15, 1.47, -0.92], [15, -1.91, 1.21], [15, -1.77, 1.22],
+  [16, -1.92, 1.38], [16, -1.13, 0.62], [16, -1.07, 0.64], [16, 1.07, -0.6],
+  [17, -1.87, 1.29], [17, 1.63, -1.04], [17, -1.5, 1.09], [17, 1.16, -0.87],
+  [18, -1.67, 0.94], [18, -1.32, 0.77], [18, 1.71, -1.1], [18, 1.46, -1.03],
+  [19, -1.51, 0.93], [19, 1.79, -1.26], [19, -1.09, 0.65], [19, -1.58, 0.93],
+  [20, 1.2, -0.74], [20, 1.81, -1.1], [20, 1.49, -1.02], [20, -1.99, 1.27],
+  [21, 1.18, 0.71], [21, -1.96, -1.23], [21, 1.8, 1.18], [21, 1.48, 1.12],
+  [22, -1.81, -1.29], [22, 1.6, 1.08], [22, 1.66, 1.12], [22, 1.91, 1.21],
+  [23, -1.07, -0.64], [23, 1.83, 1.05], [23, 1.38, 1.11], [23, 1.33, 0.73],
+  [24, -1.99, -1.21], [24, 1.78, 1.05], [24, 1.49, 1.08], [24, 1.42, 0.89],
+  [25, -1.88, -1.21], [25, 1.09, 0.71], [25, 1.71, 1.22], [25, 1.79, 1.13],
+  [26, -1.8, -1.47], [26, -1.32, -0.94], [26, 1.8, 1.19], [26, 1.23, 0.75],
+  [27, -1.36, -0.81], [27, 1.42, 1.02], [27, -1.54, -1.02], [27, 1.11, 0.58],
+  [28, -1.41, -0.78], [28, 1.0, 0.76], [28, 1.74, 1.11], [28, -1.85, -1.0],
+  [29, 1.14, 0.71], [29, -1.7, -1.22], [29, 1.82, 1.17], [29, 1.98, 1.4],
+  [30, 1.84, 1.11], [30, -1.42, -0.73], [30, 1.98, 1.2], [30, -1.97, -1.19],
+  [31, -1.5, 1.03], [31, -1.75, 1.13], [31, 1.91, -1.14], [31, 1.48, -1.11],
+  [32, -1.86, 1.35], [32, -1.7, 1.1], [32, 1.29, -0.9], [32, -1.77, 1.23],
+  [33, -1.57, 1.13], [33, -1.09, 0.79], [33, 1.39, -0.71], [33, 1.07, -0.59],
+  [34, 1.48, -0.83], [34, 1.43, -0.98], [34, -1.42, 0.94], [34, -1.59, 1.09],
+  [35, 1.12, -0.73], [35, 1.93, -1.23], [35, 1.68, -1.05], [35, -1.82, 1.27],
+  [36, 1.9, -1.25], [36, 1.58, -1.07], [36, 1.04, -0.76], [36, -1.71, 1.03],
+  [37, -1.57, 1.14], [37, 1.83, -1.2], [37, -1.53, 1.08], [37, 1.81, -1.31],
+  [38, -2.0, 1.11], [38, 1.35, -0.98], [38, -1.17, 0.88], [38, -1.39, 1.01],
+  [39, -1.75, 1.18], [39, 1.44, -1.02], [39, -1.59, 1.02], [39, 1.13, -0.76],
+  [40, 1.73, -1.16], [40, -1.28, 0.58], [40, 1.19, -0.86], [40, -1.86, 1.19]
+]
+</script>
+<script>
+{
+  const SAMPLES = JSON.parse(document.getElementById("samples").textContent);
+  const SLOPE = 0.6514, PERIOD = 10, STEPS = 40;
+  const INK = "#e8e8e4", GRAY = "#8a8f99", RULE = "#55565a";
+  const VIEWS = [[-0.85, 0.14], [-Math.PI / 2, 0], [0, 0]];
+  const canvas = document.querySelector("canvas"), g = canvas.getContext("2d");
+  const buttons = [...document.querySelectorAll("button")];
+  const taskB = (t) => Math.floor((t - 1) / PERIOD) % 2 === 1;
+  let [turn, tilt] = VIEWS[0], drag = null;
+
+  // The screen position and depth of a point.
+  function project(t, x, y) {
+    const w = canvas.clientWidth, h = canvas.clientHeight, k = Math.min(w / 5.4, h / 2.9);
+    const a = (t - (STEPS + 1) / 2) / (STEPS / 2) * 1.9, b = x / 2, c = y / 2;
+    const across = a * Math.cos(turn) - b * Math.sin(turn);
+    const away = a * Math.sin(turn) + b * Math.cos(turn);
+    return [w / 2 + across * k, h / 2 - (c * Math.cos(tilt) + away * Math.sin(tilt)) * k,
+      away * Math.cos(tilt) - c * Math.sin(tilt)];
+  }
+  function path(points, close) {
+    g.beginPath();
+    points.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+    if (close) g.closePath();
+  }
+  function draw() {
+    const r = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * r; canvas.height = h * r;
+    g.setTransform(r, 0, 0, r, 0, 0);
+    const T = [0.5, STEPS + 0.5], S = [-2, 2];
+    g.strokeStyle = RULE; g.lineWidth = 1;
+    for (const u of S) for (const v of S) {
+      path([project(T[0], u, v), project(T[1], u, v)]); g.stroke();
+      for (const t of T) {
+        path([project(t, u, -2), project(t, u, 2)]); g.stroke();
+        path([project(t, -2, v), project(t, 2, v)]); g.stroke();
+      }
+    }
+    const shapes = [];
+    for (let start = 0; start < STEPS; start += PERIOD) {
+      const b = taskB(start + 1), m = b ? -SLOPE : SLOPE;
+      const q = [[0, -2], [PERIOD, -2], [PERIOD, 2], [0, 2]]
+        .map(([t, x]) => project(start + t + 0.5, x, m * x));
+      shapes.push([q.reduce((sum, p) => sum + p[2], 0) / 4, () => {
+        path(q, true);
+        g.fillStyle = g.strokeStyle = b ? GRAY : INK;
+        g.globalAlpha = 0.2; g.fill(); g.globalAlpha = 1;
+        g.setLineDash(b ? [5, 4] : []); g.stroke(); g.setLineDash([]);
+      }]);
+    }
+    for (const [t, x, y] of SAMPLES) {
+      const p = project(t, x, y);
+      shapes.push([p[2], () => {
+        g.beginPath(); g.arc(p[0], p[1], 3.2, 0, 7);
+        if (taskB(t)) { g.strokeStyle = GRAY; g.lineWidth = 1.4; g.stroke(); g.lineWidth = 1; }
+        else { g.fillStyle = INK; g.fill(); }
+      }]);
+    }
+    shapes.sort((p, q) => q[0] - p[0]).forEach((s) => s[1]());
+    g.fillStyle = INK; g.font = "14px system-ui, sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    const label = (text, p, q) => {
+      if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 60) return;
+      const x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2;
+      const d = Math.hypot(x - w / 2, y - h / 2) || 1, half = g.measureText(text).width / 2 + 4;
+      g.fillText(text, Math.max(half, Math.min(w - half, x + (x - w / 2) / d * 30)),
+        Math.max(10, Math.min(h - 10, y + (y - h / 2) / d * 20)));
+    };
+    label("Time step, 1 to 40", project(T[0], -2, -2), project(T[1], -2, -2));
+    label("Input x, −2 to 2", project(T[1], -2, -2), project(T[1], 2, -2));
+    label("Target y, −2 to 2", project(T[0], -2, -2), project(T[0], -2, 2));
+  }
+  const press = (i) => buttons.forEach((b, j) => b.setAttribute("aria-pressed", i === j));
+  function rotate(a, b) {
+    turn += a; tilt = Math.max(-1.57, Math.min(1.57, tilt + b)); press(-1); draw();
+  }
+  buttons.forEach((b, i) => { b.onclick = () => { [turn, tilt] = VIEWS[i]; press(i); draw(); }; });
+  canvas.onpointerdown = (e) => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointerup = canvas.onpointercancel = () => { drag = null; };
+  canvas.onpointermove = (e) => {
+    if (!drag) return;
+    rotate((e.clientX - drag[0]) * 0.008, (e.clientY - drag[1]) * 0.008);
+    drag = [e.clientX, e.clientY];
+  };
+  canvas.onkeydown = (e) => {
+    const by = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key];
+    if (by) { e.preventDefault(); rotate(...by); }
+  };
+  press(0);
+  new ResizeObserver(draw).observe(canvas);
+}
+</script>
+</body>
+</html>
