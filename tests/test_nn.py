@@ -624,13 +624,22 @@ def test_choose_steps_weights_each_held_out_step_equally(
 
 
 @pytest.mark.parametrize(
-    ("steps", "match"), [([1, 2], "one step per row"), ([2, 1, 3], "never decrease")]
+    ("steps", "match"),
+    [
+        ([1, 2], "one step per row"),
+        ([2, 1, 3], "never decrease"),
+        # Differences of unsigned integers wrap to positive ones.
+        (np.array([2, 1, 3], dtype=np.uint8), "never decrease"),
+        ([1, 2, np.nan], "steps contains NaN"),
+        ([1, 2, np.inf], "steps contains infinity"),
+    ],
 )
-def test_partial_fit_checks_its_steps(steps: list[int], match: str) -> None:
-    """partial_fit refuses steps of the wrong length or out of order."""
+@pytest.mark.parametrize("method", ["fit", "partial_fit"])
+def test_both_fits_check_their_steps(method: str, steps: Any, match: str) -> None:
+    """Both fits refuse steps of the wrong length, out of order or not finite."""
     X, y = buffer(3)
     with pytest.raises(ValueError, match=match):
-        TorchMLPClassifier().partial_fit(X, y, classes=[0, 1], steps=steps)
+        getattr(TorchMLPClassifier(), method)(X, y, classes=[0, 1], steps=steps)
 
 
 def scripted_held_losses(
