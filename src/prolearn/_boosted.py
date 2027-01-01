@@ -8,8 +8,10 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from prolearn._params import ParamsMixin
 
-class BoostedTreesMixin:
+
+class BoostedTreesMixin(ParamsMixin):
     """A boosted-tree learner's shared part. A subclass supplies ``_size``."""
 
     classes_: NDArray[Any]

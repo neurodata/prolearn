@@ -16,6 +16,7 @@ from typing import Any, Protocol, Self
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from prolearn._params import ParamsMixin
 from prolearn._span import check_span
 from prolearn._state import STATE_NAME, check_params, params
 
@@ -35,7 +36,7 @@ def _span(steps: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.array([steps.min(), steps.max()])
 
 
-class ProspectiveClassifier:
+class ProspectiveClassifier(ParamsMixin):
     """Add time features to a classifier's inputs.
 
     Parameters

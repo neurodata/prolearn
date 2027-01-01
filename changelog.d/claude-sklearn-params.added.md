@@ -1,0 +1,1 @@
+The learners and the time features have `get_params` and `set_params`, so `sklearn.base.clone` copies them. `ProspectiveClassifier` takes nested names, such as `estimator__max_iter` and `time_features__n_features`.
