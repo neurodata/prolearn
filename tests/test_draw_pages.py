@@ -320,7 +320,7 @@ def test_the_risk_axis_follows_the_chance_level(pages: ModuleType) -> None:
 
 def test_a_regression_stream_panel_draws_targets(pages: ModuleType) -> None:
     """The stream panel's height is the target, filled by the input's sign,
-    and its line is the slope that made each target."""
+    and the targets of each sign center on its line."""
     import matplotlib.pyplot as plt
     from matplotlib.patches import StepPatch
 
@@ -331,12 +331,13 @@ def test_a_regression_stream_panel_draws_targets(pages: ModuleType) -> None:
     hollow, filled = (np.asarray(c.get_offsets())[:, 1] for c in ax.collections)
     np.testing.assert_allclose(filled, y[X[:, 0] > 0])
     np.testing.assert_allclose(hollow, y[X[:, 0] < 0])
-    assert ax.get_ylabel() == "Target, slope"
-    (line,) = (p for p in ax.patches if isinstance(p, StepPatch))
-    values, edges, _ = line.get_data()
-    slopes = values[np.searchsorted(edges, t) - 1]
-    # The noise has a standard deviation of 0.1.
-    assert np.abs(y - slopes * X[:, 0]).max() < 0.5
+    assert ax.get_ylabel() == "Target"
+    lines = [p for p in ax.patches if isinstance(p, StepPatch)]
+    for line, keep in zip(lines, (X[:, 0] < 0, X[:, 0] > 0), strict=True):
+        values, edges, _ = line.get_data()
+        gaps = y[keep] - values[np.searchsorted(edges, t[keep]) - 1]
+        # Each gap has a standard deviation of about 0.2, so the mean's is 0.015.
+        assert abs(gaps.mean()) < 0.06
     assert ax.patches
     plt.close(figure)
 
