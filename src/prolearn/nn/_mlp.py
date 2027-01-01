@@ -23,6 +23,11 @@ from prolearn.nn._base import TorchBase
 from prolearn.nn._device import resolve_device
 from prolearn.nn._optim import MOMENTUM, NESTEROV, WEIGHT_DECAY, make_optimizer
 
+_DIVERGED = (
+    "training diverged: the network's parameters or predictions are not finite. "
+    "Lower learning_rate_init, or scale X and phi to smaller values"
+)
+
 
 class TorchMLPClassifier(TorchBase):
     r"""A multilayer perceptron classifier, trained by SGD, AdamW or AdaGrad.
@@ -368,16 +373,31 @@ class TorchMLPClassifier(TorchBase):
             raise ValueError("max_partial_fit_steps must be an integer >= 0")
         return rule
 
-    def _held_losses(self, features: Any, targets: Any, held: Any) -> Any:
-        """Each held-out sample's ``validation_loss``, as a float64 array."""
+    def _held_losses(
+        self, features: Any, targets: Any, held: Any, mark_nan: bool = False
+    ) -> Any:
+        """Each held-out sample's ``validation_loss``, as a float64 array.
+
+        The 0-1 loss takes a NaN prediction for the first class. With
+        ``mark_nan``, such a sample's loss is NaN instead.
+        """
         torch = self._import_torch()
         self._network.eval()
         with torch.no_grad():
             logits = self._network(features[held]).cpu().double()
             log_proba = torch.log_softmax(logits, dim=1).numpy()
-        return validation_losses(
+        losses = validation_losses(
             log_proba, targets[held].cpu().numpy(), self.validation_loss
         )
+        if mark_nan:
+            losses[np.isnan(log_proba).any(axis=1)] = np.nan
+        return losses
+
+    def _check_converged(self) -> None:
+        """Refuse parameters that are not finite, as scikit-learn's fit does."""
+        torch = self._import_torch()
+        if not all(bool(torch.isfinite(p).all()) for p in self._network.parameters()):
+            raise ValueError(_DIVERGED)
 
     def _choose_steps(self, features: Any, targets: Any, held: Any) -> int:
         """Search epochs on the kept samples, then restore the start.
@@ -542,7 +562,9 @@ class TorchMLPClassifier(TorchBase):
         Raises
         ------
         ValueError
-            If ``X`` or ``phi`` holds NaN or infinity.
+            If ``X`` or ``phi`` holds NaN or infinity, or if training diverges,
+            so that the parameters, or every epoch's held-out predictions, are
+            not finite.
         """
         self._check_min_iter()
         inputs, time = self._check(X, phi)
@@ -561,6 +583,7 @@ class TorchMLPClassifier(TorchBase):
             self._update_scaler(inputs)
             if n:
                 self._fit_to_plateau(inputs, time, self._tensor(index))
+            self._check_converged()
             return self
         # step: batch.choose_epochs
         chosen, searched, best = self._choose_epochs(inputs, time, index, order, held)
@@ -569,6 +592,7 @@ class TorchMLPClassifier(TorchBase):
             self._network.load_state_dict(best[0])
             self._optimizer.load_state_dict(best[1])
             self.n_iter_ = chosen
+            self._check_converged()
             return self
         # step: batch.iterate
         self._initialize(inputs.shape[1], time.shape[1], self.classes_)
@@ -579,6 +603,7 @@ class TorchMLPClassifier(TorchBase):
             self._epoch(features, targets)
         self.n_iter_ = chosen
         self.n_updates_ += searched
+        self._check_converged()
         return self
 
     def _fit_to_plateau(
@@ -605,7 +630,8 @@ class TorchMLPClassifier(TorchBase):
 
         Returns the epoch count with the least held-out loss, the number of
         steps the search took, and the weights and optimizer state after
-        that epoch.
+        that epoch. An epoch whose held-out predictions hold NaN is never
+        chosen, and a search with no other epoch is refused.
         """
         train = ~held
         self._update_scaler(inputs[train])
@@ -616,7 +642,7 @@ class TorchMLPClassifier(TorchBase):
             kept = self._tensor(train)
             self._epoch(features[kept], targets[kept])
             self.n_iter_ += 1
-            losses = self._held_losses(features, targets, self._tensor(held))
+            losses = self._held_losses(features, targets, self._tensor(held), True)
             # Each held-out step's mean loss, then their mean: uniform weights.
             loss = float(step_means(order[held], losses).mean())
             # Epochs before min_iter can be neither chosen nor stale.
@@ -631,6 +657,9 @@ class TorchMLPClassifier(TorchBase):
                     copy.deepcopy(self._network.state_dict()),
                     copy.deepcopy(self._optimizer.state_dict()),
                 )
+        # A search that took no epoch, as with max_iter=0, did not diverge.
+        if weights is None and self.n_iter_:
+            raise ValueError(_DIVERGED)
         return chosen, self.n_updates_, weights
 
     def predict_proba(

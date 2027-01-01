@@ -1,0 +1,1 @@
+`TorchMLPClassifier.fit` raises a `ValueError` that says training diverged when it ends with parameters that are not finite, or when every epoch of an early-stopping search predicts NaN. Before, it returned a model that predicts NaN, or failed with an unclear `TypeError` under `refit=False`. An epoch that predicts NaN can no longer be chosen by the 0-1 loss.
