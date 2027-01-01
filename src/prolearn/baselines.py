@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import concurrent.futures
 import contextlib
-import inspect
 import io
 import json
 import math
@@ -45,6 +44,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from prolearn import _arf_flops, _tree_size, _ydf_trees
 from prolearn._boosted import BoostedTreesMixin
+from prolearn._params import ParamsMixin
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
 from prolearn._validation import check_batch_fit, hold_out, label_index, step_means
@@ -73,7 +73,7 @@ def _import_river_forest() -> Any:
     return forest
 
 
-class ARFClassifier:
+class ARFClassifier(ParamsMixin):
     """An adaptive random forest that learns one sample at a time.
 
     Each call to :meth:`partial_fit` passes its samples, in order, to River's
@@ -887,7 +887,7 @@ def _checkout_baselines() -> Path | None:
     return folder if folder.is_dir() else None
 
 
-class WorkerClassifier:
+class WorkerClassifier(ParamsMixin):
     """A classifier that runs in a worker process, in its own environment.
 
     Each baseline subclasses it, names its folder in ``worker_name``, and
@@ -1003,53 +1003,6 @@ class WorkerClassifier:
         self.baselines_dir = baselines_dir
         self.timeout = timeout
         self.log_file = log_file
-
-    @classmethod
-    def _get_param_names(cls) -> list[str]:
-        signature = inspect.signature(cls.__init__)
-        return sorted(
-            p.name
-            for p in signature.parameters.values()
-            if p.name != "self" and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)
-        )
-
-    def get_params(self, deep: bool = True) -> dict[str, Any]:
-        """Return the estimator's parameters, as scikit-learn does.
-
-        Parameters
-        ----------
-        deep : bool, default=True
-            Unused, as no parameter is an estimator.
-
-        Returns
-        -------
-        dict
-            Each parameter of ``__init__`` and its value.
-        """
-        return {name: getattr(self, name) for name in self._get_param_names()}
-
-    def set_params(self, **params: Any) -> WorkerClassifier:
-        """Set parameters, as scikit-learn does.
-
-        A changed hyperparameter restarts the worker at the next
-        :meth:`fit`.
-
-        Parameters
-        ----------
-        **params
-            The parameters to set.
-
-        Returns
-        -------
-        WorkerClassifier
-            This estimator.
-        """
-        valid = self._get_param_names()
-        for name, value in params.items():
-            if name not in valid:
-                raise ValueError(f"invalid parameter {name!r} for {self!r}")
-            setattr(self, name, value)
-        return self
 
     def __repr__(self) -> str:
         """Show the class and its parameters."""

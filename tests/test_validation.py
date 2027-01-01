@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from prolearn._validation import validation_losses
+from prolearn._validation import check_finite, validation_losses
 
 _EPS = 1e-15
 
@@ -71,3 +71,13 @@ def test_unknown_names_are_refused(name: Any) -> None:
     """Only scikit-learn's two names are taken."""
     with pytest.raises(ValueError, match="validation_loss"):
         validation_losses(np.zeros((1, 2)), np.array([0]), name)
+
+
+def test_check_finite_names_what_it_refuses() -> None:
+    """NaN is named before infinity, and finite or empty arrays pass."""
+    check_finite(np.array([[0.0, np.finfo(np.float64).max]]), "X")
+    check_finite(np.empty((0, 2)), "X")
+    with pytest.raises(ValueError, match="X contains infinity"):
+        check_finite(np.array([[0.0, -np.inf]]), "X")
+    with pytest.raises(ValueError, match="phi contains NaN"):
+        check_finite(np.array([[np.inf, np.nan]]), "phi")

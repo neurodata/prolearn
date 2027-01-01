@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from _helpers import sign_stream
+from _helpers import NOT_FINITE, sign_stream, spoiled
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -1035,6 +1035,54 @@ def test_min_iter_above_max_iter_is_refused() -> None:
     model = TorchMLPClassifier(max_iter=3, min_iter=4)
     with pytest.raises(ValueError, match="min_iter"):
         model.fit(np.ones((4, 1)), np.array([0, 1, 0, 1]))
+
+
+@pytest.mark.parametrize("value", NOT_FINITE)
+@pytest.mark.parametrize("name", ["X", "phi"])
+@pytest.mark.parametrize("call", ["fit", "partial_fit", "predict", "predict_proba"])
+def test_non_finite_inputs_are_refused(call: str, name: str, value: float) -> None:
+    """NaN or infinity in X or phi is refused, and the model stays as it was."""
+    X, y, _ = sign_stream(12, 2)
+    data = {"X": X, "phi": np.ones((12, 2))}
+    model = TorchMLPClassifier(max_iter=1, random_state=0).fit(y=y, **data)
+    before = pickle.dumps(vars(model))
+    bad: dict[str, Any] = {**data, name: spoiled(data[name], value)}
+    if call in ("fit", "partial_fit"):
+        bad["y"] = y
+    with pytest.raises(ValueError, match=rf"{name} contains (NaN|infinity)"):
+        getattr(model, call)(**bad)
+    assert pickle.dumps(vars(model)) == before
+
+
+@pytest.mark.parametrize("call", ["fit", "partial_fit"])
+def test_refused_first_call_sets_nothing_up(call: str) -> None:
+    """A first call with NaN leaves the model as it was made."""
+    X, y, _ = sign_stream(12)
+    model = TorchMLPClassifier(random_state=0)
+    before = dict(vars(model))
+    with pytest.raises(ValueError, match="X contains NaN"):
+        getattr(model, call)(spoiled(X, np.nan), y, classes=[0, 1])
+    assert vars(model) == before
+
+
+def test_nan_is_refused_before_an_early_stopping_search() -> None:
+    """NaN is named as the error, where no epoch's loss could be the best."""
+    X, y, _ = sign_stream(20)
+    model = TorchMLPClassifier(
+        early_stopping=True, validation_loss="log_loss", refit=False
+    )
+    with pytest.raises(ValueError, match="X contains NaN"):
+        model.fit(spoiled(X, np.nan), y)
+
+
+def test_empty_inputs_are_taken() -> None:
+    """No samples hold no NaN, so every call takes them."""
+    X, y = empty()
+    phi = np.empty((0, 2))
+    model = TorchMLPClassifier(random_state=0)
+    model.fit(X, y, phi=phi, classes=[0, 1]).partial_fit(X, y, phi=phi)
+    assert model.predict_proba(X, phi=phi).shape == (0, 2)
+    assert model.predict(X, phi=phi).shape == (0,)
 
 
 @pytest.mark.slow

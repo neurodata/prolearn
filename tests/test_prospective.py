@@ -6,7 +6,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from _helpers import sign_stream, spoiled
 
+from prolearn.baselines import ARFClassifier
+from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier
 
@@ -140,6 +143,8 @@ def test_partial_fit_fits_the_window_to_every_step_seen() -> None:
     assert isinstance(fitted, PolynomialTimeFeatures)
     assert fitted.window_ == (1.0, 3.0)
     learner.partial_fit(np.ones((2, 1)), [0, 1], t=[3, 5], classes=[0, 1])
+    fitted = learner.time_features_
+    assert isinstance(fitted, PolynomialTimeFeatures)
     assert fitted.window_ == (1.0, 5.0)
     np.testing.assert_array_equal(learner.steps_seen_, [1, 5])
     learner.predict(np.ones((1, 1)), t=[9])
@@ -180,3 +185,68 @@ def test_fit_fits_the_window_to_the_span() -> None:
         learner.fit(np.ones((2, 1)), [0, 1], t=[3, 5], span=(4, 9))
     with pytest.raises(ValueError, match="first <= last"):
         learner.fit(np.ones((2, 1)), [0, 1], t=[3, 5], span=(9, 1))
+
+
+class Refuser(Recorder):
+    """A recorder that refuses NaN, as the torch learners do."""
+
+    def partial_fit(
+        self, X: Any, y: Any, *, phi: Any, classes: Any, steps: Any
+    ) -> Recorder:
+        """Record an update, or refuse it."""
+        if np.isnan(X).any():
+            raise ValueError("X contains NaN")
+        return super().partial_fit(X, y, phi=phi, classes=classes, steps=steps)
+
+    def fit(self, X: Any, y: Any, *, phi: Any, classes: Any, steps: Any) -> Recorder:
+        """Record a fit, or refuse it."""
+        if np.isnan(X).any():
+            raise ValueError("X contains NaN")
+        return super().fit(X, y, phi=phi, classes=classes, steps=steps)
+
+
+@pytest.mark.parametrize("call", ["fit", "partial_fit"])
+def test_a_refused_call_changes_nothing(call: str) -> None:
+    """A call the estimator refuses keeps the estimator, window and steps."""
+    X, y, t = sign_stream(8)
+    learner = ProspectiveClassifier(Refuser(), PolynomialTimeFeatures(degree=1))
+    learner.partial_fit(X, y, t=t, classes=[0, 1])
+    before = dict(vars(learner))
+    with pytest.raises(ValueError, match="X contains NaN"):
+        getattr(learner, call)(spoiled(X, np.nan), y, t=t + 8, classes=[0, 1])
+    assert vars(learner) == before
+    np.testing.assert_array_equal(learner.steps_seen_, [1, 8])
+    fitted = learner.time_features_
+    assert isinstance(fitted, PolynomialTimeFeatures)
+    assert fitted.window_ == (1.0, 8.0)
+    assert len(learner.estimator_.calls) == 1
+
+
+@pytest.mark.parametrize("call", ["fit", "partial_fit"])
+def test_a_refused_first_call_sets_nothing_up(call: str) -> None:
+    """A first call the estimator refuses leaves the learner as it was made."""
+    X, y, t = sign_stream(8)
+    learner = ProspectiveClassifier(Refuser(), PolynomialTimeFeatures(degree=1))
+    before = dict(vars(learner))
+    with pytest.raises(ValueError, match="X contains NaN"):
+        getattr(learner, call)(spoiled(X, np.nan), y, t=t, classes=[0, 1])
+    assert vars(learner) == before
+
+
+def test_boosted_trees_take_nan_through_the_wrapper() -> None:
+    """scikit-learn's trees read NaN as a missing value, and still can."""
+    X, y, t = sign_stream(8)
+    boosted = HistGradientBoostingClassifier(max_iter=1)
+    learner = ProspectiveClassifier(boosted, PolynomialTimeFeatures())
+    learner.fit(spoiled(X, np.nan), y, t=t)
+    assert np.isfinite(learner.predict_proba(spoiled(X, np.nan), t=t)).all()
+
+
+def test_the_forest_takes_nan_through_the_wrapper() -> None:
+    """River's forest takes NaN, and still can."""
+    pytest.importorskip("river")
+    X, y, t = sign_stream(8)
+    forest = ARFClassifier(n_models=1, random_state=0)
+    learner = ProspectiveClassifier(forest, PolynomialTimeFeatures())
+    learner.partial_fit(spoiled(X, np.nan), y, t=t, classes=[0, 1])
+    assert np.isfinite(learner.predict_proba(spoiled(X, np.nan), t=t)).all()

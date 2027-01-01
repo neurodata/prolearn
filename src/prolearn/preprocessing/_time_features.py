@@ -7,8 +7,10 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from prolearn._params import ParamsMixin
 
-class SinusoidalTimeFeatures:
+
+class SinusoidalTimeFeatures(ParamsMixin):
     r"""Map each step :math:`t` to sines and cosines of it.
 
     These are the Fourier features of :doc:`the algorithms page
@@ -107,7 +109,7 @@ class SinusoidalTimeFeatures:
         return f"SinusoidalTimeFeatures({inner})"
 
 
-class PolynomialTimeFeatures:
+class PolynomialTimeFeatures(ParamsMixin):
     r"""Map each step :math:`t` to polynomials of it, on a window.
 
     The default gives the monomial features of :ref:`the agent <the-learner>`.

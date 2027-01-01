@@ -1,0 +1,1 @@
+The `baselines` extra now pins `river==0.27.0`, the release whose private tree state and operation counts `prolearn.baselines.ARFClassifier` follows. A fresh install that picked up River 0.28.0 raised `ValueError: unsupported River tree state version`.

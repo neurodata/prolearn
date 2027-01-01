@@ -19,7 +19,12 @@ from numpy.typing import ArrayLike, NDArray
 
 from prolearn._span import check_span
 from prolearn._state import load_state, save_state
-from prolearn._validation import check_early_stopping, step_means, validation_losses
+from prolearn._validation import (
+    check_early_stopping,
+    check_finite,
+    step_means,
+    validation_losses,
+)
 from prolearn.nn._base import TorchBase
 from prolearn.nn._device import resolve_device
 
@@ -230,6 +235,8 @@ class _ContextClassifier(TorchBase):
             labels = np.asarray(y)
             if labels.shape != (inputs.shape[0],):
                 raise ValueError("y must have one label per row of X")
+        # As scikit-learn's estimators do, before any state changes.
+        check_finite(inputs, "X")
         return inputs, labels, steps.astype(np.int64)
 
     def _offset_weights(self) -> NDArray[np.float64]:
@@ -434,6 +441,11 @@ class _ContextClassifier(TorchBase):
         -------
         self : object
             This model.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         inputs, labels, steps = self._check(X, y, t)
         assert labels is not None
@@ -502,8 +514,10 @@ class _ContextClassifier(TorchBase):
         """Train on the earlier steps, and score the held-out steps each epoch.
 
         Returns the epoch count with the least held-out loss, and the number
-        of gradient steps the search took. Returns None, before any training,
-        when no held-out sample lies within the horizon with positive weight.
+        of gradient steps the search took. Returns None, before any training
+        or change to the scaler, when no held-out sample lies within the
+        horizon with positive weight, or when the earlier steps hold no
+        (context end, query) pair of positive weight to train on.
         """
         end = int(np.searchsorted(steps, train_last, side="right"))
         held = np.arange(end, steps.size)
@@ -513,13 +527,15 @@ class _ContextClassifier(TorchBase):
         held, offsets = held[within], offsets[within]
         if held.size == 0 or w[offsets - 1].sum() <= 0:
             return None
+        _, totals = self._context_weights(steps[:end], train_last)
+        if not np.any(totals > 0):
+            return None
         # The search's scaler sees the training steps alone, once each.
         self._reset_scaler(X.shape[1])
         self._update_scaler(X[:end])
         best, stale, chosen = np.inf, 0, 1
         while self.n_iter_ < self.max_iter and stale < self.n_iter_no_change:
-            if self._epoch(X[:end], labels[:end], steps[:end], train_last) is None:
-                break
+            self._epoch(X[:end], labels[:end], steps[:end], train_last)
             self.n_iter_ += 1
             losses = self._held_out_losses(X, labels, steps, end, held)
             per_step = step_means(offsets, losses)
@@ -596,6 +612,11 @@ class _ContextClassifier(TorchBase):
         -------
         self : object
             This model.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         torch = self._import_torch()
         if self.n_queries is None:
@@ -672,6 +693,11 @@ class _ContextClassifier(TorchBase):
         -------
         self : object
             This model.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         if not hasattr(self, "classes_"):
             raise RuntimeError("call fit or partial_fit before update_context")
@@ -712,6 +738,11 @@ class _ContextClassifier(TorchBase):
         -------
         ndarray of shape (n_samples, n_classes)
             The probabilities, in the order of ``classes_``.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         torch = self._import_torch()
         if not hasattr(self, "classes_"):
@@ -748,6 +779,11 @@ class _ContextClassifier(TorchBase):
         -------
         ndarray of shape (n_samples,)
             The predicted labels.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         # step: batch_transformer.decide
         # step: online_transformer.decide

@@ -50,6 +50,7 @@ with _draw.style():
             futures,
             UniformWeights(horizon),
             mode="online",
+            buffer_size=1,  # The newest step alone.
         )
         steps = [r["t"] for r in records]
         risks = [r["prospective_risk"] for r in records]
