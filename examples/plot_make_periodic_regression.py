@@ -6,7 +6,8 @@ Draw one stream from :func:`prolearn.datasets.make_periodic_regression` and
 plot each sample's target against its time step. The target is a multiple of
 the input x plus noise, and the multiple changes sign every 10 steps. The
 shaded blocks are task B. In each block, the targets of positive inputs and
-those of negative inputs trade places.
+those of negative inputs trade places. The line is the true slope, which is
+also the mean target at x = 1.
 """
 
 import matplotlib.pyplot as plt
@@ -15,8 +16,12 @@ import numpy as np
 from prolearn import _draw
 from prolearn.datasets import make_periodic_regression
 
-n_steps, period = 60, 10
-X, y, t = make_periodic_regression(n_steps, period, samples_per_step=3, random_state=0)
+n_steps, period, slope = 60, 10, 0.6514
+X, y, t = make_periodic_regression(
+    n_steps, period, slope, samples_per_step=3, random_state=0
+)
+edges = np.arange(0, n_steps + 1, period) + 0.5
+slopes = [slope if block % 2 == 0 else -slope for block in range(n_steps // period)]
 
 # Circles of one size: negative inputs hollow in mid gray, positive ones
 # filled in the ink.
@@ -43,13 +48,14 @@ with _draw.style():
             linewidths=1.0,
             label=label,
         )
+    ax.stairs(slopes, edges, baseline=None, color=_draw.INK, lw=1.5, label="true slope")
     ax.set_xlim(0.5, n_steps + 0.5)
     ax.set_ylim(-2.5, 2.9)
     ax.set_xticks([1, n_steps])
     ax.set_yticks([-2, 0, 2])
     ax.set_xlabel("Time step")
-    ax.set_ylabel("Target y")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.25), ncols=2, frameon=False)
+    ax.set_ylabel("Target y, slope")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.25), ncols=3, frameon=False)
     _draw.set_title(ax, "The slope changes sign every 10 steps", loc="left")
 print(f"{len(y)} samples, with targets of variance {np.var(y):.2f}")
 plt.show()

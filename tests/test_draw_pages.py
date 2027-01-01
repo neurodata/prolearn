@@ -319,17 +319,24 @@ def test_the_risk_axis_follows_the_chance_level(pages: ModuleType) -> None:
 
 
 def test_a_regression_stream_panel_draws_targets(pages: ModuleType) -> None:
-    """The stream panel's height is the target, filled by the input's sign."""
+    """The stream panel's height is the target, filled by the input's sign,
+    and its line is the slope that made each target."""
     import matplotlib.pyplot as plt
+    from matplotlib.patches import StepPatch
 
     spec = pages.SETTINGS["periodic-regression"]
-    X, y, _ = spec["generator"](spec["n_steps"], **spec["params"], random_state=0)
+    X, y, t = spec["generator"](spec["n_steps"], **spec["params"], random_state=0)
     figure, ax = plt.subplots()
     pages.draw_tasks(ax, "periodic-regression")
     hollow, filled = (np.asarray(c.get_offsets())[:, 1] for c in ax.collections)
     np.testing.assert_allclose(filled, y[X[:, 0] > 0])
     np.testing.assert_allclose(hollow, y[X[:, 0] < 0])
-    assert ax.get_ylabel() == "Target"
+    assert ax.get_ylabel() == "Target, slope"
+    (line,) = (p for p in ax.patches if isinstance(p, StepPatch))
+    values, edges, _ = line.get_data()
+    slopes = values[np.searchsorted(edges, t) - 1]
+    # The noise has a standard deviation of 0.1.
+    assert np.abs(y - slopes * X[:, 0]).max() < 0.5
     assert ax.patches
     plt.close(figure)
 

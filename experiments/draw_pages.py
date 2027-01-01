@@ -754,7 +754,7 @@ def draw_tasks(samples: Any, setting: str) -> None:
     steps. The hierarchical Markov input has two coordinates, so its height
     is its angle, one band per quadrant, and task 1's steps are shaded. On a
     regression setting the height is the target, and a circle is filled where
-    the input is positive."""
+    the input is positive, and a line draws the true slope."""
     spec = SETTINGS[setting]
     params, n_steps = spec["params"], spec["n_steps"]
     with _draw.style():
@@ -795,7 +795,16 @@ def draw_tasks(samples: Any, setting: str) -> None:
         samples.set_ylim(-2.4, 2.4)
         samples.set_yticks([-2, 0, 2])
         if spec.get("loss") == "squared_error":
-            samples.set_ylabel("Target")
+            samples.set_ylabel("Target, slope")
+            edges = np.arange(0, n_steps + 1, params["period"])
+            signs = np.where(np.arange(edges.size - 1) % 2 == 0, 1, -1)
+            samples.stairs(
+                signs * params["slope"],
+                edges + 0.5,
+                baseline=None,
+                color=_draw.INK,
+                lw=1.2,
+            )
         shade_switching(samples, setting)
 
 
