@@ -141,3 +141,31 @@ def test_update_context_changes_predictions(network: Any) -> None:
     fitted.update_context(X[20:24], 1 - y[20:24], t=t[20:24])
     after = fitted.predict_proba(np.ones((1, 1)), t=[25])
     assert not np.allclose(before, after)
+
+
+@pytest.mark.parametrize("n_queries", [2, None])
+def test_early_stopping_without_trainable_pairs(
+    network: Any, n_queries: int | None
+) -> None:
+    """Learn: with no pair left to train on, fit trains to plateau."""
+    _, model = network
+    # Holding out step 3 keeps 5 samples, more than a context. The first full
+    # context ends at step 2, the last kept step, so it reaches no kept query.
+    t = np.array([1, 1, 1, 2, 2, 3])
+    X = np.random.default_rng(0).normal(size=(6, 1))
+    y = np.array([0, 1, 0, 1, 0, 1])
+    settings = {
+        "context_length": 4,
+        "n_queries": n_queries,
+        "max_iter": 4,
+        "min_iter": 3,
+        "tol": 0,
+    }
+    stopped = model(early_stopping=True, **settings).fit(X, y, t=t)
+    plateau = model(**settings).fit(X, y, t=t)
+    assert stopped.n_iter_ == plateau.n_iter_ > 1
+    assert stopped.n_updates_ == plateau.n_updates_
+    np.testing.assert_array_equal(
+        stopped.predict_proba(X[:2], t=[4, 5]),
+        plateau.predict_proba(X[:2], t=[4, 5]),
+    )
