@@ -91,6 +91,7 @@ from prolearn.datasets import (
     make_linear_drift,
     make_periodic,
     make_periodic_drift,
+    make_periodic_regression,
     make_xor_trunk,
 )
 from prolearn.ensemble import HistGradientBoostingClassifier
@@ -98,11 +99,12 @@ from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import (
     TorchGRUClassifier,
     TorchMLPClassifier,
+    TorchMLPRegressor,
     TorchTransformerClassifier,
 )
 from prolearn.nn._device import resolve_device
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
-from prolearn.prospective import ProspectiveClassifier
+from prolearn.prospective import ProspectiveClassifier, ProspectiveRegressor
 from prolearn.resources import ResourceMeter, hardware
 from prolearn.weights import UniformWeights
 
@@ -127,7 +129,9 @@ TRANSFORMER_RATE_SCALE = 1.0
 ONLINE_QUERIES = 64
 # Each setting's generator and its own arguments, length, samples per step,
 # horizon, checkpoint spacing and arms. Checkpoints are evenly spaced, since
-# the time axis is linear.
+# the time axis is linear. A setting may also give its loss, the 0-1 loss if
+# not, its Bayes and chance levels, 0 and 0.5 if not, and a batch MLP's step
+# size in place of LEARNING_RATE.
 SETTINGS: dict[str, dict[str, Any]] = {
     "periodic-poisson": {
         "generator": make_periodic,
@@ -160,6 +164,23 @@ SETTINGS: dict[str, dict[str, Any]] = {
         "samples_per_step": 1,
         "horizon": 200,
         "arms": SETTING_ARMS["periodic-single"],
+    },
+    # The regression version of periodic-single: the slope changes sign at each
+    # switch (#389). The targets have variance 1, so always predicting 0 scores
+    # 1, the chance level. The Bayes risk is the noise's variance. At
+    # LEARNING_RATE, training on the squared error diverged on some seeds in a
+    # NumPy copy of the network, so it trains at a third of that.
+    "periodic-regression": {
+        "generator": make_periodic_regression,
+        "params": {"period": 10, "slope": 0.6, "noise": 0.4},
+        "n_steps": 500,
+        "samples_per_step": 1,
+        "horizon": 200,
+        "loss": "squared_error",
+        "bayes": 0.16,
+        "chance": 1.0,
+        "learning_rate_init": 0.1,
+        "arms": SETTING_ARMS["periodic-regression"],
     },
     # Periodic and drifting at once: Gaussian sides 2 above and below a
     # boundary that moves 0.4 per step, with labels that flip every 10 steps
@@ -683,6 +704,12 @@ def split_stream(
     return X[past], y[past], t[past], futures
 
 
+def validation_loss(model: Any) -> str:
+    """The loss that early stopping scores held-out steps by. A regressor has
+    no parameter for it, since it always takes the squared error."""
+    return getattr(model, "validation_loss", "squared_error")
+
+
 def stopping_params(model: Any, early_stopping: str | bool) -> dict[str, Any]:
     """How a batch network trains and stops, as its run records it."""
     return {
@@ -692,11 +719,11 @@ def stopping_params(model: Any, early_stopping: str | bool) -> dict[str, Any]:
         "min_iter": model.min_iter,
         "early_stopping": early_stopping,
         "validation_fraction": model.validation_fraction,
-        "validation_loss": model.validation_loss,
+        "validation_loss": validation_loss(model),
     }
 
 
-def mlp_params(model: TorchMLPClassifier, mode: str) -> dict[str, Any]:
+def mlp_params(model: Any, mode: str) -> dict[str, Any]:
     """The MLP's settings, as its run records them."""
     recipe = {
         "solver": model.solver,
@@ -949,6 +976,10 @@ def run(
     pilot does. Its risks there pair by seed with the full runs'.
     """
     algorithm, kind, mode, feature_kind = ARMS[slug]
+    loss = setting.get("loss", "zero_one_loss")
+    regression = loss == "squared_error"
+    if regression and (kind, mode) != ("MLP", "batch"):
+        raise ValueError(f"{slug} has no regressor: only the batch MLP has one")
     horizon = setting["horizon"]
     options = ARM_OPTIONS.get(slug, {})
     # A setting's patience, if it sets one, replaces each learner's default.
@@ -1055,13 +1086,16 @@ def run(
     else:
         recipe: dict[str, Any] = {
             "solver": "sgd" if mode == "batch" else ONLINE_SOLVER,
-            "learning_rate_init": LEARNING_RATE if mode == "batch" else ONLINE_RATE,
+            "learning_rate_init": setting.get("learning_rate_init", LEARNING_RATE)
+            if mode == "batch"
+            else ONLINE_RATE,
             "early_stopping": early_stopping(slug),
             **({} if mode == "batch" else {"validation_loss": ONLINE_VALIDATION_LOSS}),
             **patience,
             **options,
         }
-        model = TorchMLPClassifier(**recipe, random_state=seed)
+        network = TorchMLPRegressor if regression else TorchMLPClassifier
+        model = network(**recipe, random_state=seed)
         params = mlp_params(model, mode)
     # The Transformer, the GRU, the forecasters and the language models read
     # steps themselves, so they need no wrapper.
@@ -1084,7 +1118,8 @@ def run(
             "scale": "1/sqrt(columns), per set",
         }
     reads_steps = kind in ("Transformer", "GRU", "LLM") or kind in FORECASTERS
-    learner: Any = model if reads_steps else ProspectiveClassifier(model, features)
+    wrapper = ProspectiveRegressor if regression else ProspectiveClassifier
+    learner: Any = model if reads_steps else wrapper(model, features)
     # A forecaster's worker closes when its run ends, even on an error.
     closing: contextlib.AbstractContextManager[object] = (
         contextlib.closing(model)
@@ -1155,6 +1190,7 @@ def run(
                 mode=mode,
                 buffer_size=params.get("buffer_size", BUFFER_SIZE),
                 buffer_unit=params.get("buffer_unit", "steps"),
+                loss=loss,
                 meter=meter,
                 callback=callback,
                 on_checkpoint=checkpoint,
@@ -1268,10 +1304,12 @@ def main() -> None:
                 **setting["params"],
                 "samples_per_step": describe(setting["samples_per_step"]),
             },
+            # Absent, it is the 0-1 loss.
+            **({"loss": setting["loss"]} if "loss" in setting else {}),
         },
         "reference": {
             "bayes": {"value": setting.get("bayes", 0.0)},
-            "chance": {"value": 0.5},
+            "chance": {"value": setting.get("chance", 0.5)},
         },
         "resources": {k: v for k, v in resources.items() if k != "environment"},
     }

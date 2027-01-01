@@ -138,3 +138,22 @@ Here $\ell : \mathcal P(\mathcal Y) \times \mathcal Y$ $\to \mathbb R_{\ge 0}$ i
 One sum is enough because the prediction for step $s$ depends on $s$ and $x$ alone, not on the step it is made from. {ref}`The context agent's <the-context-learner>` prediction also depends on its context, so its loss sums over pairs of a context and a later sample. If that sum ran over every past step $r < s$ with $s - r \le T_{\mathrm{h}}$, with equal weights, an agent without context would count the sample of step $s$ a total of $\min(s - 1, T_{\mathrm{h}})$ times. Pro-MLP counts it once, so the first $T_{\mathrm{h}}$ steps weigh relatively more than in that sum.
 
 **Code.** {func}`prolearn.model_selection.evaluate_over_time` runs the agent. Its models are {class}`prolearn.nn.TorchMLPClassifier`, {class}`prolearn.ensemble.HistGradientBoostingClassifier`, {class}`prolearn.baselines.YDFObliqueClassifier` and {class}`prolearn.baselines.ARFClassifier`.
+
+(regression)=
+## Regression
+
+A regression agent predicts a real number, $\mathcal Y = \mathbb R$. It is the batch agent above with its `update`, and three steps change. Write $\hat y(s, x; \theta) = f(h(\phi_{t}(s), x; \theta); \theta)$ for the prediction at step $s$.
+
+<!-- step: regression.learn -->
+<!-- step: regression.early_stop -->
+<!-- step: regression.decide -->
+
+> - **learn ($u$):** each call to $\mathrm{iterate}$ is one epoch of gradient steps on $\sum_{(s, x, y) \in \mathcal D} \left(\hat y(s, x; \theta) - y\right)^{2}$ `# the squared error replaces the cross-entropy`
+> - **early stop:** the held-out loss of a sample is $\left(\hat y(s, x; \theta^{(i)}) - y\right)^{2}$ `# replaces the 0-1 loss`
+> - **decide ($f$):** **for** $s = t + 1, t + 2, \ldots$ **do** $\hat y_{s} \gets f(z_{s}; \theta_{t})$ **end for** `# no arg max`
+
+where $f : \mathcal Z \times \Theta \to \mathbb R$ returns a number, not a distribution. For an MLP it is a linear last layer, $f(z^{(L)}; \theta) = W_{L+1} z^{(L)} + c_{L+1}$, with one output and no softmax. The squared error is least at the conditional mean, so $f$ estimates $\mathbb E[y_{s} \mid s, x_{s}]$.
+
+The agent does not scale its targets, so a stream should give them a variance near 1. {ref}`The evals page <evals-regression>` scores it by the prospective squared error.
+
+**Code.** {class}`prolearn.prospective.ProspectiveRegressor` adds the time features, and {class}`prolearn.nn.TorchMLPRegressor` is the MLP.

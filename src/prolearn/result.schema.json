@@ -30,6 +30,12 @@
         },
         "params": {
           "type": "object"
+        },
+        "loss": {
+          "enum": [
+            "zero_one_loss",
+            "squared_error"
+          ]
         }
       }
     },
@@ -237,8 +243,7 @@
   "$defs": {
     "risk": {
       "type": "number",
-      "minimum": 0,
-      "maximum": 1
+      "minimum": 0
     },
     "reading": {
       "type": "object",
@@ -473,6 +478,51 @@
             "null"
           ],
           "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "setting": {
+        "properties": {
+          "loss": {
+            "const": "squared_error"
+          }
+        },
+        "required": [
+          "loss"
+        ]
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "reference": {
+        "additionalProperties": {
+          "properties": {
+            "value": {
+              "maximum": 1
+            }
+          }
+        }
+      },
+      "runs": {
+        "items": {
+          "properties": {
+            "series": {
+              "items": {
+                "properties": {
+                  "prospective_risk": {
+                    "maximum": 1
+                  },
+                  "instantaneous_risk": {
+                    "maximum": 1
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

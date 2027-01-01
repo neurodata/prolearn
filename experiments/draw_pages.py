@@ -52,9 +52,12 @@ from prolearn import _draw
 from prolearn.plotting import MARKERS, save_svg
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 
-# Risk above chance, 0.5, is worse than a coin, so the risk axes stop a little
-# above it. Single seeds above this are cut off at the top.
-RISK_TOP = 0.6
+# Risk above chance is worse than guessing, so the risk axes stop a little
+# above it, at this multiple of chance. Single seeds above this are cut off
+# at the top.
+RISK_MARGIN = 1.2
+# The top of the size figure's risk axis, whose chance level is 0.5.
+RISK_TOP = RISK_MARGIN * 0.5
 
 # Late risk is the mean over the last quarter of a run's checkpoints.
 LAST_SHARE = 0.25
@@ -83,6 +86,7 @@ OUT = ROOT / "docs" / "experiments" / "figures"
 SETTING_TITLES = {
     "periodic-single": "Switching, one sample per step",
     "periodic-poisson": "Switching, Poisson samples",
+    "periodic-regression": "Switching regression",
     "linear-drift-steep": "Drift",
     "linear-drift-steep-single": "Drift, one sample per step",
     "hierarchical-markov": "Hierarchical Markov",
@@ -748,7 +752,9 @@ def draw_tasks(samples: Any, setting: str) -> None:
     """Draw one stream of a setting on ``samples``, as run_settings.py draws
     seed 0's, input against step. On a switching setting, shade task B's
     steps. The hierarchical Markov input has two coordinates, so its height
-    is its angle, one band per quadrant, and task 1's steps are shaded."""
+    is its angle, one band per quadrant, and task 1's steps are shaded. On a
+    regression setting the height is the target, and a circle is filled where
+    the input is positive."""
     spec = SETTINGS[setting]
     params, n_steps = spec["params"], spec["n_steps"]
     with _draw.style():
@@ -759,6 +765,10 @@ def draw_tasks(samples: Any, setting: str) -> None:
             keep = t % DRIFT_EVERY == 0
             X, y, t = X[keep], y[keep], t[keep]
         height = quadrant_height(X) if setting in HIERARCHICAL else X[:, 0]
+        name = "y = {}"
+        if spec.get("loss") == "squared_error":
+            height, y = y, (X[:, 0] > 0).astype(int)
+            name = "1{{x > 0}} = {}"
         for label, edge, face in LABEL_STYLES:
             keep = y == label
             samples.scatter(
@@ -769,7 +779,7 @@ def draw_tasks(samples: Any, setting: str) -> None:
                 facecolors=face,
                 marker="o",
                 linewidths=0.9,
-                label=f"y = {label}",
+                label=name.format(label),
             )
         samples.set_ylabel("Input")
         samples.tick_params(axis="x", labelbottom=False)
@@ -784,6 +794,8 @@ def draw_tasks(samples: Any, setting: str) -> None:
             return
         samples.set_ylim(-2.4, 2.4)
         samples.set_yticks([-2, 0, 2])
+        if spec.get("loss") == "squared_error":
+            samples.set_ylabel("Target")
         shade_switching(samples, setting)
 
 
@@ -1055,9 +1067,10 @@ def reference_lines(ax: Any, reference: Mapping[str, Any]) -> list[float]:
 def risk_axis(ax: Any, levels: Sequence[float]) -> None:
     """Stop the risk axis a little above chance, ticked at 0 and the levels.
 
+    ``levels`` starts with chance, as :func:`reference_lines` returns it.
     The top is left unlabeled, since it marks no level of its own.
     """
-    _draw.bound(ax, "y", 0.0, RISK_TOP, log=False)
+    _draw.bound(ax, "y", 0.0, RISK_MARGIN * levels[0], log=False)
     ax.set_yticks(sorted({0.0, *levels}))
 
 

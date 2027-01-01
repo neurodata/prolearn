@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -1596,6 +1597,55 @@ def test_only_the_online_mlps_stop_by_the_cross_entropy(
     arms = ("online-mlp-harmonic", "online-mlp", "batch-mlp-harmonic", "batch-mlp")
     runs = [script.run(setting, arm, 0, git)["validation_loss"] for arm in arms]
     assert runs == built == ["log_loss"] * 2 + ["zero_one_loss"] * 2
+
+
+def test_regression_runs_record_their_loss_and_levels(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Both arms of the regression setting train the regressor at the step
+    size 0.1, and the whole run is a valid result of the squared error."""
+    from result_folders import read_runs
+
+    from prolearn.nn import TorchMLPRegressor
+    from prolearn.results import _validate
+
+    setting = {**script.SETTINGS["periodic-regression"], "n_steps": 10}
+    monkeypatch.setitem(script.SETTINGS, "periodic-regression", setting)
+    setting["horizon"] = 4
+    monkeypatch.setattr(
+        script, "TorchMLPRegressor", partial(TorchMLPRegressor, max_iter=1)
+    )
+    argv = ["run_settings.py", "periodic-regression", "--seeds", "0"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--folders", str(tmp_path / "results")])
+    script.main()
+    result = read_runs(tmp_path, "periodic-regression")
+    _validate(result)
+    assert result["setting"]["loss"] == "squared_error"
+    assert result["reference"] == {"bayes": {"value": 0.16}, "chance": {"value": 1.0}}
+    runs = {run["algorithm"]: run for run in result["runs"]}
+    assert set(runs) == {"Pro-MLP", "MLP"}
+    for run in runs.values():
+        assert run["learning_rate_init"] == 0.1
+        assert run["validation_loss"] == "squared_error"
+        assert run["solver"] == "sgd"
+    assert runs["Pro-MLP"]["early_stopping"] == "prospective"
+    assert runs["MLP"]["early_stopping"] == "classical"
+
+
+def test_a_regression_setting_takes_only_the_batch_mlp(script: ModuleType) -> None:
+    """An arm with no regressor is refused, not run as a classifier."""
+    setting = script.SETTINGS["periodic-regression"]
+    for slug in ("batch-gbt", "online-mlp"):
+        with pytest.raises(ValueError, match="no regressor"):
+            script.run(setting, slug, 0, {})
+
+
+def test_regression_levels_match_the_stream(script: ModuleType) -> None:
+    """The setting's levels follow from its slope and noise."""
+    setting = script.SETTINGS["periodic-regression"]
+    slope, noise = setting["params"]["slope"], setting["params"]["noise"]
+    assert setting["bayes"] == pytest.approx(noise**2)
+    assert setting["chance"] == pytest.approx(7 / 3 * slope**2 + noise**2)
 
 
 def test_setting_arms_match_the_settings(script: ModuleType) -> None:

@@ -104,13 +104,14 @@ def validation_losses(
 def check_early_stopping(
     early_stopping: Any,
     validation_fraction: float,
-    validation_loss: Any,
+    validation_loss: Any = None,
     refit: Any = True,
 ) -> str | None:
     """The early-stopping rule, or None, checking its settings.
 
     ``True`` means ``"prospective"``, and ``False`` or None means no early
-    stopping. The other settings are checked only with a rule.
+    stopping. The other settings are checked only with a rule. A regressor has
+    no ``validation_loss`` to check, and leaves it None.
     """
     rule = early_stopping
     if rule is True:
@@ -124,7 +125,8 @@ def check_early_stopping(
         )
     if not 0 < validation_fraction < 1:
         raise ValueError("validation_fraction must lie strictly between 0 and 1")
-    check_validation_loss(validation_loss)
+    if validation_loss is not None:
+        check_validation_loss(validation_loss)
     if not isinstance(refit, bool):
         raise ValueError(f"refit must be True or False, not {refit!r}")
     return str(rule)
