@@ -21,21 +21,34 @@ from prolearn.resources import ResourceMeter
 __all__ = ["evaluate_over_time"]
 
 
-def _error_rate(predicted: NDArray[Any], truth: NDArray[Any]) -> float | None:
-    if truth.size == 0:
-        return None
-    return float(np.mean(predicted != truth))
+LOSSES = ("zero_one_loss", "squared_error")
+
+
+def _sample_losses(
+    predicted: NDArray[Any], truth: NDArray[Any], loss: str
+) -> NDArray[np.float64]:
+    """Each sample's loss: 1 or 0 for a wrong or right label, or the squared
+    error."""
+    if predicted.shape != truth.shape:
+        raise ValueError(
+            f"predict must return one value per sample, shape {truth.shape}, "
+            f"not {predicted.shape}"
+        )
+    if loss == "zero_one_loss":
+        return (predicted != truth).astype(np.float64)
+    # Converted first, since the difference of unsigned integers wraps around.
+    return (predicted.astype(np.float64) - truth.astype(np.float64)) ** 2
 
 
 def _prospective_risk(
-    wrong: NDArray[np.bool_],
+    losses: NDArray[np.float64],
     offset: NDArray[np.int64],
     future: NDArray[np.int64],
     weights: NDArray[np.float64],
 ) -> float:
-    """Average over futures of the weighted error over future steps.
+    """Average over futures of the weighted loss over future steps.
 
-    A step's error is the share of its samples predicted wrongly. Steps
+    A step's loss is the mean of its samples' ``losses``. Steps
     with no samples are left out, and the weights renormalized over the rest.
     A future index with no samples at all, such as a gap in the indices, or
     with samples only at offsets of zero weight, is left out of the average.
@@ -45,7 +58,7 @@ def _prospective_risk(
     cell = future * horizon + (offset - 1)
     size = n_futures * horizon
     count = np.bincount(cell, minlength=size).reshape(n_futures, horizon)
-    errors = np.bincount(cell, weights=wrong.astype(np.float64), minlength=size)
+    errors = np.bincount(cell, weights=losses, minlength=size)
     errors = errors.reshape(n_futures, horizon)
     present = count > 0
     rate = np.divide(errors, count, out=np.zeros_like(errors), where=present)
@@ -68,6 +81,7 @@ def evaluate_over_time(
     buffer_size: int = 8,
     buffer_unit: Literal["steps", "samples"] = "steps",
     classes: ArrayLike | None = None,
+    loss: Literal["zero_one_loss", "squared_error"] = "zero_one_loss",
     meter: ResourceMeter | None = None,
     callback: Callable[[dict[str, Any]], object] | None = None,
     on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
@@ -101,12 +115,14 @@ def evaluate_over_time(
         An agent with ``predict(X, *, t)``, and ``partial_fit(X, y, *, t,
         classes)`` for online mode or ``fit(X, y, *, t, span, classes)`` for
         batch mode, such as
-        :class:`prolearn.prospective.ProspectiveClassifier`. It is trained in
-        place.
+        :class:`prolearn.prospective.ProspectiveClassifier`. With
+        ``loss="squared_error"`` it gets no ``classes``, as
+        :class:`prolearn.prospective.ProspectiveRegressor` takes none. It is
+        trained in place.
     X : array-like of shape (n_samples, n_features)
         The stream's inputs, ordered by step.
     y : array-like of shape (n_samples,)
-        The stream's labels.
+        The stream's labels, or its targets under ``"squared_error"``.
     t : array-like of shape (n_samples,)
         The step of each sample, from 1, nondecreasing.
     futures : dict
@@ -130,6 +146,10 @@ def evaluate_over_time(
         adaptive random forest do. The two agree with one sample per step.
     classes : array-like, optional
         Every label. By default, the labels found in the stream and futures.
+        Regression has none, so ``loss="squared_error"`` refuses them.
+    loss : {"zero_one_loss", "squared_error"}, default="zero_one_loss"
+        What both risks average: whether a label is wrong, or the squared
+        error of a prediction.
     meter : ResourceMeter, optional
         The meter for every call. By default, a new one with its default
         switches.
@@ -150,7 +170,7 @@ def evaluate_over_time(
         value is ignored.
     on_predictions : callable, optional
         Called after each checkpoint, before ``on_checkpoint``, with a dict
-        of that checkpoint's predicted labels: ``t``; ``predictions``, one
+        of that checkpoint's predictions: ``t``; ``predictions``, one
         per future drawn from :math:`t`, in the order of the futures' rows;
         and ``instantaneous``, one per sample of step :math:`t`, or ``None``
         when there is no instantaneous risk. Each is a list. It runs outside
@@ -193,6 +213,12 @@ def evaluate_over_time(
         raise ValueError(
             f"buffer_unit must be 'steps' or 'samples', not {buffer_unit!r}"
         )
+    if loss not in LOSSES:
+        raise ValueError(f"loss must be one of {LOSSES}, not {loss!r}")
+    if not batch and not hasattr(estimator, "partial_fit"):
+        raise ValueError("the estimator has no partial_fit: pass mode='batch'")
+    if loss == "squared_error" and classes is not None:
+        raise ValueError("classes needs loss='zero_one_loss'")
     inputs = np.asarray(X, dtype=np.float64)
     labels = np.asarray(y)
     steps = np.asarray(t, dtype=np.int64)
@@ -204,8 +230,12 @@ def evaluate_over_time(
     if np.any(offset_of < 1) or np.any(offset_of > w.size):
         raise ValueError("the futures' horizon must match the weights'")
     checkpoints = np.unique(checkpoint_of)
-    if classes is None:
-        classes = np.unique(np.concatenate([labels, np.asarray(futures["y"])]))
+    # What each update is told beside the samples: a classifier, every label.
+    known: dict[str, Any] = {}
+    if loss == "zero_one_loss":
+        if classes is None:
+            classes = np.unique(np.concatenate([labels, np.asarray(futures["y"])]))
+        known["classes"] = classes
     meter = meter if meter is not None else ResourceMeter()
     n_steps = int(max(steps.max(initial=0), checkpoints.max(initial=0)))
     # Each step's rows: [starts[s], starts[s + 1]).
@@ -255,11 +285,11 @@ def evaluate_over_time(
                     labels[rows],
                     t=steps[rows],
                     span=(1, now),
-                    classes=classes,
+                    **known,
                 )
             else:
                 call = estimator.fit if refit else estimator.partial_fit
-                call(inputs[rows], labels[rows], t=steps[rows], classes=classes)
+                call(inputs[rows], labels[rows], t=steps[rows], **known)
             after = _count(estimator, "n_updates_")
             if after is not None:
                 meter.add_updates(after - before)
@@ -290,12 +320,10 @@ def evaluate_over_time(
                     labels[buffer],
                     t=steps[buffer],
                     span=(1, first - 1),
-                    classes=classes,
+                    **known,
                 )
             else:
-                estimator.fit(
-                    inputs[buffer], labels[buffer], t=steps[buffer], classes=classes
-                )
+                estimator.fit(inputs[buffer], labels[buffer], t=steps[buffer], **known)
         else:
             # An online learner's state was loaded by the caller. Its buffer
             # comes from the stream at each step.
@@ -319,7 +347,8 @@ def evaluate_over_time(
             with meter.measure("decide", n_samples=new.size):
                 guess = estimator.predict(inputs[new], t=steps[new])
             _declare_flops(meter, estimator)
-            instantaneous = _error_rate(guess, labels[new])
+            losses = _sample_losses(np.asarray(guess), labels[new], loss)
+            instantaneous = float(losses.mean())
         epochs = None
         if s and batch:
             refit = evaluated and bool(buffer.size + new.size)
@@ -357,9 +386,8 @@ def evaluate_over_time(
             # step: batch.decide
             predicted = estimator.predict(future_X, t=future_t)
         _declare_flops(meter, estimator)
-        wrong = predicted != np.asarray(futures["y"])[rows]
         risk = _prospective_risk(
-            wrong,
+            _sample_losses(np.asarray(predicted), np.asarray(futures["y"])[rows], loss),
             offset_of[rows],
             np.asarray(futures["future"], dtype=np.int64)[rows],
             w,

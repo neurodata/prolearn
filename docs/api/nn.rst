@@ -12,4 +12,5 @@ Neural networks
 
    TorchGRUClassifier
    TorchMLPClassifier
+   TorchMLPRegressor
    TorchTransformerClassifier

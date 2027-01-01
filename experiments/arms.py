@@ -387,6 +387,9 @@ SETTING_ARMS: dict[str, list[str]] = {
         "batch-gru-small-adamw-0.003",
         "batch-gru-small-adamw-0.01",
     ],
+    # Switching with a real-valued target (#389). On it, an MLP arm trains the
+    # regressor.
+    "periodic-regression": ["batch-mlp-harmonic", "batch-mlp"],
     # Periodic and drifting at once (#235).
     "periodic-drift": [
         "batch-mlp-harmonic",

@@ -17,13 +17,13 @@ from prolearn._state import params as describe_params
 from prolearn.ensemble import HistGradientBoostingClassifier
 from prolearn.nn import TorchGRUClassifier
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
-from prolearn.prospective import ProspectiveClassifier
+from prolearn.prospective import ProspectiveClassifier, ProspectiveRegressor
 
 LEARNERS = [
     getattr(module, name)
     for module in (baselines, ensemble, nn, prospective)
     for name in module.__all__
-    if name.endswith("Classifier")
+    if name.endswith(("Classifier", "Regressor"))
 ]
 """Every public learner, so a new one is tested too."""
 
@@ -33,6 +33,10 @@ def make(learner: type[Any]) -> Any:
     if learner is ProspectiveClassifier:
         return ProspectiveClassifier(
             HistGradientBoostingClassifier(max_iter=3), SinusoidalTimeFeatures()
+        )
+    if learner is ProspectiveRegressor:
+        return ProspectiveRegressor(
+            nn.TorchMLPRegressor(max_iter=3), SinusoidalTimeFeatures()
         )
     return learner()
 

@@ -11,3 +11,4 @@ Prospective learners
    :nosignatures:
 
    ProspectiveClassifier
+   ProspectiveRegressor

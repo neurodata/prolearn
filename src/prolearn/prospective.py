@@ -1,9 +1,9 @@
-"""Prospective learners: classifiers that read time.
+"""Prospective learners: classifiers and regressors that read time.
 
-:class:`ProspectiveClassifier` computes time features :math:`\\phi(t)` for
-each sample and passes them to its estimator beside the inputs, so the
-estimator can predict differently at different times. Without time
-features it is the plain estimator.
+:class:`ProspectiveClassifier` and :class:`ProspectiveRegressor` compute time
+features :math:`\\phi(t)` for each sample and pass them to their estimator
+beside the inputs, so the estimator can predict differently at different
+times. Without time features each is the plain estimator.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from prolearn._params import ParamsMixin
 from prolearn._span import check_span
 from prolearn._state import STATE_NAME, check_params, params
 
-__all__ = ["ProspectiveClassifier"]
+__all__ = ["ProspectiveClassifier", "ProspectiveRegressor"]
 
 
 class _TimeFeatures(Protocol):
@@ -36,7 +36,69 @@ def _span(steps: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.array([steps.min(), steps.max()])
 
 
-class ProspectiveClassifier(ParamsMixin):
+class _Prospective(ParamsMixin):
+    """What the prospective learners share: time features beside the inputs."""
+
+    estimator_: Any
+    time_features_: _TimeFeatures | None
+    steps_seen_: NDArray[np.float64]
+    # The methods that fit the learner, as an error names them.
+    _fitted_by = "fit or partial_fit"
+
+    def __init__(
+        self, estimator: Any, time_features: _TimeFeatures | None = None
+    ) -> None:
+        self.estimator = estimator
+        self.time_features = time_features
+
+    @staticmethod
+    def _phi(
+        features: _TimeFeatures | None, t: ArrayLike, n_samples: int
+    ) -> NDArray[np.float64] | None:
+        """Each sample's time features, or None without ``features``."""
+        steps = np.asarray(t)
+        if steps.shape != (n_samples,):
+            raise ValueError("t must have one step per row of X")
+        if features is None:
+            return None
+        # step: batch.perceive
+        # step: online.perceive
+        return features.transform(steps)
+
+    def _fit(
+        self,
+        X: ArrayLike,
+        y: ArrayLike,
+        t: ArrayLike,
+        span: tuple[int, int] | None,
+        **known: Any,
+    ) -> None:
+        """Train a new copy of the estimator, passing it ``known`` too."""
+        inputs = np.asarray(X, dtype=np.float64)
+        steps = np.asarray(t, dtype=np.float64)
+        seen = _span(steps) if span is None else check_span(span, steps)
+        features = copy.deepcopy(self.time_features)
+        if features is not None:
+            features.fit(seen if span is not None else np.asarray(t))
+        phi = self._phi(features, t, inputs.shape[0])
+        estimator = copy.deepcopy(self.estimator)
+        estimator.fit(inputs, y, phi=phi, steps=np.asarray(t), **known)
+        # Set only now, so a call the estimator refuses changes nothing here.
+        self.estimator_ = estimator
+        self.time_features_ = features
+        self.steps_seen_ = seen
+
+    def _query(
+        self, X: ArrayLike, t: ArrayLike
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64] | None]:
+        """The inputs of each query, and its time features."""
+        if not hasattr(self, "estimator_"):
+            raise RuntimeError(f"call {self._fitted_by} before predicting")
+        inputs = np.asarray(X, dtype=np.float64)
+        return inputs, self._phi(self.time_features_, t, inputs.shape[0])
+
+
+class ProspectiveClassifier(_Prospective):
     """Add time features to a classifier's inputs.
 
     Parameters
@@ -67,26 +129,6 @@ class ProspectiveClassifier(ParamsMixin):
     classes_ : ndarray of shape (n_classes,)
         The class labels.
     """
-
-    def __init__(
-        self, estimator: Any, time_features: _TimeFeatures | None = None
-    ) -> None:
-        self.estimator = estimator
-        self.time_features = time_features
-
-    @staticmethod
-    def _phi(
-        features: _TimeFeatures | None, t: ArrayLike, n_samples: int
-    ) -> NDArray[np.float64] | None:
-        """Each sample's time features, or None without ``features``."""
-        steps = np.asarray(t)
-        if steps.shape != (n_samples,):
-            raise ValueError("t must have one step per row of X")
-        if features is None:
-            return None
-        # step: batch.perceive
-        # step: online.perceive
-        return features.transform(steps)
 
     def fit(
         self,
@@ -119,20 +161,8 @@ class ProspectiveClassifier(ParamsMixin):
         ProspectiveClassifier
             This learner.
         """
-        inputs = np.asarray(X, dtype=np.float64)
-        steps = np.asarray(t, dtype=np.float64)
-        seen = _span(steps) if span is None else check_span(span, steps)
-        features = copy.deepcopy(self.time_features)
-        if features is not None:
-            features.fit(seen if span is not None else np.asarray(t))
-        phi = self._phi(features, t, inputs.shape[0])
-        estimator = copy.deepcopy(self.estimator)
-        estimator.fit(inputs, y, phi=phi, classes=classes, steps=np.asarray(t))
-        # Set only now, so a call the estimator refuses changes nothing here.
-        self.estimator_ = estimator
-        self.time_features_ = features
-        self.steps_seen_ = seen
-        self.classes_ = estimator.classes_
+        self._fit(X, y, t, span, classes=classes)
+        self.classes_ = self.estimator_.classes_
         return self
 
     def partial_fit(
@@ -263,10 +293,7 @@ class ProspectiveClassifier(ParamsMixin):
         ndarray of shape (n_samples,)
             The predicted labels.
         """
-        if not hasattr(self, "estimator_"):
-            raise RuntimeError("call partial_fit before predicting")
-        inputs = np.asarray(X, dtype=np.float64)
-        phi = self._phi(self.time_features_, t, inputs.shape[0])
+        inputs, phi = self._query(X, t)
         return self.estimator_.predict(inputs, phi=phi)
 
     def predict_proba(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[np.float64]:
@@ -284,8 +311,85 @@ class ProspectiveClassifier(ParamsMixin):
         ndarray of shape (n_samples, n_classes)
             The probabilities, in the order of ``classes_``.
         """
-        if not hasattr(self, "estimator_"):
-            raise RuntimeError("call partial_fit before predicting")
-        inputs = np.asarray(X, dtype=np.float64)
-        phi = self._phi(self.time_features_, t, inputs.shape[0])
+        inputs, phi = self._query(X, t)
         return self.estimator_.predict_proba(inputs, phi=phi)
+
+
+class ProspectiveRegressor(_Prospective):
+    """Add time features to a regressor's inputs.
+
+    It trains in batch. :ref:`The agent's page <regression>` gives its
+    pseudocode.
+
+    Parameters
+    ----------
+    estimator : object
+        A regressor with ``fit(X, y, *, phi, steps)`` and ``predict(X, *, phi)``,
+        such as :class:`prolearn.nn.TorchMLPRegressor`. :meth:`fit` trains
+        a new copy of it, ``estimator_``.
+    time_features : object, optional
+        A transformer with ``fit(t)``, whose ``transform(t)`` returns the
+        features of each step, such as
+        :class:`prolearn.preprocessing.SinusoidalTimeFeatures`. :meth:`fit`
+        fits a new copy of it on the training steps, ``time_features_``.
+        Without it, the estimator sees no time.
+
+    Attributes
+    ----------
+    estimator_ : object
+        The trained copy of ``estimator``.
+    time_features_ : object or None
+        The copy of ``time_features`` that computes the features.
+    steps_seen_ : ndarray of shape (0,) or (2,)
+        The first and last step trained on, or none before any sample.
+    """
+
+    _fitted_by = "fit"
+
+    def fit(
+        self,
+        X: ArrayLike,
+        y: ArrayLike,
+        *,
+        t: ArrayLike,
+        span: tuple[int, int] | None = None,
+    ) -> ProspectiveRegressor:
+        """Train a new copy of the estimator on samples and their steps.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        y : array-like of shape (n_samples,)
+            The targets, real numbers.
+        t : array-like of shape (n_samples,)
+            The step of each sample.
+        span : tuple of (int, int), optional
+            The first and last step the learner has seen, as in
+            :meth:`ProspectiveClassifier.fit`.
+
+        Returns
+        -------
+        ProspectiveRegressor
+            This learner.
+        """
+        self._fit(X, y, t, span)
+        return self
+
+    def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[np.float64]:
+        """Predict the target of each sample at its step.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        t : array-like of shape (n_samples,)
+            The step at which each sample is predicted.
+
+        Returns
+        -------
+        ndarray of shape (n_samples,)
+            The predictions.
+        """
+        inputs, phi = self._query(X, t)
+        return self.estimator_.predict(inputs, phi=phi)

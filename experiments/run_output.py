@@ -15,9 +15,10 @@ the package. A run's folder is ``<root>/<setting>/<arm>/seed<N>/``:
 - ``metrics.jsonl`` holds one line per checkpoint, the checkpoint's record as
   the entry's ``series`` holds it.
 - ``predictions.jsonl`` holds one line per checkpoint, ``{"t": ...,
-  "predictions": [...], "instantaneous": [...]}``, with the predicted label
-  of each future drawn from ``t``, in the order of the futures' rows, and of
-  each sample of step ``t``, or ``null`` when the step has no instantaneous
+  "predictions": [...], "instantaneous": [...]}``, with the prediction, a label
+  or a number, for each future drawn from ``t``, in the order of the futures'
+  rows, and of each sample of step ``t``, or ``null`` when the step has no
+  instantaneous
   risk. The labels come from the setting and the seed, so any error-based
   metric can be computed again without a rerun.
 - ``checkpoints/`` is the run's `run_folder.RunFolder`, which saves each
@@ -180,7 +181,7 @@ class RunOutput:
         _rewrite(self.path / PREDICTIONS_NAME, [latest[t] for t in sorted(latest)])
 
     def predictions(self, item: dict[str, Any]) -> None:
-        """Append one checkpoint's predicted labels, as
+        """Append one checkpoint's predictions, as
         `evaluate_over_time`'s ``on_predictions`` gets them."""
         _append(self.path / PREDICTIONS_NAME, item)
 

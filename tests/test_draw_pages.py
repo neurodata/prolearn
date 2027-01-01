@@ -304,6 +304,53 @@ def test_stream_panel_draws_any_setting_above_its_risk_panels(
     plt.close(figure)
 
 
+def test_the_risk_axis_follows_the_chance_level(pages: ModuleType) -> None:
+    """The axis ends at 1.2 times chance: 0.6 for the 0-1 loss, and 1.2 for
+    regression, whose chance level is 1. A Bayes level near 0 gets no tick."""
+    import matplotlib.pyplot as plt
+
+    cases = (
+        (0.5, 0.1, 0.6, [0, 0.1, 0.5]),
+        (0.5, 0.02275, 0.6, [0, 0.02275, 0.5]),
+        (1.0, 0.01, 1.2, [0, 1]),
+    )
+    for chance, bayes, top, ticks in cases:
+        figure, ax = plt.subplots()
+        reference = {"chance": {"value": chance}, "bayes": {"value": bayes}}
+        pages.risk_axis(ax, pages.reference_lines(ax, reference))
+        assert ax.get_ylim() == pytest.approx((0, top))
+        assert list(ax.get_yticks()) == ticks
+        plt.close(figure)
+
+
+def test_a_regression_stream_panel_draws_targets(pages: ModuleType) -> None:
+    """The stream panel's height is the target, filled by the input's sign,
+    and the targets of each sign center on its line."""
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import StepPatch
+
+    spec = pages.SETTINGS["periodic-regression"]
+    X, y, t = spec["generator"](spec["n_steps"], **spec["params"], random_state=0)
+    figure, ax = plt.subplots()
+    pages.draw_tasks(ax, "periodic-regression")
+    hollow, filled = (np.asarray(c.get_offsets())[:, 1] for c in ax.collections)
+    np.testing.assert_allclose(filled, y[X[:, 0] > 0])
+    np.testing.assert_allclose(hollow, y[X[:, 0] < 0])
+    assert ax.get_ylabel() == "Target"
+    lines = [p for p in ax.patches if isinstance(p, StepPatch)]
+    signs = np.where((t - 1) // 10 % 2, -1, 1)
+    for line, side in zip(lines, (-1, 1), strict=True):
+        keep = X[:, 0] * side > 0
+        values, edges, _ = line.get_data()
+        drawn = values[np.searchsorted(edges, t[keep]) - 1]
+        np.testing.assert_allclose(drawn, side * signs[keep] * 1.5 * 0.6514)
+        gaps = y[keep] - drawn
+        # Each gap has a standard deviation of about 0.2, so the mean's is 0.015.
+        assert abs(gaps.mean()) < 0.06
+    assert ax.patches
+    plt.close(figure)
+
+
 def test_size_labels_name_parameters_or_tree_values(pages: ModuleType) -> None:
     """A legend size reads in thousands, as parameters for a network and as
     tree values for a forest."""

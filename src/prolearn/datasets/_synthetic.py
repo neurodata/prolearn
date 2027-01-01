@@ -64,6 +64,7 @@ def _check_checkpoints(checkpoints: Sequence[int], n_steps: int) -> NDArray[np.i
 
 
 Stream = tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64]]
+RegressionStream = tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.int64]]
 
 
 def _future_index(
@@ -95,15 +96,18 @@ def _future_index(
 
 
 def _draw_stream(
-    draw: Callable[[NDArray[np.int64]], tuple[NDArray[np.float64], NDArray[np.int64]]],
+    draw: Callable[[NDArray[np.int64]], tuple[NDArray[np.float64], NDArray[Any]]],
     n_steps: int,
     samples_per_step: SamplesPerStep,
     index: tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.int64]] | None,
     rng: np.random.Generator,
-) -> Stream | tuple[NDArray[np.float64], NDArray[np.int64], NDArray[np.int64], Futures]:
+) -> (
+    tuple[NDArray[np.float64], NDArray[Any], NDArray[np.int64]]
+    | tuple[NDArray[np.float64], NDArray[Any], NDArray[np.int64], Futures]
+):
     """Draw the stream, then its futures if ``index`` asks for them.
 
-    ``draw`` maps each sample's step to its inputs and labels. The stream's
+    ``draw`` maps each sample's step to its inputs and labels, or targets. The stream's
     counts and samples are drawn from ``rng`` before the futures', so the
     stream does not depend on whether futures are asked for.
     """
@@ -123,6 +127,14 @@ def _draw_stream(
         "future": future,
     }
     return X, y, t, futures
+
+
+def _two_intervals(
+    shape: tuple[int, ...], rng: np.random.Generator
+) -> NDArray[np.float64]:
+    """Inputs uniform on [-2, -1] and [1, 2], as the switching streams draw them."""
+    sign = np.where(rng.random(shape) < 0.5, -1.0, 1.0)
+    return sign * (1.0 + rng.random(shape))
 
 
 @overload
@@ -298,10 +310,105 @@ def make_periodic(
     def draw(
         steps: NDArray[np.int64],
     ) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
-        sign = np.where(rng.random(steps.shape) < 0.5, -1.0, 1.0)
-        x = sign * (1.0 + rng.random(steps.shape))
+        x = _two_intervals(steps.shape, rng)
         task = (steps - 1) // period % 2
         return x[:, None], (x > 0).astype(np.int64) ^ task
+
+    return _draw_stream(draw, n_steps, samples_per_step, index, rng)
+
+
+@overload
+def make_periodic_regression(
+    n_steps: int,
+    period: int = ...,
+    slope: float = ...,
+    noise: float = ...,
+    *,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: None = ...,
+    horizon: None = ...,
+    n_futures: None = ...,
+    random_state: int | np.random.Generator | None = ...,
+) -> RegressionStream: ...
+
+
+@overload
+def make_periodic_regression(
+    n_steps: int,
+    period: int = ...,
+    slope: float = ...,
+    noise: float = ...,
+    *,
+    samples_per_step: SamplesPerStep = ...,
+    checkpoints: Sequence[int],
+    horizon: int,
+    n_futures: int,
+    random_state: int | np.random.Generator | None = ...,
+) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.int64], Futures]: ...
+
+
+def make_periodic_regression(
+    n_steps: int,
+    period: int = 20,
+    slope: float = 0.6514,
+    noise: float = 0.1,
+    *,
+    samples_per_step: SamplesPerStep = 1,
+    checkpoints: Sequence[int] | None = None,
+    horizon: int | None = None,
+    n_futures: int | None = None,
+    random_state: int | np.random.Generator | None = None,
+) -> (
+    RegressionStream
+    | tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.int64], Futures]
+):
+    r"""Draw a regression stream whose slope flips every ``period`` steps.
+
+    :doc:`The switching regression page </settings/switching-regression>`
+    defines it. For any weights over the future, the Bayes risk under the
+    squared error is ``noise ** 2``. Always predicting 0, the mean of
+    :math:`y_t` given :math:`x_t` when time is ignored, scores
+    ``7 / 3 * slope ** 2 + noise ** 2``. At the defaults that is 1, to 3 places, the
+    variance of :math:`y_t`.
+
+    Parameters
+    ----------
+    n_steps : int
+        The number of steps :math:`T`.
+    period : int, default=20
+        The number of steps :math:`T_{\mathrm{p}}` between switches.
+    slope : float, default=0.6514
+        The slope :math:`\beta` of task 0. Task 1's is its opposite.
+    noise : float, default=0.1
+        The standard deviation :math:`\sigma` of the Gaussian noise.
+    samples_per_step, checkpoints, horizon, n_futures, random_state
+        As for :func:`make_periodic`.
+
+    Returns
+    -------
+    X : ndarray of shape (n_samples, 1)
+        The inputs, one row per sample.
+    y : ndarray of shape (n_samples,)
+        The targets, real numbers.
+    t, futures
+        As for :func:`make_periodic`.
+    """
+    n_steps = _check_count("n_steps", n_steps)
+    period = _check_count("period", period)
+    if isinstance(slope, bool) or not np.isfinite(slope):
+        raise ValueError(f"slope must be a finite number, not {slope!r}")
+    if isinstance(noise, bool) or not np.isfinite(noise) or noise < 0:
+        raise ValueError(f"noise must be a finite number >= 0, not {noise!r}")
+    samples_per_step = _check_samples_per_step(samples_per_step)
+    index = _future_index(checkpoints, horizon, n_futures, n_steps)
+    rng = np.random.default_rng(random_state)
+
+    def draw(
+        steps: NDArray[np.int64],
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        x = _two_intervals(steps.shape, rng)
+        sign = 1.0 - 2.0 * ((steps - 1) // period % 2)
+        return x[:, None], sign * slope * x + noise * rng.standard_normal(steps.shape)
 
     return _draw_stream(draw, n_steps, samples_per_step, index, rng)
 

@@ -18,6 +18,7 @@ from prolearn.datasets import (
     make_linear_drift,
     make_periodic,
     make_periodic_drift,
+    make_periodic_regression,
     make_xor_trunk,
     xor_trunk_bayes_risk,
 )
@@ -71,6 +72,11 @@ GENERATORS: dict[str, tuple[Any, dict[str, Any], dict[str, Any]]] = {
             "random_state": 7,
         },
         {"checkpoints": [0, 50], "horizon": 200, "n_futures": 20},
+    ),
+    "periodic-regression": (
+        make_periodic_regression,
+        {"n_steps": 30, "period": 5, "random_state": 3},
+        {"checkpoints": [0, 25], "horizon": 7, "n_futures": 3},
     ),
     "linear-drift": (
         make_linear_drift,
@@ -356,6 +362,7 @@ class _NegativeCounts:
     [
         make_bernoulli,
         make_periodic,
+        make_periodic_regression,
         make_linear_drift,
         make_periodic_drift,
         make_xor_trunk,
@@ -375,6 +382,7 @@ def test_fixed_count_per_step(make: Any) -> None:
     [
         make_bernoulli,
         make_periodic,
+        make_periodic_regression,
         make_linear_drift,
         make_periodic_drift,
         make_xor_trunk,
@@ -966,3 +974,64 @@ def test_hierarchical_markov_invalid_period(
     """An odd, zero or non-integer period raises."""
     with pytest.raises(error):
         make_hierarchical_markov(10, period)
+
+
+@given(
+    n_steps=st.integers(1, 60),
+    period=st.integers(1, 20),
+    slope=st.floats(-3, 3),
+    seed=st.integers(0, 2**32 - 1),
+)
+def test_periodic_regression_slope_flips(
+    n_steps: int, period: int, slope: float, seed: int
+) -> None:
+    """Without noise, each target is the input times the slope, with its sign
+    flipped in odd blocks, in the stream and the futures."""
+    X, y, t, futures = with_futures(
+        make_periodic_regression,
+        n_steps=n_steps,
+        period=period,
+        slope=slope,
+        noise=0.0,
+        checkpoints=[0, n_steps],
+        horizon=period + 2,
+        n_futures=2,
+        random_state=seed,
+    )
+    for inputs, targets, steps in (
+        (X, y, t),
+        (futures["X"], futures["y"], futures["t"]),
+    ):
+        sign = np.where((steps - 1) // period % 2 == 0, 1.0, -1.0)
+        np.testing.assert_allclose(targets, sign * slope * inputs[:, 0])
+        assert np.all((np.abs(inputs) >= 1) & (np.abs(inputs) <= 2))
+    assert y.dtype == np.float64
+
+
+def test_periodic_regression_levels() -> None:
+    """At the defaults, predicting 0 scores 1 and the true slope scores 0.01,
+    the levels the setting records."""
+    n = 200_000
+    X, y, t = make_periodic_regression(n, 10, random_state=0)
+    sign = np.where((t - 1) // 10 % 2 == 0, 1.0, -1.0)
+    assert np.mean(y**2) == pytest.approx(1.0, abs=0.01)
+    assert np.mean((y - 0.6514 * sign * X[:, 0]) ** 2) == pytest.approx(0.01, abs=2e-4)
+    # The best line that ignores time has no slope.
+    assert np.mean(X[:, 0] * y) / np.mean(X**2) == pytest.approx(0, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"period": 0},
+        {"slope": np.inf},
+        {"slope": True},
+        {"noise": -0.1},
+        {"noise": np.nan},
+        {"horizon": 3},
+    ],
+)
+def test_periodic_regression_invalid_arguments(kwargs: dict[str, Any]) -> None:
+    """Invalid arguments raise."""
+    with pytest.raises(ValueError, match=r"must|together"):
+        make_periodic_regression(5, **kwargs)
