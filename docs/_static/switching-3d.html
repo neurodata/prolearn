@@ -76,9 +76,17 @@ tests/test_switching_3d.py checks it. -->
   const taskB = (t) => Math.floor((t - 1) / PERIOD) % 2 === 1;
   let [turn, tilt] = VIEWS[0], drag = null;
 
+  // The scale at which the turned box, and a margin for its labels, fits.
+  function scale() {
+    const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
+    const across = 1.9 * c + s, away = 1.9 * s + c;
+    const up = Math.abs(Math.cos(tilt)) + away * Math.abs(Math.sin(tilt));
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    return Math.min(w / 5.4, h / 2.9, (w / 2 - 20) / across, (h / 2 - 28) / up);
+  }
   // The screen position and depth of a point.
   function project(t, x, y) {
-    const w = canvas.clientWidth, h = canvas.clientHeight, k = Math.min(w / 5.4, h / 2.9);
+    const w = canvas.clientWidth, h = canvas.clientHeight, k = scale();
     const a = (t - (STEPS + 1) / 2) / (STEPS / 2) * 1.9, b = x / 2, c = y / 2;
     const across = a * Math.cos(turn) - b * Math.sin(turn);
     const away = a * Math.sin(turn) + b * Math.cos(turn);

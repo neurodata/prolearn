@@ -8,12 +8,12 @@ With time as an input, an MLP that predicts a real number approaches the Bayes r
 
 _The first 40 steps of a stream with four samples per step. Drag to rotate. Each sheet is the true mean target. Task A's is solid, with filled samples. Task B's is dashed, with hollow samples, and tilts the other way._
 
-Seen along the time axis, the two tasks' sheets cross, so the same input has two targets, one the negative of the other. Without time, the best prediction is their mean, 0.
+Seen along the time axis, the two tasks' sheets cross, so they give the same input opposite mean targets. Without time, the best prediction is halfway between, 0.
 
 ```{include} figures/r9-regression.inc
 ```
 
-Pro-MLP starts at chance and stays near it at first. It then falls steeply, and keeps falling more slowly to the end, still above the Bayes risk. MLP stays on the chance line.
+Pro-MLP starts at chance and stays near it at first. It then falls steeply, and keeps falling more slowly to the end, still above the Bayes risk. MLP stays on the chance line. Each picks its number of epochs on held-out steps: Pro-MLP on the latest 20% so far, and MLP on a random 20%.
 
 **Reproduce.**
 
