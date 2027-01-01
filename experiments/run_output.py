@@ -15,9 +15,10 @@ the package. A run's folder is ``<root>/<setting>/<arm>/seed<N>/``:
 - ``metrics.jsonl`` holds one line per checkpoint, the checkpoint's record as
   the entry's ``series`` holds it.
 - ``predictions.jsonl`` holds one line per checkpoint, ``{"t": ...,
-  "predictions": [...], "instantaneous": [...]}``, with the prediction, a
-  label or a number, for each future drawn from ``t``, in the order of the
-  futures' rows, and of each sample of step ``t``, or ``null`` when the step has no instantaneous
+  "predictions": [...], "instantaneous": [...]}``, with the prediction, a label
+  or a number, for each future drawn from ``t``, in the order of the futures'
+  rows, and of each sample of step ``t``, or ``null`` when the step has no
+  instantaneous
   risk. The labels come from the setting and the seed, so any error-based
   metric can be computed again without a rerun.
 - ``checkpoints/`` is the run's `run_folder.RunFolder`, which saves each
