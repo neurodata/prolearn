@@ -9,6 +9,7 @@ from typing import Any, Self
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+from sklearn.utils import assert_all_finite
 
 from prolearn._state import load_state, save_state
 from prolearn._validation import (
@@ -268,6 +269,9 @@ class TorchMLPClassifier(TorchBase):
             time = np.asarray(phi, dtype=np.float64)
             if time.ndim != 2 or time.shape[0] != inputs.shape[0]:
                 raise ValueError("phi must be two-dimensional, one row per sample")
+        # As scikit-learn's estimators do, before any state changes.
+        assert_all_finite(inputs, input_name="X")
+        assert_all_finite(time, input_name="phi")
         return inputs, time
 
     def partial_fit(
@@ -302,6 +306,11 @@ class TorchMLPClassifier(TorchBase):
         -------
         TorchMLPClassifier
             This model.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` or ``phi`` holds NaN or infinity.
         """
         inputs, time = self._check(X, phi)
         labels = np.asarray(y)
@@ -529,6 +538,11 @@ class TorchMLPClassifier(TorchBase):
         -------
         TorchMLPClassifier
             This model.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` or ``phi`` holds NaN or infinity.
         """
         self._check_min_iter()
         inputs, time = self._check(X, phi)
@@ -635,6 +649,11 @@ class TorchMLPClassifier(TorchBase):
         -------
         ndarray of shape (n_samples, n_classes)
             The probabilities, in the order of ``classes_``.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` or ``phi`` holds NaN or infinity.
         """
         torch = self._import_torch()
         if not hasattr(self, "classes_"):
@@ -659,6 +678,11 @@ class TorchMLPClassifier(TorchBase):
         -------
         ndarray of shape (n_samples,)
             The predicted labels.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` or ``phi`` holds NaN or infinity.
         """
         proba = self.predict_proba(X, phi=phi)
         return self.classes_[np.argmax(proba, axis=1)]

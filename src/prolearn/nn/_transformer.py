@@ -676,6 +676,11 @@ class TorchTransformerClassifier(_ContextClassifier):
         -------
         ndarray of shape (n_samples, n_classes)
             The probabilities, in the order of ``classes_``.
+
+        Raises
+        ------
+        ValueError
+            If ``X`` holds NaN or infinity.
         """
         torch = self._import_torch()
         if not hasattr(self, "classes_"):

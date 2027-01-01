@@ -1,0 +1,1 @@
+`TorchMLPClassifier`, `TorchGRUClassifier` and `TorchTransformerClassifier` refuse NaN and infinity in `X`, and the MLP in `phi`, with a `ValueError`, as scikit-learn's estimators do. Before, one NaN in the training samples made every prediction NaN, with no error.
