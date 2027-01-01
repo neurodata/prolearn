@@ -1577,6 +1577,27 @@ def test_a_500_epoch_arm_runs_with_no_early_stopping(
     assert run["early_stopping"] is False
 
 
+@pytest.mark.slow
+def test_only_the_online_mlps_stop_by_the_cross_entropy(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The online MLPs are built with, and record, the cross-entropy as their
+    held-out loss, and the batch MLPs the 0-1 loss."""
+    pytest.importorskip("torch")
+    built: list[str] = []
+
+    def evaluate(learner: Any, *a: Any, **k: Any) -> Any:
+        built.append(learner.estimator.validation_loss)
+        return [{"t": 0}]
+
+    monkeypatch.setattr(script, "evaluate_over_time", evaluate)
+    git: dict[str, Any] = {"sha": None, "dirty": None}
+    setting = script.SETTINGS["periodic-poisson"]
+    arms = ("online-mlp-harmonic", "online-mlp", "batch-mlp-harmonic", "batch-mlp")
+    runs = [script.run(setting, arm, 0, git)["validation_loss"] for arm in arms]
+    assert runs == built == ["log_loss"] * 2 + ["zero_one_loss"] * 2
+
+
 def test_setting_arms_match_the_settings(script: ModuleType) -> None:
     """``arms.py`` names the same settings as ``SETTINGS``, and every arm it
     lists, or runs only when named, is defined in ``ARMS``."""
