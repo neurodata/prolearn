@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from _helpers import ROOT
-from check_results import problems
+from check_results import on_base, problems
 
 ARM = Path("results") / "periodic-poisson" / "batch-mlp"
 SEEDS = range(5)
@@ -133,6 +133,60 @@ def test_a_tree_from_the_pull_request_fails(repo: Path) -> None:
     commit(repo, "publish")
     assert all("is not on main" in line for line in check(repo))
     assert len(check(repo)) == len(SEEDS)
+
+
+def test_a_tree_that_differs_in_results_alone_passes(repo: Path) -> None:
+    """Runs of code on main pass when other results merged meanwhile."""
+    (repo / "results").mkdir()
+    (repo / "results" / "other.json").write_text("{}")
+    commit(repo, "other results")
+    tree = git(repo, "rev-parse", "HEAD^{tree}")
+    assert tree != main_tree(repo)
+    publish(repo, tree)
+    commit(repo, "publish")
+    assert check(repo) == []
+
+
+def test_results_do_not_excuse_other_changes(repo: Path) -> None:
+    """A tree that differs in results/ and in code is not on main."""
+    (repo / "results").mkdir()
+    (repo / "results" / "other.json").write_text("{}")
+    (repo / "code.py").write_text("x = 2\n")
+    commit(repo, "results and unreviewed code")
+    publish(repo, git(repo, "rev-parse", "HEAD^{tree}"))
+    commit(repo, "publish")
+    assert len(check(repo)) == len(SEEDS)
+
+
+def test_a_folder_named_results_elsewhere_counts(repo: Path) -> None:
+    """Only the top-level results/ is left out."""
+    (repo / "src" / "results").mkdir(parents=True)
+    (repo / "src" / "results" / "code.py").write_text("x = 2\n")
+    commit(repo, "unreviewed code")
+    publish(repo, git(repo, "rev-parse", "HEAD^{tree}"))
+    commit(repo, "publish")
+    assert len(check(repo)) == len(SEEDS)
+
+
+def test_a_squashed_branch_s_tree_is_fetched(repo: Path, tmp_path: Path) -> None:
+    """A tree this clone lacks is fetched from origin by its hash."""
+    (repo / "results").mkdir()
+    (repo / "results" / "other.json").write_text("{}")
+    commit(repo, "other results")
+    tree = git(repo, "rev-parse", "HEAD^{tree}")
+    git(repo, "config", "uploadpack.allowAnySHA1InWant", "true")
+    clone = tmp_path / "clone"
+    url = f"file://{repo}"
+    git(tmp_path, "clone", "-q", "--single-branch", "-b", "main", url, str(clone))
+    trees = [main_tree(repo)]
+    assert not (clone / "results").exists()
+    assert on_base(clone, tree, trees)
+
+
+@pytest.mark.parametrize("tree", [None, 3, "", "HEAD", "--upload-pack=x", "f" * 40])
+def test_a_tree_that_is_no_known_hash_fails(repo: Path, tree: object) -> None:
+    """A run that names no tree, or one that nobody has, is refused."""
+    assert not on_base(repo, tree, [main_tree(repo)])
 
 
 def test_an_invalid_result_fails(repo: Path) -> None:

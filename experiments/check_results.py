@@ -9,7 +9,9 @@ and leaves in place, ``results/<setting>/<arm>/``, must have:
 - every seed finished, with a record at every planned checkpoint, and no
   ``failed.json``,
 - each run's ``tree`` the tree of a commit in the target branch's history,
-  ``--base``, not of the pull request's own commits,
+  ``--base``, not of the pull request's own commits. ``results/`` may
+  differ, since no run reads it: a publish that merges while the code is in
+  review changes nothing a run depends on,
 - its runs valid against the result schema.
 
 A pull request that removes a whole arm passes: the arm is gone, not
@@ -28,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -46,6 +49,34 @@ def git(root: Path, *args: str) -> str:
     ).stdout
 
 
+def code(root: Path, tree: str) -> frozenset[str]:
+    """The top-level entries of ``tree``, each with its hash, but ``results/``."""
+    entries = git(root, "ls-tree", "-z", tree).split("\0")
+    return frozenset(e for e in entries if e and e.split("\t", 1)[1] != FOLDER)
+
+
+def on_base(root: Path, tree: object, trees: Iterable[str]) -> bool:
+    """Whether ``tree`` is one of ``trees``, or differs from one in ``results/`` alone.
+
+    A squash merge leaves the tree of the branch it merged on no branch, so a
+    tree missing here is fetched from ``origin`` by its hash. One that cannot
+    be fetched is not on the base.
+    """
+    if not isinstance(tree, str) or not re.fullmatch(r"[0-9a-f]{40}", tree):
+        return False
+    if tree in trees:
+        return True
+    try:
+        try:
+            ran = code(root, tree)
+        except subprocess.CalledProcessError:
+            git(root, "fetch", "-q", "--no-tags", "origin", tree)
+            ran = code(root, tree)
+    except subprocess.CalledProcessError:
+        return False
+    return any(code(root, other) == ran for other in trees)
+
+
 def touched_arms(root: Path, base: str) -> set[tuple[str, str]]:
     """Each ``(setting, arm)`` with a file the pull request changes."""
     fork = git(root, "merge-base", base, "HEAD").strip()
@@ -60,7 +91,9 @@ def touched_arms(root: Path, base: str) -> set[tuple[str, str]]:
 
 def problems(root: Path, base: str, seeds: Iterable[int] = SEEDS) -> list[str]:
     """What is wrong with each arm the pull request changes and keeps."""
-    trees = set(git(root, "log", "--format=%T", base).split())
+    # Newest first, so a recent run's tree is found soon.
+    trees = list(dict.fromkeys(git(root, "log", "--format=%T", base).split()))
+    known: dict[str, bool] = {}
     found = []
     for setting, arm in sorted(touched_arms(root, base)):
         folder = root / FOLDER / setting / arm
@@ -91,7 +124,9 @@ def problems(root: Path, base: str, seeds: Iterable[int] = SEEDS) -> list[str]:
             if expected is None or any(seed != expected for seed in recorded):
                 found.append(f"{where}: its run records seed {recorded}")
             tree = config.get("tree") if isinstance(config, dict) else None
-            if tree not in trees:
+            if str(tree) not in known:
+                known[str(tree)] = on_base(root, tree, trees)
+            if not known[str(tree)]:
                 found.append(f"{where}: tree {tree} is not on {base}")
         try:
             result = read_runs(root, setting, arms=[arm])
