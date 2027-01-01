@@ -47,8 +47,9 @@ def arguments(learner: type[Any]) -> set[str]:
 )
 def test_params_are_the_arguments_and_clone_copies_them(learner: type[Any]) -> None:
     """``get_params`` names each argument of ``__init__``, ``set_params``
-    sets each and returns the object, an unknown name is refused before any
-    is set, and ``clone`` makes an unfitted learner with the same ones."""
+    sets each and returns the object, an unknown name of the learner's own is
+    refused before any is set, and ``clone`` makes an unfitted learner with
+    the same ones."""
     from sklearn.base import clone
 
     model = make(learner)
@@ -97,6 +98,18 @@ def test_nested_names_apply_to_a_parameter_set_in_the_same_call() -> None:
     model.set_params(estimator__max_iter=5, estimator=new)
     assert model.estimator is new
     assert (old.max_iter, new.max_iter) == (3, 5)
+
+
+def test_a_refused_nested_name_keeps_the_parameters_already_set() -> None:
+    """The new estimator checks its own names once it is in place, as in
+    scikit-learn, so it stays when it refuses one."""
+    from sklearn.ensemble import AdaBoostClassifier
+
+    new = HistGradientBoostingClassifier()
+    for model in (ProspectiveClassifier(None), AdaBoostClassifier()):
+        with pytest.raises(ValueError, match="invalid parameter 'nothing'"):
+            model.set_params(estimator=new, estimator__nothing=1)
+        assert model.get_params(deep=False)["estimator"] is new
 
 
 def test_nesting_goes_two_deep() -> None:

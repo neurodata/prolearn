@@ -54,6 +54,10 @@ class ParamsMixin:
     def set_params(self, **params: Any) -> Self:
         """Set parameters, as scikit-learn does.
 
+        An unknown name of this object's own is refused before any parameter
+        is set. A nested name is checked by the parameter it belongs to, after
+        this object's own are set, so a refused one leaves those changed.
+
         Parameters
         ----------
         **params
