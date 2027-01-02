@@ -23,7 +23,7 @@ These rules apply to every agent working in this repo, from any lab. Read them b
 
 ## Running experiments
 
-- Run arms only through `runboard launch`, with neurodata/prolearn-dev's `experiments/launch.py`: `uv run --no-project ~/github/prolearn-dev/experiments/launch.py SETTING ARM... --seeds 0-4 --host skipjack`. It runs a snapshot of the checkout's working tree. No commit, review, issue or pull request is needed before a run.
+- Run arms only through `runboard launch`, with neurodata/prolearn-dev's `experiments/launch.py`: `uv run --no-project ~/github/prolearn-dev/experiments/launch.py SETTING ARM... --seeds 0-4 --host skipjack`. It runs a snapshot of the checkout's last commit, with the working tree's changes to the files that `experiments/run-paths` lists. It names every other changed file that it leaves out. No commit, review, issue or pull request is needed before a run.
 - Run on Skipjack by default. Run on the Mac, `--host mac`, only when the maintainer says to run locally. Skipjack's login needs the maintainer's MFA, and its shared socket often drops: check `ssh -O check skipjack` before each Skipjack step. If it is down, ask the maintainer to log in. Do not fall back to the Mac.
 - Each arm gets five seeds, `--seeds 0-4`, and counts as complete only when all five finish. Publish an arm only when it is complete, with every seed, good or bad.
 - After a Skipjack sweep, check `sacct` before assuming its runs finished.

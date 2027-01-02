@@ -475,3 +475,64 @@ def test_quadrant_height_orders_the_generators_quadrants(pages: ModuleType) -> N
     ``k`` gives band ``k`` label 0 and band ``k + 1`` label 1."""
     X = [[-1.5, 1.2], [-1.2, -1.5], [1.5, -1.2], [1.2, 1.5]]
     assert np.floor(pages.quadrant_height(np.array(X))).tolist() == [0, 1, 2, 3]
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2), (1, 2, 0)])
+def test_the_control_figure_draws_the_middle_seed_and_the_levels(
+    pages: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    order: tuple[int, ...],
+) -> None:
+    """The control figure draws the best policy's path, the path of the seed in
+    the middle by loss after the warm-up, and the median loss as the runs hold
+    it, with the three levels."""
+    import matplotlib.pyplot as plt
+
+    n_steps, grid = 1000, [100, 500, 1000]
+    # Seed 1 is in the middle only by mean loss after the warm-up. Seed 0 is by
+    # the mean over every checkpoint, and seed 2 by the first or the last one.
+    losses = ((0.0, -0.6, -0.4), (9.0, -0.2, -1.8), (0.5, -1.6, -1.4))
+    runs = [
+        {
+            "algorithm": "DQN",
+            "family": "online MLP",
+            "seed": seed,
+            "checkpoints": grid,
+            "positions": [seed] * n_steps,
+            "series": [
+                {"t": t, "prospective_risk": risk}
+                for t, risk in zip(grid, risks, strict=True)
+            ],
+        }
+        for seed, risks in ((seed, losses[seed]) for seed in order)
+    ]
+    reference = {"bayes": {"value": -2.4}, "chance": {"value": -0.35}}
+
+    def arm_result(root: Path, setting: str, arm: str) -> dict[str, Any]:
+        return {"runs": runs, "reference": reference}
+
+    monkeypatch.setattr(pages, "arm_result", arm_result)
+    (page,) = [p for p in pages.PAGES if p.slug == "control"]
+    figure, note, drawn = pages.draw_control(tmp_path, page.figures[0])
+    assert drawn == {"foraging": ["dqn"]}
+    assert "3 seeds" in note
+    top, middle, bottom = figure.axes
+    best = list(top.get_lines()[0].get_ydata())
+    assert best[0] == 1
+    assert set(best[:40]) == {1, 2, 3, 4, 5}
+    assert set(middle.get_lines()[0].get_ydata()) == {1}
+    *levels, curve = bottom.get_lines()
+    assert [line.get_ydata()[0] for line in levels] == pytest.approx(
+        [-0.35, -1.2424, -2.4], abs=1e-4
+    )
+    assert list(curve.get_ydata()) == [0.5, -0.6, -1.4]
+    plt.close(figure)
+
+
+def test_a_control_figure_with_no_runs_is_not_drawn(
+    pages: ModuleType, tmp_path: Path
+) -> None:
+    """Before its runs land, a control figure is absent and its page says so."""
+    (page,) = [p for p in pages.PAGES if p.slug == "control"]
+    assert pages.draw_control(tmp_path, page.figures[0]) == (None, "", {"foraging": []})
