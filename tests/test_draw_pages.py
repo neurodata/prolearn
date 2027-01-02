@@ -118,7 +118,7 @@ def test_trees_and_forecasters_have_no_weight_count(pages: ModuleType) -> None:
     assert pages.weight_count(run(family="batch DeepAR")) is None
     for family in ("online ARF", "batch YDF"):
         tree = run(family=family, series=[{"parameters": {"value": 7}}])
-        assert pages.size_of(tree) == (7.0, True)
+        assert pages.size_of(tree, "periodic-single") == (7.0, True)
 
 
 @pytest.mark.slow
@@ -365,6 +365,13 @@ def test_weight_counts_read_the_settings_inputs(pages: ModuleType) -> None:
     mlp = run(family="batch MLP", hidden_layer_sizes=[52])
     assert pages.weight_count(mlp) == 2 * 52 + 53 * 2
     assert pages.weight_count(mlp, "hierarchical-markov") == 3 * 52 + 53 * 2
+
+
+def test_a_size_reads_the_settings_outputs(pages: ModuleType) -> None:
+    """A size figure counts a regressor's one output, as its runs record."""
+    mlp = run(family="batch MLP", hidden_layer_sizes=[32, 32])
+    assert pages.size_of(mlp, "periodic-regression") == (1153.0, False)
+    assert pages.size_of(mlp, "periodic-single") == (1186.0, False)
 
 
 def test_hierarchical_markov_is_not_shaded(pages: ModuleType) -> None:
