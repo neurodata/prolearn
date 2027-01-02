@@ -180,3 +180,26 @@ def test_main_draws_png_and_svg(
     out = capsys.readouterr().out
     assert "a0 | n=2" in out
     assert not math.isnan(float(out.split("gap ")[2].split()[0]))
+
+
+def test_control_arms_vary_by_their_layers_and_show_costs(tmp_path: Path) -> None:
+    """Where an agent went is no parameter, a list of layers can be an axis,
+    and costs are drawn as they are, not in percent."""
+    for name, layers, cost in (("a", [32, 32], -1.25), ("b", [64], -1.0)):
+        write_run(
+            tmp_path, name, 0, {"hidden_layer_sizes": layers, "positions": layers}, cost
+        )
+        path = tmp_path / "s" / name / "seed0" / "config.json"
+        config = json.loads(path.read_text())
+        config["setting"] = {"name": "s", "loss": "cost"}
+        config["reference"] = {"bayes": {"value": -2.4}, "chance": {"value": -0.35}}
+        path.write_text(json.dumps(config))
+    arms, reference = read_arms([tmp_path], "s")
+    (panel,) = panels(arms)
+    assert panel.col_key == "hidden_layer_sizes"
+    assert panel.row_key is None
+    assert panel.cols == [(32, 32), (64,)]
+    best, other = arms
+    assert scratch_heat.cell_text(best, best) == "-1.25\nbest\nn=1"
+    assert scratch_heat.cell_text(other, best) == "-1.00\n+0.25\nn=1"
+    scratch_heat.draw([panel], reference, tmp_path / "heat")

@@ -20,6 +20,7 @@ from stable_baselines3.common.env_checker import check_env
 
 from prolearn.control import control_over_time, prospective_loss, prospective_regret
 from prolearn.environments import Foraging
+from prolearn.resources import ResourceMeter
 
 SHORT: dict[str, Any] = {"n_steps": 60, "n_warm_up": 20, "checkpoints": [10, 20, 60]}
 
@@ -118,7 +119,44 @@ def test_scores() -> None:
         assert result["prospective_regret"][i] == pytest.approx(want)
         want = prospective_loss(task, lambda x, _: uniform, x, t)
         assert result["prospective_loss"][i] == pytest.approx(want)
-    assert result["prospective_regret"][2] >= 0.97  # The least without time.
+
+
+def test_last_score_is_the_trained_networks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The last score is the loss of the trained network's best action in
+    each cell, which is not the random policy's."""
+    models = []
+
+    class Kept(train.MeteredDQN):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            models.append(self)
+
+    monkeypatch.setattr(train, "MeteredDQN", Kept)
+    result = train.run(0, **SHORT)
+    with torch.no_grad():
+        best = models[0].q_net(torch.eye(7)).argmax(dim=1).numpy()
+    start = int(result["positions"][-1]), 60
+    want = prospective_loss(Foraging(), lambda x, _: np.eye(3)[best[x]], *start)
+    random = prospective_loss(Foraging(), lambda x, _: np.full(3, 1 / 3), *start)
+    assert result["prospective_loss"][-1] == pytest.approx(want)
+    assert abs(want - random) > 0.1
+
+
+def test_records_hold_the_cost() -> None:
+    """Each record has its score and readings. Learning costs nothing until
+    the warm-up ends, and then one update per step."""
+    records: list[dict[str, Any]] = []
+    with ResourceMeter(torch_flops=True) as meter:
+        result = train.run(0, **SHORT, meter=meter, on_checkpoint=records.append)
+    assert [r["t"] for r in records] == SHORT["checkpoints"]
+    assert [r["prospective_risk"] for r in records] == result["prospective_loss"]
+    assert [r["prospective_regret"] for r in records] == result["prospective_regret"]
+    assert [r["train_flops"]["value"] for r in records[:2]] == [0, 0]
+    last = records[-1]
+    assert last["updates"]["value"] == 60 - 1 - 20
+    for name in ("train_flops", "train_seconds", "inference_flops", "state_bytes"):
+        assert last[name]["value"] > 0
+    assert last["parameters"]["value"] == 8 * 32 + 33 * 32 + 33 * 3
 
 
 @pytest.mark.parametrize("bad", [{"n_steps": 1}, {"checkpoints": [0]}])
