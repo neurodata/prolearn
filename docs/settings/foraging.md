@@ -41,6 +41,6 @@ The best policy that sees only the position goes to the nearer patch and stays. 
 (prospective-regret)=
 **Regret.** The prospective regret is the loss minus the least possible from the same cell and step, $\ell_{t}(\pi_{t}) - \min_{\pi} \ell_{t}(\pi)$. The least possible loss depends on where the agent is at the checkpoint, from −2.44 to −2.22 over the cells and phases, so the loss varies a little for that reason alone, and the regret does not.
 
-**The run** lasts $T = 1000$ steps, scored every 50. An agent moves at random for the first 200. It first fits at step 200, then at every step before it acts.
+**The run** lasts $T = 1000$ steps, scored every 10. An agent moves at random for the first 200. It first fits at step 200, then at every step before it acts.
 
 **Use it.** {class}`prolearn.environments.Foraging` is the task. {func}`prolearn.control.control_over_time` runs any agent with two methods, `fit(positions, actions, costs)` and `policy(x, t)`, and returns its prospective loss at each checkpoint, and its regret. {class}`prolearn.control.Agent` defines both.

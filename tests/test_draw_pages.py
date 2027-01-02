@@ -486,6 +486,9 @@ def test_the_control_figure_draws_the_middle_seed_and_the_levels(
     import matplotlib.pyplot as plt
 
     n_steps, grid = 1000, [100, 500, 1000]
+    # Seed 1 is in the middle only by mean loss after the warm-up. Seed 0 is by
+    # the mean over every checkpoint, and seed 2 by the first or the last one.
+    losses = ((0.0, -0.6, -0.4), (9.0, -0.2, -1.8), (0.5, -1.6, -1.4))
     runs = [
         {
             "algorithm": "DQN",
@@ -493,13 +496,12 @@ def test_the_control_figure_draws_the_middle_seed_and_the_levels(
             "seed": seed,
             "checkpoints": grid,
             "positions": [seed] * n_steps,
-            # By the first checkpoint, in the warm-up, seed 0 would be middle.
             "series": [
                 {"t": t, "prospective_risk": risk}
-                for t, risk in zip(grid, (first, late, late), strict=True)
+                for t, risk in zip(grid, risks, strict=True)
             ],
         }
-        for seed, (first, late) in enumerate(((-8, -1.0), (-9, -1.2), (9, -0.5)))
+        for seed, risks in enumerate(losses)
     ]
     reference = {"bayes": {"value": -2.4}, "chance": {"value": -0.35}}
 
@@ -515,12 +517,12 @@ def test_the_control_figure_draws_the_middle_seed_and_the_levels(
     best = list(top.get_lines()[0].get_ydata())
     assert best[0] == 1
     assert set(best[:40]) == {1, 2, 3, 4, 5}
-    assert set(middle.get_lines()[0].get_ydata()) == {0}
+    assert set(middle.get_lines()[0].get_ydata()) == {1}
     *levels, curve = bottom.get_lines()
     assert [line.get_ydata()[0] for line in levels] == pytest.approx(
         [-0.35, -1.2424, -2.4], abs=1e-4
     )
-    assert list(curve.get_ydata()) == [-8, -1.0, -1.0]
+    assert list(curve.get_ydata()) == [0.5, -0.6, -1.4]
     plt.close(figure)
 
 
