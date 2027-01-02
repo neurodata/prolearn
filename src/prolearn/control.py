@@ -132,6 +132,11 @@ def prospective_regret(
         The mean regret per step.
     """
     loss = prospective_loss(environment, policy, x, t, horizon)
+    return _regret(loss, environment, x, t, horizon)
+
+
+def _regret(loss: float, environment: Foraging, x: int, t: int, horizon: int) -> float:
+    """A prospective loss minus the least possible from the same start."""
     # The two sums round differently, so the best policy could fall below 0.
     return max(loss - environment.best_cost(x, t, horizon) / horizon, 0.0)
 
@@ -201,9 +206,9 @@ def control_over_time(
             agent.fit(np.array(x), np.array(a, dtype=np.int64), np.array(y))
             policy = agent.policy
         if t in grid:
-            here = (environment, policy, x[-1], t, horizon)
-            losses.append(prospective_loss(*here))
-            regrets.append(prospective_regret(*here))
+            loss = prospective_loss(environment, policy, x[-1], t, horizon)
+            losses.append(loss)
+            regrets.append(_regret(loss, environment, x[-1], t, horizon))
         if t == n_steps:
             break
         chances = policy(x[-1], t) if t > n_warm_up else uniform

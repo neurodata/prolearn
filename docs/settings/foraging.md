@@ -34,7 +34,7 @@ with $T_{\mathrm h} = 100$ steps. Lower is better. It is exact, since it follows
 | --- | --- | --- |
 | Best policy | −2.40 | 0 |
 | Best policy that sees only the position | −1.24 | 1.16 |
-| Random moves | −0.36 | 2.04 |
+| Random moves | −0.35 | 2.04 |
 
 The best policy that sees only the position goes to the nearer patch and stays. An agent that remembers recent rewards could do better without a clock.
 

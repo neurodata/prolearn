@@ -150,7 +150,7 @@ def test_the_reference_levels() -> None:
         for policy in (to_nearer_patch, at_random)
     ]
     least = [env.best_cost(x, t, 100) / 100 for x, t in starts]
-    assert losses == pytest.approx([-1.24, -0.36], abs=0.006)
+    assert losses == pytest.approx([-1.24, -0.35], abs=0.005)
     assert [min(least), max(least)] == pytest.approx([-2.44, -2.22], abs=0.005)
     assert best == pytest.approx(2.40, abs=0.005)
     assert chance == pytest.approx(2.04, abs=0.005)
