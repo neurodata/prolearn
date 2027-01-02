@@ -48,6 +48,14 @@ An arm's name is its agent class, with prefixes and suffixes for its time featur
 | GPT-6.2 Astra | OpenAI's model at low reasoning effort, {class}`prolearn.baselines.AstraClassifier`, called through OpenAI's Responses API, whose FLOPs are unknown |
 ```
 
+**Control agents.** Each acts, and its actions change what it sees next. They run on [the foraging task](../settings/foraging.md).
+
+```{container} learners
+| Class | Agent |
+| --- | --- |
+| [PLuC](control.md) | Prospective learning with control (Bai et al. 2026), {class}`prolearn.control.ProspectiveController`. It learns where its moves lead and what each position costs at each step, and plans 5 steps ahead with both |
+```
+
 **Time features.**
 
 - **None**: it reads $x$ alone.
@@ -89,4 +97,5 @@ transformer
 in-context
 deepar
 chronos2
+control
 ```

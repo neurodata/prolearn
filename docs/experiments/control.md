@@ -12,10 +12,8 @@ When DQN starts to learn, it first does worse than moving at random, since it st
 
 **The learner** is [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3)'s DQN. It learns from a batch of 32 past steps at every step after the first 200, and takes no random actions after them. Its discount is 0.9 and its network has two hidden layers of 32. The step size, $10^{-3}$, and the 50 steps between copies of the target network come from a sweep of 9 settings on 20 other seeds.
 
-**Reproduce.** From the repository's root, for each seed from 0 to 4:
+**Reproduce.** From the repository's root:
 
 ```bash
-uv run --project baselines/dqn --locked python baselines/dqn/train.py --seed 0 --out dqn-seed0.json
+uv run --extra torch --extra plot python experiments/run_settings.py foraging --arms dqn
 ```
-
-The script scores every 50 steps, and the figure's runs every 10.

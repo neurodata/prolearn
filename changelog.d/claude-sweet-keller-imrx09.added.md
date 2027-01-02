@@ -1,0 +1,1 @@
+`prolearn.control.ProspectiveController`, prospective learning with control (PLuC): an agent that learns where its moves lead and what each position costs at each step, and plans with both, with its pseudocode page (#392)

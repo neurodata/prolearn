@@ -49,6 +49,7 @@ NOT_PARAMETERS = frozenset(
         "git",
         "environment",
         "series",
+        "positions",  # where a control run's agent went
     }
 )
 
@@ -61,6 +62,11 @@ class Arm:
     family: str
     params: dict[str, Any]
     risks: dict[int, float] = field(default_factory=dict)
+    cost: bool = False  # its risks are costs per step, not error rates
+
+    def text(self, risk: float, sign: str = "") -> str:
+        """A risk as percent, or a cost per step as it is."""
+        return f"{risk:{sign}.2f}" if self.cost else f"{100 * risk:{sign}.1f}"
 
 
 @dataclass
@@ -144,8 +150,14 @@ def read_arms(
             for level, entry in config.get("reference", {}).items():
                 if entry.get("value") is not None:
                     reference[level] = float(entry["value"])
-            params = {k: v for k, v in run.items() if k not in NOT_PARAMETERS}
-            arm = arms.setdefault(name, Arm(name, run["family"], params))
+            # A cell is found by its parameters, so a list becomes a tuple.
+            params = {
+                k: tuple(v) if isinstance(v, list) else v
+                for k, v in run.items()
+                if k not in NOT_PARAMETERS
+            }
+            cost = config.get("setting", {}).get("loss") == "cost"
+            arm = arms.setdefault(name, Arm(name, run["family"], params, cost=cost))
             arm.risks.setdefault(int(folder.name.removeprefix("seed")), risk)
     return sorted(arms.values(), key=lambda a: a.name), reference
 
@@ -218,15 +230,15 @@ def panels(arms: Sequence[Arm]) -> list[Panel]:
 
 
 def cell_text(arm: Arm, best: Arm) -> str:
-    """A cell's lines: mean risk in percent, gap to the best (SE), seeds."""
+    """A cell's lines: mean risk, gap to the best (SE), seeds."""
     if arm is best:
         note = "best"
     else:
         mean_gap, se, _ = gap(arm, best)
-        note = "" if math.isnan(mean_gap) else f"{100 * mean_gap:+.1f}"
+        note = "" if math.isnan(mean_gap) else arm.text(mean_gap, "+")
         if se is not None:
-            note += f" ({100 * se:.1f})"
-    return f"{100 * mean(arm):.1f}\n{note}\nn={len(arm.risks)}"
+            note += f" ({arm.text(se)})"
+    return f"{arm.text(mean(arm))}\n{note}\nn={len(arm.risks)}"
 
 
 def draw(
@@ -279,9 +291,13 @@ def draw(
         ax.set_title(panel.title)
         for side in ax.spines.values():
             side.set_visible(False)
-    label = (
-        f"mean risk at t = T, from Bayes {100 * low:.1f}% to chance {100 * high:.0f}%"
-    )
+    if figure_panels[0].best.cost:
+        levels = f"cost per step at t = T, from Bayes {low:.2f} to chance {high:.2f}"
+    else:
+        levels = (
+            f"risk at t = T, from Bayes {100 * low:.1f}% to chance {100 * high:.0f}%"
+        )
+    label = f"mean {levels}"
     image = axes[0, 0].images[0]
     fig.colorbar(image, ax=axes[:, 0].tolist(), label=label)
     stem.parent.mkdir(parents=True, exist_ok=True)

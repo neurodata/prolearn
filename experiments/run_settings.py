@@ -17,6 +17,8 @@ The settings, after Bai et al. (AGI 2025), and two for tuning:
   step.
 - ``xor-trunk`` and ``block-parity``: the tuning settings, with one sample
   of many inputs per step.
+- ``foraging``: the control task, where an agent acts and pays a cost. Its
+  losses are costs per step. DQN runs in its own environment.
 - ``hierarchical-markov``: Scenario 3 of De Silva et al. (NeurIPS 2024), a
   hierarchical Markov process over tasks on 2-D inputs, as their code draws
   it.
@@ -55,27 +57,33 @@ Point ``--folders`` outside the worktree, so a run outlives its worktree. Run
 the same command again after a stop, and each run picks up after its last
 saved checkpoint, and each finished run is not run again. A batch learner is
 refit to that checkpoint, and an online learner loads the state it saved
-there. ``--fresh`` starts every run over.
+there. ``--fresh`` starts every run over. A DQN run takes seconds, so it
+always starts over.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import importlib
+import json
 import os
 import subprocess
+import tempfile
 from collections.abc import Callable
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal, cast
 
 import numpy as np
-from arms import ARMS, GPU_KINDS, NAMED_ONLY, SETTING_ARMS
+from arms import ARMS, CONTROL_ARMS, GPU_KINDS, NAMED_ONLY, SETTING_ARMS
 from run_folder import RunFolder
 from run_output import RunOutput
 from scipy.stats import poisson
 
 from prolearn.baselines import (
+    _CALLER_VARIABLES,
     ARFClassifier,
     AstraClassifier,
     Chronos2Classifier,
@@ -85,6 +93,7 @@ from prolearn.baselines import (
     WorkerClassifier,
     YDFObliqueClassifier,
 )
+from prolearn.control import ProspectiveController, control_over_time
 from prolearn.datasets import (
     make_block_parity,
     make_hierarchical_markov,
@@ -95,6 +104,7 @@ from prolearn.datasets import (
     make_xor_trunk,
 )
 from prolearn.ensemble import HistGradientBoostingClassifier
+from prolearn.environments import Foraging
 from prolearn.model_selection import evaluate_over_time
 from prolearn.nn import (
     TorchGRUClassifier,
@@ -106,6 +116,7 @@ from prolearn.nn._device import resolve_device
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier, ProspectiveRegressor
 from prolearn.resources import ResourceMeter, hardware
+from prolearn.results import _validate, _validator
 from prolearn.weights import UniformWeights
 
 N_FUTURES = 100
@@ -117,6 +128,7 @@ ONLINE_RATE = 0.1
 # scores them by the cross-entropy. The batch learners keep the 0-1 loss (#281).
 ONLINE_VALIDATION_LOSS = "log_loss"
 SEEDS = range(5)
+BASELINES = Path(__file__).resolve().parents[1] / "baselines"
 FOLDERS_ENV = "PROLEARN_RUNS"
 # Where run folders go when $PROLEARN_RUNS is not set: gitignored.
 FOLDERS = Path(__file__).resolve().parents[1] / "checkpoints" / "folders"
@@ -132,7 +144,23 @@ ONLINE_QUERIES = 64
 # the time axis is linear. A setting may also give its loss, the 0-1 loss if
 # not, its Bayes and chance levels, 0 and 0.5 if not, and a batch MLP's step
 # size in place of LEARNING_RATE.
+# A control setting gives its environment in place of a generator, and its
+# checkpoints, every 10 steps, since its runs take seconds. Its Bayes and
+# chance levels are the losses of the best policy and of random moves, averaged
+# over every cell and phase.
 SETTINGS: dict[str, dict[str, Any]] = {
+    "foraging": {
+        "environment": Foraging,
+        "params": Foraging().get_params(),
+        "n_steps": 1000,
+        "n_warm_up": 200,
+        "horizon": 100,
+        "checkpoints": list(range(10, 1001, 10)),
+        "loss": "cost",
+        "bayes": -2.3967,
+        "chance": -0.3550,
+        "arms": SETTING_ARMS["foraging"],
+    },
     "periodic-poisson": {
         "generator": make_periodic,
         "params": {"period": 10},
@@ -602,7 +630,9 @@ N_INTERVALS = 10
 
 
 def checkpoints(setting: dict[str, Any]) -> list[int]:
-    """Every T/10 steps from 0 to T, 11 checkpoints."""
+    """The setting's own, or every T/10 steps from 0 to T, 11 checkpoints."""
+    if "checkpoints" in setting:
+        return setting["checkpoints"]
     n_steps = setting["n_steps"]
     if n_steps % N_INTERVALS:
         raise ValueError(f"T = {n_steps} does not split into {N_INTERVALS} intervals")
@@ -1213,6 +1243,191 @@ def run(
     return {**run_, "series": series}
 
 
+# PLuC's MLP trains for a fixed number of epochs (#392 Q16).
+PLUC_EPOCHS = 750
+PLUC_MLP: dict[str, Any] = {
+    "solver": "adamw",
+    "learning_rate_init": 3e-3,
+    "hidden_layer_sizes": (64, 64),
+    "batch_size": 64,
+    "max_iter": PLUC_EPOCHS,
+    "n_iter_no_change": PLUC_EPOCHS,
+}
+
+
+class CountedController(ProspectiveController):
+    """PLuC with an MLP, which works out the FLOPs of each fit.
+
+    Counting every operation makes a fit about six times slower, and a run has
+    800 fits. An epoch's FLOPs are proportional to its samples, so this counts
+    one epoch on one sample and multiplies.
+    """
+
+    flops_status_ = "measured"
+
+    def fit(self, positions: Any, actions: Any, costs: Any) -> CountedController:
+        """Train, and set ``flops_`` to the fit's FLOPs."""
+        super().fit(positions, actions, costs)
+        if not hasattr(self, "epoch_flops_"):
+            network = copy.deepcopy(self.estimator)
+            network.set_params(max_iter=1, n_iter_no_change=1)
+            phi = None if self.time_features is None else self.time_features.fit([1])
+            with ResourceMeter(torch_flops=True) as meter:
+                with meter.measure("learn"):
+                    network.fit(
+                        np.zeros((1, self.n_positions)),
+                        np.zeros(1),
+                        phi=None if phi is None else phi.transform([1]),
+                    )
+                self.epoch_flops_ = meter.totals()["train_flops"]["value"]
+        # The step costs have t samples and the costs-to-go t - 1.
+        samples = 2 * len(positions) - 1
+        self.flops_ = self.epoch_flops_ * self.estimator.max_iter * samples
+        return self
+
+
+def run_planner(
+    setting: dict[str, Any],
+    slug: str,
+    seed: int,
+    git: dict[str, Any],
+    output: RunOutput,
+    *,
+    fresh: bool = False,
+    last_only: bool = False,
+) -> None:
+    """Run PLuC on one seed, and write its run folder.
+
+    Each checkpoint saves the actions so far, so a stopped run resumes after
+    its last one. A run that fails leaves ``failed.json``.
+    """
+    agent = CountedController(
+        TorchMLPRegressor(**PLUC_MLP, random_state=seed), time_features(slug, setting)
+    )
+    grid = checkpoints(setting)[-1:] if last_only else checkpoints(setting)
+    run_ = {
+        **arm_fields(slug),
+        "seed": seed,
+        "checkpoints": grid,
+        "horizon": setting["horizon"],
+        "n_warm_up": setting["n_warm_up"],
+        "gamma": agent.discount,
+        "planning_horizon": agent.planning_horizon,
+        "batch_size": agent.estimator.batch_size,
+        **mlp_params(agent.estimator, "batch"),
+        "git": git,
+    }
+    with RunFolder(output.checkpoints, {"run": run_}, fresh=fresh) as saved:
+        run_ = {**run_, "git": saved.config["run"]["git"]}
+        restored = saved.finished()
+        records = [entry["record"] for entry in restored]
+
+        def checkpoint(record: dict[str, Any], actions: list[int]) -> None:
+            entry = {"record": record, "meter": meter.state_dict(), "git": git}
+            saved.save(record["t"], {**entry, "actions": actions})
+            output.checkpoint(record)
+
+        with ResourceMeter() as meter:
+            if restored:
+                meter.load_state_dict(restored[-1]["meter"])
+            output.start(run_, records)
+            try:
+                result = control_over_time(
+                    agent,
+                    setting["environment"](**setting["params"]),
+                    n_steps=setting["n_steps"],
+                    n_warm_up=setting["n_warm_up"],
+                    checkpoints=grid,
+                    horizon=setting["horizon"],
+                    random_state=seed,
+                    meter=meter,
+                    on_checkpoint=checkpoint,
+                    resume=(records, restored[-1]["actions"]) if restored else None,
+                )
+            except Exception as error:
+                output.fail(error)
+                raise
+        run_["positions"] = result["positions"].tolist()
+        others = [e["git"] for e in saved.finished() if e["git"] != run_["git"]]
+        if others:
+            run_["resumed_git"] = [
+                g for k, g in enumerate(others) if g not in others[:k]
+            ]
+    output.finish(run_)
+
+
+def run_control(
+    setting: dict[str, Any],
+    slug: str,
+    seed: int,
+    git: dict[str, Any],
+    output: RunOutput,
+    *,
+    last_only: bool = False,
+) -> None:
+    """Run one control arm on one seed, and write its run folder.
+
+    The arm's ``train.py`` runs in its own environment, and its resources and
+    its lock file are the run's. A run takes seconds, so it saves no state and
+    always starts over. One that fails, or whose output is not
+    a valid result with one record per checkpoint, leaves ``failed.json``.
+    """
+    grid = checkpoints(setting)[-1:] if last_only else checkpoints(setting)
+    plan = {
+        **arm_fields(slug),
+        "seed": seed,
+        "checkpoints": grid,
+        "horizon": setting["horizon"],
+        "n_warm_up": setting["n_warm_up"],
+        "git": git,
+    }
+    output.start(plan, [])
+    folder = BASELINES / CONTROL_ARMS[slug]
+    # Variables that would point uv or Python at this process's environment.
+    env = {k: v for k, v in os.environ.items() if k not in _CALLER_VARIABLES}
+    try:
+        with tempfile.TemporaryDirectory() as scratch:
+            out = Path(scratch) / "run.json"
+            subprocess.run(
+                [
+                    *("uv", "run", "-q", "--project", str(folder), "--locked"),
+                    *("python", str(folder / "train.py")),
+                    *("--seed", str(seed)),
+                    *("--n-steps", str(setting["n_steps"])),
+                    *("--n-warm-up", str(setting["n_warm_up"])),
+                    *("--horizon", str(setting["horizon"])),
+                    *("--checkpoints", ",".join(map(str, grid))),
+                    *("--out", str(out)),
+                ],
+                env=env,
+                check=True,
+            )
+            done = json.loads(out.read_text())
+        resources = done["resources"]
+        environment = {
+            **resources.pop("environment"),
+            "uv_lock_sha256": sha256((folder / "uv.lock").read_bytes()).hexdigest(),
+        }
+        output.extra = {**output.extra, "environment": environment}
+        output.header = {**output.header, "resources": {**resources, "git": git}}
+        # The plan wins, so the output cannot drop a checkpoint from it.
+        run_ = {**done["run"], **plan}
+        schema = cast("dict[str, Any]", _validator().schema)
+        _validate(
+            {
+                "schema_version": schema["properties"]["schema_version"]["const"],
+                **output.header,
+                "runs": [{**run_, "series": done["series"]}],
+            }
+        )
+        output.start(run_, [])
+        for record in done["series"]:
+            output.checkpoint(record)
+    except Exception as error:
+        output.fail(error)
+        raise
+
+
 def describe(samples_per_step: Any) -> int | str:
     """A count as it is, or a distribution by name and parameters."""
     if isinstance(samples_per_step, int):
@@ -1302,7 +1517,11 @@ def main() -> None:
             "params": {
                 "n_steps": setting["n_steps"],
                 **setting["params"],
-                "samples_per_step": describe(setting["samples_per_step"]),
+                **(
+                    {"samples_per_step": describe(setting["samples_per_step"])}
+                    if "samples_per_step" in setting
+                    else {}
+                ),
             },
             # Absent, it is the 0-1 loss.
             **({"loss": setting["loss"]} if "loss" in setting else {}),
@@ -1320,6 +1539,27 @@ def main() -> None:
         for slug, seed in plan
     }
     for slug, seed in plan:
+        if slug in CONTROL_ARMS:
+            run_control(
+                setting,
+                slug,
+                seed,
+                git,
+                outputs[slug, seed],
+                last_only=args.last_only,
+            )
+            continue
+        if "environment" in setting:
+            run_planner(
+                setting,
+                slug,
+                seed,
+                git,
+                outputs[slug, seed],
+                fresh=args.fresh,
+                last_only=args.last_only,
+            )
+            continue
         run(
             setting,
             slug,

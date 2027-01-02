@@ -92,7 +92,9 @@ def own_trees(root: Path) -> list[str]:
 
     ``HEAD`` is the pull request's last commit, or the merge of that commit
     into the target branch that CI checks out. In a merge, each side counts,
-    since the target branch may have changed the code meanwhile.
+    since the target branch may have changed the code meanwhile. Run in a
+    checkout whose last commit merges the target branch, this also accepts the
+    code from before that merge. CI's own merge does not.
     """
     parents = git(root, "log", "-1", "--format=%P", "HEAD").split()
     commits = ["HEAD", *parents] if len(parents) > 1 else ["HEAD"]
