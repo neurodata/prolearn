@@ -48,6 +48,14 @@ An arm's name is its agent class, with prefixes and suffixes for its time featur
 | GPT-6.2 Astra | OpenAI's model at low reasoning effort, {class}`prolearn.baselines.AstraClassifier`, called through OpenAI's Responses API, whose FLOPs are unknown |
 ```
 
+**Control agents.** Each chooses actions, which change what it sees next, in place of labels.
+
+```{container} learners
+| Class | Agent |
+| --- | --- |
+| [DQN](dqn.md) | A network that learns the value of each action from replayed experience (Mnih et al. 2013), from Stable-Baselines3. It sees its cell but not the time |
+```
+
 **Time features.**
 
 - **None**: it reads $x$ alone.
@@ -89,4 +97,5 @@ transformer
 in-context
 deepar
 chronos2
+dqn
 ```

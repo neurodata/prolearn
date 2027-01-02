@@ -502,6 +502,27 @@ def mlp() -> None:
     f.save("mlp")
 
 
+def dqn() -> None:
+    """Draw the DQN diagram, from the cell to the action it takes."""
+    f = Fig(680, 424, top=66)
+    c = 340
+    f.title("DQN: two hidden layers, from the cell to each action's value")
+    source = f.source(c, 364, "x_{s}", r=19, fs=15)
+    f.note(c, 404, "the agent's cell", fs=13, op=0.8)
+    v = f.feat(c, 292, "one-hot(x_{s})", w=176, h=32, fs=14)
+    f.wire(source, v)
+    h1 = f.feat(c, 220, "ReLU(W_{1} z^{(0)} + c_{1})", w=176, h=32, fs=14)
+    h2 = f.feat(c, 148, "ReLU(W_{2} z^{(1)} + c_{2})", w=176, h=32, fs=14)
+    out = f.feat(c, 76, "argmax_{a} (W_{3} z^{(2)} + c_{3})", w=204, h=32, fs=14)
+    for a, b, name in ((v, h1, "z^{(0)}"), (h1, h2, "z^{(1)}"), (h2, out, "z^{(2)}")):
+        f.wire(a, b)
+        f.tag(c + 9, (a.y + b.y) / 2 + 5, name)
+    f.out_arrow(out, c, 34, "a_{s}", fs=15)
+    f.step(220, 60, 92, "decide (f)")
+    f.step(220, 132, 308, "perceive (h)")
+    f.save("dqn")
+
+
 def transformer() -> None:
     """Draw the Transformer, from samples to prediction, with attention as one box."""
     f = Fig(680, 496, top=-10, left=84)
@@ -1105,6 +1126,7 @@ if __name__ == "__main__":
         "lm_layer",
         "qwen",
         "gemma",
+        "dqn",
     ]
     for n in names:
         globals()[n]()
