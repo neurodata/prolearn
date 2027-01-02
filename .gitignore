@@ -27,3 +27,7 @@ docs/experiments/figures/pages.json
 .testmondata*
 # The docs build writes these from results/, with draw_pages.py.
 docs/experiments/figures/*.inc
+
+# Claude Code's local settings. A runboard snapshot takes untracked files, and
+# one would leave its runs naming code that is on no branch.
+.claude/

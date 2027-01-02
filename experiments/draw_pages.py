@@ -49,6 +49,7 @@ from result_folders import finished, read_runs, shown
 from run_settings import ARMS, SETTINGS
 
 from prolearn import _draw
+from prolearn.environments import Foraging
 from prolearn.plotting import MARKERS, save_svg
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 
@@ -90,6 +91,7 @@ SETTING_TITLES = {
     "linear-drift-steep": "Drift",
     "linear-drift-steep-single": "Drift, one sample per step",
     "hierarchical-markov": "Hierarchical Markov",
+    "foraging": "Foraging",
 }
 DRIFT = ("linear-drift-steep", "linear-drift-steep-single")
 HIERARCHICAL = ("hierarchical-markov",)
@@ -166,11 +168,29 @@ class SizeFigure:
 
 
 @dataclass(frozen=True)
+class ControlFigure:
+    """Where the best policy and one seed of an arm go, above the arm's
+    prospective loss, on one time axis.
+
+    Its one panel names a control setting and one arm. The seed drawn is the
+    middle one by mean loss after the warm-up.
+    """
+
+    stem: str
+    panels: tuple[Panel]
+    caption: str
+    alt: str
+
+
+Spec = RiskFigure | SizeFigure | ControlFigure
+
+
+@dataclass(frozen=True)
 class Page:
     """A result page and its figures, in page order."""
 
     slug: str
-    figures: tuple[RiskFigure | SizeFigure, ...] = field(default_factory=tuple)
+    figures: tuple[Spec, ...] = field(default_factory=tuple)
 
 
 # The size figure's arms: each class at its working encoding, in batch, on
@@ -495,6 +515,29 @@ PAGES: tuple[Page, ...] = (
             ),
         ),
     ),
+    Page(
+        "control",
+        (
+            ControlFigure(
+                "r10-control",
+                (Panel("foraging", ("dqn",)),),
+                caption=(
+                    "Top: the best policy's cell at each step. Middle: the cell of "
+                    "one DQN seed, the median one by its mean loss after the first "
+                    "200 steps, which are random. Bottom: the prospective loss per "
+                    "step, the mean cost over the next 100 steps with the policy "
+                    "frozen. Lower is better."
+                ),
+                alt=(
+                    "Three panels on one time axis. The best policy moves between "
+                    "the patches throughout. One seed of DQN moves at random for "
+                    "200 steps, then settles on patch B. The median prospective "
+                    "loss of DQN falls to the level of the best policy without "
+                    "time and stays there"
+                ),
+            ),
+        ),
+    ),
 )
 
 # Reading the runs.
@@ -606,6 +649,10 @@ def weight_count(run: Mapping[str, Any], setting: str = "") -> int | None:
     if kind == "MLP":
         regression = SETTINGS.get(setting, {}).get("loss") == "squared_error"
         n_outputs = 1 if regression else N_CLASSES
+        if "environment" in SETTINGS.get(setting, {}):
+            # It reads the cell, one-hot, and values each action.
+            env = SETTINGS[setting]["environment"](**SETTINGS[setting]["params"])
+            n_inputs, n_outputs = env.n_cells, env.n_actions
         sizes = [n_inputs + time_width(run), *run["hidden_layer_sizes"], n_outputs]
         return sum((a + 1) * b for a, b in itertools.pairwise(sizes))
     if kind == "Transformer":
@@ -1288,6 +1335,96 @@ def draw_size(
 # Writing.
 
 
+def best_path(env: Foraging, n_steps: int, horizon: int) -> list[int]:
+    """The best policy's cell at each step, looking ``horizon`` steps ahead."""
+    cells = [env.start]
+    for t in range(1, n_steps):
+        cells.append(env.move(cells[-1], env.best_action(cells[-1], t, horizon)))
+    return cells
+
+
+def blind_loss(env: Foraging, horizon: int) -> float:
+    """The loss of staying on a patch, the best a policy can do without time.
+
+    It is the mean over every phase, from the first patch.
+    """
+
+    def stay(x: int, t: int) -> Any:
+        return np.array([0.0, 1.0, 0.0])
+
+    costs = [
+        env.policy_cost(stay, env.patches[0], t, horizon)
+        for t in range(1, env.period + 1)
+    ]
+    return float(np.mean(costs)) / horizon
+
+
+def draw_control(
+    root: Path, spec: ControlFigure
+) -> tuple[Figure | None, str, dict[str, list[str]]]:
+    """Draw a control figure. Returns it, its seeds note, and the arms drawn
+    per setting. The figure is ``None`` when its arm has no run."""
+    (panel,) = spec.panels
+    (arm,) = panel.arms
+    result = arm_result(root, panel.setting, arm)
+    if result is None:
+        return None, "", {panel.setting: []}
+    runs, setting = result["runs"], SETTINGS[panel.setting]
+    env, horizon = setting["environment"](**setting["params"]), setting["horizon"]
+    steps = np.arange(1, setting["n_steps"] + 1)
+    at = np.array(runs[0]["checkpoints"])
+    loss = np.array([[r["prospective_risk"] for r in run["series"]] for run in runs])
+    late = loss[:, at > setting["n_warm_up"]].mean(axis=1)
+    middle_run = runs[int(np.argsort(late, kind="stable")[len(runs) // 2])]
+    name, color = ARMS[arm][0], _draw.FAMILY_COLORS[runs[0]["family"]]
+    if ARMS[arm][3] is None:
+        name += " without time"
+    levels = (
+        ("Random", result["reference"]["chance"]["value"], ":"),
+        ("Optimal without time", blind_loss(env, horizon), "--"),
+        ("Optimal", result["reference"]["bayes"]["value"], "-"),
+    )
+    with _draw.style():
+        figure, (top, middle, bottom) = plt.subplots(
+            3, 1, figsize=(7.2, 6.2), sharex=True, layout="constrained",
+            height_ratios=(1, 1, 1.9),
+        )  # fmt: skip
+        best = best_path(env, steps.size, horizon)
+        for ax, cells, ink, title in (
+            (top, best, _draw.INK, "Optimal"),
+            (middle, middle_run["positions"], color, f"{name}, one seed"),
+        ):
+            ax.plot(steps, cells, color=ink, lw=1)
+            ax.set_ylim(-0.5, env.n_cells - 0.5)
+            ax.set_yticks(
+                env.patches,
+                [f"{c} ({n})" for c, n in zip(env.patches, "AB", strict=True)],
+            )
+            ax.set_ylabel("Cell")
+            _draw.set_title(ax, title, loc="left")
+        for label, level, line in levels:
+            below = label == "Optimal without time"
+            bottom.axhline(level, color=_draw.INK, lw=1.1, ls=line)
+            bottom.text(
+                steps.size - 10, level + (-0.06 if below else 0.05), label,
+                ha="right", va="top" if below else "bottom", color=_draw.INK,
+            )  # fmt: skip
+        median, low, high = _draw.summarize(loss)
+        bottom.fill_between(at, low, high, color=color, alpha=_draw.BAND_ALPHA, lw=0)
+        bottom.plot(at, median, color=color, lw=2)
+        bottom.text(300, -0.95, name, color=color, va="bottom")
+        bottom.set_xlim(1, steps.size)
+        bottom.set_xticks([1, *range(200, steps.size + 1, 200)])
+        bottom.set_ylim(-2.6, 0.1)
+        bottom.set_yticks([0, -1, -2])
+        bottom.set_xlabel("Time step")
+        bottom.set_ylabel("Loss per step")
+        _draw.set_title(bottom, "Prospective loss", loc="left")
+        figure.align_ylabels()
+    note = _draw.seeds_note([len(runs)], "The curve shows", "arm")
+    return figure, note, {panel.setting: [arm]}
+
+
 def write_whole(path: Path, text: str) -> None:
     """Write a text file whole, then move it into place."""
     partial = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
@@ -1295,12 +1432,12 @@ def write_whole(path: Path, text: str) -> None:
     os.replace(partial, path)
 
 
-def full_caption(spec: RiskFigure | SizeFigure, note: str) -> str:
+def full_caption(spec: Spec, note: str) -> str:
     """The figure's caption, then its seeds note."""
     return " ".join(filter(None, [spec.caption, note]))
 
 
-def figure_block(spec: RiskFigure | SizeFigure, note: str, made: bool) -> str:
+def figure_block(spec: Spec, note: str, made: bool) -> str:
     """The figure and its caption, as the page includes them."""
     if not made:
         return f"_No shown runs yet. {spec.caption}_\n"
@@ -1342,7 +1479,7 @@ def arm_seeds(root: Path, setting: str, arm: str) -> dict[str, Any] | None:
     }
 
 
-def figure_panels(root: Path, spec: RiskFigure | SizeFigure) -> list[dict[str, Any]]:
+def figure_panels(root: Path, spec: Spec) -> list[dict[str, Any]]:
     """Each panel's setting, and the seeds of each arm it draws."""
     panels = []
     for panel in spec.panels:
@@ -1370,6 +1507,8 @@ def draw_page(
         entries.append(entry)
         if isinstance(spec, RiskFigure):
             figure, note, arms = draw_risk(root, spec)
+        elif isinstance(spec, ControlFigure):
+            figure, note, arms = draw_control(root, spec)
         else:
             figure, note, arms = draw_size(root, spec)
         entry["file"] = f"{spec.stem}.svg" if figure is not None else None
