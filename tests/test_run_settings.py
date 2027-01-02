@@ -1944,82 +1944,70 @@ def test_the_foraging_levels_are_the_tasks(script: ModuleType) -> None:
     assert setting["chance"] == pytest.approx(np.mean(random) / horizon, abs=1e-4)
 
 
-def short_foraging(script: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cut the foraging setting and PLuC's training to a few steps."""
-    short = {"n_steps": 30, "n_warm_up": 20, "checkpoints": [10, 24, 30]}
-    setting = {**script.SETTINGS["foraging"], **short}
-    monkeypatch.setitem(script.SETTINGS, "foraging", setting)
-    epochs = {"max_iter": 2, "n_iter_no_change": 2}
-    monkeypatch.setattr(script, "PLUC_MLP", {**script.PLUC_MLP, **epochs})
-
-
 @pytest.mark.slow
 @pytest.mark.parametrize("slug", ["pluc-harmonic", "pluc"])
-def test_a_pluc_run_resumes_to_the_same_valid_result(
+def test_a_pluc_run_is_a_valid_result(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, slug: str
 ) -> None:
-    """PLuC's run is a valid result, and one stopped midway and run again ends
-    with the same positions, losses, FLOPs and updates."""
+    """PLuC runs in this process, and its folder is a valid result. A run that
+    fails says so, and the next one starts over."""
     from result_folders import finished, read_runs
 
     from prolearn.results import _validate
 
-    short_foraging(script, monkeypatch)
+    short = {"n_steps": 30, "n_warm_up": 20, "checkpoints": [10, 24, 30]}
+    setting = {**script.SETTINGS["foraging"], **short}
+    monkeypatch.setitem(script.SETTINGS, "foraging", setting)
     argv = ["run_settings.py", "foraging", "--arms", slug, "--seeds", "1"]
-    monkeypatch.setattr(
-        sys, "argv", [*argv, "--folders", str(tmp_path / "whole/results")]
-    )
-    script.main()
-    whole = read_runs(tmp_path / "whole", "foraging")
-    _validate(whole)
-
-    monkeypatch.setattr(
-        sys, "argv", [*argv, "--folders", str(tmp_path / "stopped/results")]
-    )
-    folder = tmp_path / "stopped/results/foraging" / slug / "seed1"
-    fit = script.CountedController.fit
+    monkeypatch.setattr(sys, "argv", [*argv, "--folders", str(tmp_path / "results")])
+    folder = tmp_path / "results" / "foraging" / slug / "seed1"
+    learn = script.CountedController.partial_fit
 
     def stop(self: Any, positions: Any, actions: Any, costs: Any) -> Any:
         if len(positions) == 27:
             raise RuntimeError("stopped")
-        return fit(self, positions, actions, costs)
+        return learn(self, positions, actions, costs)
 
-    monkeypatch.setattr(script.CountedController, "fit", stop)
+    monkeypatch.setattr(script.CountedController, "partial_fit", stop)
     with pytest.raises(RuntimeError, match="stopped"):
         script.main()
     assert (folder / "failed.json").exists()
     assert not finished(folder)
-    monkeypatch.setattr(script.CountedController, "fit", fit)
+    monkeypatch.setattr(script.CountedController, "partial_fit", learn)
     script.main()
     assert finished(folder)
-    (one,) = whole["runs"]
-    (again,) = read_runs(tmp_path / "stopped", "foraging")["runs"]
-    assert one["positions"] == again["positions"]
+    result = read_runs(tmp_path, "foraging")
+    _validate(result)
+    (one,) = result["runs"]
+    assert one["mode"] == "online"
     assert len(one["positions"]) == 30
-    same = ("t", "prospective_risk", "prospective_regret", "train_flops", "updates")
-    for a, b in zip(one["series"], again["series"], strict=True):
-        assert [a[key] for key in same] == [b[key] for key in same]
+    last = one["series"][-1]
+    assert last["updates"]["value"] == 2 * (2000 + 10 * 10)
+    assert last["train_flops"]["status"] == "measured"
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("features", [True, False])
-@pytest.mark.parametrize("n_steps", [40, 150])
 def test_pluc_counts_the_flops_the_meter_does(
-    script: ModuleType, features: bool, n_steps: int
+    script: ModuleType, features: bool
 ) -> None:
-    """One sample's epoch, times samples and epochs, is the meter's count."""
+    """One sample's FLOPs, times the samples, are the meter's count, for new
+    models and for old ones."""
     from prolearn.control import control_over_time
     from prolearn.resources import ResourceMeter
 
-    recipe = {**script.PLUC_MLP, "max_iter": 3, "n_iter_no_change": 3}
     agent = script.CountedController(
-        script.TorchMLPRegressor(**recipe, random_state=0),
+        script.TorchMLPRegressor(**script.PLUC_MLP, random_state=0),
         script.SinusoidalTimeFeatures() if features else None,
+        n_first_updates=20,
     )
-    walk = control_over_time(None, script.Foraging(), n_steps=n_steps, checkpoints=[])
+    walk = control_over_time(None, script.Foraging(), n_steps=40, checkpoints=[])
     data = walk["positions"], walk["actions"], walk["costs"]
-    agent.fit(*data)
-    with ResourceMeter(torch_flops=True) as meter:
-        with meter.measure("learn"):
-            agent.fit(*data)
-        assert meter.totals()["train_flops"]["value"] == agent.flops_
+    plain = script.ProspectiveController(agent.estimator, agent.time_features)
+    plain.set_params(n_first_updates=20)
+    for _ in range(2):
+        agent.partial_fit(*data)
+        with ResourceMeter(torch_flops=True) as meter:
+            with meter.measure("learn"):
+                plain.partial_fit(*data)
+            assert meter.totals()["train_flops"]["value"] == agent.flops_

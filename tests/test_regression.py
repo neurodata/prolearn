@@ -364,8 +364,8 @@ def test_evaluation_refuses_a_bad_loss_classes_and_shape() -> None:
         )
     learner = ProspectiveRegressor(Constant(0))
     with pytest.raises(ValueError, match="mode='batch'"):
-        evaluate_over_time(learner, X, y, t, futures, UniformWeights(2))
-    with pytest.raises(RuntimeError, match="call fit before"):
+        evaluate_over_time(Constant(0), X, y, t, futures, UniformWeights(2))
+    with pytest.raises(RuntimeError, match="call fit or partial_fit before"):
         learner.predict(X, t=t)
     with pytest.raises(ValueError, match="classes"):
         evaluate_over_time(
@@ -428,3 +428,51 @@ def test_time_lets_the_mlp_follow_the_switching_slope() -> None:
     with_time, without = risks
     assert 0.01 < with_time < 0.2
     assert 0.9 < without < 1.2
+
+
+def test_partial_fit_trains_on_from_the_last_parameters() -> None:
+    """Passes over the same samples are the epochs of one fit: same parameters,
+    same updates. New samples only move the input scaling too."""
+    X, y = line(50)
+    arguments: dict[str, Any] = {"hidden_layer_sizes": (4,), "random_state": 0}
+    whole = TorchMLPRegressor(**arguments, max_iter=3, n_iter_no_change=3).fit(X, y)
+    parts = TorchMLPRegressor(**arguments)
+    for _ in range(3):
+        assert parts.partial_fit(X, y) is parts
+    np.testing.assert_allclose(parts.predict(X), whole.predict(X), atol=1e-12)
+    assert parts.n_updates_ == whole.n_updates_ == 3 * 2
+    before = parts.predict(X)
+    parts.partial_fit(X[:5] + 1, y[:5])
+    assert (parts.predict(X) != before).all()
+
+
+def test_partial_fit_refuses_bad_samples() -> None:
+    """A refused call leaves the network as it was."""
+    X, y = line(10)
+    model = TorchMLPRegressor((4,)).partial_fit(X, y)
+    before = model.predict(X)
+    with pytest.raises(ValueError, match="one target per row"):
+        model.partial_fit(X, y[:-1])
+    with pytest.raises(ValueError, match="must have 2 columns"):
+        model.partial_fit(X[:, :1], y)
+    with pytest.raises(ValueError, match="y"):
+        model.partial_fit(X, np.full(10, np.nan))
+    np.testing.assert_array_equal(model.predict(X), before)
+
+
+def test_the_wrapper_trains_on_one_copy() -> None:
+    """The regressor's partial_fit updates its own copy, with the features of
+    each sample's step, in any order of steps."""
+    X, y = line(20)
+    t = np.random.default_rng(0).permutation(np.arange(1, 21))
+    network = TorchMLPRegressor((4,), random_state=0)
+    learner = ProspectiveRegressor(network, SinusoidalTimeFeatures())
+    learner.partial_fit(X, y, t=t)
+    inner = learner.estimator_
+    learner.partial_fit(X, y, t=t)
+    assert learner.estimator_ is inner is not network
+    phi = SinusoidalTimeFeatures().fit(t).transform(t)
+    alone = TorchMLPRegressor((4,), random_state=0)
+    alone.partial_fit(X, y, phi=phi).partial_fit(X, y, phi=phi)
+    np.testing.assert_allclose(learner.predict(X, t=t), alone.predict(X, phi=phi))
+    assert learner.steps_seen_.tolist() == [1, 20]

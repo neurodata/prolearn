@@ -57,7 +57,7 @@ Point ``--folders`` outside the worktree, so a run outlives its worktree. Run
 the same command again after a stop, and each run picks up after its last
 saved checkpoint, and each finished run is not run again. A batch learner is
 refit to that checkpoint, and an online learner loads the state it saved
-there. ``--fresh`` starts every run over. A DQN run takes seconds, so it
+there. ``--fresh`` starts every run over. A control run takes seconds, so it
 always starts over.
 """
 
@@ -1243,46 +1243,41 @@ def run(
     return {**run_, "series": series}
 
 
-# PLuC's MLP trains for a fixed number of epochs (#392 Q16).
-PLUC_EPOCHS = 750
+# PLuC's MLP (#392 Q16). It trains online, as the agent's defaults say.
 PLUC_MLP: dict[str, Any] = {
     "solver": "adamw",
     "learning_rate_init": 3e-3,
     "hidden_layer_sizes": (64, 64),
     "batch_size": 64,
-    "max_iter": PLUC_EPOCHS,
-    "n_iter_no_change": PLUC_EPOCHS,
 }
 
 
 class CountedController(ProspectiveController):
-    """PLuC with an MLP, which works out the FLOPs of each fit.
+    """PLuC with an MLP, which works out the FLOPs of each update.
 
-    Counting every operation makes a fit about six times slower, and a run has
-    800 fits. An epoch's FLOPs are proportional to its samples, so this counts
-    one epoch on one sample and multiplies.
+    Counting every operation makes an update about six times slower. Its FLOPs
+    are proportional to its samples, so this counts one sample and multiplies.
     """
 
     flops_status_ = "measured"
 
-    def fit(self, positions: Any, actions: Any, costs: Any) -> CountedController:
-        """Train, and set ``flops_`` to the fit's FLOPs."""
-        super().fit(positions, actions, costs)
-        if not hasattr(self, "epoch_flops_"):
+    def partial_fit(
+        self, positions: Any, actions: Any, costs: Any
+    ) -> CountedController:
+        """Train on, and set ``flops_`` to the FLOPs of this call."""
+        before = self.n_updates_ if hasattr(self, "map_") else 0
+        super().partial_fit(positions, actions, costs)
+        if not hasattr(self, "sample_flops_"):
             network = copy.deepcopy(self.estimator)
-            network.set_params(max_iter=1, n_iter_no_change=1)
-            phi = None if self.time_features is None else self.time_features.fit([1])
+            phi = None
+            if self.time_features is not None:
+                phi = copy.deepcopy(self.time_features).fit([1]).transform([1])
             with ResourceMeter(torch_flops=True) as meter:
                 with meter.measure("learn"):
-                    network.fit(
-                        np.zeros((1, self.n_positions)),
-                        np.zeros(1),
-                        phi=None if phi is None else phi.transform([1]),
-                    )
-                self.epoch_flops_ = meter.totals()["train_flops"]["value"]
-        # The step costs have t samples and the costs-to-go t - 1.
-        samples = 2 * len(positions) - 1
-        self.flops_ = self.epoch_flops_ * self.estimator.max_iter * samples
+                    network.partial_fit(np.zeros((1, self.n_positions)), [0.0], phi=phi)
+                self.sample_flops_ = meter.totals()["train_flops"]["value"]
+        samples = (self.n_updates_ - before) * self.estimator.batch_size
+        self.flops_ = self.sample_flops_ * samples
         return self
 
 
@@ -1293,17 +1288,19 @@ def run_planner(
     git: dict[str, Any],
     output: RunOutput,
     *,
-    fresh: bool = False,
     last_only: bool = False,
 ) -> None:
     """Run PLuC on one seed, and write its run folder.
 
-    Each checkpoint saves the actions so far, so a stopped run resumes after
-    its last one. A run that fails leaves ``failed.json``.
+    A run takes seconds, so it saves no state and always starts over. One that
+    fails leaves ``failed.json``.
     """
     agent = CountedController(
-        TorchMLPRegressor(**PLUC_MLP, random_state=seed), time_features(slug, setting)
+        TorchMLPRegressor(**PLUC_MLP, random_state=seed),
+        time_features(slug, setting),
+        random_state=seed,
     )
+    network = agent.estimator
     grid = checkpoints(setting)[-1:] if last_only else checkpoints(setting)
     run_ = {
         **arm_fields(slug),
@@ -1313,47 +1310,34 @@ def run_planner(
         "n_warm_up": setting["n_warm_up"],
         "gamma": agent.discount,
         "planning_horizon": agent.planning_horizon,
-        "batch_size": agent.estimator.batch_size,
-        **mlp_params(agent.estimator, "batch"),
+        "n_first_updates": agent.n_first_updates,
+        "n_step_updates": agent.n_step_updates,
+        "solver": network.solver,
+        "learning_rate_init": network.learning_rate_init,
+        "weight_decay": network.weight_decay,
+        "hidden_layer_sizes": list(network.hidden_layer_sizes),
+        "batch_size": network.batch_size,
         "git": git,
     }
-    with RunFolder(output.checkpoints, {"run": run_}, fresh=fresh) as saved:
-        run_ = {**run_, "git": saved.config["run"]["git"]}
-        restored = saved.finished()
-        records = [entry["record"] for entry in restored]
-
-        def checkpoint(record: dict[str, Any], actions: list[int]) -> None:
-            entry = {"record": record, "meter": meter.state_dict(), "git": git}
-            saved.save(record["t"], {**entry, "actions": actions})
-            output.checkpoint(record)
-
+    output.start(run_, [])
+    try:
         with ResourceMeter() as meter:
-            if restored:
-                meter.load_state_dict(restored[-1]["meter"])
-            output.start(run_, records)
-            try:
-                result = control_over_time(
-                    agent,
-                    setting["environment"](**setting["params"]),
-                    n_steps=setting["n_steps"],
-                    n_warm_up=setting["n_warm_up"],
-                    checkpoints=grid,
-                    horizon=setting["horizon"],
-                    random_state=seed,
-                    meter=meter,
-                    on_checkpoint=checkpoint,
-                    resume=(records, restored[-1]["actions"]) if restored else None,
-                )
-            except Exception as error:
-                output.fail(error)
-                raise
-        run_["positions"] = result["positions"].tolist()
-        others = [e["git"] for e in saved.finished() if e["git"] != run_["git"]]
-        if others:
-            run_["resumed_git"] = [
-                g for k, g in enumerate(others) if g not in others[:k]
-            ]
-    output.finish(run_)
+            result = control_over_time(
+                agent,
+                setting["environment"](**setting["params"]),
+                n_steps=setting["n_steps"],
+                n_warm_up=setting["n_warm_up"],
+                checkpoints=grid,
+                horizon=setting["horizon"],
+                random_state=seed,
+                mode="online",
+                meter=meter,
+                on_checkpoint=output.checkpoint,
+            )
+    except Exception as error:
+        output.fail(error)
+        raise
+    output.finish({**run_, "positions": result["positions"].tolist()})
 
 
 def run_control(
@@ -1556,7 +1540,6 @@ def main() -> None:
                 seed,
                 git,
                 outputs[slug, seed],
-                fresh=args.fresh,
                 last_only=args.last_only,
             )
             continue

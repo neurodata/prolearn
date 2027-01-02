@@ -88,6 +88,35 @@ class _Prospective(ParamsMixin):
         self.time_features_ = features
         self.steps_seen_ = seen
 
+    def _partial_fit(
+        self, X: ArrayLike, y: ArrayLike, t: ArrayLike, **known: Any
+    ) -> None:
+        """Update the estimator, passing it ``known`` too."""
+        inputs = np.asarray(X, dtype=np.float64)
+        steps = np.asarray(t, dtype=np.float64)
+        if steps.shape != (inputs.shape[0],):
+            raise ValueError("t must have one step per row of X")
+        if hasattr(self, "estimator_"):
+            estimator, seen = self.estimator_, self.steps_seen_
+            features = copy.deepcopy(self.time_features_)
+        else:
+            estimator, seen = copy.deepcopy(self.estimator), np.empty(0)
+            features = copy.deepcopy(self.time_features)
+        # The buffer holds only the latest samples, so the steps seen so far
+        # are kept here. A window fit to them starts at the first step seen,
+        # as a batch fit on every sample does.
+        seen = _span(np.concatenate([seen, steps]))
+        if features is not None:
+            features.fit(seen)
+        phi = self._phi(features, t, inputs.shape[0])
+        estimator.partial_fit(inputs, y, phi=phi, **known)
+        # Set only now, so a call the estimator refuses changes nothing here. An
+        # estimator that learns rows before it refuses one, as the ARF does
+        # with infinity, still keeps them.
+        self.estimator_ = estimator
+        self.time_features_ = features
+        self.steps_seen_ = seen
+
     def _query(
         self, X: ArrayLike, t: ArrayLike
     ) -> tuple[NDArray[np.float64], NDArray[np.float64] | None]:
@@ -196,31 +225,8 @@ class ProspectiveClassifier(_Prospective):
         ProspectiveClassifier
             This learner.
         """
-        inputs = np.asarray(X, dtype=np.float64)
-        steps = np.asarray(t, dtype=np.float64)
-        if steps.shape != (inputs.shape[0],):
-            raise ValueError("t must have one step per row of X")
-        if hasattr(self, "estimator_"):
-            estimator, seen = self.estimator_, self.steps_seen_
-            features = copy.deepcopy(self.time_features_)
-        else:
-            estimator, seen = copy.deepcopy(self.estimator), np.empty(0)
-            features = copy.deepcopy(self.time_features)
-        # The buffer holds only the latest samples, so the steps seen so far
-        # are kept here. A window fit to them starts at the first step seen,
-        # as a batch fit on every sample does.
-        seen = _span(np.concatenate([seen, steps]))
-        if features is not None:
-            features.fit(seen)
-        phi = self._phi(features, t, inputs.shape[0])
-        estimator.partial_fit(inputs, y, phi=phi, classes=classes, steps=np.asarray(t))
-        # Set only now, so a call the estimator refuses changes nothing here. An
-        # estimator that learns rows before it refuses one, as the ARF does
-        # with infinity, still keeps them.
-        self.estimator_ = estimator
-        self.time_features_ = features
-        self.steps_seen_ = seen
-        self.classes_ = estimator.classes_
+        self._partial_fit(X, y, t, classes=classes, steps=np.asarray(t))
+        self.classes_ = self.estimator_.classes_
         return self
 
     def save(self, path: str | Path) -> None:
@@ -318,15 +324,17 @@ class ProspectiveClassifier(_Prospective):
 class ProspectiveRegressor(_Prospective):
     """Add time features to a regressor's inputs.
 
-    It trains in batch. :ref:`The agent's page <regression>` gives its
-    pseudocode.
+    :ref:`The agent's page <regression>` gives its pseudocode.
 
     Parameters
     ----------
     estimator : object
-        A regressor with ``fit(X, y, *, phi, steps)`` and ``predict(X, *, phi)``,
-        such as :class:`prolearn.nn.TorchMLPRegressor`. :meth:`fit` trains
-        a new copy of it, ``estimator_``.
+        A regressor with ``fit(X, y, *, phi, steps)``,
+        ``partial_fit(X, y, *, phi)`` and ``predict(X, *, phi)``, such as
+        :class:`prolearn.nn.TorchMLPRegressor`. :meth:`fit` trains a new copy
+        of it, ``estimator_``, and :meth:`partial_fit` updates that copy, or
+        makes one on its first call. Only :meth:`partial_fit` needs the
+        estimator's.
     time_features : object, optional
         A transformer with ``fit(t)``, whose ``transform(t)`` returns the
         features of each step, such as
@@ -343,8 +351,6 @@ class ProspectiveRegressor(_Prospective):
     steps_seen_ : ndarray of shape (0,) or (2,)
         The first and last step trained on, or none before any sample.
     """
-
-    _fitted_by = "fit"
 
     def fit(
         self,
@@ -374,6 +380,31 @@ class ProspectiveRegressor(_Prospective):
             This learner.
         """
         self._fit(X, y, t, span)
+        return self
+
+    def partial_fit(
+        self, X: ArrayLike, y: ArrayLike, *, t: ArrayLike
+    ) -> ProspectiveRegressor:
+        """Update the estimator on samples and their steps.
+
+        The time features are fit as in
+        :meth:`ProspectiveClassifier.partial_fit`.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs.
+        y : array-like of shape (n_samples,)
+            The targets, real numbers.
+        t : array-like of shape (n_samples,)
+            The step of each sample, in any order.
+
+        Returns
+        -------
+        ProspectiveRegressor
+            This learner.
+        """
+        self._partial_fit(X, y, t)
         return self
 
     def predict(self, X: ArrayLike, *, t: ArrayLike) -> NDArray[np.float64]:

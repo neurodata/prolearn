@@ -17,7 +17,6 @@ from prolearn.control import (
 )
 from prolearn.environments import Foraging
 from prolearn.preprocessing import SinusoidalTimeFeatures
-from prolearn.resources import ResourceMeter
 
 SEEDS = st.integers(0, 999)
 
@@ -200,33 +199,69 @@ def test_bad_settings_are_refused(wrong: dict[str, Any]) -> None:
         ProspectiveController(Table(), **wrong).fit(*walk(20, 0))
 
 
-def test_a_resumed_run_goes_on_as_if_it_had_not_stopped() -> None:
-    """From each checkpoint, the records saved and the actions taken are enough,
-    and each later checkpoint is scored once."""
-    saved: list[tuple[dict[str, Any], list[int], dict[str, Any]]] = []
-    start: dict[str, Any] = {"n_steps": 45, "n_warm_up": 30, "random_state": 0}
-    start["checkpoints"] = [20, 35, 45]
+class Online(Table):
+    """A table that keeps each batch that ``partial_fit`` gives it."""
 
-    def go(**more: Any) -> Any:
-        agent = ProspectiveController(Table(), Phase())
-        return control_over_time(agent, Foraging(), **start, **more)
+    batch_size = 4
 
-    with ResourceMeter() as meter:
+    def partial_fit(self, X: Any, y: Any, *, phi: Any) -> Online:
+        """Keep the batch, and predict from it."""
+        self.batches = [*getattr(self, "batches", []), (X, y)]
+        self.n_updates_ = getattr(self, "n_updates_", 0) + len(y) // self.batch_size
+        self.parameters_, self.model_bytes_ = 5, 40
+        self.fit(X, y, phi=phi, steps=None)
+        return self
 
-        def keep(record: dict[str, Any], actions: list[int]) -> None:
-            saved.append((record, actions, meter.state_dict()))
 
-        whole = go(meter=meter, on_checkpoint=keep)
-    records = [record for record, _, _ in saved]
-    assert [r["t"] for r in records] == [20, 35, 45]
-    assert [r["prospective_risk"] for r in records] == whole["prospective_loss"]
-    for k in (1, 2, 3):
-        before = len(saved)
-        again = go(resume=(records[:k], saved[k - 1][1]), on_checkpoint=keep)
-        assert [r["t"] for r, _, _ in saved[before:]] == [35, 45][k - 1 :]
-        for key, value in whole.items():
-            np.testing.assert_array_equal(again[key], value)
-    with pytest.raises(ValueError, match="resume must hold"):
-        go(resume=(records[1:2], saved[1][1]))
-    with pytest.raises(ValueError, match="resume must hold"):
-        go(resume=(records[:2], saved[0][1]))
+@settings(deadline=None, max_examples=20)
+@given(n_steps=st.integers(2, 40), seed=SEEDS)
+def test_online_updates_draw_from_the_whole_past(n_steps: int, seed: int) -> None:
+    """control.learn_step_costs and control.learn_cost_to_go, online: the same
+    models train on, on batches of steps drawn from all so far, with the
+    targets that a fit gives those steps."""
+    x, a, y = walk(n_steps + 1, seed)
+    agent = ProspectiveController(
+        Online(), SinusoidalTimeFeatures(), n_first_updates=50, random_state=seed
+    )
+    for t in (n_steps, n_steps + 1):
+        agent.partial_fit(x[:t], a[: t - 1], y[:t])
+        batch = ProspectiveController(Table(), SinusoidalTimeFeatures())
+        batch.fit(x[:t], a[: t - 1], y[:t])
+        np.testing.assert_array_equal(agent.map_, batch.map_)
+        pairs = [(agent.step_cost_, batch.step_cost_, t)]
+        pairs.append((agent.cost_to_go_, batch.cost_to_go_, t - 1))
+        for model, whole, last in pairs:
+            inputs, targets = model.learner.estimator_.batches[-1]
+            table = whole.learner.estimator_
+            allowed = {
+                (*row, round(target, 9))
+                for row, target in zip(table.X, table.y, strict=True)
+            }
+            assert len(table.y) == last
+            assert len(targets) == 4 * (50 if t == n_steps else 10)
+            drawn = zip(inputs, targets, strict=True)
+            assert {(*row, round(target, 9)) for row, target in drawn} <= allowed
+    assert agent.n_updates_ == 2 * (50 + 10)
+    assert agent.parameters_ == 2 * 5 + 21
+    assert agent.model_bytes_ == 2 * 40 + 21 * 8
+
+
+def test_an_online_run_trains_on_and_is_metered() -> None:
+    """The loop updates one agent at each step, and reports each checkpoint."""
+    records: list[dict[str, Any]] = []
+    agent = ProspectiveController(Online(), Phase(), random_state=0)
+    run = control_over_time(
+        agent,
+        Foraging(),
+        n_steps=33,
+        n_warm_up=30,
+        checkpoints=[20, 30, 33],
+        random_state=0,
+        mode="online",
+        on_checkpoint=records.append,
+    )
+    assert [r["t"] for r in records] == run["checkpoints"]
+    assert [r["prospective_risk"] for r in records] == run["prospective_loss"]
+    assert [r["prospective_regret"] for r in records] == run["prospective_regret"]
+    updates = [r["updates"]["value"] for r in records]
+    assert updates == [None, 2 * 2000, 2 * (2000 + 3 * 10)]

@@ -973,6 +973,48 @@ class TorchMLPRegressor(_TorchMLP):
         self._train(inputs, time, targets, order, rule, 1)
         return self
 
+    def partial_fit(
+        self, X: ArrayLike, y: ArrayLike, *, phi: ArrayLike | None = None
+    ) -> TorchMLPRegressor:
+        """Train for one more epoch on these samples, as scikit-learn's does.
+
+        The first call, if :meth:`fit` has not run, draws new parameters. The
+        epoch takes one optimizer step per ``batch_size`` samples.
+
+        Parameters
+        ----------
+        X : array-like of shape (n_samples, n_features)
+            The inputs, in any order.
+        y : array-like of shape (n_samples,)
+            The targets, real numbers.
+        phi : array-like of shape (n_samples, n_time_features), optional
+            The time features of each sample.
+
+        Returns
+        -------
+        TorchMLPRegressor
+            This model.
+
+        Raises
+        ------
+        ValueError
+            If ``X``, ``y`` or ``phi`` holds NaN or infinity, or if training
+            diverges.
+        """
+        inputs, time = self._check(X, phi)
+        targets = np.asarray(y, dtype=np.float64)
+        if targets.shape != (inputs.shape[0],):
+            raise ValueError("y must have one target per row of X")
+        check_finite(targets, "y")
+        if hasattr(self, "_network"):
+            self._check_widths(inputs, time)
+        else:
+            self._set_up(inputs.shape[1], time.shape[1], 1)
+        self._update_scaler(inputs)
+        self._epoch(self._inputs(inputs, time), self._tensor(targets))
+        self._check_converged()
+        return self
+
     def predict(
         self, X: ArrayLike, *, phi: ArrayLike | None = None
     ) -> NDArray[np.float64]:

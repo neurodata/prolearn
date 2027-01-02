@@ -9,8 +9,8 @@ known, :func:`prospective_regret` compares with it.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
-from typing import Any, Protocol, TypedDict
+from collections.abc import Callable, Iterable
+from typing import Any, Literal, Protocol, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -41,8 +41,9 @@ class Agent(Protocol):
     ) -> Any:
         """Learn from everything up to step ``t``.
 
-        Each call passes the whole past, so an agent that learns online can
-        read its last entries alone.
+        Each call passes the whole past. An agent that learns online has a
+        ``partial_fit`` with the same arguments, which
+        :func:`control_over_time` calls instead in online mode.
 
         Parameters
         ----------
@@ -111,11 +112,27 @@ class _CostModel:
         self, x: NDArray[np.int64], t: NDArray[np.int64], y: NDArray[np.float64]
     ) -> _CostModel:
         """Train on the cost ``y`` of each position ``x`` at its step ``t``."""
-        self.mean = float(y.mean())
-        self.scale = float(y.std()) or 1.0
-        targets = (y - self.mean) / self.scale
+        targets = self._targets(y)
         self.learner.fit(np.eye(self.n_positions)[x], targets, t=t)
         return self
+
+    def update(
+        self,
+        x: NDArray[np.int64],
+        t: NDArray[np.int64],
+        y: NDArray[np.float64],
+        drawn: NDArray[np.int64],
+    ) -> None:
+        """Train on, from the last parameters, on the ``drawn`` rows alone."""
+        targets = self._targets(y)[drawn]
+        inputs = np.eye(self.n_positions)[x[drawn]]
+        self.learner.partial_fit(inputs, targets, t=t[drawn])
+
+    def _targets(self, y: NDArray[np.float64]) -> NDArray[np.float64]:
+        """The costs scaled by the mean and deviation of them all."""
+        self.mean = float(y.mean())
+        self.scale = float(y.std()) or 1.0
+        return (y - self.mean) / self.scale
 
     def predict(
         self, x: NDArray[np.int64], t: NDArray[np.int64]
@@ -141,8 +158,8 @@ class ProspectiveController(ParamsMixin):
     ----------
     estimator : object
         A regressor as :class:`prolearn.prospective.ProspectiveRegressor`
-        takes, such as :class:`prolearn.nn.TorchMLPRegressor`. :meth:`fit`
-        trains two new copies.
+        takes, such as :class:`prolearn.nn.TorchMLPRegressor`. The agent
+        trains two copies. :meth:`partial_fit` also needs its ``batch_size``.
     time_features : object, optional
         The features of a step, as in
         :class:`prolearn.prospective.ProspectiveRegressor`. The agent divides
@@ -155,6 +172,12 @@ class ProspectiveController(ParamsMixin):
         The steps :math:`H` of a plan.
     discount : float, default=0.9
         The discount :math:`\gamma` per step, from 0 to 1.
+    n_first_updates : int, default=2000
+        The gradient steps of the first :meth:`partial_fit`, for each model.
+    n_step_updates : int, default=10
+        The gradient steps of each later :meth:`partial_fit`, for each model.
+    random_state : int, optional
+        Seeds the steps that :meth:`partial_fit` draws.
 
     Attributes
     ----------
@@ -170,7 +193,7 @@ class ProspectiveController(ParamsMixin):
     model_bytes_ : int
         The bytes they take.
     n_updates_ : int
-        The updates of both models' parameters in the last fit.
+        The updates of both models' parameters since they were new.
 
     References
     ----------
@@ -188,6 +211,9 @@ class ProspectiveController(ParamsMixin):
         n_actions: int = 3,
         planning_horizon: int = 5,
         discount: float = 0.9,
+        n_first_updates: int = 2000,
+        n_step_updates: int = 10,
+        random_state: int | None = None,
     ) -> None:
         self.estimator = estimator
         self.time_features = time_features
@@ -195,6 +221,9 @@ class ProspectiveController(ParamsMixin):
         self.n_actions = n_actions
         self.planning_horizon = planning_horizon
         self.discount = discount
+        self.n_first_updates = n_first_updates
+        self.n_step_updates = n_step_updates
+        self.random_state = random_state
 
     def fit(
         self, positions: ArrayLike, actions: ArrayLike, costs: ArrayLike
@@ -215,6 +244,70 @@ class ProspectiveController(ParamsMixin):
         ProspectiveController
             This agent.
         """
+        x, a, y, steps = self._check(positions, actions, costs)
+        # step: control.learn_step_costs
+        step_cost = self._model().fit(x, steps, y)
+        # step: control.learn_cost_to_go
+        cost_to_go = self._model().fit(x[:-1], steps[:-1], self._costs_after(y))
+        # Set only now, so a fit that fails changes nothing here.
+        self.map_ = self._learn_map(x, a)
+        self.step_cost_, self.cost_to_go_ = step_cost, cost_to_go
+        return self
+
+    def partial_fit(
+        self, positions: ArrayLike, actions: ArrayLike, costs: ArrayLike
+    ) -> ProspectiveController:
+        """Learn from everything up to step ``t``, from the last parameters.
+
+        Each gradient step takes one batch of steps, drawn uniformly from all
+        so far, for each model. The first call starts from new parameters.
+
+        Parameters
+        ----------
+        positions : array-like of shape (t,)
+            The position at each step from 1, as :meth:`fit` takes them: the
+            whole past, not the new steps alone.
+        actions : array-like of shape (t - 1,)
+            The action at each step before ``t``.
+        costs : array-like of shape (t,)
+            The cost at each step.
+
+        Returns
+        -------
+        ProspectiveController
+            This agent.
+        """
+        x, a, y, steps = self._check(positions, actions, costs)
+        updates = self.n_step_updates
+        if not hasattr(self, "map_"):
+            self.step_cost_, self.cost_to_go_ = self._model(), self._model()
+            updates = self.n_first_updates
+        if not hasattr(self, "_rng"):
+            self._rng = np.random.default_rng(self.random_state)
+        size = updates * self.estimator.batch_size
+        # step: control.learn_step_costs
+        self.step_cost_.update(x, steps, y, self._rng.integers(len(x), size=size))
+        # step: control.learn_cost_to_go
+        drawn = self._rng.integers(len(x) - 1, size=size)
+        self.cost_to_go_.update(x[:-1], steps[:-1], self._costs_after(y), drawn)
+        self.map_ = self._learn_map(x, a)
+        return self
+
+    def _learn_map(
+        self, x: NDArray[np.int64], a: NDArray[np.int64]
+    ) -> NDArray[np.int64]:
+        """Where each position and action led, by the latest try."""
+        # step: control.learn_map
+        moves = np.tile(np.arange(self.n_positions)[:, None], self.n_actions)
+        moves[x[:-1], a] = x[1:]
+        return moves
+
+    def _check(
+        self, positions: ArrayLike, actions: ArrayLike, costs: ArrayLike
+    ) -> tuple[
+        NDArray[np.int64], NDArray[np.int64], NDArray[np.float64], NDArray[np.int64]
+    ]:
+        """The checked history, and its steps."""
         x = _whole(positions, "positions", self.n_positions)
         a = _whole(actions, "actions", self.n_actions)
         y = np.asarray(costs, dtype=np.float64)
@@ -229,17 +322,7 @@ class ProspectiveController(ParamsMixin):
             )
         if not 0 <= self.discount <= 1:
             raise ValueError(f"discount must be from 0 to 1, got {self.discount}")
-        steps = np.arange(1, len(x) + 1)
-        # step: control.learn_map
-        moves = np.tile(np.arange(self.n_positions)[:, None], self.n_actions)
-        moves[x[:-1], a] = x[1:]
-        # step: control.learn_step_costs
-        step_cost = self._model().fit(x, steps, y)
-        # step: control.learn_cost_to_go
-        cost_to_go = self._model().fit(x[:-1], steps[:-1], self._costs_after(y))
-        # Set only now, so a fit that fails changes nothing here.
-        self.map_, self.step_cost_, self.cost_to_go_ = moves, step_cost, cost_to_go
-        return self
+        return x, a, y, np.arange(1, len(x) + 1)
 
     def _sum(self, name: str) -> int:
         """The sum of an attribute of the two trained estimators."""
@@ -258,7 +341,7 @@ class ProspectiveController(ParamsMixin):
 
     @property
     def n_updates_(self) -> int:
-        """The updates of both models' parameters in the last fit."""
+        """The updates of both models' parameters since they were new."""
         return self._sum("n_updates_")
 
     def _model(self) -> _CostModel:
@@ -416,9 +499,9 @@ def control_over_time(
     checkpoints: Iterable[int] = range(50, 1001, 50),
     horizon: int = 100,
     random_state: int | None = None,
+    mode: Literal["online", "batch"] = "batch",
     meter: ResourceMeter | None = None,
-    on_checkpoint: Callable[[dict[str, Any], list[int]], object] | None = None,
-    resume: tuple[Sequence[dict[str, Any]], Sequence[int]] | None = None,
+    on_checkpoint: Callable[[dict[str, Any]], object] | None = None,
 ) -> ControlResult:
     """Run an agent in an environment, and score it at each checkpoint.
 
@@ -443,19 +526,17 @@ def control_over_time(
         The steps ahead that the scores count.
     random_state : int, optional
         Seeds the random actions.
+    mode : {"online", "batch"}, default="batch"
+        Whether each step calls the agent's ``partial_fit``, which goes on
+        from its last parameters, or its ``fit``, which starts from new ones.
+        Both take the same arguments.
     meter : ResourceMeter, optional
         Meters each fit, and one choice of action at each checkpoint.
     on_checkpoint : callable, optional
-        Called after each checkpoint with its record and the actions taken so
-        far. The record holds ``t``, the ``prospective_risk``, which is the
-        prospective loss, an ``instantaneous_risk`` of ``None``, the
-        ``prospective_regret`` and the meter's readings.
-    resume : tuple of (sequence of dict, sequence of int), optional
-        The records of the first checkpoints of a stopped run, and its
-        actions up to the last of them, as ``on_checkpoint`` got them. The run
-        goes on from there as if it had not stopped, if ``random_state`` is
-        the same and a fit depends only on its data. ``meter`` must already
-        hold the training totals it had then.
+        Called after each checkpoint with its record: ``t``, the
+        ``prospective_risk``, which is the prospective loss, an
+        ``instantaneous_risk`` of ``None``, the ``prospective_regret`` and the
+        meter's readings.
 
     Returns
     -------
@@ -469,16 +550,6 @@ def control_over_time(
     grid = sorted(set(checkpoints))
     if grid and not 1 <= grid[0] <= grid[-1] <= n_steps:
         raise ValueError("checkpoints must be between 1 and n_steps")
-    records: list[dict[str, Any]] = []
-    taken: list[int] = []
-    if resume is not None:
-        records, taken = list(resume[0]), list(resume[1])
-    times = [record["t"] for record in records]
-    if times != grid[: len(times)] or len(taken) != max(times, default=1) - 1:
-        raise ValueError(
-            "resume must hold the first checkpoints in order and the actions "
-            f"before the last, not checkpoints {times} and {len(taken)} actions"
-        )
     meter = ResourceMeter() if meter is None else meter
     rng = np.random.default_rng(random_state)
     uniform = np.full(environment.n_actions, 1 / environment.n_actions)
@@ -489,36 +560,26 @@ def control_over_time(
     x = [environment.start]
     y = [environment.cost(environment.start, 1)]
     a: list[int] = []
-
-    def act(action: int) -> None:
-        a.append(action)
-        x.append(environment.move(x[-1], action))
-        y.append(environment.cost(x[-1], len(x)))
-
-    for action in taken:
-        # It takes the draw that chose this action, so later draws match.
-        rng.choice(environment.n_actions, p=uniform)
-        act(action)
-    losses = [record["prospective_risk"] for record in records]
-    regrets = [record["prospective_regret"] for record in records]
-    for t in range(len(x), n_steps + 1):
+    losses = []
+    regrets = []
+    updates = 0
+    for t in range(1, n_steps + 1):
         policy: Policy = at_random
         # It fits at the warm-up's last step whether or not that is scored, so
         # that the checkpoints never change what the agent learns.
         if agent is not None and t >= n_warm_up:
             data = np.array(x), np.array(a, dtype=np.int64), np.array(y)
-            if t in times:
-                # The meter's totals already hold this fit.
-                agent.fit(*data)
-            else:
-                with meter.measure("learn"):
-                    agent.fit(*data)
-                    updates = _count(agent, "n_updates_")
-                    if updates is not None:
-                        meter.add_updates(updates)
-                _declare_flops(meter, agent)
+            # An agent without partial_fit learns in batch alone.
+            learn = getattr(agent, "partial_fit" if mode == "online" else "fit")
+            before = updates if mode == "online" else 0
+            with meter.measure("learn"):
+                learn(*data)
+                updates = _count(agent, "n_updates_") or 0
+                if hasattr(agent, "n_updates_"):
+                    meter.add_updates(updates - before)
+            _declare_flops(meter, agent)
             policy = agent.policy
-        if t in grid and t not in times:
+        if t in grid:
             loss = prospective_loss(environment, policy, x[-1], t, horizon)
             losses.append(loss)
             regrets.append(_regret(loss, environment, x[-1], t, horizon))
@@ -532,13 +593,15 @@ def control_over_time(
                     "prospective_regret": regrets[-1],
                     **meter.snapshot(agent),
                 }
-                on_checkpoint(record, a.copy())
+                on_checkpoint(record)
         if t == n_steps:
             break
         # step: control.warm_up
         chances = policy(x[-1], t) if t > n_warm_up else uniform
         chances = check_chances(chances)
-        act(int(rng.choice(environment.n_actions, p=chances)))
+        a.append(int(rng.choice(environment.n_actions, p=chances)))
+        x.append(environment.move(x[-1], a[-1]))
+        y.append(environment.cost(x[-1], t + 1))
     return {
         "checkpoints": grid,
         "prospective_loss": losses,

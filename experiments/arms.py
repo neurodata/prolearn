@@ -16,9 +16,9 @@ from typing import Literal
 # features of each token's step to that token, with attention on places.
 ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "dqn": ("DQN", "MLP", "online", None),
-    # The planner trains from new parameters at every step, on all it has seen.
-    "pluc-harmonic": ("PLuC", "MLP", "batch", "harmonic"),
-    "pluc": ("PLuC (no time)", "MLP", "batch", None),
+    # The planner trains on at every step, on steps drawn from all it has seen.
+    "pluc-harmonic": ("PLuC", "MLP", "online", "harmonic"),
+    "pluc": ("PLuC (no time)", "MLP", "online", None),
     "batch-mlp-harmonic": ("Pro-MLP", "MLP", "batch", "harmonic"),
     # Each family with its block parity recipe (#281 Q49).
     "batch-mlp-tuned-harmonic": ("Pro-MLP (tuned)", "MLP", "batch", "harmonic"),
