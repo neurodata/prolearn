@@ -649,6 +649,10 @@ def weight_count(run: Mapping[str, Any], setting: str = "") -> int | None:
     if kind == "MLP":
         regression = SETTINGS.get(setting, {}).get("loss") == "squared_error"
         n_outputs = 1 if regression else N_CLASSES
+        if "environment" in SETTINGS.get(setting, {}):
+            # It reads the cell, one-hot, and values each action.
+            env = SETTINGS[setting]["environment"](**SETTINGS[setting]["params"])
+            n_inputs, n_outputs = env.n_cells, env.n_actions
         sizes = [n_inputs + time_width(run), *run["hidden_layer_sizes"], n_outputs]
         return sum((a + 1) * b for a, b in itertools.pairwise(sizes))
     if kind == "Transformer":
