@@ -234,6 +234,29 @@ PAGES: tuple[Page, ...] = (
         ),
     ),
     Page(
+        "regression",
+        (
+            RiskFigure(
+                "r9-regression",
+                (Panel("periodic-regression", ("batch-mlp-harmonic", "batch-mlp")),),
+                caption=(
+                    "Top: one stream's targets, filled where the input is positive "
+                    "and hollow where it is negative, with the steps of task B "
+                    "shaded. MLP stays on the chance line throughout. Pro-MLP falls "
+                    "below chance and toward the Bayes risk."
+                ),
+                alt=(
+                    "One stream of the switching regression setting, and "
+                    "prospective squared error over time for the MLP with and "
+                    "without time features"
+                ),
+                columns=1,
+                tasks=True,
+                dashed=("batch-mlp",),
+            ),
+        ),
+    ),
+    Page(
         "infinitely-many-tasks",
         (
             RiskFigure(
@@ -581,7 +604,9 @@ def weight_count(run: Mapping[str, Any], setting: str = "") -> int | None:
     kind = run["family"].split(maxsplit=1)[1]
     n_inputs = SETTING_INPUTS.get(setting, N_INPUTS)
     if kind == "MLP":
-        sizes = [n_inputs + time_width(run), *run["hidden_layer_sizes"], N_CLASSES]
+        regression = SETTINGS.get(setting, {}).get("loss") == "squared_error"
+        n_outputs = 1 if regression else N_CLASSES
+        sizes = [n_inputs + time_width(run), *run["hidden_layer_sizes"], n_outputs]
         return sum((a + 1) * b for a, b in itertools.pairwise(sizes))
     if kind == "Transformer":
         d, layers, ff = run["d_model"], run["num_layers"], run["dim_feedforward"]
@@ -610,15 +635,16 @@ def weight_count(run: Mapping[str, Any], setting: str = "") -> int | None:
 TREE_KINDS = ("GBT", "ARF", "YDF")
 
 
-def size_of(run: Mapping[str, Any]) -> tuple[float | None, bool]:
+def size_of(run: Mapping[str, Any], setting: str) -> tuple[float | None, bool]:
     """The run's size, and whether it is a tree count.
 
     A network's size is its weight count, from :func:`weight_count`. A
     forest's is the count its runs record at their last checkpoint, which
     counts the trees' nodes and leaf values, not weights. A forecaster's is
     the weight count its worker records, when its runs record one.
+    ``setting`` names the run's setting.
     """
-    count = weight_count(run)
+    count = weight_count(run, setting)
     if count is not None:
         return float(count), False
     value = (run["series"][-1].get("parameters") or {}).get("value")
@@ -1116,9 +1142,11 @@ def size_label(count: float, tree: bool) -> str:
     return f"{short} {'tree values' if tree else 'parameters'}"
 
 
-def size_points(run: Mapping[str, Any], kind: str) -> tuple[float, float] | None:
+def size_points(
+    run: Mapping[str, Any], kind: str, setting: str
+) -> tuple[float, float] | None:
     """The run's dot on a size figure, or ``None`` if it has no reading."""
-    size, _ = size_of(run)
+    size, _ = size_of(run, setting)
     x = total_flops(run) if kind == "flops" else size
     y = late_risk(dict(run))
     if x is None or y is None or x <= 0:
@@ -1168,10 +1196,11 @@ def draw_size(
             for arm in group:
                 color, _, marker = styles[arm_key(arm)]
                 runs = [{**v["run"], "series": v["series"]} for v in arm.results]
-                known = [n for n, _ in map(size_of, runs) if n is not None]
+                sizes = [size_of(run, panel.setting) for run in runs]
+                known = [n for n, _ in sizes if n is not None]
                 middle = float(np.median(known)) if known else None
                 if middle is not None:
-                    tree_count = size_of(runs[0])[1]
+                    tree_count = sizes[0][1]
                     counts[labels[arm_key(arm)]] = (middle, tree_count)
                 tree = arm.family.split(maxsplit=1)[1] in TREE_KINDS
                 marker = TREE_MARKER if tree else DOT_MARKERS.get(marker, marker or "o")
@@ -1179,13 +1208,13 @@ def draw_size(
                 # The legend's marker takes the same fill.
                 fill = to_rgba(color, DOT_FILL) if arm.mode == "batch" else "none"
                 seeds.append(len(arm.results))
-                for run in runs:
-                    point = size_points(run, spec.kind)
+                for run, (count, _) in zip(runs, sizes, strict=True):
+                    point = size_points(run, spec.kind, panel.setting)
                     if point is None:
                         left_out += 1
                         continue
                     xs.append(point[0])
-                    size = size_of(run)[0] or middle
+                    size = count or middle
                     points.append(
                         (
                             point,

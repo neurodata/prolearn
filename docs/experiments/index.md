@@ -6,6 +6,7 @@ Each page makes one claim and shows the runs behind it. [Settings](../settings/i
 :maxdepth: 1
 
 prospective-learning
+regression
 infinitely-many-tasks
 hierarchical-markov
 trees
