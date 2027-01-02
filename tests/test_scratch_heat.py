@@ -187,7 +187,7 @@ def test_control_arms_vary_by_their_layers_and_show_costs(tmp_path: Path) -> Non
     and costs are drawn as they are, not in percent."""
     for name, layers, cost in (("a", [32, 32], -1.25), ("b", [64], -1.0)):
         write_run(
-            tmp_path, name, 0, {"hidden_layer_sizes": layers, "positions": [1]}, cost
+            tmp_path, name, 0, {"hidden_layer_sizes": layers, "positions": layers}, cost
         )
         path = tmp_path / "s" / name / "seed0" / "config.json"
         config = json.loads(path.read_text())
