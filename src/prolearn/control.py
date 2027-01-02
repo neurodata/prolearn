@@ -90,13 +90,15 @@ def prospective_regret(
     t : int
         The step.
     horizon : int, default=100
-        The steps ahead that count.
+        The steps ahead that count, at least 1.
 
     Returns
     -------
     float
         The mean regret per step.
     """
+    if horizon < 1:
+        raise ValueError(f"horizon must be at least 1, got {horizon}")
     paid = environment.policy_cost(policy, x, t, horizon)
     return (paid - environment.best_cost(x, t, horizon)) / horizon
 
@@ -113,9 +115,9 @@ def control_over_time(
 ) -> ControlResult:
     """Run an agent in an environment, and score it at each checkpoint.
 
-    It moves at random through the warm-up. At every later step it fits on
-    all it has seen, then draws its action from its policy. A checkpoint
-    before the warm-up ends scores the random policy.
+    It moves at random through the warm-up, and first fits at its last step.
+    At every later step it fits on all it has seen, then draws its action from
+    its policy. A checkpoint before the warm-up ends scores the random policy.
 
     Parameters
     ----------
@@ -156,8 +158,9 @@ def control_over_time(
     scores = []
     for t in range(1, n_steps + 1):
         policy: Policy = at_random
-        # The fit at the warm-up's last step is for the score alone.
-        if agent is not None and (t > n_warm_up or (t == n_warm_up and t in grid)):
+        # It fits at the warm-up's last step whether or not that is scored, so
+        # that the checkpoints never change what the agent learns.
+        if agent is not None and t >= n_warm_up:
             agent.fit(np.array(x), np.array(a, dtype=np.int64), np.array(y))
             policy = agent.policy
         if t in grid:
@@ -165,6 +168,7 @@ def control_over_time(
         if t == n_steps:
             break
         chances = policy(x[-1], t) if t > n_warm_up else uniform
+        chances = environment.check_chances(chances)
         a.append(int(rng.choice(environment.n_actions, p=chances)))
         x.append(environment.move(x[-1], a[-1]))
         y.append(environment.cost(x[-1], t + 1))

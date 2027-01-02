@@ -49,7 +49,7 @@ def test_the_task_repeats(x: int, t: int) -> None:
 def test_moves_stay_in_the_row(x: int, action: int) -> None:
     """An action moves one cell at most, and never out of the row."""
     to = Foraging().move(x, action)
-    assert to == x + action - 1 or (to == x and x in (0, 6))
+    assert to == [max(x - 1, 0), x, min(x + 1, 6)][action]
 
 
 def test_bad_actions_and_steps_are_refused() -> None:
@@ -160,7 +160,7 @@ class Recorder:
 
 def test_the_loop_fits_on_the_past_then_acts() -> None:
     """After the warm-up it fits at every step on all before it, then acts.
-    At a checkpoint at the warm-up's end it fits for the score alone."""
+    Its first fit is at the warm-up's last step, whose action is random."""
     env, agent = Foraging(), Recorder()
     out = control_over_time(
         agent, env, n_steps=12, n_warm_up=5, checkpoints=[3, 5, 12], random_state=0
@@ -203,3 +203,48 @@ def test_checkpoints_outside_the_run_are_refused() -> None:
     """A checkpoint the run never reaches is an error."""
     with pytest.raises(ValueError, match="checkpoints"):
         control_over_time(None, Foraging(), n_steps=10, checkpoints=[11])
+
+
+def test_the_checkpoints_do_not_change_what_an_agent_sees() -> None:
+    """Scoring at the warm-up's end adds no fit."""
+    counts = []
+    schedules: list[list[int]] = [[], [5], [3, 7]]
+    for checkpoints in schedules:
+        agent = Recorder()
+        control_over_time(
+            agent,
+            Foraging(),
+            n_steps=8,
+            n_warm_up=5,
+            checkpoints=checkpoints,
+            random_state=0,
+        )
+        counts.append([len(x) for x, _, _ in agent.seen])
+    assert counts == [[5, 6, 7, 8]] * 3
+
+
+def test_a_tiny_reward_still_decides_the_best_action() -> None:
+    """Ties are judged against the reward's own scale."""
+    assert Foraging(reward=1e-10).best_action(1, 1, 1) == 1
+
+
+@pytest.mark.parametrize("chances", [[0, 2, 0], [-1, 1, 1], [0.5, 0.5], [np.nan] * 3])
+def test_a_policy_must_return_probabilities(chances: list[float]) -> None:
+    """A score refuses what an action could not be drawn from."""
+    with pytest.raises(ValueError, match="probabilities"):
+        prospective_regret(Foraging(), lambda x, t: np.array(chances), 1, 1)
+
+
+def test_single_precision_probabilities_are_accepted() -> None:
+    """A network's softmax misses 1 by more than NumPy's own sampler allows."""
+    p = np.array([0.3, 0.3, 0.400001], dtype=np.float32)
+    assert Foraging().check_chances(p).sum() == pytest.approx(1, abs=1e-15)
+
+
+@pytest.mark.parametrize("horizon", [0, -1])
+def test_a_horizon_has_at_least_one_step(horizon: int) -> None:
+    """There is no regret over no steps."""
+    with pytest.raises(ValueError, match="horizon"):
+        prospective_regret(Foraging(), at_random, 1, 1, horizon)
+    with pytest.raises(ValueError, match="horizon"):
+        Foraging().best_action(1, 1, horizon)

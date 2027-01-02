@@ -28,6 +28,6 @@ with $T_{\mathrm h} = 100$ steps. Both terms are exact: the best policy's cost i
 
 **The levels.** Averaged over every cell and phase, the best policy earns 2.40 reward per step. Moving at random has regret 2.04. The best policy that sees only the position goes to the nearer patch and stays, with regret 1.16. An agent that sees only its position cannot do better, though one that remembers recent rewards could.
 
-**The run** lasts $T = 1000$ steps, scored every 50. An agent moves at random for the first 200, then fits at every step before it acts.
+**The run** lasts $T = 1000$ steps, scored every 50. An agent moves at random for the first 200. It first fits at step 200, then at every step before it acts.
 
 **Use it.** {class}`prolearn.environments.Foraging` is the task. {func}`prolearn.control.control_over_time` runs any agent with two methods, `fit(positions, actions, costs)` and `policy(x, t)`, and returns its prospective regret at each checkpoint. {class}`prolearn.control.Agent` defines both.

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 from prolearn._params import ParamsMixin
 
@@ -87,6 +87,21 @@ class Foraging(ParamsMixin):
             raise ValueError(f"action must be 0, 1 or 2, got {action}")
         return int(min(max(x + action - 1, 0), self.n_cells - 1))
 
+    def check_chances(self, chances: ArrayLike) -> NDArray[np.float64]:
+        """A policy's probabilities, checked and scaled to sum to exactly 1.
+
+        They may miss 1 by 1e-5, as a sum in single precision does.
+        """
+        p = np.asarray(chances, dtype=np.float64)
+        if p.shape != (self.n_actions,) or not (
+            (p >= 0).all() and abs(p.sum() - 1) <= 1e-5
+        ):
+            raise ValueError(
+                f"a policy must return {self.n_actions} probabilities that sum"
+                f" to 1, got {chances}"
+            )
+        return p / p.sum()
+
     def cost(self, x: int, t: int) -> float:
         """The cost of being in cell ``x`` at step ``t``."""
         if t < 1:
@@ -128,13 +143,18 @@ class Foraging(ParamsMixin):
         int
             The action, the lowest-numbered one on ties.
         """
+        if horizon < 1:
+            raise ValueError(f"horizon must be at least 1, got {horizon}")
         after = self._least(t + 1, horizon - 1)
-        arrive = [
-            self.cost(cell, t + 1) + after[cell]
-            for cell in (self.move(x, a) for a in range(self.n_actions))
-        ]
-        # Rounded, so that equal sums added in another order still tie.
-        return int(np.argmin(np.round(arrive, 9)))
+        arrive = np.array(
+            [
+                self.cost(cell, t + 1) + after[cell]
+                for cell in (self.move(x, a) for a in range(self.n_actions))
+            ]
+        )
+        # Equal sums added in another order differ by a rounding error.
+        error = 1e-14 * horizon * abs(self.reward)
+        return int(np.argmax(arrive <= arrive.min() + error))
 
     def _least(self, t: int, horizon: int) -> NDArray[np.float64]:
         """From each cell at step ``t``, the least cost of the next steps."""
@@ -174,7 +194,8 @@ class Foraging(ParamsMixin):
         for s in range(t, t + horizon):
             arrive = np.zeros(self.n_cells)
             for cell in np.flatnonzero(at):
-                for a, p in enumerate(policy(int(cell), s)):
+                chances = self.check_chances(policy(int(cell), s))
+                for a, p in enumerate(chances):
                     arrive[self.move(int(cell), a)] += at[cell] * p
             at = arrive
             total += sum(at[c] * self.cost(int(c), s + 1) for c in np.flatnonzero(at))
