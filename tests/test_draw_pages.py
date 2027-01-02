@@ -477,8 +477,12 @@ def test_quadrant_height_orders_the_generators_quadrants(pages: ModuleType) -> N
     assert np.floor(pages.quadrant_height(np.array(X))).tolist() == [0, 1, 2, 3]
 
 
+@pytest.mark.parametrize("order", [(0, 1, 2), (1, 2, 0)])
 def test_the_control_figure_draws_the_middle_seed_and_the_levels(
-    pages: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    pages: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    order: tuple[int, ...],
 ) -> None:
     """The control figure draws the best policy's path, the path of the seed in
     the middle by loss after the warm-up, and the median loss as the runs hold
@@ -501,7 +505,7 @@ def test_the_control_figure_draws_the_middle_seed_and_the_levels(
                 for t, risk in zip(grid, risks, strict=True)
             ],
         }
-        for seed, risks in enumerate(losses)
+        for seed, risks in ((seed, losses[seed]) for seed in order)
     ]
     reference = {"bayes": {"value": -2.4}, "chance": {"value": -0.35}}
 
