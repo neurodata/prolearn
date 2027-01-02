@@ -16,6 +16,9 @@ from typing import Literal
 # features of each token's step to that token, with attention on places.
 ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     "dqn": ("DQN", "MLP", "online", None),
+    # The planner trains from new parameters at every step, on all it has seen.
+    "pluc-harmonic": ("PLuC", "MLP", "batch", "harmonic"),
+    "pluc": ("PLuC (no time)", "MLP", "batch", None),
     "batch-mlp-harmonic": ("Pro-MLP", "MLP", "batch", "harmonic"),
     # Each family with its block parity recipe (#281 Q49).
     "batch-mlp-tuned-harmonic": ("Pro-MLP (tuned)", "MLP", "batch", "harmonic"),
@@ -229,8 +232,9 @@ ARMS: dict[str, tuple[str, str, Literal["batch", "online"], str | None]] = {
     ),
 }
 
-# The arms that act in an environment, each with its folder in baselines/. Each
-# runs its own train.py, in that folder's own environment.
+# The arms of published packages that act in an environment, each with its
+# folder in baselines/. Each runs its own train.py, in that folder's own
+# environment. The package's own agents, such as PLuC, run in this one.
 CONTROL_ARMS = {"dqn": "dqn"}
 
 # The kinds of network that train on a GPU when one is given. The torch MLP
@@ -243,7 +247,7 @@ NAMED_ONLY = {"batch-astra", "batch-qwen", "batch-gemma"}
 
 # Each setting's arms, in the order a run of the setting runs them.
 SETTING_ARMS: dict[str, list[str]] = {
-    "foraging": ["dqn"],
+    "foraging": ["dqn", "pluc-harmonic", "pluc"],
     "periodic-poisson": [
         "batch-mlp-harmonic",
         "batch-mlp",

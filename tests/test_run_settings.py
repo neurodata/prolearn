@@ -1534,7 +1534,7 @@ def test_each_mlp_and_tree_arm_stops_as_before(script: ModuleType) -> None:
     arms = [
         s
         for s, arm in script.ARMS.items()
-        if arm[1] in ("MLP", "GBT") and s not in script.CONTROL_ARMS
+        if arm[1] in ("MLP", "GBT") and s not in script.SETTING_ARMS["foraging"]
     ]
     assert len(arms) == 35
     for slug in arms:
@@ -1853,8 +1853,8 @@ def fake_control_arm(
 
     monkeypatch.setattr(script.subprocess, "run", run)
     monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", "elsewhere")
-    argv = ["run_settings.py", "foraging", "--seeds", "0", "--folders"]
-    monkeypatch.setattr(sys, "argv", [*argv, str(tmp_path / "results")])
+    argv = ["run_settings.py", "foraging", "--arms", "dqn", "--seeds", "0"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--folders", str(tmp_path / "results")])
     return tmp_path / "results" / "foraging" / "dqn" / "seed0"
 
 
@@ -1942,3 +1942,84 @@ def test_the_foraging_levels_are_the_tasks(script: ModuleType) -> None:
     random = [task.policy_cost(uniform, x, t, horizon) for x, t in starts]
     assert setting["bayes"] == pytest.approx(np.mean(best) / horizon, abs=1e-4)
     assert setting["chance"] == pytest.approx(np.mean(random) / horizon, abs=1e-4)
+
+
+def short_foraging(script: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cut the foraging setting and PLuC's training to a few steps."""
+    short = {"n_steps": 30, "n_warm_up": 20, "checkpoints": [10, 24, 30]}
+    setting = {**script.SETTINGS["foraging"], **short}
+    monkeypatch.setitem(script.SETTINGS, "foraging", setting)
+    epochs = {"max_iter": 2, "n_iter_no_change": 2}
+    monkeypatch.setattr(script, "PLUC_MLP", {**script.PLUC_MLP, **epochs})
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("slug", ["pluc-harmonic", "pluc"])
+def test_a_pluc_run_resumes_to_the_same_valid_result(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, slug: str
+) -> None:
+    """PLuC's run is a valid result, and one stopped midway and run again ends
+    with the same positions, losses, FLOPs and updates."""
+    from result_folders import finished, read_runs
+
+    from prolearn.results import _validate
+
+    short_foraging(script, monkeypatch)
+    argv = ["run_settings.py", "foraging", "--arms", slug, "--seeds", "1"]
+    monkeypatch.setattr(
+        sys, "argv", [*argv, "--folders", str(tmp_path / "whole/results")]
+    )
+    script.main()
+    whole = read_runs(tmp_path / "whole", "foraging")
+    _validate(whole)
+
+    monkeypatch.setattr(
+        sys, "argv", [*argv, "--folders", str(tmp_path / "stopped/results")]
+    )
+    folder = tmp_path / "stopped/results/foraging" / slug / "seed1"
+    fit = script.CountedController.fit
+
+    def stop(self: Any, positions: Any, actions: Any, costs: Any) -> Any:
+        if len(positions) == 27:
+            raise RuntimeError("stopped")
+        return fit(self, positions, actions, costs)
+
+    monkeypatch.setattr(script.CountedController, "fit", stop)
+    with pytest.raises(RuntimeError, match="stopped"):
+        script.main()
+    assert (folder / "failed.json").exists()
+    assert not finished(folder)
+    monkeypatch.setattr(script.CountedController, "fit", fit)
+    script.main()
+    assert finished(folder)
+    (one,) = whole["runs"]
+    (again,) = read_runs(tmp_path / "stopped", "foraging")["runs"]
+    assert one["positions"] == again["positions"]
+    assert len(one["positions"]) == 30
+    same = ("t", "prospective_risk", "prospective_regret", "train_flops", "updates")
+    for a, b in zip(one["series"], again["series"], strict=True):
+        assert [a[key] for key in same] == [b[key] for key in same]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("features", [True, False])
+@pytest.mark.parametrize("n_steps", [40, 150])
+def test_pluc_counts_the_flops_the_meter_does(
+    script: ModuleType, features: bool, n_steps: int
+) -> None:
+    """One sample's epoch, times samples and epochs, is the meter's count."""
+    from prolearn.control import control_over_time
+    from prolearn.resources import ResourceMeter
+
+    recipe = {**script.PLUC_MLP, "max_iter": 3, "n_iter_no_change": 3}
+    agent = script.CountedController(
+        script.TorchMLPRegressor(**recipe, random_state=0),
+        script.SinusoidalTimeFeatures() if features else None,
+    )
+    walk = control_over_time(None, script.Foraging(), n_steps=n_steps, checkpoints=[])
+    data = walk["positions"], walk["actions"], walk["costs"]
+    agent.fit(*data)
+    with ResourceMeter(torch_flops=True) as meter:
+        with meter.measure("learn"):
+            agent.fit(*data)
+        assert meter.totals()["train_flops"]["value"] == agent.flops_
