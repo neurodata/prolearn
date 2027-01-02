@@ -170,6 +170,10 @@ class RunOutput:
             if trees:
                 config["resumed_tree"] = trees
         self._config_now = config
+        if not restored:
+            # First, so a stop here leaves no old lines under the new config.
+            (self.path / METRICS_NAME).unlink(missing_ok=True)
+            _sync_folder(self.path)
         _write(stored, config)
         (self.path / FAILED_NAME).unlink(missing_ok=True)
         _rewrite(self.path / METRICS_NAME, restored)

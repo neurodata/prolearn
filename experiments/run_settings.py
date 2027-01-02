@@ -114,6 +114,7 @@ from prolearn.nn._device import resolve_device
 from prolearn.preprocessing import PolynomialTimeFeatures, SinusoidalTimeFeatures
 from prolearn.prospective import ProspectiveClassifier, ProspectiveRegressor
 from prolearn.resources import ResourceMeter, hardware
+from prolearn.results import _validate, _validator
 from prolearn.weights import UniformWeights
 
 N_FUTURES = 100
@@ -1253,8 +1254,8 @@ def run_control(
 
     The arm's ``train.py`` runs in its own environment, and its resources and
     its lock file are the run's. A run takes seconds, so it saves no state and
-    always starts over. One that fails, or whose records are not one per
-    checkpoint, leaves ``failed.json``.
+    always starts over. One that fails, or whose output is not
+    a valid result with one record per checkpoint, leaves ``failed.json``.
     """
     grid = checkpoints(setting)[-1:] if last_only else checkpoints(setting)
     plan = {
@@ -1287,9 +1288,6 @@ def run_control(
                 check=True,
             )
             done = json.loads(out.read_text())
-        reached = [record["t"] for record in done["series"]]
-        if reached != grid:
-            raise ValueError(f"{slug} was scored at {reached}, not at {grid}")
         resources = done["resources"]
         environment = {
             **resources.pop("environment"),
@@ -1297,7 +1295,16 @@ def run_control(
         }
         output.extra = {**output.extra, "environment": environment}
         output.header = {**output.header, "resources": {**resources, "git": git}}
-        output.start({**plan, **done["run"]}, [])
+        run_ = {**plan, **done["run"]}
+        schema = cast("dict[str, Any]", _validator().schema)
+        _validate(
+            {
+                "schema_version": schema["properties"]["schema_version"]["const"],
+                **output.header,
+                "runs": [{**run_, "series": done["series"]}],
+            }
+        )
+        output.start(run_, [])
         for record in done["series"]:
             output.checkpoint(record)
     except Exception as error:

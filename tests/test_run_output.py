@@ -212,3 +212,27 @@ def test_a_resumed_run_keeps_the_first_attempts_provenance(
     config = json.loads((fresh.path / "config.json").read_text())
     assert (config["tree"], config["environment"]) == ("tree-b", "B")
     assert "resumed_tree" not in config
+
+
+def test_a_restart_cut_short_keeps_no_old_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run that starts over and stops as it writes its config leaves no
+    lines of the run before it, so the folder is not finished."""
+    import run_output
+    from result_folders import finished
+
+    output = run_output.RunOutput(tmp_path, HEADER, "a", 0)
+    output.start({"checkpoints": [1]}, [])
+    output.checkpoint({"t": 1, "prospective_risk": 0.5})
+    assert finished(output.path)
+    write = run_output._write
+
+    def stop(path: Path, item: Any) -> None:
+        write(path, item)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(run_output, "_write", stop)
+    with pytest.raises(KeyboardInterrupt):
+        output.start({"checkpoints": [1]}, [])
+    assert not finished(output.path)

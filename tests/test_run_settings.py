@@ -1815,14 +1815,33 @@ args = parser.parse_args()
 """
 
 
+WRITE = """
+here = pathlib.Path(__file__).parents[2]
+readings, resources = json.loads((here / "given.json").read_text())
+score = {"prospective_risk": -1.2, "instantaneous_risk": None}
+score["prospective_regret"] = 1.1
+steps = [int(t) for t in args.checkpoints.split(",")]
+series = [{"t": t, **score, **readings} for t in steps]
+out = {"run": {"positions": [1]}, "series": series, "resources": resources}
+CHANGE
+pathlib.Path(args.out).write_text(json.dumps(out))
+"""
+
+
 def fake_control_arm(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str
 ) -> Path:
     """Run ``body`` as DQN's ``train.py``, with this Python in place of uv's."""
+    from prolearn.resources import ResourceMeter
+
     folder = tmp_path / "baselines" / "dqn"
     folder.mkdir(parents=True)
     (folder / "train.py").write_text(TRAIN + body)
     (folder / "uv.lock").write_text("dqn lock")
+    with ResourceMeter() as meter:
+        readings, resources = meter.snapshot(), meter.resources()
+    resources["versions"]["stable-baselines3"] = "2.9.2"
+    (tmp_path / "given.json").write_text(json.dumps([readings, resources]))
     monkeypatch.setattr(script, "BASELINES", folder.parent)
     real = script.subprocess.run
 
@@ -1847,26 +1866,10 @@ def test_a_control_run_is_a_valid_result(
     mark of an earlier failure is gone."""
     from result_folders import finished, read_runs
 
-    from prolearn.resources import ResourceMeter
     from prolearn.results import _validate
 
-    with ResourceMeter() as meter:
-        readings, resources = meter.snapshot(), meter.resources()
-    resources["versions"]["stable-baselines3"] = "2.9.2"
-    (tmp_path / "given.json").write_text(json.dumps([readings, resources]))
     folder = fake_control_arm(
-        script,
-        monkeypatch,
-        tmp_path,
-        f"""
-here = pathlib.Path({str(tmp_path)!r})
-readings, resources = json.loads((here / "given.json").read_text())
-score = {{"prospective_risk": -1.2, "instantaneous_risk": None}}
-score["prospective_regret"] = 1.1
-series = [{{"t": int(t), **score, **readings}} for t in args.checkpoints.split(",")]
-out = {{"run": {{"positions": [1]}}, "series": series, "resources": resources}}
-pathlib.Path(args.out).write_text(json.dumps(out))
-""",
+        script, monkeypatch, tmp_path, WRITE.replace("CHANGE", "")
     )
     (folder / "failed.json").parent.mkdir(parents=True)
     (folder / "failed.json").write_text("{}")
@@ -1887,27 +1890,19 @@ pathlib.Path(args.out).write_text(json.dumps(out))
     assert one["checkpoints"] == [1000]
 
 
-WRITE = """
-steps = [int(t) for t in args.checkpoints.split(",")]
-series = [{"t": t, "prospective_risk": -1.0} for t in steps]
-out = {"run": {}, "series": series, "resources": {"environment": {}}}
-CHANGE
-pathlib.Path(args.out).write_text(json.dumps(out))
-"""
-
-
 @pytest.mark.parametrize(
     ("body", "error"),
     [
         ("raise SystemExit(3)", subprocess.CalledProcessError),
         (WRITE.replace("CHANGE", "del out['resources']"), KeyError),
         (WRITE.replace("CHANGE", "del series[-1]"), ValueError),
+        (WRITE.replace("CHANGE", "del series[5]['prospective_risk']"), ValueError),
         (
             WRITE.replace("CHANGE", "series[5]['prospective_risk'] = float('nan')"),
             ValueError,
         ),
     ],
-    ids=["exit", "no resources", "no last checkpoint", "nan"],
+    ids=["exit", "no resources", "no last checkpoint", "no risk", "nan"],
 )
 def test_a_control_run_that_fails_says_so(
     script: ModuleType,
