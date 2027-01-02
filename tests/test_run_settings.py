@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 from functools import partial
@@ -292,8 +293,10 @@ def test_bad_seed_flags_are_refused(
 
 
 def test_every_setting_checkpoints_every_tenth_of_t(script: ModuleType) -> None:
-    """Each setting is scored at 0, T/10, ..., T: 11 checkpoints."""
+    """Each prediction setting is scored at 0, T/10, ..., T: 11 checkpoints."""
     for setting in script.SETTINGS.values():
+        if "environment" in setting:
+            continue
         n_steps = setting["n_steps"]
         grid = script.checkpoints(setting)
         assert grid == [k * n_steps // 10 for k in range(11)]
@@ -1527,7 +1530,11 @@ def test_each_mlp_and_tree_arm_stops_as_before(script: ModuleType) -> None:
         "batch-mlp-long-monomial-ahead",
         "batch-mlp-long-fourier-monomial-ahead",
     }
-    arms = [s for s, arm in script.ARMS.items() if arm[1] in ("MLP", "GBT")]
+    arms = [
+        s
+        for s, arm in script.ARMS.items()
+        if arm[1] in ("MLP", "GBT") and s not in script.CONTROL_ARMS
+    ]
     assert len(arms) == 35
     for slug in arms:
         recipe = {
@@ -1796,3 +1803,108 @@ def test_hierarchical_markov_futures_follow_the_stream(script: ModuleType) -> No
         np.testing.assert_array_equal(futures["y"][own], full_y[rows])
         np.testing.assert_array_equal(futures["t"][own], full_t[rows])
     assert futures["X"].shape[1] == 2
+
+
+TRAIN = """
+import argparse, json, os, pathlib
+parser = argparse.ArgumentParser()
+for name in ("seed", "n-steps", "n-warm-up", "horizon", "checkpoints", "out"):
+    parser.add_argument(f"--{name}")
+args = parser.parse_args()
+"""
+
+
+def fake_control_arm(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str
+) -> Path:
+    """Run ``body`` as DQN's ``train.py``, with this Python in place of uv's."""
+    folder = tmp_path / "baselines" / "dqn"
+    folder.mkdir(parents=True)
+    (folder / "train.py").write_text(TRAIN + body)
+    monkeypatch.setattr(script, "BASELINES", folder.parent)
+    real = script.subprocess.run
+
+    def run(command: list[str], **kwargs: Any) -> Any:
+        if command[0] == "uv":
+            assert "UV_PROJECT_ENVIRONMENT" not in kwargs["env"]
+            command = [sys.executable, *command[command.index("python") + 1 :]]
+        return real(command, **kwargs)
+
+    monkeypatch.setattr(script.subprocess, "run", run)
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", "elsewhere")
+    argv = ["run_settings.py", "foraging", "--seeds", "0", "--folders"]
+    monkeypatch.setattr(sys, "argv", [*argv, str(tmp_path / "results")])
+    return tmp_path / "results" / "foraging" / "dqn" / "seed0"
+
+
+def test_a_control_run_is_a_valid_result(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A control arm runs in its own process, its folder is a valid result of
+    the cost, with the process's resources, and a finished run is kept."""
+    from result_folders import finished, read_runs
+
+    from prolearn.resources import ResourceMeter
+    from prolearn.results import _validate
+
+    with ResourceMeter() as meter:
+        readings, resources = meter.snapshot(), meter.resources()
+    resources["versions"]["stable-baselines3"] = "2.9.2"
+    (tmp_path / "given.json").write_text(json.dumps([readings, resources]))
+    folder = fake_control_arm(
+        script,
+        monkeypatch,
+        tmp_path,
+        f"""
+here = pathlib.Path({str(tmp_path)!r})
+readings, resources = json.loads((here / "given.json").read_text())
+log = here / "log"
+log.open("a").write("ran ")
+score = {{"prospective_risk": -1.2, "instantaneous_risk": None}}
+score["prospective_regret"] = 1.1
+series = [{{"t": int(t), **score, **readings}} for t in args.checkpoints.split(",")]
+out = {{"run": {{"positions": [1]}}, "series": series, "resources": resources}}
+pathlib.Path(args.out).write_text(json.dumps(out))
+""",
+    )
+    script.main()
+    script.main()
+    assert (tmp_path / "log").read_text() == "ran "
+    assert finished(folder)
+    result = read_runs(tmp_path, "foraging")
+    _validate(result)
+    assert result["setting"]["loss"] == "cost"
+    assert result["resources"]["versions"]["stable-baselines3"] == "2.9.2"
+    (one,) = result["runs"]
+    assert one["algorithm"] == "DQN"
+    assert one["checkpoints"] == list(range(10, 1001, 10))
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--last-only"])
+    script.main()
+    (one,) = read_runs(tmp_path, "foraging")["runs"]
+    assert one["checkpoints"] == [1000]
+
+
+def test_a_control_run_that_fails_says_so(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A control arm whose process fails leaves ``failed.json``."""
+    folder = fake_control_arm(script, monkeypatch, tmp_path, "raise SystemExit(3)")
+    with pytest.raises(subprocess.CalledProcessError):
+        script.main()
+    assert (folder / "failed.json").exists()
+
+
+def test_the_foraging_levels_are_the_tasks(script: ModuleType) -> None:
+    """The setting's levels are the losses of the best policy and of random
+    moves, averaged over every cell and phase."""
+    setting = script.SETTINGS["foraging"]
+    task, horizon = setting["environment"](**setting["params"]), setting["horizon"]
+    starts = [(x, t) for x in range(task.n_cells) for t in range(1000, 1020)]
+
+    def uniform(x: int, t: int) -> np.ndarray:
+        return np.full(3, 1 / 3)
+
+    best = [task.best_cost(x, t, horizon) for x, t in starts]
+    random = [task.policy_cost(uniform, x, t, horizon) for x, t in starts]
+    assert setting["bayes"] == pytest.approx(np.mean(best) / horizon, abs=1e-4)
+    assert setting["chance"] == pytest.approx(np.mean(random) / horizon, abs=1e-4)

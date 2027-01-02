@@ -35,7 +35,8 @@
           "enum": [
             "zero_one_loss",
             "squared_error",
-            "regret"
+            "regret",
+            "cost"
           ]
         }
       }
@@ -243,8 +244,7 @@
   },
   "$defs": {
     "risk": {
-      "type": "number",
-      "minimum": 0
+      "type": "number"
     },
     "reading": {
       "type": "object",
@@ -422,6 +422,10 @@
           ],
           "minimum": 0,
           "description": "The epochs of the batch fit made at this checkpoint, or null when none was made."
+        },
+        "prospective_regret": {
+          "type": "number",
+          "minimum": 0
         }
       }
     },
@@ -490,7 +494,8 @@
           "loss": {
             "enum": [
               "squared_error",
-              "regret"
+              "regret",
+              "cost"
             ]
           }
         },
@@ -530,5 +535,54 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "setting": {
+            "properties": {
+              "loss": {
+                "const": "cost"
+              }
+            },
+            "required": [
+              "loss"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reference": {
+            "additionalProperties": {
+              "properties": {
+                "value": {
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "runs": {
+            "items": {
+              "properties": {
+                "series": {
+                  "items": {
+                    "properties": {
+                      "prospective_risk": {
+                        "minimum": 0
+                      },
+                      "instantaneous_risk": {
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
