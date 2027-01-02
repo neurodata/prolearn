@@ -131,15 +131,34 @@ def test_an_incomplete_arm_fails(
     assert any(why in line for line in check(repo)), check(repo)
 
 
-def test_a_tree_from_the_pull_request_fails(repo: Path) -> None:
-    """A run of code that only the pull request holds is not of code on
-    main, though the merge commit's history holds it."""
-    (repo / "code.py").write_text("x = 2\n")
-    commit(repo, "unreviewed code")
-    publish(repo, git(repo, "rev-parse", "HEAD^{tree}"))
+def test_code_and_its_runs_pass_together(repo: Path) -> None:
+    """A pull request may hold both new code and the runs it made."""
+    publish(repo, tree_with(repo, "code.py"))
     commit(repo, "publish")
-    assert all("is not on main" in line for line in check(repo))
+    assert check(repo) == []
+
+
+def test_code_the_pull_request_then_changed_fails(repo: Path) -> None:
+    """Runs of an earlier version of the pull request's code are refused."""
+    publish(repo, tree_with(repo, "code.py"))
+    commit(repo, "publish")
+    (repo / "code.py").write_text("x = 3\n")
+    commit(repo, "change the code after its runs")
+    assert all("is not in this pull request" in line for line in check(repo))
     assert len(check(repo)) == len(SEEDS)
+
+
+def test_the_merge_ci_checks_out_passes(repo: Path) -> None:
+    """Code and its runs pass in the merge commit, though main has changed
+    other code meanwhile."""
+    publish(repo, tree_with(repo, "code.py"))
+    commit(repo, "publish")
+    git(repo, "checkout", "-q", "main")
+    (repo / "src" / "a.py").write_text("x = 9\n")
+    commit(repo, "other code")
+    git(repo, "checkout", "-q", "--detach")
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge", "pr")
+    assert check(repo) == []
 
 
 def tree_with(repo: Path, path: str) -> str:
@@ -161,9 +180,11 @@ def test_a_change_no_run_reads_passes(repo: Path, path: str) -> None:
 
 
 @pytest.mark.parametrize("path", ["code.py", "src/a.py", "src/new.py"])
-def test_a_change_to_the_code_fails(repo: Path, path: str) -> None:
-    """A run of code that is not on main is refused."""
-    publish(repo, tree_with(repo, path))
+def test_code_that_is_nowhere_fails(repo: Path, path: str) -> None:
+    """A run of code in neither main nor the pull request is refused."""
+    tree = tree_with(repo, path)
+    git(repo, "reset", "-q", "--hard", "main")
+    publish(repo, tree)
     commit(repo, "publish")
     assert len(check(repo)) == len(SEEDS)
 

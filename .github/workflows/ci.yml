@@ -182,7 +182,8 @@ jobs:
         run: uv run --isolated --no-project --with dist/*.whl python -c "import prolearn; print(prolearn.__version__)"
 
   # The published arms a pull request changes, which the public figures
-  # draw from: every seed, finished, of code on the target branch, and valid.
+  # draw from: every seed, finished, of code in the pull request or on main,
+  # and valid.
   # Removing a whole arm passes. It runs only when results/ changes, so a
   # code-only pull request skips it, and ci-ok waits on it.
   results:

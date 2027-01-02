@@ -8,7 +8,7 @@ predictions and checkpoints:
 - ``config.json``: the run's arm and seed, its entry without its ``series``
   as ``run``, the result file's ``setting``, ``reference`` and
   ``resources``, the run's ``environment``, and ``tree``, the git tree of the
-  code that ran, which ``publish`` checked is on ``main``.
+  code that ran, which ``check_results.py`` checks.
 - ``metrics.jsonl``: one record per checkpoint.
 
 A run is finished when ``metrics.jsonl`` has every checkpoint in
