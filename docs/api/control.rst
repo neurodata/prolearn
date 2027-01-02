@@ -12,4 +12,5 @@ Control
 
    Agent
    control_over_time
+   prospective_loss
    prospective_regret
