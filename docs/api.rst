@@ -11,9 +11,11 @@ class and constant.
    :maxdepth: 1
 
    api/datasets
+   api/environments
    api/preprocessing
    api/weights
    api/prospective
+   api/control
    api/nn
    api/ensemble
    api/baselines
