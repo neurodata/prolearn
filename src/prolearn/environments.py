@@ -20,6 +20,19 @@ __all__ = ["Foraging"]
 Policy = Callable[[int, int], NDArray[np.float64]]
 
 
+def check_chances(chances: ArrayLike) -> NDArray[np.float64]:
+    """A policy's probabilities, checked and scaled to sum to exactly 1.
+
+    They may miss 1 by 1e-5, as a sum in single precision does.
+    """
+    p = np.asarray(chances, dtype=np.float64)
+    if p.shape != (3,) or not ((p >= 0).all() and abs(p.sum() - 1) <= 1e-5):
+        raise ValueError(
+            f"a policy must return 3 probabilities that sum to 1, got {chances}"
+        )
+    return p / p.sum()
+
+
 class Foraging(ParamsMixin):
     r"""Two patches of food in a row of cells, active in turn.
 
@@ -85,22 +98,7 @@ class Foraging(ParamsMixin):
         """The cell an action leads to. A move past either end stays there."""
         if action not in range(self.n_actions):
             raise ValueError(f"action must be 0, 1 or 2, got {action}")
-        return int(min(max(x + action - 1, 0), self.n_cells - 1))
-
-    def check_chances(self, chances: ArrayLike) -> NDArray[np.float64]:
-        """A policy's probabilities, checked and scaled to sum to exactly 1.
-
-        They may miss 1 by 1e-5, as a sum in single precision does.
-        """
-        p = np.asarray(chances, dtype=np.float64)
-        if p.shape != (self.n_actions,) or not (
-            (p >= 0).all() and abs(p.sum() - 1) <= 1e-5
-        ):
-            raise ValueError(
-                f"a policy must return {self.n_actions} probabilities that sum"
-                f" to 1, got {chances}"
-            )
-        return p / p.sum()
+        return min(max(x + action - 1, 0), self.n_cells - 1)
 
     def cost(self, x: int, t: int) -> float:
         """The cost of being in cell ``x`` at step ``t``."""
@@ -121,14 +119,14 @@ class Foraging(ParamsMixin):
         t : int
             The step the policy starts from.
         horizon : int
-            The steps it runs for.
+            The steps it runs for, at least 1.
 
         Returns
         -------
         float
             The sum of the costs at steps ``t + 1`` to ``t + horizon``.
         """
-        return float(self._least(t, horizon)[x])
+        return float(self._action_costs(t, horizon)[x].min())
 
     def best_action(self, x: int, t: int, horizon: int) -> int:
         """The first action of a policy that reaches :meth:`best_cost`.
@@ -141,34 +139,9 @@ class Foraging(ParamsMixin):
         Returns
         -------
         int
-            The action, the lowest-numbered one on ties.
+            The action. Where several are best, it is one of them.
         """
-        if horizon < 1:
-            raise ValueError(f"horizon must be at least 1, got {horizon}")
-        after = self._least(t + 1, horizon - 1)
-        arrive = np.array(
-            [
-                self.cost(cell, t + 1) + after[cell]
-                for cell in (self.move(x, a) for a in range(self.n_actions))
-            ]
-        )
-        # Equal sums added in another order differ by a rounding error.
-        error = 1e-14 * horizon * abs(self.reward)
-        return int(np.argmax(arrive <= arrive.min() + error))
-
-    def _least(self, t: int, horizon: int) -> NDArray[np.float64]:
-        """From each cell at step ``t``, the least cost of the next steps."""
-        cells = range(self.n_cells)
-        ahead = np.zeros(self.n_cells)
-        for s in range(t + horizon, t, -1):
-            arrive = ahead + [self.cost(cell, s) for cell in cells]
-            ahead = np.array(
-                [
-                    min(arrive[self.move(cell, a)] for a in range(self.n_actions))
-                    for cell in cells
-                ]
-            )
-        return ahead
+        return int(self._action_costs(t, horizon)[x].argmin())
 
     def policy_cost(self, policy: Policy, x: int, t: int, horizon: int) -> float:
         """A policy's expected total cost over the next ``horizon`` steps.
@@ -194,9 +167,27 @@ class Foraging(ParamsMixin):
         for s in range(t, t + horizon):
             arrive = np.zeros(self.n_cells)
             for cell in np.flatnonzero(at):
-                chances = self.check_chances(policy(int(cell), s))
-                for a, p in enumerate(chances):
-                    arrive[self.move(int(cell), a)] += at[cell] * p
+                chances = check_chances(policy(int(cell), s))
+                np.add.at(arrive, self._moves[cell], at[cell] * chances)
             at = arrive
-            total += sum(at[c] * self.cost(int(c), s + 1) for c in np.flatnonzero(at))
-        return float(total)
+            total += float(at @ self._costs(s + 1))
+        return total
+
+    @property
+    def _moves(self) -> NDArray[np.int64]:
+        """The cell each action leads to, a row per cell."""
+        cells = np.arange(self.n_cells)[:, None]
+        return np.clip(cells + np.array([-1, 0, 1]), 0, self.n_cells - 1)
+
+    def _costs(self, t: int) -> NDArray[np.float64]:
+        """The cost of each cell at step ``t``."""
+        return np.array([self.cost(x, t) for x in range(self.n_cells)])
+
+    def _action_costs(self, t: int, horizon: int) -> NDArray[np.float64]:
+        """From each cell at step ``t``, the least total cost after each action."""
+        if horizon < 1:
+            raise ValueError(f"horizon must be at least 1, got {horizon}")
+        totals = np.zeros((self.n_cells, self.n_actions))
+        for s in range(t + horizon, t, -1):
+            totals = (self._costs(s) + totals.min(axis=1))[self._moves]
+        return totals

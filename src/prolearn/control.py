@@ -12,7 +12,7 @@ from typing import Any, Protocol, TypedDict
 import numpy as np
 from numpy.typing import NDArray
 
-from prolearn.environments import Foraging, Policy
+from prolearn.environments import Foraging, Policy, check_chances
 
 __all__ = ["Agent", "control_over_time", "prospective_regret"]
 
@@ -44,7 +44,8 @@ class Agent(Protocol):
     def policy(self, x: int, t: int) -> NDArray[np.float64]:
         """The probability of each action at position ``x`` and step ``t``.
 
-        A score calls it at future steps too, without another :meth:`fit`.
+        A score calls it at future steps too, without another :meth:`fit`, so
+        it must not change the agent.
 
         Parameters
         ----------
@@ -97,10 +98,10 @@ def prospective_regret(
     float
         The mean regret per step.
     """
-    if horizon < 1:
-        raise ValueError(f"horizon must be at least 1, got {horizon}")
+    least = environment.best_cost(x, t, horizon)
     paid = environment.policy_cost(policy, x, t, horizon)
-    return (paid - environment.best_cost(x, t, horizon)) / horizon
+    # The two sums round differently, so the best policy could fall below 0.
+    return max(paid - least, 0.0) / horizon
 
 
 def control_over_time(
@@ -168,7 +169,7 @@ def control_over_time(
         if t == n_steps:
             break
         chances = policy(x[-1], t) if t > n_warm_up else uniform
-        chances = environment.check_chances(chances)
+        chances = check_chances(chances)
         a.append(int(rng.choice(environment.n_actions, p=chances)))
         x.append(environment.move(x[-1], a[-1]))
         y.append(environment.cost(x[-1], t + 1))

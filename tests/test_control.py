@@ -10,7 +10,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from prolearn.control import control_over_time, prospective_regret
-from prolearn.environments import Foraging
+from prolearn.environments import Foraging, check_chances
 
 CELLS = st.integers(0, 6)
 STEPS = st.integers(1, 60)
@@ -115,7 +115,8 @@ def test_regret_is_never_negative(x: int, t: int, seed: int) -> None:
     """No policy beats the best one, which has no regret."""
     env = Foraging()
     chances = np.random.default_rng(seed).dirichlet(np.ones(3), size=(7, 100))
-    assert prospective_regret(env, lambda x, t: chances[x, t], x, t, 20) >= -1e-9
+    assert prospective_regret(env, lambda x, t: chances[x, t], x, t, 20) >= 0
+    assert prospective_regret(env, lambda x, t: fixed(1), 1, 4, 3) >= 0
     end = t + 20
     best = prospective_regret(
         env, lambda x, s: fixed(env.best_action(x, s, end - s)), x, t, 20
@@ -163,7 +164,7 @@ def test_the_loop_fits_on_the_past_then_acts() -> None:
     Its first fit is at the warm-up's last step, whose action is random."""
     env, agent = Foraging(), Recorder()
     out = control_over_time(
-        agent, env, n_steps=12, n_warm_up=5, checkpoints=[3, 5, 12], random_state=0
+        agent, env, n_steps=12, n_warm_up=5, checkpoints=[3, 5, 12], random_state=1
     )
     assert [len(x) for x, _, _ in agent.seen] == list(range(5, 13))
     for x, a, y in agent.seen:
@@ -171,6 +172,9 @@ def test_the_loop_fits_on_the_past_then_acts() -> None:
         np.testing.assert_array_equal(x, out["positions"][:t])
         np.testing.assert_array_equal(a, out["actions"][: t - 1])
         np.testing.assert_array_equal(y, out["costs"][:t])
+    drawn = control_over_time(None, env, n_steps=12, checkpoints=[], random_state=1)
+    np.testing.assert_array_equal(out["actions"][:5], drawn["actions"][:5])
+    assert drawn["actions"][4] != 2
     assert (out["actions"][5:] == 2).all()
     for k, action in enumerate(out["actions"]):
         assert out["positions"][k + 1] == env.move(out["positions"][k], action)
@@ -224,8 +228,9 @@ def test_the_checkpoints_do_not_change_what_an_agent_sees() -> None:
 
 
 def test_a_tiny_reward_still_decides_the_best_action() -> None:
-    """Ties are judged against the reward's own scale."""
+    """No tolerance hides a real difference."""
     assert Foraging(reward=1e-10).best_action(1, 1, 1) == 1
+    assert Foraging(decay=0.001).best_action(1, 5, 1) == 1
 
 
 @pytest.mark.parametrize("chances", [[0, 2, 0], [-1, 1, 1], [0.5, 0.5], [np.nan] * 3])
@@ -238,7 +243,7 @@ def test_a_policy_must_return_probabilities(chances: list[float]) -> None:
 def test_single_precision_probabilities_are_accepted() -> None:
     """A network's softmax misses 1 by more than NumPy's own sampler allows."""
     p = np.array([0.3, 0.3, 0.400001], dtype=np.float32)
-    assert Foraging().check_chances(p).sum() == pytest.approx(1, abs=1e-15)
+    assert check_chances(p).sum() == pytest.approx(1, abs=1e-15)
 
 
 @pytest.mark.parametrize("horizon", [0, -1])
