@@ -1,7 +1,7 @@
 # Foraging
 
 ```{image} /auto_examples/images/sphx_glr_plot_foraging_001.svg
-:alt: Cell against time. Two patches pay a shrinking reward in turn. The best policy moves between them, and arrives as each starts to pay
+:alt: A row of seven cells with the agent on patch A, above the reward of patches A and B against time. They take turns of 10 steps, and the reward shrinks within each
 ```
 
 An agent moves along a row of cells, and food appears in two of them in turn. Its actions change what it sees next. This is the foraging task of [Bai et al. (2026)](https://proceedings.mlr.press/v331/bai26a.html). At step $s$ the agent is at position $x_{s}$ and takes action $a_{s}$:
@@ -16,6 +16,12 @@ y_{s} = -10 \cdot 0.6^{(s - 1) \bmod 10} \, \mathbf 1 \lbrace x_{s} = c_{k(s)} \
 $$
 
 where $c_{0} = 1$ and $c_{1} = 5$ are the patches, $k(s)$ is the patch that pays at step $s$, and $y_{s}$ is the cost, the negative reward. Moves are deterministic. The code numbers the actions 0, 1 and 2.
+
+**The best policy** leaves a patch before its turn ends, so that it reaches the other one as that starts to pay. An agent that sees only its position can do no better than stay on one patch.
+
+```{image} /auto_examples/images/sphx_glr_plot_foraging_002.svg
+:alt: The best policy's patch against time. It moves between the two patches, and arrives as each starts to pay
+```
 
 (prospective-regret)=
 **The score.** At a checkpoint $t$, the agent's policy $\pi_{t}$ runs on from $x_{t}$ without learning. Its prospective regret is how much more it costs per step than the best policy from there, with no discount:
