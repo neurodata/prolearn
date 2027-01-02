@@ -1896,13 +1896,19 @@ def test_a_control_run_is_a_valid_result(
         ("raise SystemExit(3)", subprocess.CalledProcessError),
         (WRITE.replace("CHANGE", "del out['resources']"), KeyError),
         (WRITE.replace("CHANGE", "del series[-1]"), ValueError),
+        (
+            WRITE.replace(
+                "CHANGE", "del series[:-1]; out['run']['checkpoints'] = [1000]"
+            ),
+            ValueError,
+        ),
         (WRITE.replace("CHANGE", "del series[5]['prospective_risk']"), ValueError),
         (
             WRITE.replace("CHANGE", "series[5]['prospective_risk'] = float('nan')"),
             ValueError,
         ),
     ],
-    ids=["exit", "no resources", "no last checkpoint", "no risk", "nan"],
+    ids=["exit", "no resources", "no last checkpoint", "other plan", "no risk", "nan"],
 )
 def test_a_control_run_that_fails_says_so(
     script: ModuleType,

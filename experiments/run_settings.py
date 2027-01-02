@@ -1295,7 +1295,8 @@ def run_control(
         }
         output.extra = {**output.extra, "environment": environment}
         output.header = {**output.header, "resources": {**resources, "git": git}}
-        run_ = {**plan, **done["run"]}
+        # The plan wins, so the output cannot drop a checkpoint from it.
+        run_ = {**done["run"], **plan}
         schema = cast("dict[str, Any]", _validator().schema)
         _validate(
             {
