@@ -28,11 +28,14 @@ from stable_baselines3.common.callbacks import BaseCallback
 from prolearn.control import ControlResult, prospective_regret
 from prolearn.environments import Foraging
 
-# What differs from the package's defaults. Nothing here is tuned. The package
+# What differs from the package's defaults. The step size is the
+# best of three on 20 seeds from 200, which no figure uses. At the package's
+# 1e-4, half of them were stuck on a poor policy at step 1000. The package
 # copies the target network every 10,000 steps, which a run of 1000 never
 # reaches. The discount and the layers are those of the agent DQN is compared
 # with, which also learns at every step and takes no random actions.
 SETTINGS: dict[str, Any] = {
+    "learning_rate": 1e-3,
     "gamma": 0.9,
     "policy_kwargs": {"net_arch": [32, 32]},
     "target_update_interval": 50,
