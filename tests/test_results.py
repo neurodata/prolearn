@@ -348,13 +348,15 @@ def test_committed_results_are_rounded(path: Path) -> None:
     assert rounded + "\n" == text
 
 
+@pytest.mark.parametrize("value", [-0.1, 1.5])
 @pytest.mark.parametrize(
     "loss", ["zero_one_loss", "squared_error", "regret", "cost", None]
 )
-def test_a_risks_range_follows_its_loss(loss: str | None) -> None:
+def test_a_risks_range_follows_its_loss(loss: str | None, value: float) -> None:
     """Risks and levels above 1 are valid only when the setting's loss is the
     squared error, regret or cost, and those below 0 only when it is the cost.
     With no loss named, it is the 0-1 loss."""
+    unbounded = ("cost",) if value < 0 else ("squared_error", "regret", "cost")
     for path in (
         ("runs", 0, "series", -1, "prospective_risk"),
         ("runs", 0, "series", -1, "instantaneous_risk"),
@@ -368,15 +370,12 @@ def test_a_risks_range_follows_its_loss(loss: str | None) -> None:
         place: Any = result
         for key in path[:-1]:
             place = place[key]
-        place[path[-1]] = 1.5
-        if loss in ("squared_error", "regret", "cost"):
+        place[path[-1]] = value
+        if loss in unbounded:
             _validate(result)
-            place[path[-1]] = -0.1
-        if loss == "cost":
-            _validate(result)
-            continue
-        with pytest.raises(ValueError, match="invalid result"):
-            _validate(result)
+        else:
+            with pytest.raises(ValueError, match="invalid result"):
+                _validate(result)
 
 
 def test_rounding_cannot_make_an_invalid_result_valid() -> None:

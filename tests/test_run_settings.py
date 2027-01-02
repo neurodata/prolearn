@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -1821,6 +1822,7 @@ def fake_control_arm(
     folder = tmp_path / "baselines" / "dqn"
     folder.mkdir(parents=True)
     (folder / "train.py").write_text(TRAIN + body)
+    (folder / "uv.lock").write_text("dqn lock")
     monkeypatch.setattr(script, "BASELINES", folder.parent)
     real = script.subprocess.run
 
@@ -1841,7 +1843,8 @@ def test_a_control_run_is_a_valid_result(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """A control arm runs in its own process, its folder is a valid result of
-    the cost, with the process's resources, and a finished run is kept."""
+    the cost, with the process's resources and its lock file's hash, and a
+    mark of an earlier failure is gone."""
     from result_folders import finished, read_runs
 
     from prolearn.resources import ResourceMeter
@@ -1858,8 +1861,6 @@ def test_a_control_run_is_a_valid_result(
         f"""
 here = pathlib.Path({str(tmp_path)!r})
 readings, resources = json.loads((here / "given.json").read_text())
-log = here / "log"
-log.open("a").write("ran ")
 score = {{"prospective_risk": -1.2, "instantaneous_risk": None}}
 score["prospective_regret"] = 1.1
 series = [{{"t": int(t), **score, **readings}} for t in args.checkpoints.split(",")]
@@ -1867,10 +1868,12 @@ out = {{"run": {{"positions": [1]}}, "series": series, "resources": resources}}
 pathlib.Path(args.out).write_text(json.dumps(out))
 """,
     )
+    (folder / "failed.json").parent.mkdir(parents=True)
+    (folder / "failed.json").write_text("{}")
     script.main()
-    script.main()
-    assert (tmp_path / "log").read_text() == "ran "
     assert finished(folder)
+    lock = json.loads((folder / "config.json").read_text())["environment"]
+    assert lock["uv_lock_sha256"] == hashlib.sha256(b"dqn lock").hexdigest()
     result = read_runs(tmp_path, "foraging")
     _validate(result)
     assert result["setting"]["loss"] == "cost"
@@ -1884,14 +1887,44 @@ pathlib.Path(args.out).write_text(json.dumps(out))
     assert one["checkpoints"] == [1000]
 
 
+WRITE = """
+steps = [int(t) for t in args.checkpoints.split(",")]
+series = [{"t": t, "prospective_risk": -1.0} for t in steps]
+out = {"run": {}, "series": series, "resources": {"environment": {}}}
+CHANGE
+pathlib.Path(args.out).write_text(json.dumps(out))
+"""
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ("raise SystemExit(3)", subprocess.CalledProcessError),
+        (WRITE.replace("CHANGE", "del out['resources']"), KeyError),
+        (WRITE.replace("CHANGE", "del series[-1]"), ValueError),
+        (
+            WRITE.replace("CHANGE", "series[5]['prospective_risk'] = float('nan')"),
+            ValueError,
+        ),
+    ],
+    ids=["exit", "no resources", "no last checkpoint", "nan"],
+)
 def test_a_control_run_that_fails_says_so(
-    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    body: str,
+    error: type[Exception],
 ) -> None:
-    """A control arm whose process fails leaves ``failed.json``."""
-    folder = fake_control_arm(script, monkeypatch, tmp_path, "raise SystemExit(3)")
-    with pytest.raises(subprocess.CalledProcessError):
+    """A control arm whose process fails, or whose output is not whole,
+    leaves ``failed.json`` and does not count as finished."""
+    from result_folders import finished
+
+    folder = fake_control_arm(script, monkeypatch, tmp_path, body)
+    with pytest.raises(error):
         script.main()
     assert (folder / "failed.json").exists()
+    assert not finished(folder)
 
 
 def test_the_foraging_levels_are_the_tasks(script: ModuleType) -> None:

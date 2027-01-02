@@ -57,7 +57,8 @@ Point ``--folders`` outside the worktree, so a run outlives its worktree. Run
 the same command again after a stop, and each run picks up after its last
 saved checkpoint, and each finished run is not run again. A batch learner is
 refit to that checkpoint, and an online learner loads the state it saved
-there. ``--fresh`` starts every run over.
+there. ``--fresh`` starts every run over. A control run takes seconds, so it
+always starts over.
 """
 
 from __future__ import annotations
@@ -70,13 +71,14 @@ import os
 import subprocess
 import tempfile
 from collections.abc import Callable
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal, cast
 
 import numpy as np
 from arms import ARMS, CONTROL_ARMS, GPU_KINDS, NAMED_ONLY, SETTING_ARMS
 from run_folder import RunFolder
-from run_output import CONFIG_NAME, METRICS_NAME, RunOutput, _lines
+from run_output import RunOutput
 from scipy.stats import poisson
 
 from prolearn.baselines import (
@@ -1245,15 +1247,14 @@ def run_control(
     git: dict[str, Any],
     output: RunOutput,
     *,
-    fresh: bool = False,
     last_only: bool = False,
 ) -> None:
     """Run one control arm on one seed, and write its run folder.
 
-    The arm's ``train.py`` runs in its own environment, and its resources are
-    the run's. A run takes seconds, so it saves no state: one that stopped
-    starts over. A finished run of the same checkpoints and code is kept,
-    unless ``fresh``.
+    The arm's ``train.py`` runs in its own environment, and its resources and
+    its lock file are the run's. A run takes seconds, so it saves no state and
+    always starts over. One that fails, or whose records are not one per
+    checkpoint, leaves ``failed.json``.
     """
     grid = checkpoints(setting)[-1:] if last_only else checkpoints(setting)
     plan = {
@@ -1264,11 +1265,6 @@ def run_control(
         "n_warm_up": setting["n_warm_up"],
         "git": git,
     }
-    if not fresh and (output.path / CONFIG_NAME).exists():
-        before = json.loads((output.path / CONFIG_NAME).read_text())["run"]
-        reached = [r["t"] for r in _lines(output.path / METRICS_NAME)]
-        if reached == grid and {key: before.get(key) for key in plan} == plan:
-            return
     output.start(plan, [])
     folder = BASELINES / CONTROL_ARMS[slug]
     # Variables that would point uv or Python at this process's environment.
@@ -1291,15 +1287,22 @@ def run_control(
                 check=True,
             )
             done = json.loads(out.read_text())
+        reached = [record["t"] for record in done["series"]]
+        if reached != grid:
+            raise ValueError(f"{slug} was scored at {reached}, not at {grid}")
+        resources = done["resources"]
+        environment = {
+            **resources.pop("environment"),
+            "uv_lock_sha256": sha256((folder / "uv.lock").read_bytes()).hexdigest(),
+        }
+        output.extra = {**output.extra, "environment": environment}
+        output.header = {**output.header, "resources": {**resources, "git": git}}
+        output.start({**plan, **done["run"]}, [])
+        for record in done["series"]:
+            output.checkpoint(record)
     except Exception as error:
         output.fail(error)
         raise
-    resources = done["resources"]
-    output.extra = {**output.extra, "environment": resources.pop("environment")}
-    output.header = {**output.header, "resources": {**resources, "git": git}}
-    output.start({**plan, **done["run"]}, [])
-    for record in done["series"]:
-        output.checkpoint(record)
 
 
 def describe(samples_per_step: Any) -> int | str:
@@ -1420,7 +1423,6 @@ def main() -> None:
                 seed,
                 git,
                 outputs[slug, seed],
-                fresh=args.fresh,
                 last_only=args.last_only,
             )
             continue
