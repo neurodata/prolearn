@@ -40,6 +40,7 @@ The [docs](https://docs.neurodata.io/prolearn/) list the papers on prospective l
 - [neurodata/ProspectiveLearningwithControl](https://github.com/neurodata/ProspectiveLearningwithControl)
 - [neurodata/ProspectiveForaging](https://github.com/neurodata/ProspectiveForaging)
 - [YuxinB/ProL](https://github.com/YuxinB/ProL)
+- [YuxinB/PLuC](https://github.com/YuxinB/PLuC): prospective learning with control, on the foraging task
 
 ## License
 

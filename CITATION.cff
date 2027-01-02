@@ -129,3 +129,4 @@ references:
   - {type: software, title: ProspectiveLearningwithControl, authors: [{name: neurodata}], repository-code: "https://github.com/neurodata/ProspectiveLearningwithControl"}
   - {type: software, title: ProspectiveForaging, authors: [{name: neurodata}], repository-code: "https://github.com/neurodata/ProspectiveForaging"}
   - {type: software, title: ProL, authors: [{name: Yuxin Bai}], repository-code: "https://github.com/YuxinB/ProL"}
+  - {type: software, title: PLuC, authors: [{name: Yuxin Bai}], repository-code: "https://github.com/YuxinB/PLuC"}
