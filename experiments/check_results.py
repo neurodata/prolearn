@@ -1,17 +1,19 @@
 """Check the published arms a pull request changes, as a required check.
 
 Public figures draw from ``results/``, so a pull request that changes it must
-leave every arm it touches complete and of reviewed code. An arm it touches
+leave every arm it touches complete, and made by code that merges with it or
+is already merged. An arm it touches
 and leaves in place, ``results/<setting>/<arm>/``, must have:
 
 - a folder for every seed in ``run_settings.SEEDS``, ``seed<N>``, whose
   run records that seed,
 - every seed finished, with a record at every planned checkpoint, and no
   ``failed.json``,
-- each run's code the code of a commit in the target branch's history,
-  ``--base``, not of the pull request's own commits. The code is the files and
-  folders that ``run-paths`` lists, which are all that a run reads. So a run's
-  ``tree`` may differ from the commit's in its docs, tests or results,
+- each run's code the code of the pull request as it stands, or of a commit in
+  the target branch's history, ``--base``. Code that the pull request held and
+  then changed is refused, so its runs are made again. The code is the files
+  and folders that ``run-paths`` lists, which are all that a run reads. So a
+  run's ``tree`` may differ from the commit's in its docs, tests or results,
 - its runs valid against the result schema.
 
 A pull request that removes a whole arm passes: the arm is gone, not
@@ -85,6 +87,18 @@ def on_base(
     return bool(ran) and any(code(root, other, paths) == ran for other in trees)
 
 
+def own_trees(root: Path) -> list[str]:
+    """The trees of the pull request as it stands.
+
+    ``HEAD`` is the pull request's last commit, or the merge of that commit
+    into the target branch that CI checks out. In a merge, each side counts,
+    since the target branch may have changed the code meanwhile.
+    """
+    parents = git(root, "log", "-1", "--format=%P", "HEAD").split()
+    commits = ["HEAD", *parents] if len(parents) > 1 else ["HEAD"]
+    return [git(root, "rev-parse", f"{c}^{{tree}}").strip() for c in commits]
+
+
 def touched_arms(root: Path, base: str) -> set[tuple[str, str]]:
     """Each ``(setting, arm)`` with a file the pull request changes."""
     fork = git(root, "merge-base", base, "HEAD").strip()
@@ -105,7 +119,8 @@ def problems(
 ) -> list[str]:
     """What is wrong with each arm the pull request changes and keeps."""
     # Newest first, so a recent run's tree is found soon.
-    trees = list(dict.fromkeys(git(root, "log", "--format=%T", base).split()))
+    merged = git(root, "log", "--format=%T", base).split()
+    trees = list(dict.fromkeys([*own_trees(root), *merged]))
     known: dict[str, bool] = {}
     found = []
     for setting, arm in sorted(touched_arms(root, base)):
@@ -140,7 +155,10 @@ def problems(
             if str(tree) not in known:
                 known[str(tree)] = on_base(root, tree, trees, paths)
             if not known[str(tree)]:
-                found.append(f"{where}: the code of tree {tree} is not on {base}")
+                found.append(
+                    f"{where}: the code of tree {tree} is not in this pull request or "
+                    f"on {base}"
+                )
         try:
             result = read_runs(root, setting, arms=[arm])
             if result["runs"]:

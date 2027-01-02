@@ -34,7 +34,8 @@
         "loss": {
           "enum": [
             "zero_one_loss",
-            "squared_error"
+            "squared_error",
+            "regret"
           ]
         }
       }
@@ -487,7 +488,10 @@
       "setting": {
         "properties": {
           "loss": {
-            "const": "squared_error"
+            "enum": [
+              "squared_error",
+              "regret"
+            ]
           }
         },
         "required": [

@@ -1,0 +1,12 @@
+[project]
+name = "prolearn-dqn"
+version = "0.1.0"
+description = "Stable-Baselines3's DQN on the foraging task, as a prolearn baseline"
+requires-python = ">=3.11,<3.14"
+dependencies = ["prolearn", "stable-baselines3==2.9.2", "torch"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+prolearn = { path = "../..", editable = true }

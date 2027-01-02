@@ -14,4 +14,5 @@ online-learning
 context-learning
 forecasters
 size-and-cost
+control
 ```

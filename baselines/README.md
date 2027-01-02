@@ -22,6 +22,11 @@ worker and talks to it over a pipe.
 - `gemma/` runs Gemma 4 E2B as `qwen/` runs Qwen, on the same vLLM server
   code. Its worker imports `qwen/qwen_model.py` and `astra/astra_model.py`.
 
+- `dqn/` runs Stable-Baselines3's DQN on the foraging task. It is not a worker,
+  since DQN acts as it learns. `train.py` runs one seed in its own process, with
+  no time input, and writes its result as JSON. Its tests, in `test_train.py`,
+  need its environment, so CI does not run them.
+
 The worker starts with `uv run --project baselines/<name> --locked`, so it
 runs in the pinned environment. `tests/worker/` holds a minimal worker that
 the tests use.
