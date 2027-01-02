@@ -122,16 +122,16 @@ def test_the_cost_to_go_sums_the_later_costs(
 
 @settings(deadline=None, max_examples=20)
 @given(x=st.integers(0, 6), ahead=st.integers(0, 20), H=st.integers(1, 4), seed=SEEDS)
-def test_a_plan_costs_what_its_positions_do(
+def test_an_action_costs_what_its_best_plan_does(
     x: int, ahead: int, H: int, seed: int
 ) -> None:
-    """control.plan and control.act: each sequence is followed through the map,
-    its costs and the cost-to-go are added up, and the cheapest one's first
-    action is taken."""
+    """control.plan and control.act: working back over the positions gives each
+    action the cost of the cheapest sequence that starts with it, as following
+    every sequence through the map does, and the cheapest action is taken."""
     agent = ProspectiveController(Table(), Phase(), planning_horizon=H)
     agent.fit(*walk(80, seed))
     t = 80 + ahead
-    expected: list[float] = []
+    expected = np.full(3, np.inf)
     for plan in product(range(3), repeat=H):
         at, total = x, 0.0
         for k, action in enumerate(plan, 1):
@@ -139,12 +139,11 @@ def test_a_plan_costs_what_its_positions_do(
             cost = agent.step_cost_.predict(np.array([at]), np.array([t + k]))
             total += 0.9 ** (k - 1) * cost[0]
         beyond = agent.cost_to_go_.predict(np.array([at]), np.array([t + H]))
-        expected.append(total + 0.9**H * beyond[0])
-    plans, costs = agent.plan_costs(x, t)
-    assert plans.tolist() == [list(p) for p in product(range(3), repeat=H)]
+        total += 0.9**H * beyond[0]
+        expected[plan[0]] = min(expected[plan[0]], total)
+    costs = agent.action_costs(x, t)
     np.testing.assert_allclose(costs, expected, atol=1e-9)
-    chances = agent.policy(x, t)
-    assert chances.tolist() == np.eye(3)[plans[np.argmin(costs), 0]].tolist()
+    assert agent.policy(x, t).tolist() == np.eye(3)[np.argmin(costs)].tolist()
 
 
 def test_it_needs_time_to_come_near_the_best_policy() -> None:

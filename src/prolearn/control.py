@@ -10,7 +10,6 @@ known, :func:`prospective_regret` compares with it.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from itertools import product
 from typing import Any, Protocol, TypedDict
 
 import numpy as np
@@ -131,9 +130,10 @@ class ProspectiveController(ParamsMixin):
 
     It learns three things from its own past: where each action leads, what
     each position costs at each step, and the discounted cost of all that
-    follows. Then it follows every sequence of :math:`H` actions through the
-    first, adds up the costs it predicts, and takes the first action of the
-    cheapest. :doc:`Its page </algorithms/control>` gives the pseudocode, after
+    follows. Then it finds the cheapest sequence of :math:`H` actions by the
+    costs it predicts, and takes its first action. It works back from the last
+    step over every position, which gives the same answer as trying each
+    sequence. :doc:`Its page </algorithms/control>` gives the pseudocode, after
     Bai et al. (2026). Positions, actions and steps are as in
     :class:`prolearn.environments.Foraging`.
 
@@ -152,8 +152,7 @@ class ProspectiveController(ParamsMixin):
     n_actions : int, default=3
         The actions, numbered from 0.
     planning_horizon : int, default=5
-        The steps :math:`H` of a plan. It scores all ``n_actions ** H``
-        sequences.
+        The steps :math:`H` of a plan.
     discount : float, default=0.9
         The discount :math:`\gamma` per step, from 0 to 1.
 
@@ -274,10 +273,8 @@ class ProspectiveController(ParamsMixin):
             after[s - 1] = total
         return after
 
-    def plan_costs(
-        self, x: int, t: int
-    ) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
-        """Every plan from position ``x`` at step ``t``, and its predicted cost.
+    def action_costs(self, x: int, t: int) -> NDArray[np.float64]:
+        """The predicted cost of each action, if the best plan follows it.
 
         Parameters
         ----------
@@ -288,31 +285,25 @@ class ProspectiveController(ParamsMixin):
 
         Returns
         -------
-        plans : ndarray of shape (n_actions ** planning_horizon, planning_horizon)
-            The action sequences.
-        costs : ndarray of shape (n_actions ** planning_horizon,)
-            The discounted cost of each, over the plan and after it.
+        ndarray of shape (n_actions,)
+            The least discounted cost, over the plan and after it, of the plans
+            that start with each action.
         """
         if not hasattr(self, "map_"):
             raise RuntimeError("call fit before planning")
         H, cells = self.planning_horizon, np.arange(self.n_positions)
-        # Many plans reach the same position at the same step, so each pair is
-        # predicted once.
         ahead = np.repeat(np.arange(t + 1, t + H + 1), self.n_positions)
         step_costs = self.step_cost_.predict(np.tile(cells, H), ahead)
         step_costs = step_costs.reshape(H, self.n_positions)
-        beyond = self.cost_to_go_.predict(cells, np.full(self.n_positions, t + H))
         # step: control.plan
-        plans = np.array(list(product(range(self.n_actions), repeat=H)))
-        at = np.full(len(plans), x)
-        costs = np.zeros(len(plans))
-        for k in range(H):
-            at = self.map_[at, plans[:, k]]
-            costs += self.discount**k * step_costs[k, at]
-        return plans, costs + self.discount**H * beyond[at]
+        least = self.cost_to_go_.predict(cells, np.full(self.n_positions, t + H))
+        for k in range(H - 1, 0, -1):
+            totals = (step_costs[k] + self.discount * least)[self.map_]
+            least = totals.min(axis=1)
+        return (step_costs[0] + self.discount * least)[self.map_[x]]
 
     def policy(self, x: int, t: int) -> NDArray[np.float64]:
-        """The probability of each action: 1 for the first of the cheapest plan.
+        """The probability of each action: 1 for the cheapest.
 
         Parameters
         ----------
@@ -326,9 +317,8 @@ class ProspectiveController(ParamsMixin):
         ndarray of shape (n_actions,)
             The probabilities.
         """
-        plans, costs = self.plan_costs(x, t)
         # step: control.act
-        return np.eye(self.n_actions)[plans[costs.argmin(), 0]]
+        return np.eye(self.n_actions)[self.action_costs(x, t).argmin()]
 
 
 def _whole(values: ArrayLike, name: str, n: int) -> NDArray[np.int64]:

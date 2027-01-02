@@ -26,12 +26,14 @@ An agent sees the cost of the positions it visits alone. A plan passes through o
 > 2. **learn the map:** $M(x_{s}, a_{s}) \gets x_{s+1}$ for each $s < t$ in order `# a pair never tried stays put, M(x, a) = x`
 > 3. **learn step costs:** fit $f(x_{s}, s)$ to $y_{s}$ by squared error, over each $s \le t$
 > 4. **learn the cost-to-go:** fit $g(x_{s}, s)$ to $\sum_{k \ge 1,\, s + k \le t} \gamma^{k-1} y_{s+k}$ by squared error, over each $s < t$
-> 5. **plan:** **for** each action sequence $a \in \mathcal A^{H}$ **do**
->     - $\hat x_{0} \gets x_{t}$, and $\hat x_{\Delta} \gets M(\hat x_{\Delta-1}, a_{\Delta})$ for $\Delta = 1, \ldots, H$
->     - $Q(a) \gets \sum_{\Delta=1}^{H} \gamma^{\Delta-1} f(\hat x_{\Delta}, t + \Delta) + \gamma^{H} g(\hat x_{H}, t + H)$
+> 5. **plan:**
+>     - $V_{H}(x) \gets g(x, t + H)$ for each $x \in \mathcal X$
+>     - **for** $\Delta = H - 1, \ldots, 0$ **do**, for each $x \in \mathcal X$ and $a \in \mathcal A$
+>         - $Q_{\Delta}(x, a) \gets f(M(x, a), t + \Delta + 1) + \gamma V_{\Delta+1}(M(x, a))$
+>         - $V_{\Delta}(x) \gets \min_{a} Q_{\Delta}(x, a)$
 >
 >     **end for**
-> 6. **act:** take the first action of $\arg\min_{a} Q(a)$, observe the next position and cost, and go to step 2
+> 6. **act:** take $\arg\min_{a} Q_{0}(x_{t}, a)$, observe the next position and cost, and go to step 2
 
 where:
 
@@ -40,9 +42,12 @@ where:
 - $g : \mathcal X \times \mathbb Z_{>0} \to \mathbb R$ predicts the discounted cost of all that follows, if the agent goes on as it has so far
 - $T_{0} \in \mathbb Z_{>0}$ is the # of random steps, here 200
 - $H \in \mathbb Z_{>0}$ is the # of steps in a plan, here 5
+- $Q_{\Delta}(x, a)$ is the least predicted cost from position $x$ at step $t + \Delta$ after action $a$, and $V_{\Delta}(x)$ the least over the actions
 - $\gamma \in [0, 1]$ is the discount, here 0.9
 
-On the [foraging task](../settings/foraging.md), $D_{x} = 7$ and $D_{a} = 3$, so the map has 21 entries and a plan is one of $3^{5} = 243$.
+On the [foraging task](../settings/foraging.md), $D_{x} = 7$ and $D_{a} = 3$, so the map has 21 entries.
+
+**The plan is exact.** Step 5 is dynamic programming. It finds the cheapest of all $D_{a}^{H}$ action sequences under $M$, $f$ and $g$ without listing them, because sequences that reach the same position at the same step share their best continuation. Its work grows as $D_{x} D_{a} H$.
 
 **The two regressors.** $f$ and $g$ are separate copies of one regressor, trained from new parameters each time. Each takes the position, one-hot, and the features of its step, $\phi(s) / \sqrt{D_{\phi}}$, where $\phi$ gives $D_{\phi}$ time features. Without $\phi$ the agent sees no time. Each target has its mean subtracted and is divided by its standard deviation, and the predictions are scaled back.
 
