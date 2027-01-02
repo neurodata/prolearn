@@ -18,7 +18,7 @@ import train
 from stable_baselines3 import DQN
 from stable_baselines3.common.env_checker import check_env
 
-from prolearn.control import control_over_time, prospective_regret
+from prolearn.control import control_over_time, prospective_loss, prospective_regret
 from prolearn.environments import Foraging
 
 SHORT: dict[str, Any] = {"n_steps": 60, "n_warm_up": 20, "checkpoints": [10, 20, 60]}
@@ -45,7 +45,7 @@ def test_result_has_the_shapes_of_control_over_time() -> None:
     theirs = control_over_time(None, Foraging(), **SHORT)
     assert ours.keys() == theirs.keys()
     assert ours["checkpoints"] == theirs["checkpoints"]
-    assert len(ours["prospective_regret"]) == 3
+    assert len(ours["prospective_loss"]) == len(ours["prospective_regret"]) == 3
     for key in ("positions", "actions", "costs"):
         assert ours[key].shape == theirs[key].shape
         assert ours[key].dtype == theirs[key].dtype
@@ -116,6 +116,8 @@ def test_scores() -> None:
         x = int(result["positions"][t - 1])
         want = prospective_regret(task, lambda x, _: uniform, x, t)
         assert result["prospective_regret"][i] == pytest.approx(want)
+        want = prospective_loss(task, lambda x, _: uniform, x, t)
+        assert result["prospective_loss"][i] == pytest.approx(want)
     assert result["prospective_regret"][2] >= 0.97  # The least without time.
 
 

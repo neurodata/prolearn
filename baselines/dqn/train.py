@@ -25,7 +25,7 @@ from numpy.typing import NDArray
 from stable_baselines3 import DQN
 from stable_baselines3.common.callbacks import BaseCallback
 
-from prolearn.control import ControlResult, prospective_regret
+from prolearn.control import ControlResult, prospective_loss, prospective_regret
 from prolearn.environments import Foraging
 
 # What differs from the package's defaults. The step size is the
@@ -97,7 +97,8 @@ class Score(BaseCallback):
         self.checkpoints = checkpoints
         self.n_warm_up = n_warm_up
         self.horizon = horizon
-        self.scores: list[float] = []
+        self.losses: list[float] = []
+        self.regrets: list[float] = []
 
     def _on_step(self) -> bool:
         return True
@@ -120,15 +121,9 @@ class Score(BaseCallback):
             cells = np.eye(task.n_cells, dtype=np.float32)
             greedy, _ = self.model.predict(cells, deterministic=True)
             chances = np.eye(task.n_actions)[greedy]
-        self.scores.append(
-            prospective_regret(
-                task,
-                lambda x, _: chances[x],
-                self.env.positions[-1],
-                t,
-                self.horizon,
-            )
-        )
+        start = (task, lambda x, _: chances[x], self.env.positions[-1], t, self.horizon)
+        self.losses.append(prospective_loss(*start))
+        self.regrets.append(prospective_regret(*start))
 
 
 def run(
@@ -179,7 +174,8 @@ def run(
     model.learn(n_steps - 1, callback=score)
     return {
         "checkpoints": grid,
-        "prospective_regret": score.scores,
+        "prospective_loss": score.losses,
+        "prospective_regret": score.regrets,
         "positions": np.array(env.positions),
         "actions": np.array(env.actions, dtype=np.int64),
         "costs": np.array(env.costs),
@@ -203,7 +199,7 @@ def main() -> None:
         )
         + "\n"
     )
-    print(f"seed {args.seed}: final regret {result['prospective_regret'][-1]:.2f}")
+    print(f"seed {args.seed}: final loss {result['prospective_loss'][-1]:.2f}")
 
 
 if __name__ == "__main__":
