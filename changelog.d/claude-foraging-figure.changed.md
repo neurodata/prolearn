@@ -1,1 +1,1 @@
-The foraging page shows the row of cells and when each patch pays, above the best policy's path (#392)
+The foraging page's figure shows the row of cells, when each patch pays and the best policy's path, the last two on one time axis (#392)
