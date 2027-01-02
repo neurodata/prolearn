@@ -61,17 +61,27 @@ with _draw.style():
         pay.text(np.mean(span), 11.4, "AB"[turn % 2], ha="center", va="center")
         pay.vlines(on, 0, rewards, color=edge, lw=1)
         pay.plot(on, rewards, "o", ms=4, mec=edge, mfc=face)
-        # The same turn on the path: a band over the cell that pays.
-        path.fill_between(span, cell - 0.4, cell + 0.4, color=edge, alpha=0.25, lw=0)
     pay.set_ylim(0, 12)
     pay.set_yticks([0, 5, 10])
     pay.set_ylabel("Reward")
     pay.tick_params(labelbottom=False)
     _draw.set_title(pay, "The patches pay in turn, less at each step", loc="left")
 
-    path.plot(steps, x, color=_draw.INK, lw=1.5, label="Best policy")
-    stay = [env.start] * n_steps
-    path.plot(steps, stay, color=_draw.INK, lw=1.2, ls="--", label="Best without time")
+    path.axhline(
+        env.start, color=_draw.INK, lw=1.2, ls="--", label="Best policy without time"
+    )
+    # A flat line for each stay on a patch, and a gap while the agent crosses.
+    for k, stay in enumerate(np.split(steps, np.flatnonzero(np.diff(x)) + 1)):
+        cell = x[stay[0] - 1]
+        if cell in env.patches:
+            path.hlines(
+                cell,
+                stay[0] - 0.5,
+                stay[-1] + 0.5,
+                color=_draw.INK,
+                lw=4,
+                label="_nolegend_" if k else "Best policy",
+            )
     path.set_xlim(0.5, n_steps + 0.5)
     path.set_ylim(-0.5, env.n_cells - 0.5)
     path.set_xticks([*range(1, n_steps, env.window), n_steps])

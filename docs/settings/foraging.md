@@ -17,7 +17,7 @@ $$
 
 where $c_{0} = 1$ and $c_{1} = 5$ are the patches, $k(s)$ is the patch that pays at step $s$, and $y_{s}$ is the cost, the negative reward. Moves are deterministic. The code numbers the actions 0, 1 and 2.
 
-**The best policy** leaves a patch before its turn ends, so that it reaches the other one as that starts to pay. An agent that sees only its position can do no better than stay on one patch.
+**The best policy** leaves a patch before its turn ends, so that it reaches the other one as that starts to pay. The gaps in its line are the three steps it spends between them. An agent that sees only its position can do no better than stay on one patch.
 
 (prospective-regret)=
 **The score.** At a checkpoint $t$, the agent's policy $\pi_{t}$ runs on from $x_{t}$ without learning. Its prospective regret is how much more it costs per step than the best policy from there, with no discount:
