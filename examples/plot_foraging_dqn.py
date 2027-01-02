@@ -25,31 +25,37 @@ RUNS = Path(prolearn.__file__).parents[2] / "results" / "foraging" / "dqn"
 DQN = _draw.FAMILY_COLORS["online MLP"]
 
 
-def at_random(x, t):
+def at_random(x: int, t: int) -> np.ndarray:
     """Each action with the same probability."""
     return np.full(env.n_actions, 1 / env.n_actions)
 
 
-def stay(x, t):
+def stay(x: int, t: int) -> np.ndarray:
     """Stay in place, the best a policy can do without time once on a patch."""
     return np.array([0.0, 1.0, 0.0])
 
 
+runs = [
+    json.loads((folder / "config.json").read_text())["run"]
+    | {"series": [json.loads(s) for s in (folder / "metrics.jsonl").open()]}
+    for folder in sorted(RUNS.glob("seed*"))
+]
+at = np.array(runs[0]["checkpoints"])
 # The runs hold prospective regret, the loss above the best policy's.
-loss, paths = [], []
-for folder in sorted(RUNS.glob("seed*")):
-    run = json.loads((folder / "config.json").read_text())["run"]
-    records = [
-        json.loads(s) for s in (folder / "metrics.jsonl").read_text().split("\n") if s
+loss = np.array(
+    [
+        [
+            record["prospective_risk"]
+            + env.best_cost(run["positions"][record["t"] - 1], record["t"], horizon)
+            / horizon
+            for record in run["series"]
+        ]
+        for run in runs
     ]
-    path = run["positions"]
-    paths.append(path)
-    at = np.array([r["t"] for r in records])
-    best = [env.best_cost(path[t - 1], int(t), horizon) / horizon for t in at]
-    loss.append(np.array([r["prospective_risk"] for r in records]) + best)
-loss = np.array(loss)
-# The seed in the middle by mean loss after the 200 random steps.
-example = int(np.argsort(loss[:, at > run["n_warm_up"]].mean(axis=1))[len(loss) // 2])
+)
+# The seed in the middle by mean loss after the random steps.
+learning = at > runs[0]["n_warm_up"]
+example = int(np.argsort(loss[:, learning].mean(axis=1))[len(loss) // 2])
 
 x = [env.start]
 for t in steps[:-1]:
@@ -71,7 +77,7 @@ with _draw.style():
     )  # fmt: skip
     for ax, cells, color, title in (
         (top, x, _draw.INK, "Optimal"),
-        (middle, paths[example], DQN, "DQN without time, one seed"),
+        (middle, runs[example]["positions"], DQN, "DQN without time, one seed"),
     ):
         ax.plot(steps, cells, color=color, lw=1)
         ax.set_ylim(-0.5, env.n_cells - 0.5)

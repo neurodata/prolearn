@@ -351,7 +351,7 @@ def test_committed_results_are_rounded(path: Path) -> None:
 @pytest.mark.parametrize("loss", ["zero_one_loss", "squared_error", "regret", None])
 def test_only_squared_error_and_regret_may_exceed_1(loss: str | None) -> None:
     """Risks and levels above 1 are valid only when the setting's loss is the
-    squared error. With no loss named, it is the 0-1 loss."""
+    squared error or regret. With no loss named, it is the 0-1 loss."""
     for path in (
         ("runs", 0, "series", -1, "prospective_risk"),
         ("runs", 0, "series", -1, "instantaneous_risk"),
