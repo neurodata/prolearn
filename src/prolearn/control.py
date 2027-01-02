@@ -144,6 +144,8 @@ def control_over_time(
         The ``checkpoints``, the ``prospective_regret`` at each, and the
         ``positions``, ``actions`` and ``costs`` of the run.
     """
+    if n_steps < 1:
+        raise ValueError(f"n_steps must be at least 1, got {n_steps}")
     grid = sorted(set(checkpoints))
     if grid and not 1 <= grid[0] <= grid[-1] <= n_steps:
         raise ValueError("checkpoints must be between 1 and n_steps")

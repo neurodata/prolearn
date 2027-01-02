@@ -104,6 +104,8 @@ class Foraging(ParamsMixin):
         """The cost of being in cell ``x`` at step ``t``."""
         if t < 1:
             raise ValueError(f"steps start at 1, got {t}")
+        if not all(0 <= cell < self.n_cells for cell in (*self.patches, self.start)):
+            raise ValueError("patches and start must be cells of the row")
         turn, into = divmod((t - 1) % self.period, self.window)
         return -self.reward * self.decay**into if x == self.patches[turn] else 0.0
 
@@ -161,6 +163,8 @@ class Foraging(ParamsMixin):
         float
             The expected sum of the costs at steps ``t + 1`` to ``t + horizon``.
         """
+        if horizon < 1:
+            raise ValueError(f"horizon must be at least 1, got {horizon}")
         at = np.zeros(self.n_cells)
         at[x] = 1.0
         total = 0.0

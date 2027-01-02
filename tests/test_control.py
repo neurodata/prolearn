@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from itertools import product
+from typing import Any
 
 import numpy as np
 import pytest
@@ -253,3 +254,14 @@ def test_a_horizon_has_at_least_one_step(horizon: int) -> None:
         prospective_regret(Foraging(), at_random, 1, 1, horizon)
     with pytest.raises(ValueError, match="horizon"):
         Foraging().best_action(1, 1, horizon)
+    with pytest.raises(ValueError, match="horizon"):
+        Foraging().policy_cost(at_random, 1, 1, horizon)
+    with pytest.raises(ValueError, match="n_steps"):
+        control_over_time(None, Foraging(), n_steps=horizon, checkpoints=[])
+
+
+@pytest.mark.parametrize("wrong", [{"n_cells": 5}, {"start": 7}, {"patches": (-1, 5)}])
+def test_the_patches_and_the_start_are_in_the_row(wrong: dict[str, Any]) -> None:
+    """A patch outside the row would silently never pay."""
+    with pytest.raises(ValueError, match="cells of the row"):
+        Foraging(**wrong).cost(1, 1)
