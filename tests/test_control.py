@@ -1,4 +1,4 @@
-"""The foraging environment, prospective regret, and the loop that runs agents."""
+"""The foraging environment, its scores, and the loop that runs agents."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from prolearn.control import control_over_time, prospective_regret
+from prolearn.control import control_over_time, prospective_loss, prospective_regret
 from prolearn.environments import Foraging, check_chances
 
 CELLS = st.integers(0, 6)
@@ -110,6 +110,13 @@ def test_policy_cost_is_the_mean_over_every_sequence(
     assert got == pytest.approx(expected)
 
 
+def test_loss_is_the_mean_cost_of_the_steps_ahead() -> None:
+    """Staying on patch A through its turn pays each of its rewards once."""
+    paid = sum(10 * 0.6**k for k in range(10))
+    stay = prospective_loss(Foraging(), lambda x, t: fixed(1), 1, 20, 20)
+    assert stay == pytest.approx(-paid / 20)
+
+
 @settings(deadline=None, max_examples=10)
 @given(x=CELLS, t=STEPS, seed=st.integers(0, 99))
 def test_regret_is_never_negative(x: int, t: int, seed: int) -> None:
@@ -138,6 +145,13 @@ def test_the_reference_levels() -> None:
         return fixed(1 + int(np.sign(target - x)))
 
     stay = np.mean([prospective_regret(env, to_nearer_patch, x, t) for x, t in starts])
+    losses = [
+        np.mean([prospective_loss(env, policy, x, t) for x, t in starts])
+        for policy in (to_nearer_patch, at_random)
+    ]
+    least = [env.best_cost(x, t, 100) / 100 for x, t in starts]
+    assert losses == pytest.approx([-1.24, -0.35], abs=0.005)
+    assert [min(least), max(least)] == pytest.approx([-2.44, -2.22], abs=0.005)
     assert best == pytest.approx(2.40, abs=0.005)
     assert chance == pytest.approx(2.04, abs=0.005)
     assert stay == pytest.approx(1.16, abs=0.005)
@@ -184,6 +198,11 @@ def test_the_loop_fits_on_the_past_then_acts() -> None:
     ]
     x = out["positions"]
     assert out["checkpoints"] == [3, 5, 12]
+    assert out["prospective_loss"] == [
+        prospective_loss(env, at_random, x[2], 3),
+        prospective_loss(env, agent.policy, x[4], 5),
+        prospective_loss(env, agent.policy, x[11], 12),
+    ]
     assert out["prospective_regret"] == [
         prospective_regret(env, at_random, x[2], 3),
         prospective_regret(env, agent.policy, x[4], 5),
@@ -249,7 +268,7 @@ def test_single_precision_probabilities_are_accepted() -> None:
 
 @pytest.mark.parametrize("horizon", [0, -1])
 def test_a_horizon_has_at_least_one_step(horizon: int) -> None:
-    """There is no regret over no steps."""
+    """There is no score over no steps."""
     with pytest.raises(ValueError, match="horizon"):
         prospective_regret(Foraging(), at_random, 1, 1, horizon)
     with pytest.raises(ValueError, match="horizon"):

@@ -1,7 +1,9 @@
 """Prospective learning with control: run an agent that acts, and score it.
 
 :func:`control_over_time` runs any :class:`Agent` in an environment, and
-scores it at checkpoints by :func:`prospective_regret`.
+scores it at checkpoints by :func:`prospective_loss`, which needs no best
+policy. Where the best policy is known, :func:`prospective_regret` compares
+with it.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from numpy.typing import NDArray
 
 from prolearn.environments import Foraging, Policy, check_chances
 
-__all__ = ["Agent", "control_over_time", "prospective_regret"]
+__all__ = ["Agent", "control_over_time", "prospective_loss", "prospective_regret"]
 
 
 class Agent(Protocol):
@@ -65,10 +67,41 @@ class ControlResult(TypedDict):
     """What :func:`control_over_time` returns."""
 
     checkpoints: list[int]
+    prospective_loss: list[float]
     prospective_regret: list[float]
     positions: NDArray[np.int64]
     actions: NDArray[np.int64]
     costs: NDArray[np.float64]
+
+
+def prospective_loss(
+    environment: Foraging, policy: Policy, x: int, t: int, horizon: int = 100
+) -> float:
+    """What a policy will cost per step.
+
+    The policy runs on from the agent's position without learning. The score
+    is its expected cost over the next ``horizon`` steps, over ``horizon``,
+    with no discount. Lower is better.
+
+    Parameters
+    ----------
+    environment : Foraging
+        The environment.
+    policy : callable
+        Maps a position and a step to the probability of each action.
+    x : int
+        The agent's position at step ``t``.
+    t : int
+        The step.
+    horizon : int, default=100
+        The steps ahead that count, at least 1.
+
+    Returns
+    -------
+    float
+        The mean loss per step.
+    """
+    return environment.policy_cost(policy, x, t, horizon) / horizon
 
 
 def prospective_regret(
@@ -76,9 +109,9 @@ def prospective_regret(
 ) -> float:
     """How much more a policy will cost per step than the best one.
 
-    The policy runs on from the agent's position without learning. The score
-    is its expected cost over the next ``horizon`` steps minus the least
-    possible, over ``horizon``, with no discount. It is never negative.
+    It is the :func:`prospective_loss` minus the least possible from the same
+    position and step, so it needs an environment whose best policy is known.
+    It is never negative.
 
     Parameters
     ----------
@@ -98,10 +131,14 @@ def prospective_regret(
     float
         The mean regret per step.
     """
-    least = environment.best_cost(x, t, horizon)
-    paid = environment.policy_cost(policy, x, t, horizon)
+    loss = prospective_loss(environment, policy, x, t, horizon)
+    return _regret(loss, environment, x, t, horizon)
+
+
+def _regret(loss: float, environment: Foraging, x: int, t: int, horizon: int) -> float:
+    """A prospective loss minus the least possible from the same start."""
     # The two sums round differently, so the best policy could fall below 0.
-    return max(paid - least, 0.0) / horizon
+    return max(loss - environment.best_cost(x, t, horizon) / horizon, 0.0)
 
 
 def control_over_time(
@@ -134,15 +171,16 @@ def control_over_time(
     checkpoints : iterable of int, default=range(50, 1001, 50)
         The steps at which the agent is scored.
     horizon : int, default=100
-        The steps ahead that :func:`prospective_regret` counts.
+        The steps ahead that the scores count.
     random_state : int, optional
         Seeds the random actions.
 
     Returns
     -------
     dict
-        The ``checkpoints``, the ``prospective_regret`` at each, and the
-        ``positions``, ``actions`` and ``costs`` of the run.
+        The ``checkpoints``, the ``prospective_loss`` and
+        ``prospective_regret`` at each, and the ``positions``, ``actions`` and
+        ``costs`` of the run.
     """
     if n_steps < 1:
         raise ValueError(f"n_steps must be at least 1, got {n_steps}")
@@ -158,7 +196,8 @@ def control_over_time(
     x = [environment.start]
     y = [environment.cost(environment.start, 1)]
     a: list[int] = []
-    scores = []
+    losses = []
+    regrets = []
     for t in range(1, n_steps + 1):
         policy: Policy = at_random
         # It fits at the warm-up's last step whether or not that is scored, so
@@ -167,7 +206,9 @@ def control_over_time(
             agent.fit(np.array(x), np.array(a, dtype=np.int64), np.array(y))
             policy = agent.policy
         if t in grid:
-            scores.append(prospective_regret(environment, policy, x[-1], t, horizon))
+            loss = prospective_loss(environment, policy, x[-1], t, horizon)
+            losses.append(loss)
+            regrets.append(_regret(loss, environment, x[-1], t, horizon))
         if t == n_steps:
             break
         chances = policy(x[-1], t) if t > n_warm_up else uniform
@@ -177,7 +218,8 @@ def control_over_time(
         y.append(environment.cost(x[-1], t + 1))
     return {
         "checkpoints": grid,
-        "prospective_regret": scores,
+        "prospective_loss": losses,
+        "prospective_regret": regrets,
         "positions": np.array(x),
         "actions": np.array(a, dtype=np.int64),
         "costs": np.array(y),

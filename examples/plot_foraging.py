@@ -2,11 +2,12 @@
 Foraging: food that moves between two patches
 =============================================
 
-Draw the task of :class:`prolearn.environments.Foraging`, and follow two
-policies in it. An agent moves along a row of cells. Patches A and B take turns
-paying a reward, which shrinks at each step of the turn. The best policy leaves
-a patch before its turn ends, so that it reaches the other one as that starts
-to pay. The best policy that sees only its position stays on one patch.
+Draw the task of :class:`prolearn.environments.Foraging`, and compare its best
+policy with staying on patch A. An agent moves along a row of cells. Patches A
+and B take turns paying a reward, which shrinks at each step of the turn. The
+best policy leaves a patch before its turn ends, so that it reaches the other
+one as that starts to pay. The best policy that sees only its position stays on
+one patch.
 """
 
 import matplotlib.pyplot as plt
